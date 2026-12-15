@@ -18,7 +18,18 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - F1/F2 jen v debug buildu. Pravidla týmu v `CLAUDE.md`.
 - Ověřeno v běžící hře: F1 panel, otevření F2. Zápis poznámky z klávesnice zatím neověřen.
 
+### Look-dev (nová vizuální kotva `docs/references/00_style_anchor.png`)
+- `docs/art-style.md`: sekce „Vizuální cíl“ (současnost, zateplené paneláky, moderní auta, tilt-shift);
+  GDD pilíř „Známé místo“: skutečné lokace podle OSM / RÚIAN.
+- Scéna `game/scenes/lookdev/lookdev.tscn` (kopie greyboxu): teplé nízké slunce, měkké stíny, SSAO,
+  bloom, barevná korekce a DOF tilt-shift navázaný na vzdálenost hráče. 18 `tune_*` hodnot v F1,
+  preset `game/presets/lookdev.json`. `TuningPanel.preset_name` je export. 5 testů (`LookdevRig`).
+- Panelák: čelní balkony (`balcony_front`), barvy sekcí (`section_colors`), druhá strojovna, větší komínky,
+  čitelnější vchod, okna na štítech; nové barvy `sokl_tmavy` aj. na konci palety.
+- Plán pipeline OSM / RÚIAN → Blender → Godot: `docs/design/osm-pipeline.md` (jen plán).
+
 ### Grafika
+- art: panelák podle vizuální kotvy: mřížka panelových spár ~3 m, barevné výplně balkonů (`balcony_colors`, rotace po patrech), cihlově oranžové strojovny a komínky na střeše, šikmé stříšky se sloupky nad vchody; 4 nové barvy v paletě (`cihla_oranz`, `pastel_modra`, `okr`, `losos`).
 - Náhled assetu (`--preview`) je teď jeden PNG 2×2: zepředu, zezadu, shora, izometricky
   (CPU Cycles, 24 samplů, dlaždice 640×480).
 - Kontrola kvality: subagent `.claude/agents/asset-reviewer.md` (jen čtení) vrací verdikt

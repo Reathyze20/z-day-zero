@@ -34,6 +34,11 @@
     ["bila",             "#efeee9"],
     ["cerna",            "#1d1e20"],
     ["krev",             "#6e1a17"],
-    ["kuze",             "#d6a888"]
+    ["kuze",             "#d6a888"],
+    ["cihla_oranz",      "#c4663a"],
+    ["pastel_modra",     "#8fb3cc"],
+    ["okr",              "#dcae5c"],
+    ["losos",            "#d98e6c"],
+    ["sokl_tmavy",       "#56544f"]
   ]
 }

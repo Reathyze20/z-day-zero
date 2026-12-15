@@ -13,6 +13,7 @@ autorům). Čte je `asset-reviewer`.
 | `panelak_fasada-zepredu.jpg` | reference konkrétního assetu (`panelak_8p` → `panelak`) |
 | `panelak_strecha-kominy.jpg` | detail téhož assetu |
 | `popelnice_zelena-detail.jpg` | jiný asset |
+| `00_style_anchor.png` | vizuální kotva celé hry (platí pro všechny assety i prostředí) |
 | `obecne_low-poly-styl.jpg` | kategorie (styl, paleta, měřítko), platí pro všechny |
 
 Reviewer hledá reference podle prefixu: první část jména assetu před `_` + prefix `obecne_`.

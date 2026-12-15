@@ -8,6 +8,21 @@
 - Nové barvy přidávej do `art/palette/palette.json`, ne natvrdo do modelů.
   Pozice existujících barev neměň – posunul by se tím vzhled všech modelů.
 
+## Vizuální cíl (kotva)
+
+Kotva: `docs/references/00_style_anchor.png` (jen interní podklad). Izometrická
+„miniatura“: tilt-shift (ostrý pás kolem hráče, rozmazané okraje), teplé nízké
+slunce s dlouhými měkkými stíny, chladnější stíny, jemný bloom.
+
+- **Prostředí je současnost** (po roce 2010), ne minulý režim: zateplené
+  paneláky v pastelových barvách (okr, cihlová, modrošedá, zelená) s kontrastními
+  barevnými výplněmi balkonů, moderní auta (jen statická kulisa, v pilotu nejezdí),
+  stříšky nad vchody, cihlově oranžové komíny a strojovny na střeše.
+- Fasáda se čte z výšky: panelové spáry, lodžie i na čelní straně, výrazná silueta střechy.
+- Nastavení prostředí: `game/scenes/lookdev/` + preset `game/presets/lookdev.json` (F1).
+- Kotva ukazuje i prvky mimo styl (auta z 80. let, policejní lada): berou se jen
+  kompozice, světlo a barevnost, ne doba.
+
 ## Měřítko a orientace
 
 - 1 jednotka = 1 metr. Hráč je vysoký 1,8 m.

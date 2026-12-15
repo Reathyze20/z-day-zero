@@ -10,14 +10,14 @@
 [[asset]]
 name = "panelak_8p"
 generator = "panelak.py"
-params = { floors = 8, sections = 3, windows_per_section = 4 }
+params = { floors = 8, sections = 3, windows_per_section = 4, accent = "pastel_modra", section_colors = ["panel_bezovy", "losos", "panel_bezovy"] }
 
 [[asset]]
 name = "panelak_4p_zeleny"
 generator = "panelak.py"
-params = { floors = 4, sections = 2, windows_per_section = 4, panel = "panel_zeleny", accent = "panel_cihlovy" }
+params = { floors = 4, sections = 2, windows_per_section = 4, panel = "panel_zeleny", accent = "panel_cihlovy", balcony_colors = ["panel_cihlovy", "okr"], section_colors = ["panel_zeleny", "pastel_modra"] }
 
 [[asset]]
 name = "panelak_12p_vezak"
 generator = "panelak.py"
-params = { floors = 12, sections = 1, windows_per_section = 4, panel = "beton_svetly", accent = "panel_modry", depth = 14.0 }
+params = { floors = 12, sections = 1, windows_per_section = 4, panel = "beton_svetly", accent = "panel_modry", depth = 14.0, balcony_colors = ["pastel_modra", "bila"] }

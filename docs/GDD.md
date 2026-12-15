@@ -22,7 +22,7 @@ Každá funkce musí podporovat aspoň jeden pilíř. Když nepodporuje žádný
 4. **Známé místo.** Paneláky, trafika, nádraží, hospoda, chatová oblast.
    Hráč z Česka to pozná, cizinec to vnímá jako svěží prostředí. Každá hra se
    odehrává ve **výřezu skutečného českého města** (půdorysy budov a ulice
-   z OpenStreetMap, první město Dobříš), takže místa jsou reálná a náhodné je
+   z OpenStreetMap, první město Dobříš; skutečné lokace podle OSM / RÚIAN), takže místa jsou reálná a náhodné je
    jen to, kam hráče seed zasadí.
 
 ## Hlavní smyčka

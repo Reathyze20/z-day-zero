@@ -7,7 +7,8 @@ extends Node
 
 const Tuning := preload("res://scripts/debug/tuning.gd")
 
-const PRESET_NAME := "default.json"
+## Soubor presetu; look-dev scéna si nastaví vlastní.
+@export var preset_name: String = "default.json"
 
 var _layer: CanvasLayer
 var _list: VBoxContainer
@@ -34,8 +35,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _preset_path() -> String:
 	if OS.has_feature("editor"):
-		return "res://presets/" + PRESET_NAME
-	return "user://tuning_" + PRESET_NAME
+		return "res://presets/" + preset_name
+	return "user://tuning_" + preset_name
 
 
 func _collect() -> void:
