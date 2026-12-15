@@ -1,0 +1,80 @@
+extends Node
+## Ladicí overlay, přepíná se F3 (akce `debug_overlay`): prstenec hluku při
+## každém kroku a pruh staminy. Ve vydané hře je vypnutý.
+
+const Stamina := preload("res://scripts/player/stamina.gd")
+
+@export var ring_lifetime: float = 0.6
+
+var _enabled: bool = false
+var _layer: CanvasLayer
+var _bar: ProgressBar
+var _label: Label
+
+
+func _ready() -> void:
+	_build_ui()
+	_set_enabled(false)
+	Events.noise_emitted.connect(_on_noise)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("debug_overlay"):
+		_set_enabled(not _enabled)
+
+
+func _process(_delta: float) -> void:
+	if not _enabled:
+		return
+	var player := get_tree().get_first_node_in_group("player") as Player
+	if player == null:
+		return
+	_bar.value = player.stamina_state["value"]
+	var flag := " (vyčerpaný)" if player.stamina_state["exhausted"] else ""
+	_label.text = "%s%s" % [Stamina.Mode.keys()[player.current_mode], flag]
+
+
+func _set_enabled(value: bool) -> void:
+	_enabled = value
+	_layer.visible = value
+
+
+func _build_ui() -> void:
+	_layer = CanvasLayer.new()
+	add_child(_layer)
+	var box := VBoxContainer.new()
+	box.position = Vector2(16, 820)
+	box.custom_minimum_size = Vector2(240, 0)
+	_layer.add_child(box)
+	_label = Label.new()
+	box.add_child(_label)
+	_bar = ProgressBar.new()
+	_bar.max_value = Stamina.MAX_VALUE
+	_bar.custom_minimum_size = Vector2(240, 18)
+	_bar.show_percentage = false
+	box.add_child(_bar)
+
+
+## Prstenec o poloměru hluku, který se rozšíří a zmizí.
+func _on_noise(position: Vector3, radius: float) -> void:
+	if not _enabled or radius <= 0.0:
+		return
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = maxf(radius - 0.1, 0.01)
+	mesh.outer_radius = radius
+	mesh.rings = 48
+	mesh.ring_segments = 4
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(1.0, 0.55, 0.1, 0.8)
+	var ring := MeshInstance3D.new()
+	ring.mesh = mesh
+	ring.material_override = material
+	get_tree().current_scene.add_child(ring)
+	ring.global_position = position + Vector3(0.0, 0.05, 0.0)
+	ring.scale = Vector3(0.1, 1.0, 0.1)
+	var tween := ring.create_tween().set_parallel(true)
+	tween.tween_property(ring, "scale", Vector3.ONE, ring_lifetime)
+	tween.tween_property(material, "albedo_color:a", 0.0, ring_lifetime)
+	tween.chain().tween_callback(ring.queue_free)

@@ -1,0 +1,32 @@
+extends "res://tests/test_case.gd"
+
+const Footsteps := preload("res://scripts/player/footsteps.gd")
+const Stamina := preload("res://scripts/player/stamina.gd")
+
+
+func test_walking_steps_every_055_seconds() -> void:
+	var result := Footsteps.step(0.0, Stamina.Mode.WALK, 0.5)
+	assert_true(not result["stepped"], "po 0,5 s ještě ne")
+	result = Footsteps.step(result["timer"], Stamina.Mode.WALK, 0.1)
+	assert_true(result["stepped"], "po 0,6 s krok")
+	assert_almost_eq(result["timer"], 0.05, 0.0001, "přebytek se přenáší do dalšího kroku")
+
+
+func test_sprint_steps_every_032_and_sneak_every_08_seconds() -> void:
+	assert_true(Footsteps.step(0.0, Stamina.Mode.SPRINT, 0.32)["stepped"], "sprint po 0,32 s")
+	assert_true(not Footsteps.step(0.0, Stamina.Mode.SPRINT, 0.3)["stepped"], "sprint po 0,3 s ne")
+	assert_true(Footsteps.step(0.0, Stamina.Mode.SNEAK, 0.8)["stepped"], "plížení po 0,8 s")
+	assert_true(not Footsteps.step(0.0, Stamina.Mode.SNEAK, 0.7)["stepped"], "plížení po 0,7 s ne")
+
+
+func test_standing_still_never_steps_and_resets_the_timer() -> void:
+	var result := Footsteps.step(0.4, Stamina.Mode.IDLE, 5.0)
+	assert_true(not result["stepped"], "ve stoje se nevysílá nic")
+	assert_almost_eq(result["timer"], 0.0, 0.0001, "časovač se vynuluje")
+
+
+func test_noise_radius_by_mode() -> void:
+	assert_almost_eq(Footsteps.radius(Stamina.Mode.IDLE), 0.0)
+	assert_almost_eq(Footsteps.radius(Stamina.Mode.SNEAK), 2.0)
+	assert_almost_eq(Footsteps.radius(Stamina.Mode.WALK), 8.0)
+	assert_almost_eq(Footsteps.radius(Stamina.Mode.SPRINT), 18.0)

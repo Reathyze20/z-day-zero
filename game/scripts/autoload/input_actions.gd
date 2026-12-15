@@ -10,6 +10,9 @@ const ACTIONS: Dictionary = {
 	"sprint": [KEY_SHIFT],
 	"sneak": [KEY_CTRL],
 	"interact": [KEY_E],
+	"camera_rotate_left": [KEY_Q],
+	"camera_rotate_right": [KEY_R],
+	"debug_overlay": [KEY_F3],
 }
 
 

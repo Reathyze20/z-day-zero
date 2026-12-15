@@ -10,6 +10,13 @@ func _initialize() -> void:
 	var failed := 0
 	for file in _test_files():
 		var script: GDScript = load(TEST_DIR.path_join(file))
+		if script == null or not script.can_instantiate():
+			# Soubor, který se nenačte (parse error, chybějící preload), je selhání,
+			# ne přeskočený test. Jinak by zelený výsledek mohl lhát.
+			total += 1
+			failed += 1
+			printerr("  FAIL  %s: soubor se nepodařilo načíst" % file)
+			continue
 		for method in script.get_script_method_list():
 			var method_name: String = method["name"]
 			if not method_name.begins_with("test_"):
