@@ -1,5 +1,5 @@
-"""Spustí headless testy Godotu (game/tests/test_*.gd) a kontroly knihovny generátorů
-(art/blender/tests/check_*.py) v Blenderu.
+"""Spustí headless testy Godotu (game/tests/test_*.gd), testy nástrojů (tools/tests/test_*.py)
+a kontroly knihovny generátorů (art/blender/tests/check_*.py) v Blenderu.
 
 Použití: python tools/run_tests.py
 Godot hledá v: $ZDZ_GODOT → .vscode/settings.json (zdz.godotPath) → PATH.
@@ -9,7 +9,7 @@ from __future__ import annotations
 import subprocess
 import sys
 
-from zdz_paths import ART, GAME, blender, godot
+from zdz_paths import ART, GAME, ROOT, blender, godot
 
 
 def main() -> None:
@@ -18,6 +18,10 @@ def main() -> None:
     subprocess.run([exe, "--headless", "--import", "--path", str(GAME)], capture_output=True)
     proc = subprocess.run([exe, "--headless", "--path", str(GAME), "-s", "res://tests/test_runner.gd"])
     code = proc.returncode
+
+    # Testy nástrojů v Pythonu (např. klasifikace budov pro město z OSM/RÚIAN).
+    tools_tests = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tools" / "tests"), "-p", "test_*.py"])
+    code = code or tools_tests.returncode
 
     # Kontroly generátorů. Bez Blenderu se přeskočí (a řekne se to nahlas).
     try:

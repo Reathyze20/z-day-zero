@@ -5,6 +5,12 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Město z reálných dat (příprava 0.0.4)
+- `tools/prepare_city.py` stáhne budovy z RÚIAN (ČÚZK, CC BY 4.0) kolem bodu a určí jejich typ;
+  čistá logika `tools/city_classify.py` (`classify_building`, `merge_duplicates`, `footprint_metrics`) má 14 testů
+  (`tools/tests/`, součást `python tools/run_tests.py`). Na Dobříši ověřeno proti ortofotu: všech 24 paneláků nalezeno,
+  jisté (panelová konstrukce) bez chyby, nejisté se ověřují pohledem na střechu.
+
 ### Budovy a interiéry (návrh schválen, A1 + A2)
 - Návrh `docs/design/budovy-a-interiery.md` schválen: matice přístupnosti (zamčené byty se vypáčí s hlukem),
   dispozice paneláků a domů, nábytek a loot sloty, pořadí a odhad pracnosti. ADR 0004 doplněn (aktualizace),
