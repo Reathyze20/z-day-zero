@@ -34,7 +34,7 @@ Stavy: `WANDER`, `INVESTIGATE`, `CHASE`, `SEARCH`, `ATTACK`.
 10a. `SEARCH` začíná u `last_known` a první třetinu času se zombie dívá a jde o `tune_search_extrapolate` m ve směru, kterým hráč naposledy utíkal (hráč zmizel za rohem, zombie ho hledá tam, kam utíkal, ne přesně na místě zmizení). Teprve potom se rozhlíží kolem.
 11. `SEARCH` → `WANDER`, když `tune_search_time` vyprší bez nového vjemu. Nové místo `home` se nastaví na aktuální pozici, aby se zombie nevracela přes celou scénu.
 12. `CHASE` → `ATTACK`, když je vzdálenost zombie a hráče ≤ `tune_attack_distance`.
-13. `ATTACK` = **zombie zaútočí na blízko a chytí hráče** (režisér: může nakazit a začne se rvačka). Zombie pošle `Events.player_grabbed(player, zombie)` (nový signál) a drží hráče `tune_grab_duration` s; hráč je během toho znehybněný. Je to **zástupný stav**: skutečná rvačka (odstrčení, nákaza, animace) přijde v budoucím milníku a napojí se na stejný signál. Po uvolnění přejde zombie do `SEARCH` s `last_known` na hráči a hráč se může hýbat. Zdraví, nákaza a smrt v 0.0.3 nejsou (sekce 5).
+13. `ATTACK` = **zombie zaútočí na blízko a chytí hráče** (režisér: může nakazit a začne se rvačka). Zombie pošle `Events.player_grabbed(player, zombie)` (nový signál) a drží hráče `tune_grab_duration` s; hráč je během toho znehybněný. Je to **zástupný stav**: skutečná rvačka (odstrčení, nákaza, animace) přijde v budoucím milníku a napojí se na stejný signál. Po uvolnění přejde zombie do `SEARCH` s `last_known` na hráči a hráč se může hýbat; zombie je ještě `tune_post_grab_daze` s „omámená“ (nevidí), aby plížící se hráč stihl odejít a nebyl chycen dokola. Zdraví, nákaza a smrt v 0.0.3 nejsou (sekce 5).
 
 ### Slyšení
 
@@ -97,6 +97,7 @@ Všechny jako `@export var tune_*` na zombie (skupina `tunable`, panel F1). Pres
 | `tune_turn_speed` | 6,0 | rad/s | 2–15 | Zombie se rychleji otáčí za cílem, kužel se hůř obchází. |
 | `tune_attack_distance` | 1,0 | m | 0,5–2 | Zombie chytí z větší dálky. |
 | `tune_grab_duration` | 2,0 | s | 0,5–5 | Zombie drží hráče déle (zástupná rvačka). |
+| `tune_post_grab_daze` | 2,0 | s | 0–4 | Hráč má po uvolnění víc času na odchod (min. (sense_radius + attack_distance + 0,5) / 1,6 = 1,875 s). |
 
 Kontrola vztahů (výchozí hodnoty): `1,0 < 2,2 < 3,5 < 4,5 < 6,0 < 6,5` (wander < investigate < chůze hráče < chase < burst < sprint hráče). Test hlídá pořadí (viz sekce 7).
 

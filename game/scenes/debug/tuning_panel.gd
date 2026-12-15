@@ -84,8 +84,13 @@ func _build_ui() -> void:
 	var title := Label.new()
 	title.text = "Ladění (F1)"
 	box.add_child(title)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(340, 700)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
 	_list = VBoxContainer.new()
-	box.add_child(_list)
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_list)
 	var save := Button.new()
 	save.text = "Uložit preset"
 	save.pressed.connect(_save_preset)

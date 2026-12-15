@@ -1,0 +1,207 @@
+extends "res://tests/test_case.gd"
+
+const Brain := preload("res://scripts/zombie/zombie_brain.gd")
+
+
+func test_can_hear_within_radius() -> void:
+	assert_true(Brain.can_hear(Vector3.ZERO, Vector3(7, 0, 0), 8.0, 1.0, false, 0.5), "7 m z 8 m slyší")
+	assert_true(not Brain.can_hear(Vector3.ZERO, Vector3(9, 0, 0), 8.0, 1.0, false, 0.5), "9 m z 8 m neslyší")
+
+
+func test_can_hear_ignores_height() -> void:
+	assert_true(Brain.can_hear(Vector3.ZERO, Vector3(3, 50, 0), 4.0, 1.0, false, 0.5))
+
+
+func test_can_hear_zero_radius_is_ignored() -> void:
+	assert_true(not Brain.can_hear(Vector3.ZERO, Vector3.ZERO, 0.0, 1.0, false, 0.5))
+
+
+func test_wall_muffles_noise() -> void:
+	assert_true(Brain.can_hear(Vector3.ZERO, Vector3(7, 0, 0), 8.0, 1.0, false, 0.5))
+	assert_true(not Brain.can_hear(Vector3.ZERO, Vector3(7, 0, 0), 8.0, 1.0, true, 0.5), "za zdí 4 m")
+	assert_true(Brain.can_hear(Vector3.ZERO, Vector3(3, 0, 0), 8.0, 1.0, true, 0.5), "za zdí do 4 m")
+
+
+func test_hearing_factor_scales_radius() -> void:
+	assert_true(Brain.can_hear(Vector3.ZERO, Vector3(12, 0, 0), 8.0, 2.0, false, 0.5))
+
+
+func test_sight_range_sneak_factor() -> void:
+	assert_almost_eq(Brain.sight_range(14.0, false, 0.5), 14.0)
+	assert_almost_eq(Brain.sight_range(14.0, true, 0.5), 7.0)
+
+
+func test_can_see_in_cone() -> void:
+	# Yaw 0 = pohled do -Z.
+	var half := deg_to_rad(45.0)
+	assert_true(Brain.can_see(Vector3.ZERO, 0.0, Vector3(0, 0, -10), 14.0, half, 1.5, false))
+	assert_true(Brain.can_see(Vector3.ZERO, 0.0, Vector3(5, 0, -10), 14.0, half, 1.5, false), "26° je v kuželu")
+	assert_true(not Brain.can_see(Vector3.ZERO, 0.0, Vector3(10, 0, -5), 14.0, half, 1.5, false), "63° mimo kužel")
+	assert_true(not Brain.can_see(Vector3.ZERO, 0.0, Vector3(0, 0, 10), 14.0, half, 1.5, false), "za zády")
+
+
+func test_can_see_respects_range_and_wall() -> void:
+	var half := deg_to_rad(45.0)
+	assert_true(not Brain.can_see(Vector3.ZERO, 0.0, Vector3(0, 0, -15), 14.0, half, 1.5, false), "mimo dosah")
+	assert_true(not Brain.can_see(Vector3.ZERO, 0.0, Vector3(0, 0, -5), 14.0, half, 1.5, true), "za zdí")
+
+
+func test_sense_radius_sees_behind_but_not_through_wall() -> void:
+	var half := deg_to_rad(45.0)
+	assert_true(Brain.can_see(Vector3.ZERO, 0.0, Vector3(0, 0, 1.0), 14.0, half, 1.5, false), "za zády zblízka")
+	assert_true(not Brain.can_see(Vector3.ZERO, 0.0, Vector3(0, 0, 2.0), 14.0, half, 1.5, false), "za zády dál")
+	assert_true(not Brain.can_see(Vector3.ZERO, 0.0, Vector3(0, 0, 1.0), 14.0, half, 1.5, true), "přes zeď ne")
+
+
+func test_can_see_uses_passed_yaw() -> void:
+	# Yaw +90° = pohled do -X.
+	var half := deg_to_rad(45.0)
+	assert_true(Brain.can_see(Vector3.ZERO, deg_to_rad(90.0), Vector3(-8, 0, 0), 14.0, half, 1.5, false))
+	assert_true(not Brain.can_see(Vector3.ZERO, deg_to_rad(90.0), Vector3(8, 0, 0), 14.0, half, 1.5, false))
+
+
+func test_lose_timer_resets_on_sight_or_noise_and_grows_in_silence() -> void:
+	assert_almost_eq(Brain.update_lose_timer(1.5, true, false, 0.1), 0.0)
+	assert_almost_eq(Brain.update_lose_timer(1.5, false, true, 0.1), 0.0)
+	assert_almost_eq(Brain.update_lose_timer(1.5, false, false, 0.1), 1.6)
+
+
+func test_chase_speed_burst_then_base() -> void:
+	var tune := {"burst_speed": 6.0, "burst_duration": 3.0, "chase_speed": 4.5}
+	assert_almost_eq(Brain.chase_speed(0.0, tune), 6.0)
+	assert_almost_eq(Brain.chase_speed(2.9, tune), 6.0)
+	assert_almost_eq(Brain.chase_speed(3.0, tune), 4.5)
+	assert_almost_eq(Brain.chase_speed(10.0, tune), 4.5)
+
+
+func test_burst_ready_after_cooldown_since_last_start() -> void:
+	assert_true(not Brain.burst_ready(5.9, 6.0))
+	assert_true(Brain.burst_ready(6.0, 6.0))
+	assert_true(Brain.burst_ready(INF, 6.0), "první sprint")
+
+
+func test_speeds_are_ordered() -> void:
+	assert_true(Brain.speeds_are_ordered(1.0, 2.2, 3.5, 4.5, 6.0, 6.5))
+	assert_true(not Brain.speeds_are_ordered(1.0, 2.2, 3.5, 4.5, 6.6, 6.5), "burst rychlejší než sprint hráče")
+	assert_true(not Brain.speeds_are_ordered(1.0, 3.6, 3.5, 4.5, 6.0, 6.5), "šetření rychlejší než chůze hráče")
+	assert_true(not Brain.speeds_are_ordered(1.0, 2.2, 3.5, 3.4, 6.0, 6.5), "pronásledování pomalejší než chůze hráče")
+
+
+## Základní vstupy automatu: nic se neděje.
+func _inputs(overrides: Dictionary = {}) -> Dictionary:
+	var base := {
+		"sees_target": false, "heard_noise": false, "notice_progress": 0.0, "notice_time": 0.35,
+		"lost_time": 0.0, "lose_sight_time": 2.5, "search_time_left": 6.0, "arrived": false,
+		"distance_to_target": INF, "attack_distance": 1.0, "attack_time_left": 2.0,
+	}
+	base.merge(overrides, true)
+	return base
+
+
+func _next(state: Brain.State, overrides: Dictionary = {}) -> Brain.State:
+	return Brain.next_state(state, _inputs(overrides))["state"]
+
+
+func test_idle_states_stay_without_input() -> void:
+	assert_eq(_next(Brain.State.WANDER), Brain.State.WANDER)
+	assert_eq(_next(Brain.State.INVESTIGATE), Brain.State.INVESTIGATE)
+	assert_eq(_next(Brain.State.SEARCH), Brain.State.SEARCH)
+	assert_eq(_next(Brain.State.CHASE), Brain.State.CHASE)
+
+
+func test_noise_starts_investigation_from_wander_and_search() -> void:
+	assert_eq(_next(Brain.State.WANDER, {"heard_noise": true}), Brain.State.INVESTIGATE)
+	assert_eq(_next(Brain.State.SEARCH, {"heard_noise": true}), Brain.State.INVESTIGATE)
+	assert_eq(_next(Brain.State.INVESTIGATE, {"heard_noise": true}), Brain.State.INVESTIGATE)
+
+
+func test_arrival_in_investigate_goes_to_search() -> void:
+	assert_eq(_next(Brain.State.INVESTIGATE, {"arrived": true}), Brain.State.SEARCH)
+	assert_eq(_next(Brain.State.INVESTIGATE, {"arrived": true, "heard_noise": true}), Brain.State.INVESTIGATE,
+		"nový hluk přednost před příchodem")
+
+
+func test_sight_needs_notice_time_before_chase() -> void:
+	assert_eq(_next(Brain.State.WANDER, {"sees_target": true, "notice_progress": 0.2}), Brain.State.WANDER)
+	assert_eq(_next(Brain.State.WANDER, {"sees_target": true, "notice_progress": 0.35}), Brain.State.CHASE)
+	assert_eq(_next(Brain.State.INVESTIGATE, {"sees_target": true, "notice_progress": 0.4}), Brain.State.CHASE)
+	assert_eq(_next(Brain.State.SEARCH, {"sees_target": true, "notice_progress": 0.4}), Brain.State.CHASE)
+
+
+func test_chase_has_priority_over_hearing() -> void:
+	assert_eq(_next(Brain.State.WANDER, {"sees_target": true, "notice_progress": 1.0, "heard_noise": true}), Brain.State.CHASE)
+	assert_eq(_next(Brain.State.CHASE, {"heard_noise": true}), Brain.State.CHASE)
+
+
+func test_chase_to_search_after_losing_trail() -> void:
+	assert_eq(_next(Brain.State.CHASE, {"lost_time": 2.4}), Brain.State.CHASE)
+	assert_eq(_next(Brain.State.CHASE, {"lost_time": 2.6}), Brain.State.SEARCH)
+
+
+func test_chase_to_attack_emits_caught() -> void:
+	var far: Dictionary = Brain.next_state(Brain.State.CHASE, _inputs({"sees_target": true, "notice_progress": 1.0, "distance_to_target": 1.5}))
+	assert_eq(far["state"], Brain.State.CHASE)
+	assert_true(not far["emit_caught"])
+	var near: Dictionary = Brain.next_state(Brain.State.CHASE, _inputs({"sees_target": true, "notice_progress": 1.0, "distance_to_target": 0.9}))
+	assert_eq(near["state"], Brain.State.ATTACK)
+	assert_true(near["emit_caught"])
+
+
+func test_attack_cannot_be_interrupted_and_ends_in_search() -> void:
+	assert_eq(_next(Brain.State.ATTACK, {"sees_target": true, "notice_progress": 1.0, "heard_noise": true, "attack_time_left": 1.0}), Brain.State.ATTACK)
+	var done: Dictionary = Brain.next_state(Brain.State.ATTACK, _inputs({"attack_time_left": 0.0}))
+	assert_eq(done["state"], Brain.State.SEARCH)
+	assert_true(not done["emit_caught"])
+
+
+func test_search_to_wander_only_after_time_expires() -> void:
+	assert_eq(_next(Brain.State.SEARCH, {"search_time_left": 0.5}), Brain.State.SEARCH)
+	assert_eq(_next(Brain.State.SEARCH, {"search_time_left": 0.0}), Brain.State.WANDER)
+
+
+func _rng() -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12345
+	return rng
+
+
+func test_noisy_target_is_exact_up_close_and_error_grows_with_distance() -> void:
+	var rng := _rng()
+	assert_vec_almost_eq(Brain.noisy_target(Vector3(0, 0, 0), Vector3.ZERO, 0.15, rng), Vector3.ZERO, 0.0001, "vzdálenost 0")
+	assert_vec_almost_eq(Brain.noisy_target(Vector3(10, 0, 0), Vector3.ZERO, 0.0, rng), Vector3(10, 0, 0), 0.0001, "bez chyby")
+	var worst := 0.0
+	for i in 200:
+		var t := Brain.noisy_target(Vector3(18, 0, 0), Vector3.ZERO, 0.15, rng)
+		worst = maxf(worst, t.distance_to(Vector3(18, 0, 0)))
+	assert_true(worst <= 2.7 + 0.0001, "max 2,7 m u 18 m, bylo %s" % worst)
+	assert_true(worst > 0.5, "chyba se opravdu projevuje")
+
+
+func test_search_target_extrapolates_along_flight_direction() -> void:
+	assert_vec_almost_eq(Brain.search_target(Vector3(2, 0, 2), Vector3(1, 0, 0), 3.0), Vector3(5, 0, 2))
+	assert_vec_almost_eq(Brain.search_target(Vector3(2, 0, 2), Vector3(0, 5, 2), 3.0), Vector3(2, 0, 5), 0.001, "ignoruje výšku, normalizuje")
+	assert_vec_almost_eq(Brain.search_target(Vector3(2, 0, 2), Vector3.ZERO, 3.0), Vector3(2, 0, 2), 0.001, "bez směru zůstane")
+
+
+func test_wander_target_inside_radius() -> void:
+	var rng := _rng()
+	var home := Vector3(10, 0, -4)
+	for i in 100:
+		var t := Brain.pick_wander_target(home, 8.0, rng)
+		assert_true(Vector2(t.x - home.x, t.z - home.z).length() <= 8.0001)
+		assert_almost_eq(t.y, home.y)
+
+
+func test_closest_visible_picks_nearest_of_visible_players() -> void:
+	var zombie := Vector3.ZERO
+	var players: Array[Vector3] = [Vector3(5, 0, 0), Vector3(2, 0, 0), Vector3(9, 0, 0)]
+	assert_eq(Brain.closest_visible(zombie, players, [true, true, true]), 1)
+	assert_eq(Brain.closest_visible(zombie, players, [true, false, true]), 0, "nejbližší není vidět")
+	assert_eq(Brain.closest_visible(zombie, players, [false, false, false]), -1)
+	assert_eq(Brain.closest_visible(zombie, [] as Array[Vector3], []), -1)
+
+
+func test_min_post_grab_daze_lets_sneaking_player_leave_sense_radius() -> void:
+	# (1,5 + 1,0 + 0,5) / 1,6 = 1,875 s
+	assert_almost_eq(Brain.min_post_grab_daze(1.5, 1.0, 0.5, 1.6), 1.875)
+	assert_true(Brain.POST_GRAB_DAZE_DEFAULT >= Brain.min_post_grab_daze(1.5, 1.0, 0.5, 1.6), "výchozí daze nestačí na plížení")

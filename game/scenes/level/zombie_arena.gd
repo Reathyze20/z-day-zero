@@ -1,0 +1,88 @@
+extends Node3D
+## Testovací aréna pro zombie (0.0.3), ~30 × 30 m z greybox kvádrů: obvodové zdi,
+## příčka s úzkým průchodem, malá místnost s otvorem (úkryt), dva sloupy a dvě „auta“.
+## Zdi a překážky jsou ve fyzikálních vrstvách 1 + 2 (vrstva 2 = zdi pro paprsky zraku a sluchu).
+## Navmesh se napeče při startu z kolizí kvádrů (pro 0.0.4 ji nahradí město).
+
+const WORLD_LAYER: int = 1
+const WALL_LAYER: int = 2
+const WALL_HEIGHT: float = 3.0
+const HALF: float = 15.0
+const T: float = 0.4
+
+## [střed X, střed Z, šířka X, hloubka Z, výška]
+const WALLS: Array = [
+	# Obvod.
+	[0.0, -HALF - 0.25, 2.0 * HALF + 1.0, 0.5, WALL_HEIGHT],
+	[0.0, HALF + 0.25, 2.0 * HALF + 1.0, 0.5, WALL_HEIGHT],
+	[-HALF - 0.25, 0.0, 0.5, 2.0 * HALF + 1.0, WALL_HEIGHT],
+	[HALF + 0.25, 0.0, 0.5, 2.0 * HALF + 1.0, WALL_HEIGHT],
+	# Příčka v z = -4 s úzkým průchodem 2 m na x = 2 .. 4 (po odečtení poloměru navmesh zbývá 1 m).
+	[-6.5, -4.0, 17.0, T, WALL_HEIGHT],
+	[9.5, -4.0, 11.0, T, WALL_HEIGHT],
+	# Místnost (x -13 .. -5, z 2 .. 9), otvor 2 m ve východní stěně (z 5 .. 7).
+	[-9.0, 2.0, 8.0, T, WALL_HEIGHT],
+	[-9.0, 9.0, 8.0, T, WALL_HEIGHT],
+	[-13.0, 5.5, T, 7.0, WALL_HEIGHT],
+	[-5.0, 3.5, T, 3.0, WALL_HEIGHT],
+	[-5.0, 8.0, T, 2.0, WALL_HEIGHT],
+	# Sloupy a „auta“ (kolizní kvádry, statická kulisa).
+	[6.0, 4.0, 1.0, 1.0, WALL_HEIGHT],
+	[-2.0, -9.0, 1.0, 1.0, WALL_HEIGHT],
+	[9.0, 8.0, 2.0, 4.4, 2.0],
+	[-1.0, 10.5, 4.4, 2.0, 2.0],
+]
+
+var _region: NavigationRegion3D
+var _built: bool = false
+
+
+func _ready() -> void:
+	build()
+
+
+## Postaví geometrii a napeče navmesh (jednou; volá se z _ready, v testech ručně).
+func build() -> void:
+	if _built:
+		return
+	_built = true
+	_region = NavigationRegion3D.new()
+	_region.name = "NavigationRegion"
+	var nav := NavigationMesh.new()
+	nav.agent_radius = 0.5
+	nav.agent_height = 1.75
+	nav.cell_size = 0.25
+	nav.cell_height = 0.25
+	add_child(_region)
+	var source := NavigationMeshSourceGeometryData3D.new()
+	_add_box("Ground", Vector3(0.0, -0.5, 0.0), Vector3(40.0, 1.0, 40.0), Color(0.36, 0.42, 0.30), WORLD_LAYER, source)
+	for i in WALLS.size():
+		var w: Array = WALLS[i]
+		_add_box("Wall%d" % i, Vector3(w[0], w[4] * 0.5, w[1]), Vector3(w[2], w[4], w[3]),
+			Color(0.55, 0.55, 0.57), WORLD_LAYER | WALL_LAYER, source)
+	NavigationServer3D.bake_from_source_geometry_data(nav, source)
+	_region.navigation_mesh = nav
+
+
+func _add_box(node_name: String, pos: Vector3, size: Vector3, color: Color, layers: int,
+		source: NavigationMeshSourceGeometryData3D) -> void:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.position = pos
+	body.collision_layer = layers
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 1.0
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(mi)
+	body.add_child(shape)
+	_region.add_child(body)
+	source.add_faces(mesh.get_faces(), Transform3D(Basis.IDENTITY, pos))

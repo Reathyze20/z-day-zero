@@ -9,3 +9,7 @@ signal noise_emitted(position: Vector3, radius: float)
 ## Změnil se stav zóny města (klid → nervozita → chaos → padlá).
 @warning_ignore("unused_signal")
 signal zone_state_changed(zone_id: StringName, new_state: int)
+
+## Zombie chytila hráče (zástupný stav útoku; rvačka a nákaza přijdou později).
+@warning_ignore("unused_signal")
+signal player_grabbed(player: Node3D, zombie: Node3D)

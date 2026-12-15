@@ -16,8 +16,15 @@ def main() -> None:
     exe = godot()
     # Import zajistí, že jsou naimportované .glb a skripty před spuštěním testů.
     subprocess.run([exe, "--headless", "--import", "--path", str(GAME)], capture_output=True)
-    proc = subprocess.run([exe, "--headless", "--path", str(GAME), "-s", "res://tests/test_runner.gd"])
+    proc = subprocess.run([exe, "--headless", "--path", str(GAME), "-s", "res://tests/test_runner.gd"],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    sys.stdout.write(proc.stdout)
+    sys.stderr.write(proc.stderr)
     code = proc.returncode
+    # Chyba skriptu uvnitř testu (parse error, neplatné volání) nesmí projít jako zelená.
+    if "SCRIPT ERROR" in proc.stdout + proc.stderr:
+        print("[zdz-test] V logu je SCRIPT ERROR, testy se berou jako selhané", file=sys.stderr)
+        code = code or 1
 
     # Testy nástrojů v Pythonu (např. klasifikace budov pro město z OSM/RÚIAN).
     tools_tests = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tools" / "tests"), "-p", "test_*.py"])

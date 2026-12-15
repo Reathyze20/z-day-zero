@@ -49,3 +49,9 @@ func test_yaw_towards_matches_model_facing_convention() -> void:
 
 func test_yaw_towards_ignores_height_difference() -> void:
 	assert_almost_eq(PlayerScript.yaw_towards(Vector3(0, 1, 0), Vector3(0, 9, -3)), 0.0, 0.001)
+
+
+func test_grab_step_counts_down_and_stops_at_zero() -> void:
+	assert_almost_eq(PlayerScript.grab_step(2.0, 0.5), 1.5)
+	assert_almost_eq(PlayerScript.grab_step(0.3, 0.5), 0.0)
+	assert_almost_eq(PlayerScript.grab_step(0.0, 0.5), 0.0)

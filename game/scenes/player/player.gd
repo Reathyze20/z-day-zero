@@ -20,6 +20,10 @@ var stamina_state: Dictionary = Stamina.initial()
 var current_mode: Stamina.Mode = Stamina.Mode.IDLE
 ## Kam postava hledí (yaw ve světě, 0 = do -Z). Čte ho budoucí kužel výhledu / světlo / zbraň.
 var facing_yaw: float = 0.0
+## Zbývající doba chycení zombií (s). Dokud je > 0, hráč se nemůže hýbat (zástupná rvačka).
+var grab_time_left: float = 0.0
+## Kolikrát byl hráč chycen od startu scény. Čte ho debug overlay.
+var grab_count: int = 0
 
 @onready var _visual: Node3D = $Visual
 
@@ -33,7 +37,10 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	grab_time_left = grab_step(grab_time_left, delta)
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if is_grabbed():
+		input = Vector2.ZERO
 	var direction := camera_relative(input, camera_yaw)
 
 	var requested := requested_mode(
@@ -77,6 +84,16 @@ func _target_yaw(direction: Vector3) -> Variant:
 	if direction.length_squared() > 0.001:
 		return atan2(-direction.x, -direction.z)
 	return null
+
+
+## Zombie hráče chytila: znehybní ho na `duration` s a započítá chycení.
+func grab(duration: float) -> void:
+	grab_time_left = maxf(duration, 0.0)
+	grab_count += 1
+
+
+func is_grabbed() -> bool:
+	return grab_time_left > 0.0
 
 
 func speed_for(mode: Stamina.Mode) -> float:
@@ -124,3 +141,8 @@ static func ground_point(ray_origin: Vector3, ray_dir: Vector3, height: float) -
 static func yaw_towards(from: Vector3, to: Vector3) -> float:
 	var d := to - from
 	return atan2(-d.x, -d.z)
+
+
+## Zbývající doba chycení po `delta` sekundách (neklesne pod 0). Statická kvůli testům.
+static func grab_step(time_left: float, delta: float) -> float:
+	return maxf(time_left - delta, 0.0)

@@ -5,6 +5,15 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Infikovaný (0.0.3, čeká na playtest)
+- Zombie (`game/scenes/zombie/`, mozek `game/scripts/zombie/zombie_brain.gd` jako čisté `static func`): bloudí, slyší hluk
+  (`Events.noise_emitted`, zeď ho tlumí, pozici zná tím hůř, čím je zdroj dál), vidí v kuželu (plížení dosah půlí),
+  při spatření sprintuje, hluk ji vede i bez zraku, ticho za rohem ji zmate a hledá o kus dál ve směru útěku.
+- Chycení = zástupný stav: `Events.player_grabbed`, hráč se znehybní, čítač chycení v F3 (rvačka a nákaza později).
+- Aréna `scenes/level/zombie_arena.tscn` (hlavní scéna, 30×30 m, příčka, místnost, sloupy, auta). F3 ukazuje stav, kužel, `last_known`, prstenec hluku.
+- 24 laditelných `tune_*` (F1; panel se rolují). Nový `docs/bugs.md`.
+- Nástroje: `python tools/run_tests.py` selže i při `SCRIPT ERROR` v logu Godotu. 65 testů.
+
 ### Hráč
 - Postava se otáčí k ukazateli myši (jako v Path of Exile), chůze zůstává na W/A/S/D relativně ke kameře.
   Průsečík paprsku z kamery s rovinou země (`Player.ground_point`, `Player.yaw_towards`, 5 testů); `Player.facing_yaw`

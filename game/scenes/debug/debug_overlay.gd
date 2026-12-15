@@ -31,7 +31,7 @@ func _process(_delta: float) -> void:
 		return
 	_bar.value = player.stamina_state["value"]
 	var flag := " (vyčerpaný)" if player.stamina_state["exhausted"] else ""
-	_label.text = "%s%s" % [Stamina.Mode.keys()[player.current_mode], flag]
+	_label.text = "%s%s  chycení: %d" % [Stamina.Mode.keys()[player.current_mode], flag, player.grab_count]
 
 
 func _set_enabled(value: bool) -> void:

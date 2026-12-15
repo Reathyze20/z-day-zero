@@ -1,0 +1,158 @@
+extends RefCounted
+## Čistá logika zombie (smysly, stavový automat, rychlosti, náhodné cíle). Bez scény,
+## jen `static func`, ať jde testovat. Pravidla jsou v docs/design/infikovany.md.
+
+enum State { WANDER, INVESTIGATE, CHASE, SEARCH, ATTACK }
+
+## Barvy stavů (kapsle zombie a debug): šedá, žlutá, červená, oranžová, tmavě červená.
+const STATE_COLORS: Dictionary = {
+	State.WANDER: Color(0.6, 0.6, 0.62),
+	State.INVESTIGATE: Color(0.95, 0.85, 0.2),
+	State.CHASE: Color(0.9, 0.12, 0.1),
+	State.SEARCH: Color(0.95, 0.5, 0.1),
+	State.ATTACK: Color(0.45, 0.02, 0.04),
+}
+
+
+## Výchozí `tune_post_grab_daze` (s); musí být >= `min_post_grab_daze` pro výchozí hodnoty.
+const POST_GRAB_DAZE_DEFAULT: float = 2.0
+
+
+## Nejkratší omámení po uvolnění, aby plížící se hráč stihl odejít mimo blízký smysl
+## a dosah útoku (+ rezerva `margin` m), než zombie zase uvidí.
+static func min_post_grab_daze(sense_radius: float, attack_distance: float, margin: float, sneak_speed: float) -> float:
+	return (sense_radius + attack_distance + margin) / sneak_speed
+
+
+## Slyší zombie hluk? Vzdálenost je vodorovná (výška se ignoruje). Zeď mezi nimi zmenší poloměr.
+static func can_hear(listener_pos: Vector3, noise_pos: Vector3, radius: float,
+		hearing_factor: float, wall_between: bool, wall_muffle: float) -> bool:
+	if radius <= 0.0:
+		return false
+	var effective := radius * hearing_factor
+	if wall_between:
+		effective *= wall_muffle
+	var d := Vector2(noise_pos.x - listener_pos.x, noise_pos.z - listener_pos.z).length()
+	return d <= effective
+
+
+## Dosah vidění; plížení ho násobí `sneak_factor`.
+static func sight_range(base: float, sneaking: bool, sneak_factor: float) -> float:
+	return base * sneak_factor if sneaking else base
+
+
+## Vidí zombie cíl? Zeď mezi nimi vylučuje zrak vždy. „Blízký smysl“ (`sense_radius`) vidí
+## bez ohledu na úhel. Jinak platí dosah a kužel kolem směru pohledu (yaw 0 = do -Z).
+## Dosah (plížení, tma) se předává parametrem.
+static func can_see(eye_pos: Vector3, facing_yaw: float, target_pos: Vector3, range_m: float,
+		half_angle_rad: float, sense_radius: float, wall_between: bool) -> bool:
+	if wall_between:
+		return false
+	var to := Vector2(target_pos.x - eye_pos.x, target_pos.z - eye_pos.z)
+	var d := to.length()
+	if d <= sense_radius:
+		return true
+	if d > range_m:
+		return false
+	var forward := Vector2(-sin(facing_yaw), -cos(facing_yaw))
+	return absf(forward.angle_to(to)) <= half_angle_rad
+
+
+## Časovač ztráty stopy: nuluje ho zrakový kontakt i slyšený hluk, roste jen v tichu a bez zraku.
+static func update_lose_timer(lost: float, sees: bool, heard: bool, delta: float) -> float:
+	if sees or heard:
+		return 0.0
+	return lost + delta
+
+
+## Rychlost v pronásledování. `time_since_burst_start` = s od začátku sprintu;
+## `tune` = {burst_speed, burst_duration, chase_speed}.
+static func chase_speed(time_since_burst_start: float, tune: Dictionary) -> float:
+	if time_since_burst_start < float(tune["burst_duration"]):
+		return float(tune["burst_speed"])
+	return float(tune["chase_speed"])
+
+
+## Smí se spustit nový sprint? Od posledního startu musí uplynout `cooldown` s.
+static func burst_ready(time_since_last_burst: float, cooldown: float) -> bool:
+	return time_since_last_burst >= cooldown
+
+
+## Pořadí rychlostí: wander < investigate < chůze hráče < chase < burst < sprint hráče.
+static func speeds_are_ordered(wander: float, investigate: float, player_walk: float,
+		chase: float, burst: float, player_sprint: float) -> bool:
+	return wander < investigate and investigate < player_walk and player_walk < chase \
+		and chase < burst and burst < player_sprint
+
+
+## Čistý stavový automat (pravidla 3-13). Vstupy (Dictionary): sees_target, heard_noise,
+## notice_progress, notice_time, lost_time, lose_sight_time, search_time_left, arrived,
+## distance_to_target, attack_distance, attack_time_left.
+## Výstup: {"state": State, "emit_caught": bool} (emit_caught = právě začal ATTACK).
+static func next_state(state: State, inputs: Dictionary) -> Dictionary:
+	var result := {"state": state, "emit_caught": false}
+	if state == State.ATTACK:
+		if float(inputs["attack_time_left"]) <= 0.0:
+			result["state"] = State.SEARCH
+		return result
+	var noticed: bool = inputs["sees_target"] and float(inputs["notice_progress"]) >= float(inputs["notice_time"])
+	if state == State.CHASE:
+		if float(inputs["distance_to_target"]) <= float(inputs["attack_distance"]):
+			result["state"] = State.ATTACK
+			result["emit_caught"] = true
+		elif float(inputs["lost_time"]) > float(inputs["lose_sight_time"]):
+			result["state"] = State.SEARCH
+		return result
+	if noticed:
+		result["state"] = State.CHASE
+		return result
+	if inputs["heard_noise"]:
+		result["state"] = State.INVESTIGATE
+		return result
+	if state == State.INVESTIGATE and inputs["arrived"]:
+		result["state"] = State.SEARCH
+	elif state == State.SEARCH and float(inputs["search_time_left"]) <= 0.0:
+		result["state"] = State.WANDER
+	return result
+
+
+## Pozice hluku, jak ji zombie vnímá: náhodná odchylka roste s vodorovnou vzdáleností
+## (`error_per_m` m na metr). Zblízka je cíl přesný. Výška zůstává ze zdroje.
+static func noisy_target(noise_pos: Vector3, listener_pos: Vector3, error_per_m: float,
+		rng: RandomNumberGenerator) -> Vector3:
+	var d := Vector2(noise_pos.x - listener_pos.x, noise_pos.z - listener_pos.z).length()
+	var max_error := d * error_per_m
+	if max_error <= 0.0:
+		return noise_pos
+	var angle := rng.randf() * TAU
+	var length := max_error * sqrt(rng.randf())
+	return noise_pos + Vector3(cos(angle), 0.0, sin(angle)) * length
+
+
+## Kam se zombie dívá po ztrátě stopy: bod `extrapolate` m za `last_known` ve směru útěku.
+static func search_target(last_known: Vector3, last_dir: Vector3, extrapolate: float) -> Vector3:
+	var flat := Vector3(last_dir.x, 0.0, last_dir.z)
+	if flat.length_squared() < 0.0001:
+		return last_known
+	return last_known + flat.normalized() * extrapolate
+
+
+## Náhodný bod uvnitř kruhu o `radius` kolem `home` (rovnoměrně, vodorovně).
+static func pick_wander_target(home: Vector3, radius: float, rng: RandomNumberGenerator) -> Vector3:
+	var angle := rng.randf() * TAU
+	var length := radius * sqrt(rng.randf())
+	return home + Vector3(cos(angle), 0.0, sin(angle)) * length
+
+
+## Index nejbližšího z viditelných hráčů (co-op), -1 když není žádný.
+static func closest_visible(zombie_pos: Vector3, player_positions: Array[Vector3], visible: Array) -> int:
+	var best := -1
+	var best_d := INF
+	for i in player_positions.size():
+		if not visible[i]:
+			continue
+		var d := Vector2(player_positions[i].x - zombie_pos.x, player_positions[i].z - zombie_pos.z).length()
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
