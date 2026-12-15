@@ -5,6 +5,13 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Grafika
+- Náhled assetu (`--preview`) je teď jeden PNG 2×2: zepředu, zezadu, shora, izometricky
+  (CPU Cycles, 24 samplů, dlaždice 640×480).
+- Kontrola kvality: subagent `.claude/agents/asset-reviewer.md` (jen čtení) vrací verdikt
+  OK / PŘEPRACOVAT a max 5 úprav; `/asset` ho volá ve smyčce max 3 kola.
+- `docs/references/` s README (pojmenování `<asset nebo kategorie>_<popis>.jpg`, jen interní podklad).
+
 ### Přidáno (0.0.2 Hráč, čeká na ruční playtest)
 - Stamina (`scripts/player/stamina.gd`): sprint ubírá 25/s, plížení 3/s, obnova 15/s
   po prodlevě 1 s, zámek po vyčerpání do 30. 5 testů.

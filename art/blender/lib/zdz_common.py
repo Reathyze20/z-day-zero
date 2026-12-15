@@ -133,8 +133,24 @@ def export_glb(path: Path):
     )
 
 
-def render_preview(obj: bpy.types.Object, path: Path, size=(960, 720), samples=24):
-    """Izometrický náhled modelu do PNG (Cycles na CPU, funguje i bez GPU)."""
+# Pohledy náhledu: název → směr kamery (od středu modelu) a typ projekce.
+# Model se dívá do +Y směrem „zepředu“ je kamera na -Y.
+PREVIEW_VIEWS = (
+    ("zepředu", Vector((0.0, -1.0, 0.12))),
+    ("zezadu", Vector((0.0, 1.0, 0.12))),
+    ("shora", Vector((0.0, -0.001, 1.0))),
+    ("izometricky", Vector((-1.0, -1.25, 0.95))),
+)
+
+
+def render_preview(obj: bpy.types.Object, path: Path, tile=(640, 480), samples=24):
+    """Náhled modelu do jednoho PNG 2×2: zepředu, zezadu, shora, izometricky.
+
+    Cycles na CPU (funguje i bez GPU). Dílčí snímky se skládají přes bpy.data.images,
+    takže nepotřebujeme Pillow.
+    """
+    import numpy as np
+
     scene = bpy.context.scene
     dims = obj.dimensions
     radius = max(dims) * 0.5
@@ -145,9 +161,6 @@ def render_preview(obj: bpy.types.Object, path: Path, size=(960, 720), samples=2
     cam_data.ortho_scale = max(dims) * 1.55
     cam = bpy.data.objects.new("PreviewCam", cam_data)
     scene.collection.objects.link(cam)
-    direction = Vector((-1.0, -1.25, 0.95)).normalized()
-    cam.location = center + direction * radius * 4
-    cam.rotation_euler = (center - cam.location).to_track_quat("-Z", "Y").to_euler()
     scene.camera = cam
 
     sun_data = bpy.data.lights.new("PreviewSun", "SUN")
@@ -171,11 +184,36 @@ def render_preview(obj: bpy.types.Object, path: Path, size=(960, 720), samples=2
     scene.cycles.device = "CPU"
     scene.cycles.samples = samples
     scene.cycles.use_denoising = False
-    scene.render.resolution_x, scene.render.resolution_y = size
-    scene.render.filepath = str(path)
+    scene.render.resolution_x, scene.render.resolution_y = tile
+    scene.render.resolution_percentage = 100
     scene.view_settings.view_transform = "Standard"
     path.parent.mkdir(parents=True, exist_ok=True)
-    bpy.ops.render.render(write_still=True)
+
+    tiles = []
+    for i, (label, direction) in enumerate(PREVIEW_VIEWS):
+        cam.location = center + direction.normalized() * radius * 4
+        # Při pohledu shora nesmí být „nahoru“ rovnoběžné s osou pohledu.
+        cam.rotation_euler = (center - cam.location).to_track_quat("-Z", "Y").to_euler()
+        tmp = path.with_name(f"{path.stem}.tile{i}.png")
+        scene.render.filepath = str(tmp)
+        bpy.ops.render.render(write_still=True)
+        img = bpy.data.images.load(str(tmp))
+        w, h = img.size
+        px = np.empty(w * h * 4, dtype=np.float32)
+        img.pixels.foreach_get(px)
+        tiles.append(px.reshape(h, w, 4))
+        bpy.data.images.remove(img)
+        tmp.unlink()
+
+    # Pixely v Blenderu jdou odspodu nahoru → horní řada 2×2 je v poli druhá.
+    top = np.concatenate([tiles[0], tiles[1]], axis=1)
+    bottom = np.concatenate([tiles[2], tiles[3]], axis=1)
+    grid = np.concatenate([bottom, top], axis=0)
+    out = bpy.data.images.new("PreviewGrid", grid.shape[1], grid.shape[0])
+    out.pixels.foreach_set(np.ascontiguousarray(grid).ravel())
+    out.filepath_raw = str(path)
+    out.file_format = "PNG"
+    out.save()
 
 
 def _args() -> argparse.Namespace:

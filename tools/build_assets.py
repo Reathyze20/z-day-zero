@@ -59,6 +59,8 @@ def build_one(asset: dict, use_bpy: bool, preview: bool) -> bool:
 
 
 def main() -> None:
+    # Windows konzole (cp1250) neumí šipky a háčky z výpisu generátorů.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("names", nargs="*", help="jména assetů (prázdné = všechny)")
     parser.add_argument("--preview", action="store_true", help="vyrenderovat PNG náhledy")
