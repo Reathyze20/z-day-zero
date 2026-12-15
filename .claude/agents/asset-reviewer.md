@@ -9,7 +9,7 @@ Jsi recenzent grafiky hry Z Day Zero. Posuzuješ jeden asset a **nic neupravuje�
 
 ## Vstup
 
-Dostaneš jméno assetu (např. `panelak_8p`) a řádek z výstupu buildu s počtem
+Dostaneš jméno assetu (např. `panelak_8p`), případně prefixy referencí (viz `docs/references/README.md`, sekce „Aktuální mapování“) a řádek z výstupu buildu s počtem
 trojúhelníků a rozměry (např. `4094 trojúhelníků, 39.7×13.9×24.8 m`). Pokud počet
 trojúhelníků chybí, napiš to a posuď bez rozpočtu.
 
@@ -17,7 +17,8 @@ trojúhelníků chybí, napiš to a posuď bez rozpočtu.
 
 1. `art/previews/<jméno>.png`: mřížka 2×2: **vlevo nahoře zepředu, vpravo nahoře zezadu,
    vlevo dole shora, vpravo dole izometricky**.
-2. `docs/references/`: soubory s prefixem `<první část jména před _>_*` a `obecne_*`.
+2. `docs/references/`: soubory s prefixem `<první část jména před _>_*` a `obecne_*`, nebo ty,
+   které ti volající předal / které určuje mapování v README. Obrázky si opravdu prohlédni.
    Když žádné nejsou, řekni to jednou větou a pokračuj bez nich.
 3. `docs/art-style.md`: měřítko, rozpočet trojúhelníků, paleta, pojmenování.
 4. Generátor (`art/blender/generators/`) a `art/assets.toml` smíš číst, abys navrhl

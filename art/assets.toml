@@ -21,3 +21,36 @@ params = { floors = 4, sections = 2, windows_per_section = 4, panel = "panel_zel
 name = "panelak_12p_vezak"
 generator = "panelak.py"
 params = { floors = 12, sections = 1, windows_per_section = 4, panel = "beton_svetly", accent = "panel_modry", depth = 14.0, balcony_colors = ["pastel_modra", "bila"] }
+
+# --- Rodinné domy (docs/design/budovy-a-interiery.md, 6 variant sítě; barvy navíc ze seedu) ---
+
+[[asset]]
+name = "rodinny_dum_a"
+generator = "rodinny_dum.py"
+params = { width = 9.0, depth = 8.0, floors = 2, roof = "gabled", ridge_axis = "x", garage = true, garage_width = 3.0, garage_door = false, shutters = "zelena", wall = "panel_bezovy", roof_color = "strecha_taska" }
+
+[[asset]]
+name = "rodinny_dum_b"
+generator = "rodinny_dum.py"
+params = { width = 9.0, depth = 8.5, floors = 1, attic = true, pitch = 37, roof = "gabled", ridge_axis = "x", dormer = true, garage = true, wall = "okr", roof_color = "cihla_oranz" }
+
+[[asset]]
+name = "rodinny_dum_c"
+generator = "rodinny_dum.py"
+params = { width = 10.5, depth = 8.0, floors = 2, roof = "hipped", pitch = 34, garage = true, wall = "bila", roof_color = "kov_rez" }
+
+[[asset]]
+name = "rodinny_dum_d"
+generator = "rodinny_dum.py"
+params = { width = 10.0, depth = 8.0, floors = 1, floor_height = 3.0, roof = "hipped", pitch = 30, shutters = "panel_cihlovy", wall = "panel_bezovy", roof_color = "strecha_taska" }
+
+[[asset]]
+name = "rodinny_dum_e"
+generator = "rodinny_dum.py"
+params = { width = 8.0, depth = 9.5, floors = 2, roof = "gabled", ridge_axis = "y", garage = true, garage_width = 3.0, garage_door = false, shutters = "modra", wall = "panel_zeleny", roof_color = "strecha_taska" }
+
+[[asset]]
+name = "rodinny_dum_f"
+generator = "rodinny_dum.py"
+params = { width = 9.5, depth = 8.0, floors = 1, attic = true, pitch = 36, roof = "gabled", ridge_axis = "x", dormer = true, garage = true, garage_width = 3.2, garage_door = false, shutters = "panel_cihlovy", wall = "bila", roof_color = "cihla_oranz" }
+

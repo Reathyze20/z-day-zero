@@ -19,6 +19,17 @@ autorům). Čte je `asset-reviewer`.
 Reviewer hledá reference podle prefixu: první část jména assetu před `_` + prefix `obecne_`.
 Např. pro `panelak_8p` bere `panelak_*` a `obecne_*`.
 
+### Aktuální mapování (concepty z Midjourney mají vlastní jména)
+
+Dokud se soubory nepřejmenují, platí tato mapa. Kdo reviewera volá, **předá mu prefixy
+v zadání** (`/asset`, tech-artist, producent):
+
+| Asset | Reference |
+|---|---|
+| `panelak_*`, `kiosk_*`, `obchod_*`, zastávka, hřiště | `sidliste_*`, `00_style_anchor.png` |
+| `rodinny_dum_*`, `garaz_*`, `kulna_*`, ploty, stromy, zahrady | `domy_*`, `00_style_anchor.png` |
+| cokoli | `reathyze_*` (originální výstupy z Midjourney, širší záběry) |
+
 ## Pravidla
 
 - Formát JPG, nejdelší strana do ~1600 px.

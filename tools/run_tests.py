@@ -1,4 +1,5 @@
-"""Spustí headless testy Godotu (game/tests/test_*.gd).
+"""Spustí headless testy Godotu (game/tests/test_*.gd) a kontroly knihovny generátorů
+(art/blender/tests/check_*.py) v Blenderu.
 
 Použití: python tools/run_tests.py
 Godot hledá v: $ZDZ_GODOT → .vscode/settings.json (zdz.godotPath) → PATH.
@@ -8,7 +9,7 @@ from __future__ import annotations
 import subprocess
 import sys
 
-from zdz_paths import GAME, godot
+from zdz_paths import ART, GAME, blender, godot
 
 
 def main() -> None:
@@ -16,7 +17,18 @@ def main() -> None:
     # Import zajistí, že jsou naimportované .glb a skripty před spuštěním testů.
     subprocess.run([exe, "--headless", "--import", "--path", str(GAME)], capture_output=True)
     proc = subprocess.run([exe, "--headless", "--path", str(GAME), "-s", "res://tests/test_runner.gd"])
-    sys.exit(proc.returncode)
+    code = proc.returncode
+
+    # Kontroly generátorů. Bez Blenderu se přeskočí (a řekne se to nahlas).
+    try:
+        bl = blender()
+    except SystemExit:
+        print("[zdz-check] Blender nenalezen, kontroly generátorů přeskočeny")
+    else:
+        for check in sorted((ART / "blender" / "tests").glob("check_*.py")):
+            result = subprocess.run([bl, "-b", "--factory-startup", "--python-exit-code", "1", "-P", str(check)])
+            code = code or result.returncode
+    sys.exit(code)
 
 
 if __name__ == "__main__":

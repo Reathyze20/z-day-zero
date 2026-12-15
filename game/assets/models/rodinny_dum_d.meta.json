@@ -1,0 +1,45 @@
+{
+  "footprint": {
+    "width": 10.0,
+    "depth": 8.0
+  },
+  "floor_height": 3.0,
+  "floors": 1,
+  "attic": false,
+  "base_y": 0.0,
+  "doors": [
+    {
+      "id": "front",
+      "kind": "entrance",
+      "floor": 0,
+      "pos": [
+        0.0,
+        -4.0
+      ],
+      "facing": "-y",
+      "width": 1.0
+    },
+    {
+      "id": "back",
+      "kind": "back",
+      "floor": 0,
+      "pos": [
+        -3.333,
+        4.0
+      ],
+      "facing": "+y",
+      "width": 1.0
+    }
+  ],
+  "house": {
+    "x_min": -5.0,
+    "x_max": 5.0
+  },
+  "garage": null,
+  "roof": {
+    "shape": "hipped",
+    "ridge_axis": "x",
+    "pitch": 30
+  },
+  "asset": "rodinny_dum_d"
+}

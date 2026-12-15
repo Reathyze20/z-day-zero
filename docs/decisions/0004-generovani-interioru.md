@@ -34,3 +34,17 @@ předem vyrobený `.glb` na budovu (jako dnešní `panelak.py`) proto nestačí.
 - Nový milník 0.0.5 „Interiéry“.
 - Loot a zombie potřebují tabulku podle typu budovy s obecnou výchozí.
 - Sada detailů je prvním skutečným použitím Blender pipeline mimo panelák.
+
+## Aktualizace 2026-12-15: přístupnost a vypáčení
+
+Upřesnění pravidla „do každé budovy jde vstoupit“ (detaily v
+[budovy-a-interiery.md](../design/budovy-a-interiery.md)):
+
+- Vstoupit jde vždy, ale ne vždy otevřenými dveřmi. Panelák: vchod a schodiště vždy,
+  2–3 byty na sekci otevřené, zbytek zamčený a **jde vypáčit s hlukem** (`Events.noise_emitted`).
+  Rodinný dům: vždy. Obchod / trafika: vždy, ruční šablona. Garáž / kůlna: jedna místnost.
+- Stav dveří je čistá funkce `door_state(seed, building_id, door_id, type)`, aby byl
+  v co-opu stejný u všech hráčů.
+- Zamčený byt se generuje až po vypáčení.
+- Exteriér se z generátoru dodává po částech (`Floor_i`, `Roof`) s `<asset>.meta.json`
+  (dveře, výšky pater, schodišťové jádro). Při vstupu se skryje střecha a patra nad hráčem.

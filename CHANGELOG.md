@@ -5,6 +5,20 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Budovy a interiéry (návrh schválen, A1 + A2)
+- Návrh `docs/design/budovy-a-interiery.md` schválen: matice přístupnosti (zamčené byty se vypáčí s hlukem),
+  dispozice paneláků a domů, nábytek a loot sloty, pořadí a odhad pracnosti. ADR 0004 doplněn (aktualizace),
+  GDD upřesněn, rozhodnutí v `docs/decisions/log.md`.
+- `Builder.part()`: model se dělí na samostatné objekty (`Floor_0…`, `Roof`); `Builder.convex()`
+  (konvexní těleso s automatickou orientací ploch); k modelu vzniká `<asset>.meta.json` (půdorys, výška pater,
+  dveře), `validate_meta` ho při buildu ověří. Beze změny pro modely bez částí.
+- Nový generátor `rodinny_dum.py` a 6 variant `rodinny_dum_a…f` (sedlová / valbová střecha, podkroví, vikýř,
+  přístavek s garáží nebo zimní zahradou, okenice, římsa, zadní vchod); 372–992 trojúhelníků (limit 5 000).
+- Kontroly knihovny generátorů `art/blender/tests/check_builder.py` (6 kontrol) jsou součástí `python tools/run_tests.py`
+  (bez Blenderu se přeskočí a řekne se to).
+- Reference: `docs/references/README.md` má mapování concept souborů (`domy_*`, `sidliste_*`) na assety;
+  `asset-reviewer` ho používá.
+
 ### Studio (AI tým + režisér)
 - Subagenti v `.claude/agents/`: `game-designer`, `gameplay-programmer`, `tech-artist`,
   `qa-tester` (+ existující `asset-reviewer`).

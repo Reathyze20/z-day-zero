@@ -15,6 +15,7 @@ barva plochy = UV do středu políčka v palette.png.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import math
 import sys
@@ -52,8 +53,36 @@ class Builder:
 
     def __init__(self, palette: Palette | None = None):
         self.palette = palette or Palette()
-        self.bm = bmesh.new()
-        self.uv_layer = self.bm.loops.layers.uv.new("UVMap")
+        # Metadata exteriéru (dveře, patra…), zapíšou se do <asset>.meta.json.
+        self.meta: dict = {}
+        self._parts: dict[str, tuple] = {}
+        self._current = ""
+        self._ensure_part("")
+
+    def _ensure_part(self, name: str):
+        if name not in self._parts:
+            bm = bmesh.new()
+            self._parts[name] = (bm, bm.loops.layers.uv.new("UVMap"))
+
+    @property
+    def bm(self):
+        return self._parts[self._current][0]
+
+    @property
+    def uv_layer(self):
+        return self._parts[self._current][1]
+
+    @contextlib.contextmanager
+    def part(self, name: str):
+        """Všechno, co se uvnitř `with` postaví, patří do samostatného objektu `name`
+        (např. `Floor_0`, `Roof`). Bez částí vznikne jeden mesh jako dřív."""
+        previous = self._current
+        self._ensure_part(name)
+        self._current = name
+        try:
+            yield self
+        finally:
+            self._current = previous
 
     # --- primitivy -------------------------------------------------------
     def box(self, center, size, color: str, skip: set[str] | frozenset = frozenset()):
@@ -83,6 +112,20 @@ class Builder:
         self._face([self.bm.verts.new(c) for c in corners], color)
         return self
 
+    def convex(self, points, faces, color: str):
+        """Konvexní těleso z bodů a ploch (indexy do `points`). Orientaci ploch
+        (ven od těžiště) hlídá Builder sám, takže na pořadí vrcholů nezáleží."""
+        pts = [Vector(p) for p in points]
+        centroid = sum(pts, Vector()) / len(pts)
+        verts = [self.bm.verts.new(p) for p in pts]
+        for idx in faces:
+            corners = [pts[i] for i in idx]
+            normal = (corners[1] - corners[0]).cross(corners[2] - corners[0])
+            face_center = sum(corners, Vector()) / len(corners)
+            order = list(idx) if normal.dot(face_center - centroid) >= 0 else list(reversed(idx))
+            self._face([verts[i] for i in order], color)
+        return self
+
     def _face(self, verts, color: str):
         face = self.bm.faces.new(verts)
         u, v = self.palette.uv(color)
@@ -91,9 +134,25 @@ class Builder:
 
     # --- výstup ----------------------------------------------------------
     def to_object(self, name: str) -> bpy.types.Object:
+        """Bez částí vrátí jeden mesh. S částmi vrátí kořenový Empty `name`
+        s dětmi (jedno dítě = jedna část; geometrie mimo `part` je `Body`)."""
+        used = [n for n, (bm, _uv) in self._parts.items() if len(bm.faces)]
+        if used in ([], [""]):
+            return self._mesh_object(name, self._parts[""][0])
+        root = bpy.data.objects.new(name, None)
+        bpy.context.scene.collection.objects.link(root)
+        for part in used:
+            child = self._mesh_object(part or "Body", self._parts[part][0])
+            child.parent = root
+        for part, (bm, _uv) in self._parts.items():
+            if part not in used:
+                bm.free()
+        return root
+
+    def _mesh_object(self, name: str, bm) -> bpy.types.Object:
         mesh = bpy.data.meshes.new(name)
-        self.bm.to_mesh(mesh)
-        self.bm.free()
+        bm.to_mesh(mesh)
+        bm.free()
         for poly in mesh.polygons:
             poly.use_smooth = False
         obj = bpy.data.objects.new(name, mesh)
@@ -116,6 +175,52 @@ def palette_material() -> bpy.types.Material:
     tex.interpolation = "Closest"
     links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     return mat
+
+
+def mesh_objects(obj: bpy.types.Object) -> list[bpy.types.Object]:
+    """Meshe objektu: on sám, nebo jeho děti (model složený z částí)."""
+    return [obj] if obj.type == "MESH" else [c for c in obj.children if c.type == "MESH"]
+
+
+def world_bounds(objs: list[bpy.types.Object]) -> tuple[Vector, Vector]:
+    corners = [o.matrix_world @ Vector(c) for o in objs for c in o.bound_box]
+    lo = Vector((min(c.x for c in corners), min(c.y for c in corners), min(c.z for c in corners)))
+    hi = Vector((max(c.x for c in corners), max(c.y for c in corners), max(c.z for c in corners)))
+    return lo, hi
+
+
+def triangle_count(objs: list[bpy.types.Object]) -> int:
+    return sum(len(p.vertices) - 2 for o in objs for p in o.data.polygons)
+
+
+DOOR_FACINGS = ("+x", "-x", "+y", "-y")
+
+
+def validate_meta(meta: dict, part_names: list[str]) -> None:
+    """Zkontroluje metadata exteriéru proti postaveným částem. Chyba = ValueError."""
+    for key in ("asset", "footprint", "floor_height", "floors", "doors"):
+        if key not in meta:
+            raise ValueError(f"meta: chybí '{key}'")
+    width, depth = meta["footprint"]["width"], meta["footprint"]["depth"]
+    if width <= 0 or depth <= 0 or meta["floor_height"] <= 0:
+        raise ValueError("meta: rozměry musí být kladné")
+    floors = meta["floors"]
+    wanted = {f"Floor_{i}" for i in range(floors)}
+    present = {n for n in part_names if n.startswith("Floor_")}
+    if floors < 1 or present != wanted:
+        raise ValueError(f"meta: floors={floors}, ale části pater jsou {sorted(present)}")
+    ids = set()
+    for door in meta["doors"]:
+        if door["id"] in ids:
+            raise ValueError(f"meta: duplicitní dveře '{door['id']}'")
+        ids.add(door["id"])
+        if not 0 <= door["floor"] < floors:
+            raise ValueError(f"meta: dveře '{door['id']}' mají patro mimo rozsah")
+        x, y = door["pos"]
+        if abs(x) > width / 2 + 0.01 or abs(y) > depth / 2 + 0.01:
+            raise ValueError(f"meta: dveře '{door['id']}' jsou mimo půdorys")
+        if door["facing"] not in DOOR_FACINGS or door["width"] <= 0:
+            raise ValueError(f"meta: dveře '{door['id']}' mají špatný směr nebo šířku")
 
 
 def reset_scene():
@@ -152,9 +257,10 @@ def render_preview(obj: bpy.types.Object, path: Path, tile=(640, 480), samples=2
     import numpy as np
 
     scene = bpy.context.scene
-    dims = obj.dimensions
+    lo, hi = world_bounds(mesh_objects(obj))
+    dims = hi - lo
     radius = max(dims) * 0.5
-    center = obj.matrix_world @ (sum((Vector(c) for c in obj.bound_box), Vector()) / 8)
+    center = (lo + hi) / 2
 
     cam_data = bpy.data.cameras.new("PreviewCam")
     cam_data.type = "ORTHO"
@@ -236,9 +342,18 @@ def run_generator(name: str, build, defaults: dict):
     builder = Builder()
     build(params, builder)
     obj = builder.to_object(name)
-    tris = sum(len(p.vertices) - 2 for p in obj.data.polygons)
+    meshes = mesh_objects(obj)
+    lo, hi = world_bounds(meshes)
+    dims = hi - lo
+    tris = triangle_count(meshes)
     export_glb(Path(args.out))
-    print(f"[zdz] {name}: {tris} trojúhelníků, {obj.dimensions.x:.1f}×{obj.dimensions.y:.1f}×{obj.dimensions.z:.1f} m → {args.out}")
+    print(f"[zdz] {name}: {tris} trojúhelníků, {dims.x:.1f}×{dims.y:.1f}×{dims.z:.1f} m → {args.out}")
+    if builder.meta:
+        builder.meta["asset"] = Path(args.out).stem
+        validate_meta(builder.meta, [m.name for m in meshes])
+        meta_path = Path(args.out).with_suffix(".meta.json")
+        meta_path.write_text(json.dumps(builder.meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"[zdz] metadata → {meta_path}")
     if args.preview:
         render_preview(obj, Path(args.preview))
         print(f"[zdz] náhled → {args.preview}")

@@ -89,7 +89,9 @@ Průzkum → Loot → Návrat domů → Barikády / výroba → Přežít noc �
   (půdorysy, ulice) jsou z reálných dat.
 - Pilot: výřez ~400 × 400 m. Dlouhodobá vize jsou velké mapy, proto se mapa
   dělí na dlaždice od začátku.
-- Do **každé** budovy jde vstoupit. Interiér má obecnou šablonu, typové šablony
+- Do **každé** budovy jde vstoupit, ale některé dveře jsou zamčené (v paneláku většina
+  bytů) a jdou **vypáčit s hlukem**, který přitahuje zombie. Viz
+  [budovy-a-interiery.md](design/budovy-a-interiery.md). Interiér má obecnou šablonu, typové šablony
   (panelák, rodinný dům, obchod / trafika, hospoda) ji později přepisují, ruční
   šablona má vždy přednost před generátorem.
 - Interiér se vytváří jen v okolí hráče. Cíl je 60 FPS na středním počítači.
