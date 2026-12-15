@@ -1,0 +1,23 @@
+{
+  // Cesty k nástrojům. Nech prázdné, pokud je máš v PATH.
+  // Příklad: "C:/Tools/Godot/Godot_v4.7-stable_win64.exe"
+  "zdz.godotPath": "",
+  // Příklad: "C:/Program Files/Blender Foundation/Blender 4.5/blender.exe"
+  "zdz.blenderPath": "",
+
+  "godotTools.editorPath.godot4": "",
+  "files.eol": "\n",
+  "files.exclude": {
+    "game/.godot": true,
+    "**/__pycache__": true
+  },
+  "files.associations": {
+    "*.tscn": "ini",
+    "*.godot": "ini"
+  },
+  "[gdscript]": {
+    "editor.insertSpaces": false,
+    "editor.tabSize": 4
+  },
+  "python.analysis.extraPaths": ["tools", "art/blender/lib"]
+}

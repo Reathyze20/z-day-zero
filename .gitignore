@@ -1,0 +1,25 @@
+# Godot
+game/.godot/
+game/export_presets.cfg.bak
+
+# Buildy hry
+build/
+*.exe
+*.pck
+
+# Náhledy assetů (generují se: build_assets.py --preview)
+art/previews/
+
+# Blender záložní soubory
+*.blend1
+*.blend2
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS / editory
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,11 @@
+extends Node
+## Globální sběrnice signálů. Systémy o sobě nemusí vědět – jeden vyšle,
+## ostatní poslouchají. Nové signály přidávej sem s krátkým popisem.
+
+## Něco udělalo hluk (kroky, rozbité okno, výstřel). Zombie poslouchají.
+@warning_ignore("unused_signal")
+signal noise_emitted(position: Vector3, radius: float)
+
+## Změnil se stav zóny města (klid → nervozita → chaos → padlá).
+@warning_ignore("unused_signal")
+signal zone_state_changed(zone_id: StringName, new_state: int)

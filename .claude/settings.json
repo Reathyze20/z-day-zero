@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python tools/run_tests.py:*)",
+      "Bash(python tools/build_assets.py:*)",
+      "Bash(python tools/make_palette.py:*)",
+      "Bash(python tools/run_godot.py:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)"
+    ]
+  }
+}

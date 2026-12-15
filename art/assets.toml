@@ -1,0 +1,23 @@
+# Seznam assetů, které pipeline generuje.
+# python tools/build_assets.py            → všechny
+# python tools/build_assets.py panelak_8p → jeden
+#
+# Každý [[asset]]:
+#   name       = jméno výstupu (game/assets/models/<name>.glb)
+#   generator  = soubor v art/blender/generators/
+#   params     = parametry generátoru (co nevyplníš, vezme se z DEFAULTS v generátoru)
+
+[[asset]]
+name = "panelak_8p"
+generator = "panelak.py"
+params = { floors = 8, sections = 3, windows_per_section = 4 }
+
+[[asset]]
+name = "panelak_4p_zeleny"
+generator = "panelak.py"
+params = { floors = 4, sections = 2, windows_per_section = 4, panel = "panel_zeleny", accent = "panel_cihlovy" }
+
+[[asset]]
+name = "panelak_12p_vezak"
+generator = "panelak.py"
+params = { floors = 12, sections = 1, windows_per_section = 4, panel = "beton_svetly", accent = "panel_modry", depth = 14.0 }

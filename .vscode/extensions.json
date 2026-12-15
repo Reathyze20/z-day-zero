@@ -1,0 +1,9 @@
+{
+  "recommendations": [
+    "geequlim.godot-tools",
+    "ms-python.python",
+    "editorconfig.editorconfig",
+    "tamasfe.even-better-toml",
+    "anthropic.claude-code"
+  ]
+}

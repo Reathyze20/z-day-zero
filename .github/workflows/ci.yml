@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  GODOT_VERSION: "4.7"
+
+jobs:
+  tests:
+    name: Godot testy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Stáhnout Godot
+        run: |
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          echo "ZDZ_GODOT=$PWD/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> "$GITHUB_ENV"
+
+      - name: Verze sedí
+        run: |
+          v=$(cat VERSION | tr -d '[:space:]')
+          grep -q "config/version=\"$v\"" game/project.godot || { echo "VERSION ($v) neodpovídá project.godot"; exit 1; }
+
+      - name: Testy
+        run: python tools/run_tests.py
+
+  assets:
+    name: Asset pipeline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Kontrola syntaxe nástrojů
+        run: python -m py_compile tools/*.py art/blender/lib/*.py art/blender/generators/*.py
+
+      - name: Nainstalovat bpy
+        run: pip install bpy
+
+      - name: Vygenerovat všechny assety
+        run: python tools/build_assets.py --bpy

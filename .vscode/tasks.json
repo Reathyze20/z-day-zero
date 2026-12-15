@@ -1,0 +1,69 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "ZDZ: Run game",
+      "type": "shell",
+      "command": "python tools/run_godot.py",
+      "problemMatcher": []
+    },
+    {
+      "label": "ZDZ: Open editor",
+      "type": "shell",
+      "command": "python tools/run_godot.py --editor",
+      "problemMatcher": []
+    },
+    {
+      "label": "ZDZ: Run tests",
+      "type": "shell",
+      "command": "python tools/run_tests.py",
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "ZDZ: Build palette",
+      "type": "shell",
+      "command": "python tools/make_palette.py",
+      "problemMatcher": []
+    },
+    {
+      "label": "ZDZ: Build all assets",
+      "type": "shell",
+      "command": "python tools/build_assets.py",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "ZDZ: Build all assets + previews",
+      "type": "shell",
+      "command": "python tools/build_assets.py --preview",
+      "problemMatcher": []
+    },
+    {
+      "label": "ZDZ: Build one asset",
+      "type": "shell",
+      "command": "python tools/build_assets.py ${input:assetName} --preview",
+      "problemMatcher": []
+    },
+    {
+      "label": "ZDZ: Bump version",
+      "type": "shell",
+      "command": "python tools/bump_version.py ${input:versionPart}",
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "assetName",
+      "type": "promptString",
+      "description": "Jméno assetu z art/assets.toml (např. panelak_8p)"
+    },
+    {
+      "id": "versionPart",
+      "type": "pickString",
+      "description": "Kterou část verze zvednout?",
+      "options": ["patch", "minor", "major"],
+      "default": "patch"
+    }
+  ]
+}
