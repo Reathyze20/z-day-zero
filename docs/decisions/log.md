@@ -17,3 +17,4 @@ Formát: `- YYYY-MM-DD [kdo] rozhodnutí – důvod`. Kdo = režisér | designé
 - 2026-12-15 [producent] Dobříš má dva druhy paneláků: bodové věžáčky (6–8 pater) a lamelové bloky se sekcemi. Šablony P1–P3 pokrývají jen lamely; bodové domy potřebují vlastní šablonu nebo zatím obecnou extruzi.
 - 2026-12-15 [režisér] Playtest 0.0.2: „vypadá to dobře“, pokračovat. Neověřeno zůstává: zápis poznámky ve F2 a uložení presetu ve F1 (nástroje studia, ne kritérium milníku).
 - 2026-12-15 [producent] Vydána verze 0.0.2 (Hráč); milník splnil limit 1 týdne. `bump_version.py` doplněn o UTF-8 výstup (cp1250 konzole padala na ✔).
+- 2026-12-15 [režisér] Ovládání jako v Path of Exile: pohyb na W/A/S/D, postava se otáčí k myši (ne ve směru chůze). [programátor] Cíl otočení = průsečík paprsku z kamery s rovinou země ve výšce hráče; nezávislé na otočení kamery Q/R. Ověřeno testy, v živé hře čeká na ruční ověření (MCP simulace myši nestačí).

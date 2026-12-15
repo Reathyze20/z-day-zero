@@ -2,6 +2,7 @@ class_name Player
 extends CharacterBody3D
 ## Hráč v greyboxu: chůze, sprint, plížení se staminou a hlukem po krocích.
 ## Pohyb je relativní ke kameře, takže W jde vždy „nahoru“ na obrazovce.
+## Postava se otáčí k ukazateli myši (jako v Path of Exile), ne ve směru chůze.
 
 const Stamina := preload("res://scripts/player/stamina.gd")
 const Footsteps := preload("res://scripts/player/footsteps.gd")
@@ -17,6 +18,8 @@ var camera_yaw: float = deg_to_rad(45.0)
 var stamina_state: Dictionary = Stamina.initial()
 ## Režim pohybu v posledním kroku (Stamina.Mode). Čte ho debug overlay.
 var current_mode: Stamina.Mode = Stamina.Mode.IDLE
+## Kam postava hledí (yaw ve světě, 0 = do -Z). Čte ho budoucí kužel výhledu / světlo / zbraň.
+var facing_yaw: float = 0.0
 
 @onready var _visual: Node3D = $Visual
 
@@ -56,9 +59,24 @@ func _physics_process(delta: float) -> void:
 	if footstep["stepped"]:
 		Events.noise_emitted.emit(global_position, Footsteps.radius(current_mode))
 
-	if direction.length_squared() > 0.001:
-		var target_yaw := atan2(-direction.x, -direction.z)
+	var target_yaw: Variant = _target_yaw(direction)
+	if target_yaw != null:
 		_visual.rotation.y = lerp_angle(_visual.rotation.y, target_yaw, tune_turn_speed * delta)
+		facing_yaw = _visual.rotation.y
+
+
+## Kam se má postava otočit: k myši (průsečík paprsku z kamery s rovinou země na výšce
+## hráče). Bez kamery nebo myši (headless) se otáčí ve směru chůze, jinak zůstává.
+func _target_yaw(direction: Vector3) -> Variant:
+	var camera := get_viewport().get_camera_3d()
+	if camera != null and DisplayServer.get_name() != "headless":
+		var mouse := get_viewport().get_mouse_position()
+		var hit: Variant = ground_point(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse), global_position.y)
+		if hit != null:
+			return yaw_towards(global_position, hit)
+	if direction.length_squared() > 0.001:
+		return atan2(-direction.x, -direction.z)
+	return null
 
 
 func speed_for(mode: Stamina.Mode) -> float:
@@ -89,3 +107,20 @@ static func requested_mode(moving: bool, sneak: bool, sprint: bool) -> Stamina.M
 static func camera_relative(input: Vector2, yaw: float) -> Vector3:
 	var dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, yaw)
 	return dir.limit_length(1.0)
+
+
+## Průsečík paprsku s vodorovnou rovinou ve výšce `height`. Vrací null, když paprsek
+## míří nahoru nebo rovnoběžně s rovinou. Statická kvůli testům.
+static func ground_point(ray_origin: Vector3, ray_dir: Vector3, height: float) -> Variant:
+	if ray_dir.y > -0.0001:
+		return null
+	var t := (height - ray_origin.y) / ray_dir.y
+	if t < 0.0:
+		return null
+	return ray_origin + ray_dir * t
+
+
+## Yaw (kolem osy Y) k cíli; výška se ignoruje. Model hledí při yaw 0 do -Z. Statická kvůli testům.
+static func yaw_towards(from: Vector3, to: Vector3) -> float:
+	var d := to - from
+	return atan2(-d.x, -d.z)

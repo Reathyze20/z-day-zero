@@ -20,3 +20,32 @@ func test_forward_follows_camera_yaw() -> void:
 func test_diagonal_is_not_faster() -> void:
 	var dir := PlayerScript.camera_relative(Vector2(1, -1), 0.0)
 	assert_true(dir.length() <= 1.0001, "délka %s" % dir.length())
+
+
+func test_ground_point_hits_floor_under_ray() -> void:
+	# Paprsek z výšky 10 šikmo dolů zasáhne rovinu y = 0 v bodě (5, 0, 0).
+	var hit: Variant = PlayerScript.ground_point(Vector3(0, 10, 0), Vector3(1, -2, 0).normalized(), 0.0)
+	assert_true(hit != null, "paprsek má trefit zem")
+	assert_vec_almost_eq(hit, Vector3(5, 0, 0), 0.001)
+
+
+func test_ground_point_respects_height() -> void:
+	var hit: Variant = PlayerScript.ground_point(Vector3(0, 10, 0), Vector3(0, -1, 0), 1.5)
+	assert_vec_almost_eq(hit, Vector3(0, 1.5, 0), 0.001)
+
+
+func test_ground_point_misses_when_ray_points_up_or_flat() -> void:
+	assert_true(PlayerScript.ground_point(Vector3(0, 10, 0), Vector3(0, 1, 0), 0.0) == null, "nahoru netrefí")
+	assert_true(PlayerScript.ground_point(Vector3(0, 10, 0), Vector3(1, 0, 0), 0.0) == null, "vodorovně netrefí")
+
+
+func test_yaw_towards_matches_model_facing_convention() -> void:
+	# Model hledí při yaw 0 do -Z; cíl vpravo (+X) = -90°, cíl vzadu (+Z) = 180°, cíl vlevo (-X) = +90°.
+	assert_almost_eq(PlayerScript.yaw_towards(Vector3.ZERO, Vector3(0, 0, -4)), 0.0, 0.001)
+	assert_almost_eq(PlayerScript.yaw_towards(Vector3.ZERO, Vector3(4, 0, 0)), deg_to_rad(-90.0), 0.001)
+	assert_almost_eq(absf(PlayerScript.yaw_towards(Vector3.ZERO, Vector3(0, 0, 4))), PI, 0.001)
+	assert_almost_eq(PlayerScript.yaw_towards(Vector3.ZERO, Vector3(-4, 0, 0)), deg_to_rad(90.0), 0.001)
+
+
+func test_yaw_towards_ignores_height_difference() -> void:
+	assert_almost_eq(PlayerScript.yaw_towards(Vector3(0, 1, 0), Vector3(0, 9, -3)), 0.0, 0.001)

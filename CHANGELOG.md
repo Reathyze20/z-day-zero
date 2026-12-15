@@ -5,6 +5,11 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Hráč
+- Postava se otáčí k ukazateli myši (jako v Path of Exile), chůze zůstává na W/A/S/D relativně ke kameře.
+  Průsečík paprsku z kamery s rovinou země (`Player.ground_point`, `Player.yaw_towards`, 5 testů); `Player.facing_yaw`
+  připraveno pro kužel výhledu a světlo. Bez myši (headless) se otáčí ve směru chůze. Rychlost otáčení: `tune_turn_speed` (F1).
+
 ## [0.0.2] - 2026-12-15
 
 ### Město z reálných dat (příprava 0.0.4)
