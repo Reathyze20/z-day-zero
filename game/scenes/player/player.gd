@@ -6,11 +6,11 @@ extends CharacterBody3D
 const Stamina := preload("res://scripts/player/stamina.gd")
 const Footsteps := preload("res://scripts/player/footsteps.gd")
 
-@export var walk_speed: float = 3.5
-@export var sprint_speed: float = 6.5
-@export var sneak_speed: float = 1.6
-@export var acceleration: float = 18.0
-@export var turn_speed: float = 12.0
+@export var tune_walk_speed: float = 3.5
+@export var tune_sprint_speed: float = 6.5
+@export var tune_sneak_speed: float = 1.6
+@export var tune_acceleration: float = 18.0
+@export var tune_turn_speed: float = 12.0
 ## Natočení kamery kolem osy Y (radiány). Nastavuje CameraRig.
 var camera_yaw: float = deg_to_rad(45.0)
 ## Stav staminy (viz Stamina). Čte ho debug overlay.
@@ -26,6 +26,7 @@ var _step_timer: float = 0.0
 
 func _ready() -> void:
 	add_to_group("player")
+	add_to_group("tunable")
 
 
 func _physics_process(delta: float) -> void:
@@ -41,7 +42,7 @@ func _physics_process(delta: float) -> void:
 	stamina_state = Stamina.step(stamina_state, requested, delta)
 
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
-	horizontal = horizontal.move_toward(direction * speed_for(current_mode), acceleration * delta)
+	horizontal = horizontal.move_toward(direction * speed_for(current_mode), tune_acceleration * delta)
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 
@@ -57,17 +58,17 @@ func _physics_process(delta: float) -> void:
 
 	if direction.length_squared() > 0.001:
 		var target_yaw := atan2(-direction.x, -direction.z)
-		_visual.rotation.y = lerp_angle(_visual.rotation.y, target_yaw, turn_speed * delta)
+		_visual.rotation.y = lerp_angle(_visual.rotation.y, target_yaw, tune_turn_speed * delta)
 
 
 func speed_for(mode: Stamina.Mode) -> float:
 	match mode:
 		Stamina.Mode.SNEAK:
-			return sneak_speed
+			return tune_sneak_speed
 		Stamina.Mode.SPRINT:
-			return sprint_speed
+			return tune_sprint_speed
 		Stamina.Mode.WALK:
-			return walk_speed
+			return tune_walk_speed
 	return 0.0
 
 

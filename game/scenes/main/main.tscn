@@ -4,6 +4,8 @@
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
 [ext_resource type="Script" path="res://scenes/main/camera_rig.gd" id="3_camera"]
 [ext_resource type="Script" path="res://scenes/debug/debug_overlay.gd" id="4_debug"]
+[ext_resource type="Script" path="res://scenes/debug/tuning_panel.gd" id="5_tuning"]
+[ext_resource type="Script" path="res://scenes/debug/playtest_notes_panel.gd" id="6_notes"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.45, 0.55, 0.68, 1)
@@ -43,6 +45,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 4)
 
 [node name="DebugOverlay" type="Node" parent="."]
 script = ExtResource("4_debug")
+
+[node name="TuningPanel" type="Node" parent="."]
+script = ExtResource("5_tuning")
+
+[node name="PlaytestNotesPanel" type="Node" parent="."]
+script = ExtResource("6_notes")
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("3_camera")

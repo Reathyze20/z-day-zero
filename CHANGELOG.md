@@ -5,6 +5,19 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Studio (AI tým + režisér)
+- Subagenti v `.claude/agents/`: `game-designer`, `gameplay-programmer`, `tech-artist`,
+  `qa-tester` (+ existující `asset-reviewer`).
+- Příkazy `/status`, `/zadani`, `/postav`, `/verdikt`; `/feature` a `/playtest` nahrazeny,
+  `/asset` a `/release` napojeny na nový tok. Deník rozhodnutí `docs/decisions/log.md`.
+- Ladicí panel F1: posuvníky pro `@export var tune_*` na uzlech ve skupině `tunable`,
+  uložení presetu do `game/presets/default.json` (v exportu `user://`). Hráč a kamera mají
+  `tune_*` hodnoty (přejmenováno z `walk_speed` apod.). 5 testů (`Tuning`).
+- Poznámky z hraní F2: uloží text s časem, pozicí hráče a verzí do `user://playtest_notes.json`
+  (hra se při psaní pozastaví); `tools/export_playtest_notes.py` je převede do `docs/playtests/`. 2 testy.
+- F1/F2 jen v debug buildu. Pravidla týmu v `CLAUDE.md`.
+- Ověřeno v běžící hře: F1 panel, otevření F2. Zápis poznámky z klávesnice zatím neověřen.
+
 ### Grafika
 - Náhled assetu (`--preview`) je teď jeden PNG 2×2: zepředu, zezadu, shora, izometricky
   (CPU Cycles, 24 samplů, dlaždice 640×480).

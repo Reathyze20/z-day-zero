@@ -18,7 +18,8 @@ komentáře a dokumentace česky.
 - `game/assets/models/` – **generované** .glb. Nikdy needituj ručně, měň generátor.
 - `art/blender/generators/*.py` – generátory modelů, `art/blender/lib/zdz_common.py` – `Builder`.
 - `art/assets.toml` – co se generuje a s jakými parametry.
-- `tools/` – build_assets, make_palette, run_tests, run_godot, bump_version.
+- `tools/` – build_assets, make_palette, run_tests, run_godot, bump_version, export_playtest_notes.
+- `docs/design/` specifikace funkcí, `docs/bugs.md`, `docs/decisions/log.md`, `docs/playtests/`.
 
 ## Příkazy
 
@@ -61,10 +62,33 @@ scéna vypadá a běží, jak má.
 4. Hlídej rozpočet trojúhelníků (build ho vypisuje) podle `art-style.md`.
 5. Generativní AI na viditelné assety nepoužívej (ADR 0002). Výjimka: placeholder `tmp_*`.
 
+## Studio: kdo je kdo
+
+Tomáš je **režisér**: zadává záměr, schvaluje, hraje a říká verdikt. Hlavní session je
+**producent** a koordinuje tým v `.claude/agents/`: `game-designer` (specifikace),
+`gameplay-programmer` (kód + testy), `tech-artist` (generátory), `asset-reviewer`
+(verdikt k náhledu, nic neupravuje), `qa-tester` (testy, hra přes MCP, `docs/bugs.md`).
+
+Tok: `/zadani <záměr>` → Tomáš schválí specifikaci v `docs/design/` → `/postav <funkce>`
+→ Tomáš hraje (F1 ladění, F2 poznámky, F3 overlay) → `/verdikt <poznámky>`.
+Navíc `/status` (stav na max 15 řádků), `/asset` (model), `/release` (vydání).
+
+## Pravidla týmu
+
+- **Hra je po každém kroku spustitelná** a `python tools/run_tests.py` prochází.
+- **Milník trvá max 1 týden.** Když se to nestíhá, zmenši rozsah (neprodlužuj).
+- **Rozhodnutí se zapisují** do `docs/decisions/log.md` (krátce, s datem a důvodem);
+  velká architektonická jdou do ADR.
+- **Tým se Tomáše ptá jen na jeho roli**: záměr, schválení, verdikt (pocit z hraní,
+  priority). Technické volby (struktura, názvy, seamy testů, knihovny v rámci ADR)
+  dělá tým sám a zapíše je do logu.
+- Laditelné hodnoty jsou `@export var tune_*` na uzlech ve skupině `tunable` (panel F1);
+  naladěný preset je v `game/presets/` a patří do gitu. F1 a F2 jsou jen v debug buildu.
+
 ## Workflow změny
 
-1. Krátký plán (co, kde, jak to ověřím) → u větší změny ho ukaž a počkej na OK.
-2. Implementace v malých krocích, testy.
+1. Záměr → specifikace (`/zadani`) → schválení. U velké změny krátký plán a OK.
+2. Implementace v malých krocích, testy (po jednom: červený → zelený).
 3. `python tools/run_tests.py` + spustit hru / MCP screenshot.
 4. Zápis do `CHANGELOG.md` pod `[Unreleased]`.
 5. Commit ve stylu Conventional Commits: `feat:`, `fix:`, `art:`, `docs:`, `chore:`, `test:`.

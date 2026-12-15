@@ -12,6 +12,8 @@ const ACTIONS: Dictionary = {
 	"interact": [KEY_E],
 	"camera_rotate_left": [KEY_Q],
 	"camera_rotate_right": [KEY_R],
+	"debug_tuning": [KEY_F1],
+	"debug_notes": [KEY_F2],
 	"debug_overlay": [KEY_F3],
 }
 
