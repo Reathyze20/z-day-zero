@@ -92,6 +92,11 @@ Navíc `/status` (stav na max 15 řádků), `/asset` (model), `/release` (vydán
 3. `python tools/run_tests.py` + spustit hru / MCP screenshot.
 4. Zápis do `CHANGELOG.md` pod `[Unreleased]`.
 5. Commit ve stylu Conventional Commits: `feat:`, `fix:`, `art:`, `docs:`, `chore:`, `test:`.
+6. **Commit po každém dokončeném kroku** (ne až na konci dne), a po commitu `git push`.
+   Díky tomu jde kdykoli vrátit cokoli zpět.
+7. **Před riskantní změnou nová větev** (`git switch -c exp/<téma>`): velký refaktor,
+   změna generátoru používaného víc assety, úprava pipeline, pokusy, které mohou
+   rozbít hru. Hotové se mergne do `main`, nepovedené se zahodí.
 
 ## Nedělej
 
