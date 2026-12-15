@@ -58,14 +58,25 @@ Průzkum → Loot → Návrat domů → Barikády / výroba → Přežít noc �
 
 ## Hráč
 
-- Pohyb: chůze, sprint (stamina), plížení (tišší).
+- Pohyb: chůze, sprint (stamina), plížení (tišší). Sprint i plížení se drží
+  (Shift, Ctrl), plížení má přednost.
+- **Stamina** 100: sprint ubírá 25/s, obnova 15/s s prodlevou 1 s, po vyčerpání
+  se sprint zamkne, dokud stamina nevystoupá na 30. Plížení je náročné: ubírá
+  3/s, při něm se stamina neobnovuje a po vyčerpání se zamkne do 30 – hráč musí
+  střídat plížení a odpočinek (skrýš). Všechno jsou `@export` hodnoty k ladění.
+- **Hluk** se vysílá po jednotlivých krocích (`Events.noise_emitted`):
+  ve stoje 0 m, plížení 2 m (krok každých ~0,8 s), chůze 8 m (~0,55 s),
+  sprint 18 m (~0,32 s). V co-opu přibude hlas (viz Co-op).
 - Potřeby (pilot): hlad, žízeň, stamina, zdraví. Později: spánek, zranění, infekce.
 - Inventář: omezený slotový / váhový (rozhodne se v pilotu).
 
 ## Pohled a styl
 
 - Izometrická / top-down 3D kamera, low-poly, flat barvy z jedné palety.
-- Kamera se otáčí po 90° (Q / R) s plynulým přechodem, zoom kolečkem myši.
+- Kamera se otáčí po 90° (Q / R) s plynulým přechodem (~0,25 s), zoom kolečkem
+  myši. Pohyb sleduje aktuální (animované) natočení kamery, další krok se přijme
+  až po dokončení předchozího.
+- F3 zapíná debug: prstenec hluku při každém kroku a pruh staminy.
 - Zdi mezi kamerou a hráčem se proříznou výřezem (dithering shader) a patra
   nad hráčem se skryjí, aby hráč nikdy neztratil postavu z pohledu.
 - Viz [`art-style.md`](art-style.md).
@@ -85,6 +96,20 @@ Průzkum → Loot → Návrat domů → Barikády / výroba → Přežít noc �
 - Podrobnosti: [ADR 0003](decisions/0003-proceduralni-mesto-z-osm.md),
   [ADR 0004](decisions/0004-generovani-interioru.md).
 
+## Co-op (cíl verze 0.2.0)
+
+- Pilot (0.0.x → 0.1.0) je single-player, ale kód se píše co-op friendly: vstup
+  přes akce, hluk přes `Events`, hráč není globální singleton.
+- 0.2.0: **2 až 4 hráči**, autoritativní host (listen server) řídí zombie, zóny
+  a loot, klienti posílají vstup. Mapa se nesynchronizuje, každý ji vygeneruje
+  ze sdíleného seedu. Synchronizují se hráči, zombie, dveře, barikády a loot.
+- Připojení: ENet pro vývoj a LAN, **Steam networking** pro skutečné hraní.
+- **Hlasový chat** s push-to-talk (mikrofon se nezapne bez něj). Hlasitost určuje
+  poloměr hluku (orientačně šepot 3 m, řeč 10 m, křik 25 m).
+- Smrt: mrtvý hráč sleduje spoluhráče, bez oživení, hra končí, když zemřou všichni.
+- Podmínka: 0.2.0 se dělá, jen když playtest 0.1.0 řekne „pokračovat“.
+- Podrobnosti: [ADR 0006](decisions/0006-co-op.md).
+
 ## Co NEDĚLÁME (scope)
 
 - Žádný obří svět v pilotu – jeden výřez města o pevné velikosti (~400 × 400 m)
@@ -92,7 +117,7 @@ Průzkum → Loot → Návrat domů → Barikády / výroba → Přežít noc �
 - Žádná generativní AI na viditelné assety (ADR 0002). „Generované“ v tomto
   GDD znamená procedurální algoritmus se seedem, ne AI.
 - Žádné volné stavění od základů – jen barikády a úpravy existujících budov.
-- Žádný multiplayer (aspoň do 1.0).
+- Žádný multiplayer v pilotu. Co-op je cíl verze 0.2.0, ne až 1.0.
 - Žádné vozidla v pilotu.
 
 ## Pilot (0.0.x → 0.1.0) – na co odpovídá
