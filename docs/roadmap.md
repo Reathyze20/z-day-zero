@@ -15,7 +15,7 @@ a [ADR 0004](decisions/0004-generovani-interioru.md)).
 | Verze | Cíl | Hotovo, když |
 |---|---|---|
 | **0.0.1** | Kostra projektu | Hra se spustí, hráč chodí po greybox ulici, kamera ho sleduje, asset pipeline vyrobí panelák. Je to jen důkaz, že kostra funguje. ✅ |
-| 0.0.2 | Hráč | Stamina (sprint i plížení, zámky po vyčerpání), hluk po krocích (0 / 2 / 8 / 18 m), otáčení kamery po 90° (Q / R), F3 debug (prstenec hluku + pruh staminy). Testy `static func`: stamina, zámky, poloměr a interval hluku, krok kamery. Ručně: chůze / sprint / plížení jsou znatelně odlišné, žádné zaseknutí ani procházení zdí. Kód co-op friendly. |
+| 0.0.2 | Hráč | Stamina (sprint i plížení, zámky po vyčerpání), hluk po krocích (0 / 2 / 8 / 18 m), otáčení kamery po 90° (Q / R), F3 debug (prstenec hluku + pruh staminy). Testy `static func`: stamina, zámky, poloměr a interval hluku, krok kamery. Ručně: chůze / sprint / plížení jsou znatelně odlišné, žádné zaseknutí ani procházení zdí. Kód co-op friendly. ✅ |
 | 0.0.3 | Infikovaný | Jedna zombie na malé ručně postavené scéně: bloudí, slyší hluk, vidí v kuželu, sprintuje, ztrácí stopu. Debug zobrazení stavu. |
 | 0.0.4 | Procedurální město | Nástroj v `tools/` předzpracuje OSM data Dobříše. Seed vybere výřez ~400 × 400 m, hra z polygonů postaví exteriéry a ulice, výřez je rozdělený na zóny 2 × 2. Seed je vidět a jde zadat. Stejný seed = stejná mapa (test). |
 | 0.0.5 | Interiéry | Do každé budovy jde vstoupit. Obecná šablona (patra, pokoje, dveře, schody) generovaná z polygonu v Godotu, interiér vzniká jen v okolí hráče. Výřez zdí kolem hráče a skrytí pater nad ním. 60 FPS na středním HW. |

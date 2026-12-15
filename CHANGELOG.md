@@ -5,6 +5,8 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-15
+
 ### Město z reálných dat (příprava 0.0.4)
 - `tools/prepare_city.py` stáhne budovy z RÚIAN (ČÚZK, CC BY 4.0) kolem bodu a určí jejich typ;
   čistá logika `tools/city_classify.py` (`classify_building`, `merge_duplicates`, `footprint_metrics`) má 14 testů
@@ -56,7 +58,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
   OK / PŘEPRACOVAT a max 5 úprav; `/asset` ho volá ve smyčce max 3 kola.
 - `docs/references/` s README (pojmenování `<asset nebo kategorie>_<popis>.jpg`, jen interní podklad).
 
-### Přidáno (0.0.2 Hráč, čeká na ruční playtest)
+### Přidáno (0.0.2 Hráč)
 - Stamina (`scripts/player/stamina.gd`): sprint ubírá 25/s, plížení 3/s, obnova 15/s
   po prodlevě 1 s, zámek po vyčerpání do 30. 5 testů.
 - Hluk po krocích (`scripts/player/footsteps.gd`): poloměry 0 / 2 / 8 / 18 m,

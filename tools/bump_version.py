@@ -35,6 +35,7 @@ def next_version(current: str, part: str) -> str:
 
 
 def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
     current = VERSION_FILE.read_text(encoding="utf-8").strip()
