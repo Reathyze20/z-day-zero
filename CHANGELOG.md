@@ -14,6 +14,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ### Přidáno
 - ADR 0003 (procedurální město z OSM) a ADR 0004 (generování interiérů).
+- Plugin Godot AI 3.2.4 v `game/addons/godot_ai/` (MCP pro editor), viz ADR 0005.
 
 ### Opraveno
 - `tools/zdz_paths.py` najde Blender i v `C:\Program Files\Blender Foundation\`
