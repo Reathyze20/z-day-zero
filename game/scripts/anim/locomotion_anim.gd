@@ -1,0 +1,66 @@
+extends RefCounted
+## Výběr animačního klipu a tempa přehrávání podle skutečné vodorovné rychlosti postavy.
+## Čistá logika bez scény (viz docs/design/postavy.md, pravidla 13 a 14).
+
+const Stamina := preload("res://scripts/player/stamina.gd")
+
+## Referenční rychlosti klipů (m/s): při této rychlosti se klip přehrává tempem 1.
+## Musí odpovídat výchozím rychlostem v player.gd a zombie.gd (hlídá test).
+const REF_PLAYER_SNEAK: float = 1.6
+const REF_PLAYER_WALK: float = 3.5
+const REF_PLAYER_RUN: float = 6.5
+const REF_ZOMBIE_SHAMBLE: float = 2.2
+const REF_ZOMBIE_RUN: float = 6.0
+
+
+## Klip hráče: pod prahem `idle`, jinak podle režimu pohybu.
+static func clip_for_player(speed: float, mode: Stamina.Mode, idle_threshold: float) -> String:
+	if speed < idle_threshold:
+		return "idle"
+	match mode:
+		Stamina.Mode.SNEAK:
+			return "sneak"
+		Stamina.Mode.SPRINT:
+			return "run"
+		Stamina.Mode.WALK:
+			return "walk"
+	# Režim IDLE, ale postava ještě dojíždí: nejbližší je chůze.
+	return "walk"
+
+
+## Klip zombie jen podle rychlosti: `idle` / `shamble` / `run`.
+static func clip_for_zombie(speed: float, idle_threshold: float, run_threshold: float) -> String:
+	if speed < idle_threshold:
+		return "idle"
+	if speed < run_threshold:
+		return "shamble"
+	return "run"
+
+
+## Referenční rychlost klipu hráče (0 pro `idle`).
+static func ref_speed_player(clip: String) -> float:
+	match clip:
+		"sneak":
+			return REF_PLAYER_SNEAK
+		"walk":
+			return REF_PLAYER_WALK
+		"run":
+			return REF_PLAYER_RUN
+	return 0.0
+
+
+## Referenční rychlost klipu zombie (0 pro `idle`).
+static func ref_speed_zombie(clip: String) -> float:
+	match clip:
+		"shamble":
+			return REF_ZOMBIE_SHAMBLE
+		"run":
+			return REF_ZOMBIE_RUN
+	return 0.0
+
+
+## Tempo přehrávání = rychlost / referenční rychlost, ořezané. Při ref_speed <= 0 vrací 1.
+static func play_scale(speed: float, ref_speed: float, min_scale: float, max_scale: float) -> float:
+	if ref_speed <= 0.0:
+		return 1.0
+	return clampf(speed / ref_speed, min_scale, max_scale)

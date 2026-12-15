@@ -1,0 +1,66 @@
+extends "res://tests/test_case.gd"
+## Kontrola modelů postav (milník 0.0.3a). Dokud .glb neexistují (zástupné kapsle),
+## testy nic nehlídají a procházejí; po doručení modelů ověří načtení, klipy a kostru.
+
+const PLAYER_MODEL := "res://assets/models/postava_hrac.glb"
+const ZOMBIE_MODEL := "res://assets/models/zombie_zakladni.glb"
+const PLAYER_CLIPS: PackedStringArray = ["idle", "sneak", "walk", "run"]
+const ZOMBIE_CLIPS: PackedStringArray = ["idle", "shamble", "run"]
+
+
+func _load_model(path: String) -> Node3D:
+	if not ResourceLoader.exists(path):
+		return null
+	var scene := load(path) as PackedScene
+	assert_true(scene != null, "%s se nepodařilo načíst" % path)
+	return scene.instantiate() as Node3D if scene != null else null
+
+
+func _animation_player(model: Node3D) -> AnimationPlayer:
+	var found := model.find_children("*", "AnimationPlayer", true, false)
+	return found[0] as AnimationPlayer if not found.is_empty() else null
+
+
+func _check_clips(path: String, clips: PackedStringArray) -> void:
+	var model := _load_model(path)
+	if model == null:
+		return
+	var anim := _animation_player(model)
+	assert_true(anim != null, "%s: chybí AnimationPlayer" % path)
+	if anim != null:
+		for clip in clips:
+			assert_true(anim.has_animation(clip), "%s: chybí klip %s" % [path, clip])
+	model.free()
+
+
+func _bone_names(model: Node3D) -> PackedStringArray:
+	var result := PackedStringArray()
+	var found := model.find_children("*", "Skeleton3D", true, false)
+	if found.is_empty():
+		return result
+	var skeleton := found[0] as Skeleton3D
+	for i in skeleton.get_bone_count():
+		result.append(skeleton.get_bone_name(i))
+	result.sort()
+	return result
+
+
+func test_player_model_has_expected_clips() -> void:
+	_check_clips(PLAYER_MODEL, PLAYER_CLIPS)
+
+
+func test_zombie_model_has_expected_clips() -> void:
+	_check_clips(ZOMBIE_MODEL, ZOMBIE_CLIPS)
+
+
+func test_models_share_skeleton_bone_names() -> void:
+	var player := _load_model(PLAYER_MODEL)
+	var zombie := _load_model(ZOMBIE_MODEL)
+	if player != null and zombie != null:
+		var player_bones := _bone_names(player)
+		assert_true(not player_bones.is_empty(), "hráč nemá kostru")
+		assert_eq(_bone_names(zombie), player_bones, "kostry hráče a zombie se liší")
+	if player != null:
+		player.free()
+	if zombie != null:
+		zombie.free()

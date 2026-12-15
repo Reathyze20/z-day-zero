@@ -27,3 +27,18 @@
 - Očekávání: Po uvolnění má hráč realistickou šanci utéct (pravidlo 13: zombie přejde do SEARCH).
 - Skutečnost: Zombie po `tune_post_grab_daze` (1,5 s, není ve specifikaci) stojí na hráči (`last_known` = jeho pozice, `tune_sense_radius` 1,5 m) a chytí ho znovu: čítač chycení vzrostl na 11 za cca 30 s. Plížením (1,6 m/s) se za 1,5 s uteče jen 2,4 m, což je uvnitř blízkého smyslu. Pro režiséra k posouzení; k úvaze je odstrčení hráče/zombie při uvolnění, nebo delší daze. `tune_post_grab_daze` chybí ve specifikaci (tabulka sekce 4).
 - Závažnost: vadí
+
+## BUG-5: Varování GDScriptu v tuning_panel.gd:122 trvá (ternární operátor int/float)  [otevřený]
+- Verze / milník: 0.0.3a (VERSION 0.0.2)
+- Kroky: 1. Otevřít projekt v editoru, `logs_read source=editor`.
+- Očekávání: Bez varování (BUG-3 je označen jako opravený).
+- Skutečnost: `GDScript::reload: Values of the ternary operator are not mutually compatible` v `res://scenes/debug/tuning_panel.gd` řádek 122 (`int(v) if ... else v`). Zbytek BUG-3 (shadowing) se neobjevil.
+- Závažnost: kosmetika
+
+## BUG-6: Hráč a zombie se v 3/4 pohledu hůř rozlišují (stejné oblečení)  [upraveno v kole 2, čeká na ověření hrou]
+- Verze / milník: 0.0.3a
+- Kroky: 1. Spustit arénu, dojít k zombie na pár metrů, screenshot z výchozí kamery (s F3 i bez).
+- Očekávání: Spec sekce 6 bod 1/4: zombie poznatelná do 2 s a na 14 m od hráče.
+- Skutečnost: Oba mají šedou mikinu, džíny a tmavé vlasy; rozdíl je jen drobná zelená kůže (ruce, hlava) pár pixelů na screenshotu 1000 px. Na 14 m nelze z MCP screenshotu spolehlivě posoudit; k posouzení člověkem.
+- Závažnost: vadí (předběžně, ověřit hraním)
+- Poznámka producenta: po kole 2 má zombie zelenošedou mikinu, tmavší džíny, odkrytou zelenou šíji a temeno, velké dlaně a větší krev; nutno posoudit v kameře hry.

@@ -5,6 +5,12 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Postavy (0.0.3a, čeká na playtest)
+- Nové modely `postava_hrac` (456 trojúhelníků) a `zombie_zakladni` (652), ručně modelované generátory v Blenderu (ne AI), sdílená kostra 16 kostí, tuhý skinning; reference z `docs/references/` jsou jen podklad.
+- Animace smyček: hráč `idle`/`sneak`/`walk`/`run`, zombie `idle`/`shamble`/`run`; klip a tempo se vybírají podle skutečné rychlosti (`scripts/anim/locomotion_anim.gd`, testy). Kapsle zůstávají jako záloha bez modelu.
+- Nové laditelné hodnoty `tune_anim_*` a `tune_model_scale` (F1) na `PlayerVisual` / `ZombieVisual`.
+- Paleta rozšířena o barvy postav; `Builder` umí kostru, klipy a export animací.
+
 ### Infikovaný (0.0.3, čeká na playtest)
 - Zombie (`game/scenes/zombie/`, mozek `game/scripts/zombie/zombie_brain.gd` jako čisté `static func`): bloudí, slyší hluk
   (`Events.noise_emitted`, zeď ho tlumí, pozici zná tím hůř, čím je zdroj dál), vidí v kuželu (plížení dosah půlí),

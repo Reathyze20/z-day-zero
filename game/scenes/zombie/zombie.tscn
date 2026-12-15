@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scenes/zombie/zombie.gd" id="1_zombie"]
 [ext_resource type="Script" path="res://scenes/zombie/zombie_debug.gd" id="2_debug"]
+[ext_resource type="Script" path="res://scripts/anim/zombie_visual.gd" id="3_visual"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -39,3 +40,6 @@ surface_material_override/0 = SubResource("Mat_nose")
 
 [node name="Debug" type="Node3D" parent="."]
 script = ExtResource("2_debug")
+
+[node name="ZombieVisual" type="Node3D" parent="Visual"]
+script = ExtResource("3_visual")

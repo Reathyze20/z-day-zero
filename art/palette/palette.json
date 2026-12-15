@@ -39,6 +39,18 @@
     ["pastel_modra",     "#8fb3cc"],
     ["okr",              "#dcae5c"],
     ["losos",            "#d98e6c"],
-    ["sokl_tmavy",       "#56544f"]
+    ["sokl_tmavy",       "#56544f"],
+    ["mikina_seda",      "#a3a7ab"],
+    ["mikina_seda_tmava","#7b7f85"],
+    ["dziny_modre",      "#2f4560"],
+    ["dziny_obrub",      "#5f7f99"],
+    ["tenisky_seda",     "#6c7075"],
+    ["kuze_zombie",      "#80a56c"],
+    ["kuze_zombie_tmava","#5c7d55"],
+    ["mikina_hluboka",   "#5a5e64"],
+    ["kuze_svetla",      "#e6bf9f"],
+    ["mikina_zombie",    "#7f8878"],
+    ["mikina_zombie_tmava","#59614f"],
+    ["dziny_zombie",     "#24303a"]
   ]
 }

@@ -81,6 +81,67 @@ def check_validate_meta_rejects_door_outside_footprint():
     raise AssertionError("měla selhat: dveře mimo půdorys")
 
 
+def check_frustum_faces_point_away_from_center():
+    reset_scene()
+    b = Builder()
+    b.frustum((0, 0), 0, 1, (2, 2), (1, 1), "beton")
+    obj = b.to_object("jehlan")
+    assert len(obj.data.polygons) == 6
+    for poly in obj.data.polygons:
+        assert poly.normal.dot(Vector(poly.center) - Vector((0, 0, 0.5))) > 0
+
+
+def check_rotated_turns_only_inner_geometry():
+    reset_scene()
+    import math
+    b = Builder()
+    b.box((0, 0, 0.5), (1, 1, 1), "beton")
+    with b.rotated((0, 0, 0), "X", math.pi / 2):
+        b.box((0, 0, 1.0), (0.2, 0.2, 0.2), "beton")   # nahoře -> po otočení o 90° kolem X leží na -Y
+    obj = b.to_object("otoceny")
+    ys = [v.co.y for v in obj.data.vertices]
+    assert min(ys) < -0.9, min(ys)
+
+
+def check_rigged_parts_get_vertex_groups_and_armature_modifier():
+    import zdz_rig as rig
+    reset_scene()
+    b = Builder()
+    arm = rig.make_armature()
+    b.skeleton = arm
+    with b.part("pelvis"):
+        b.box((0, 0, 0.95), (0.3, 0.2, 0.2), "dziny_modre")
+    with b.part("head"):
+        b.box((0, 0, 1.65), (0.2, 0.2, 0.25), "kuze")
+    root = b.to_object("postava_test")
+    assert root.type == "ARMATURE" and len(root.data.bones) == len(rig.BONE_NAMES)
+    kids = {c.name: c for c in root.children}
+    assert set(kids) == {"mesh_pelvis", "mesh_head"}, sorted(kids)
+    for bone, mesh in (("pelvis", kids["mesh_pelvis"]), ("head", kids["mesh_head"])):
+        assert [g.name for g in mesh.vertex_groups] == [bone]
+        assert mesh.modifiers[0].type == "ARMATURE" and mesh.modifiers[0].object is root
+    try:
+        b2 = Builder()
+        b2.skeleton = rig.make_armature()
+        with b2.part("neexistuje"):
+            b2.box((0, 0, 0), (1, 1, 1), "beton")
+        b2.to_object("x")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("díl bez kosti musí selhat")
+
+
+def check_leg_ik_reaches_target():
+    import math
+    import zdz_rig as rig
+    for x, dz in ((0.0, 0.8), (0.3, 0.7), (-0.4, 0.7), (0.45, 0.6)):
+        thigh, shin = rig.leg_ik(x, dz)
+        ax = rig.THIGH_LEN * math.sin(thigh) + rig.SHIN_LEN * math.sin(thigh + shin)
+        az = rig.THIGH_LEN * math.cos(thigh) + rig.SHIN_LEN * math.cos(thigh + shin)
+        assert abs(ax - x) < 1e-6 and abs(az - dz) < 1e-6, (x, dz, ax, az)
+
+
 def main():
     failed = 0
     checks = [(n, f) for n, f in globals().items() if n.startswith("check_") and callable(f)]

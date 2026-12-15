@@ -23,7 +23,7 @@ from pathlib import Path
 
 import bpy  # bpy musí být první (pip balíček bpy zpřístupní bmesh až po něm)
 import bmesh  # noqa: E402
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 LIB_DIR = Path(__file__).resolve().parent
 ART_DIR = LIB_DIR.parent.parent
@@ -58,6 +58,10 @@ class Builder:
         self._parts: dict[str, tuple] = {}
         self._current = ""
         self._ensure_part("")
+        # Postavy: kostra (Armature objekt ze zdz_rig). Pak je každá `part` jedna kost.
+        self.skeleton = None
+        # Volitelný háček: nastaví pózu před renderem náhledu.
+        self.before_preview = None
 
     def _ensure_part(self, name: str):
         if name not in self._parts:
@@ -84,6 +88,16 @@ class Builder:
         finally:
             self._current = previous
 
+    @contextlib.contextmanager
+    def rotated(self, pivot, axis: str, angle: float):
+        """Vrcholy vytvořené uvnitř `with` se otočí kolem `pivot` o `angle` rad kolem osy
+        `axis` ("X", "Y", "Z"). Jde zanořovat. Slouží k nakloněným dílům (předklon, ruce)."""
+        bm = self.bm
+        start = len(bm.verts)
+        yield self
+        new = list(bm.verts)[start:]
+        bmesh.ops.rotate(bm, cent=Vector(pivot), matrix=Matrix.Rotation(angle, 3, axis), verts=new)
+
     # --- primitivy -------------------------------------------------------
     def box(self, center, size, color: str, skip: set[str] | frozenset = frozenset()):
         """Kvádr se středem `center` a rozměry `size` (x, y, z) v metrech."""
@@ -106,6 +120,19 @@ class Builder:
             if side not in skip:
                 self._face([v[k] for k in keys], color)
         return self
+
+    def frustum(self, center_xy, z0: float, z1: float, size0, size1, color: str,
+                offset1=(0.0, 0.0), skip: set[str] | frozenset = frozenset()):
+        """Komolý jehlan (zkosený kvádr): spodek z0 o rozměrech `size0` (x, y), vršek z1
+        o rozměrech `size1`, střed vršku posunutý o `offset1` (x, y). Postavy: trup, nohy."""
+        cx, cy = center_xy
+        pts = []
+        for z, (sx, sy), (ox, oy) in ((z0, size0, (0.0, 0.0)), (z1, size1, offset1)):
+            for kx, ky in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                pts.append((cx + ox + kx * sx / 2, cy + oy + ky * sy / 2, z))
+        faces = {"-z": (0, 1, 2, 3), "+z": (4, 5, 6, 7), "-y": (0, 1, 5, 4), "+x": (1, 2, 6, 5),
+                 "+y": (2, 3, 7, 6), "-x": (3, 0, 4, 7)}
+        return self.convex(pts, [f for side, f in faces.items() if side not in skip], color)
 
     def quad(self, corners, color: str):
         """Obdélník ze 4 rohů (proti směru hodinových ručiček při pohledu zepředu)."""
@@ -137,8 +164,10 @@ class Builder:
         """Bez částí vrátí jeden mesh. S částmi vrátí kořenový Empty `name`
         s dětmi (jedno dítě = jedna část; geometrie mimo `part` je `Body`)."""
         used = [n for n, (bm, _uv) in self._parts.items() if len(bm.faces)]
-        if used in ([], [""]):
+        if self.skeleton is None and used in ([], [""]):
             return self._mesh_object(name, self._parts[""][0])
+        if self.skeleton is not None:
+            return self._rigged_object(name, used)
         root = bpy.data.objects.new(name, None)
         bpy.context.scene.collection.objects.link(root)
         for part in used:
@@ -148,6 +177,26 @@ class Builder:
             if part not in used:
                 bm.free()
         return root
+
+    def _rigged_object(self, name: str, used: list[str]) -> bpy.types.Object:
+        """Tuhý skinning: díl `part` = mesh `part` se všemi vrcholy ve vertex group téže kosti
+        (váha 1) a s Armature modifikátorem. Mesh je dítětem kostry."""
+        arm = self.skeleton
+        arm.name = name
+        bones = set(arm.data.bones.keys())
+        for part in used:
+            if part not in bones:
+                raise ValueError(f"Díl '{part}' nemá kost. Kosti: {sorted(bones)}")
+            obj = self._mesh_object(f"mesh_{part}", self._parts[part][0])
+            obj.parent = arm
+            group = obj.vertex_groups.new(name=part)
+            group.add([v.index for v in obj.data.vertices], 1.0, "REPLACE")
+            mod = obj.modifiers.new("Armature", "ARMATURE")
+            mod.object = arm
+        for part, (bm, _uv) in self._parts.items():
+            if part not in used:
+                bm.free()
+        return arm
 
     def _mesh_object(self, name: str, bm) -> bpy.types.Object:
         mesh = bpy.data.meshes.new(name)
@@ -227,15 +276,24 @@ def reset_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def export_glb(path: Path):
+def export_glb(path: Path, animated: bool = False):
+    """Export do .glb. `animated=True` (postavy): kostra, skin a animační klipy z NLA stop
+    (jméno stopy = jméno klipu). Modifikátory se neaplikují (`export_apply` by u skinu
+    mohl zapéct pózu), geometrie je beze změn."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    bpy.ops.export_scene.gltf(
+    opts = dict(
         filepath=str(path),
         export_format="GLB",
         use_selection=False,
-        export_apply=True,
+        export_apply=not animated,
         export_yup=True,
     )
+    if animated:
+        opts.update(export_animations=True, export_animation_mode="NLA_TRACKS",
+                    export_skins=True, export_def_bones=False)
+    else:
+        opts.update(export_animations=False)
+    bpy.ops.export_scene.gltf(**opts)
 
 
 # Pohledy náhledu: název → směr kamery (od středu modelu) a typ projekce.
@@ -346,8 +404,12 @@ def run_generator(name: str, build, defaults: dict):
     lo, hi = world_bounds(meshes)
     dims = hi - lo
     tris = triangle_count(meshes)
-    export_glb(Path(args.out))
+    export_glb(Path(args.out), animated=builder.skeleton is not None)
     print(f"[zdz] {name}: {tris} trojúhelníků, {dims.x:.1f}×{dims.y:.1f}×{dims.z:.1f} m → {args.out}")
+    if builder.skeleton is not None:
+        arm = builder.skeleton
+        clips = ", ".join(f"{c} {arm['zdz_len_' + c]:.2f} s" for c in arm["zdz_clips"])
+        print(f"[zdz] kostra: {len(arm.data.bones)} kostí; klipy: {clips}")
     if builder.meta:
         builder.meta["asset"] = Path(args.out).stem
         validate_meta(builder.meta, [m.name for m in meshes])
@@ -355,5 +417,7 @@ def run_generator(name: str, build, defaults: dict):
         meta_path.write_text(json.dumps(builder.meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"[zdz] metadata → {meta_path}")
     if args.preview:
+        if builder.before_preview:
+            builder.before_preview()
         render_preview(obj, Path(args.preview))
         print(f"[zdz] náhled → {args.preview}")

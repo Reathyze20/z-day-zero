@@ -54,3 +54,14 @@ name = "rodinny_dum_f"
 generator = "rodinny_dum.py"
 params = { width = 9.5, depth = 8.0, floors = 1, attic = true, pitch = 36, roof = "gabled", ridge_axis = "x", dormer = true, garage = true, garage_width = 3.2, garage_door = false, shutters = "panel_cihlovy", wall = "bila", roof_color = "cihla_oranz" }
 
+# --- Postavy (docs/design/postavy.md, milník 0.0.3a): kostra + klipy v .glb ---
+
+[[asset]]
+name = "postava_hrac"
+generator = "postava_hrac.py"
+params = {}
+
+[[asset]]
+name = "zombie_zakladni"
+generator = "zombie_zakladni.py"
+params = {}
