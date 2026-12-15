@@ -5,6 +5,10 @@ argument-hint: <co za model, např. "popelnice zelená a modrá">
 
 Model: $ARGUMENTS
 
+Práci dělá role `tech-artist` (viz `.claude/agents/tech-artist.md`). Voláš-li `/asset` samostatně, jsi
+producent a postup níže odpovídá jeho krokům. V toku `/zadani` → `/postav` ho spouští `/postav`.
+Režisér schvaluje jen vzhled (náhled + verdikt), technické volby zapisuj do `docs/decisions/log.md`.
+
 1. Přečti `docs/art-style.md` (měřítko, rozpočet trojúhelníků, pojmenování) a `art/palette/palette.json`.
    Mrkni do `docs/references/`, jestli k modelu existují reference.
 2. Rozhodni: stačí nový záznam v `art/assets.toml` s parametry existujícího generátoru,
