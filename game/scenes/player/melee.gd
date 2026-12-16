@@ -590,13 +590,16 @@ func _finish_pickup(p: Dictionary) -> void:
 	_show_pickup_label(p)
 
 
-## Nápis „PŘEDMĚT · síla: slovo“ na `tune_pickup_label_time` s (pravidlo 90). Slovo podle poškození
+## Nápis „PŘEDMĚT · síla: slovo“ a nápadné vlastnosti na `tune_pickup_label_time` s (pravidla 90, 91). Slovo podle poškození
 ## do trupu vědomé zombie (bez únavy) a zdraví zombie ve scéně.
 func _show_pickup_label(p: Dictionary) -> void:
 	if held == null or held.data == null or tune_pickup_label_time <= 0.0 or _label == null:
 		return
-	var frac := Stats.strength_fraction(float(current_stats(p)["damage"]), _zombie_health())
-	_label.text = Stats.pickup_label(held.data.display_name, Stats.strength_word(frac, p))
+	var stats := current_stats(p).duplicate()
+	var frac := Stats.strength_fraction(float(stats["damage"]), _zombie_health())
+	# Křehkost (pravidlo 91) podle zbývající výdrže, ne plné.
+	stats["durability"] = held.durability_left(int(stats["durability"]))
+	_label.text = Stats.pickup_label(held.data.display_name, Stats.strength_word(frac, p), Stats.item_traits(stats))
 	_label_left = tune_pickup_label_time
 	Events.item_label_shown.emit(_player, _label.text)
 

@@ -262,3 +262,19 @@ func test_strength_word_follows_table() -> void:
 	assert_eq(Stats.strength_word(0.0, p), "skoro žádná")
 	assert_almost_eq(Stats.strength_fraction(10.0, 0.0), 0.0, 0.0001, "bez zdraví")
 	assert_eq(Stats.pickup_label("Kuchyňský nůž", "střední"), "KUCHYŇSKÝ NŮŽ · síla: střední")
+
+
+## Obrana 12.4, pravidlo 91 (P2): nejvýš dvě nápadné vlastnosti v pořadí přednosti, druhý řádek nápisu.
+func test_item_traits_priority_and_limit() -> void:
+	var plain := {"durability": 50, "stagger": 0.5, "hit_noise": 6.0, "knockback": 0.4, "reach": 1.2}
+	assert_eq(Stats.item_traits(plain), PackedStringArray(), "nic nápadného")
+	var all_traits := {"durability": 3, "stagger": 1.5, "hit_noise": 10.0, "knockback": 0.6, "reach": 1.5}
+	assert_eq(Stats.item_traits(all_traits), PackedStringArray(["křehké", "omráčí"]), "nejvýš dvě podle přednosti")
+	var quiet_long := {"durability": 50, "stagger": 0.5, "hit_noise": 4.0, "knockback": 0.4, "reach": 1.6}
+	assert_eq(Stats.item_traits(quiet_long), PackedStringArray(["tiché", "dlouhé"]))
+	var loud_push := {"durability": 4, "stagger": 1.4, "hit_noise": 12.0, "knockback": 0.7, "reach": 1.0}
+	assert_eq(Stats.item_traits(loud_push), PackedStringArray(["hlučné", "odhodí"]))
+	assert_eq(Stats.pickup_label("Pánev", "střední", PackedStringArray(["hlučné", "omráčí"])),
+		"PÁNEV · síla: střední\nhlučné, omráčí")
+	assert_eq(Stats.pickup_label("Pánev", "střední", PackedStringArray()), "PÁNEV · síla: střední")
+

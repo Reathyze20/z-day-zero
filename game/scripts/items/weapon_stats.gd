@@ -84,9 +84,41 @@ static func strength_word(frac: float, params: Dictionary) -> String:
 	return "skoro žádná"
 
 
-## Nápis po sebrání: „PÁČIDLO · síla: velká“.
-static func pickup_label(display_name: String, word: String) -> String:
-	return "%s · síla: %s" % [display_name.to_upper(), word]
+## Nápis po sebrání: „PÁČIDLO · síla: velká“, s vlastnostmi (pravidlo 91) na druhém řádku.
+static func pickup_label(display_name: String, word: String, traits: PackedStringArray = PackedStringArray()) -> String:
+	var text := "%s · síla: %s" % [display_name.to_upper(), word]
+	if not traits.is_empty():
+		text += "\n" + ", ".join(traits)
+	return text
+
+
+## Prahy nápadných vlastností předmětu (sekce 12.4, pravidlo 91; konstanty, ne `tune_*`).
+const TRAIT_FRAGILE_DURABILITY: int = 3
+const TRAIT_STUN_STAGGER: float = 1.5
+const TRAIT_LOUD_NOISE: float = 10.0
+const TRAIT_QUIET_NOISE: float = 4.0
+const TRAIT_PUSH_KNOCKBACK: float = 0.6
+const TRAIT_LONG_REACH: float = 1.5
+const TRAIT_MAX: int = 2
+
+
+## Nejvýš `TRAIT_MAX` nápadných vlastností ze statistik `compute` v pořadí přednosti (pravidlo 91):
+## křehké, omráčí, hlučné / tiché, odhodí, dlouhé.
+static func item_traits(stats: Dictionary) -> PackedStringArray:
+	var all := PackedStringArray()
+	if int(stats["durability"]) <= TRAIT_FRAGILE_DURABILITY:
+		all.append("křehké")
+	if float(stats["stagger"]) >= TRAIT_STUN_STAGGER:
+		all.append("omráčí")
+	if float(stats["hit_noise"]) >= TRAIT_LOUD_NOISE:
+		all.append("hlučné")
+	elif float(stats["hit_noise"]) <= TRAIT_QUIET_NOISE:
+		all.append("tiché")
+	if float(stats["knockback"]) >= TRAIT_PUSH_KNOCKBACK:
+		all.append("odhodí")
+	if float(stats["reach"]) >= TRAIT_LONG_REACH:
+		all.append("dlouhé")
+	return all.slice(0, TRAIT_MAX)
 
 
 ## Odhoz zásahem do trupu (sekce 12.2, pravidlo 79): `knockback_min` + (`knockback_max` − `knockback_min`)
