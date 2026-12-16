@@ -13,6 +13,11 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Devlog: `/devlog`, `docs/devlog/`, ve hře F12 (screenshot) a Shift+F12 (záznam snímků), `tools/capture.py gif`. 6 + 4 testy.
 - Specifikace 0.0.3c Proměna a útěk (`docs/design/promena_a_utek.md`): kousnutí, proměna do ~15 s. Plán úrovně umí body scénáře (`markers`).
 
+### Proměna a útěk (0.0.3c, čeká na playtest)
+- Soused (světle modrá kapsle na `t_soused`): když ho hráč vidí do 15 m (nebo po 60 s), přiběhne kousač, kousne ho a soused se za 15 s promění (šok 2 + křeče 9,5 + ztuhnutí 2,5 + vstání 1 s): záblesk, zežloutnutí, třesení, podřep, pád na zem, bílý záblesk. Pak se na jeho místě aktivuje zombie z arény a do 12 m rovnou honí.
+- Pokusy: `CAUGHT` / `ESCAPED` / `UNNOTICED`, měření (vzdálenost při kousnutí / ztuhnutí / proměně, viděl kousnutí, sledoval proměnu, utíkal předem). F3 ukazuje stav a odpočet nad sousedem, kružnici spouštěče, čáru k hráči a souhrn pokusů. F4 (`scenario_restart`, jen debug) = nový pokus. Hráč startuje na [8, 12].
+- 14 hodnot `tune_*` souseda v F1, preset `game/presets/default.json`; signály `neighbour_bitten`, `neighbour_state_changed`, `neighbour_turned`, `attempt_finished` v `Events`. `neighbour_brain.gd` + 16 testů.
+
 ### Postavy (0.0.3a, čeká na playtest)
 - Nové modely `postava_hrac` (456 trojúhelníků) a `zombie_zakladni` (652), ručně modelované generátory v Blenderu (ne AI), sdílená kostra 16 kostí, tuhý skinning; reference z `docs/references/` jsou jen podklad.
 - Animace smyček: hráč `idle`/`sneak`/`walk`/`run`, zombie `idle`/`shamble`/`run`; klip a tempo se vybírají podle skutečné rychlosti (`scripts/anim/locomotion_anim.gd`, testy). Kapsle zůstávají jako záloha bez modelu.
