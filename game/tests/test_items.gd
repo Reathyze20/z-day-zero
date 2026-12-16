@@ -1,0 +1,226 @@
+extends "res://tests/test_case.gd"
+## Předměty a bojové statistiky (0.0.3d, docs/design/obrana.md, sekce 4a, 4b a 5).
+
+const Stats := preload("res://scripts/items/weapon_stats.gd")
+const Item := preload("res://scripts/items/item_data.gd")
+
+
+func test_material_constants_match_table() -> void:
+	var steel := Stats.material_constants(Item.MaterialKind.STEEL)
+	assert_almost_eq(steel["hardness"], 1.0)
+	assert_almost_eq(steel["resonance"], 0.7)
+	assert_almost_eq(steel["brittleness"], 0.0)
+	var glass := Stats.material_constants(Item.MaterialKind.GLASS)
+	assert_almost_eq(glass["hardness"], 0.6)
+	assert_almost_eq(glass["resonance"], 0.8)
+	assert_almost_eq(glass["brittleness"], 0.95)
+	assert_almost_eq(Stats.material_constants(Item.MaterialKind.WOOD)["hardness"], 0.45)
+	assert_almost_eq(Stats.material_constants(Item.MaterialKind.CAST_IRON)["resonance"], 1.0)
+	assert_almost_eq(Stats.material_constants(Item.MaterialKind.PLASTIC)["brittleness"], 0.2)
+
+
+func test_length_is_longest_dimension() -> void:
+	var item: ItemData = Item.new()
+	item.size = Vector3(0.03, 0.03, 0.75)
+	assert_almost_eq(item.length(), 0.75)
+	item.size = Vector3(0.45, 0.9, 0.45)
+	assert_almost_eq(item.length(), 0.9)
+
+
+## Páčidlo s výchozími `tune_*` odpovídá tabulce v sekci 5 (zaokrouhlení na 0,01–0,1).
+func test_compute_crowbar_matches_spec_table() -> void:
+	var s := _stats(_crowbar())
+	assert_almost_eq(s["damage"], 47.2, 0.05, "poškození")
+	assert_almost_eq(s["reach"], 1.45, 0.005, "dosah")
+	assert_almost_eq(s["hit_time"], 0.37, 0.005, "čas do zásahu")
+	assert_almost_eq(s["cycle"], 1.02, 0.005, "cyklus")
+	assert_almost_eq(s["stamina"], 19.4, 0.05, "stamina")
+	assert_almost_eq(s["stagger"], 0.90, 0.005, "zapotácení")
+	assert_almost_eq(s["knockback"], 0.48, 0.005, "odhození")
+	assert_almost_eq(s["hit_noise"], 10.7, 0.05, "hluk zásahu")
+	assert_eq(s["durability"], 38, "výdrž")
+	assert_almost_eq(s["drop_noise"], 1.0 + 1.5 * 2.5 * 0.7, 0.001, "hluk upuštění")
+
+
+static func _crowbar() -> ItemData:
+	var item: ItemData = Item.new()
+	item.size = Vector3(0.03, 0.03, 0.75)
+	item.mass = 2.5
+	item.material = Item.MaterialKind.STEEL
+	item.sharpness = 0.3
+	item.face = 0.1
+	item.sturdiness = 1.0
+	return item
+
+
+## Výchozí parametry vzorců z uzlu `Melee` (výchozí `tune_*` ze specifikace).
+static func _params() -> Dictionary:
+	var melee: Node = preload("res://scenes/player/melee.gd").new()
+	var params: Dictionary = melee.call("params")
+	melee.free()
+	return params
+
+
+static func _stats(item: ItemData) -> Dictionary:
+	return Stats.compute(item, Stats.material_constants(item.material), _params())
+
+
+## Záznamy předmětů arény (sekce 5): fyzikální vlastnosti, jména a výchozí pole pro 0.0.6.
+func test_arena_item_records_have_spec_properties() -> void:
+	var items := _arena_items()
+	assert_eq(items.size(), 8, "8 předmětů")
+	var pan: ItemData = items["pan"]
+	assert_vec_almost_eq(pan.size, Vector3(0.28, 0.05, 0.45), 0.0001, "rozměry pánve")
+	assert_almost_eq(pan.mass, 1.8)
+	assert_eq(pan.material, Item.MaterialKind.CAST_IRON)
+	assert_almost_eq(pan.face, 1.0)
+	assert_almost_eq(pan.sturdiness, 0.95)
+	var knife: ItemData = items["knife"]
+	assert_almost_eq(knife.sharpness, 0.9)
+	assert_eq(knife.material, Item.MaterialKind.STEEL)
+	for id: StringName in items:
+		var item: ItemData = items[id]
+		assert_eq(item.id, id, "id odpovídá souboru")
+		assert_true(not item.display_name.is_empty() and not item.prompt_name.is_empty(), "jména %s" % id)
+		assert_eq(item.slots, 1, "výchozí slot %s" % id)
+		assert_true(item.nutrition == 0.0 and item.hydration == 0.0, "zbraň není jídlo %s" % id)
+
+
+## Id předmětů arény (soubory `res://data/items/<id>.tres`).
+const ARENA_ITEMS: Array[StringName] = [&"chair", &"bucket", &"bottle", &"lath", &"pan", &"knife", &"crowbar", &"hammer"]
+
+
+static func _arena_items() -> Dictionary:
+	var result := {}
+	for id in ARENA_ITEMS:
+		var item := load("res://data/items/%s.tres" % id) as ItemData
+		if item != null:
+			result[id] = item
+	return result
+
+
+## Židle: nejpomalejší cyklus a nejdražší stamina, poškození < 10, největší odhození,
+## rozbije se do 4 zásahů.
+func test_chair_is_slow_expensive_weak_pushes_and_breaks() -> void:
+	var all := _all_stats()
+	var chair: Dictionary = all["chair"]
+	assert_true(chair["damage"] < 10.0, "poškození %.1f" % chair["damage"])
+	assert_true(int(chair["durability"]) <= 4, "výdrž %d" % chair["durability"])
+	for id: StringName in all:
+		if id == &"chair":
+			continue
+		var s: Dictionary = all[id]
+		assert_true(chair["cycle"] > s["cycle"], "cyklus židle > %s" % id)
+		assert_true(chair["stamina"] > s["stamina"], "stamina židle > %s" % id)
+		assert_true(chair["knockback"] > s["knockback"], "odhození židle > %s" % id)
+
+
+## Statistiky všech předmětů arény s výchozími `tune_*`.
+static func _all_stats() -> Dictionary:
+	var result := {}
+	var items := _arena_items()
+	for id: StringName in items:
+		result[id] = _stats(items[id])
+	return result
+
+
+## Nůž: nejrychlejší cyklus, hluk zásahu ≤ 4 m a tišší než ostatní kovové věci,
+## dosah ≤ 1,0 m a kratší než páčidlo, lať i židle.
+func test_knife_is_fastest_quiet_and_short() -> void:
+	var all := _all_stats()
+	var items := _arena_items()
+	var knife: Dictionary = all["knife"]
+	assert_true(knife["hit_noise"] <= 4.0, "hluk %.1f" % knife["hit_noise"])
+	assert_true(knife["reach"] <= 1.0 + 0.0001, "dosah %.2f" % knife["reach"])
+	for id: StringName in [&"crowbar", &"lath", &"chair"]:
+		assert_true(knife["reach"] < all[id]["reach"], "dosah nože < %s" % id)
+	var metal := [Item.MaterialKind.STEEL, Item.MaterialKind.CAST_IRON]
+	for id: StringName in all:
+		if id == &"knife":
+			continue
+		assert_true(knife["cycle"] < all[id]["cycle"], "cyklus nože < %s" % id)
+		if (items[id] as ItemData).material in metal:
+			assert_true(knife["hit_noise"] < all[id]["hit_noise"], "nůž tišší než %s" % id)
+
+
+## Páčidlo: největší poškození, cyklus pomalejší než nůž, kladivo i pánev, výdrž ≥ 30.
+func test_crowbar_is_strongest_slower_and_durable() -> void:
+	var all := _all_stats()
+	var crowbar: Dictionary = all["crowbar"]
+	assert_true(int(crowbar["durability"]) >= 30, "výdrž %d" % crowbar["durability"])
+	for id: StringName in [&"knife", &"hammer", &"pan"]:
+		assert_true(crowbar["cycle"] > all[id]["cycle"], "cyklus páčidla > %s" % id)
+	for id: StringName in all:
+		if id != &"crowbar":
+			assert_true(crowbar["damage"] > all[id]["damage"], "poškození páčidla > %s" % id)
+
+
+## Pánev: nejhlasitější zásah a nejdelší zapotácení ze všech.
+func test_pan_is_loudest_and_staggers_longest() -> void:
+	var all := _all_stats()
+	var pan: Dictionary = all["pan"]
+	for id: StringName in all:
+		if id == &"pan":
+			continue
+		assert_true(pan["hit_noise"] > all[id]["hit_noise"], "pánev hlasitější než %s" % id)
+		assert_true(pan["stagger"] > all[id]["stagger"], "pánev zapotácí déle než %s" % id)
+
+
+## Lať: největší dosah. Láhev: výdrž 1. Kýbl: nejmenší poškození.
+func test_lath_reach_bottle_breaks_bucket_weakest() -> void:
+	var all := _all_stats()
+	assert_eq(all["bottle"]["durability"], 1, "láhev vydrží jeden zásah")
+	for id: StringName in all:
+		if id != &"lath":
+			assert_true(all["lath"]["reach"] > all[id]["reach"], "lať dosáhne dál než %s" % id)
+		if id != &"bucket":
+			assert_true(all["bucket"]["damage"] < all[id]["damage"], "kýbl slabší než %s" % id)
+
+
+func test_hits_to_kill_and_kill_time() -> void:
+	assert_eq(Stats.hits_to_kill(47.2, 100.0), 3)
+	assert_eq(Stats.hits_to_kill(50.0, 100.0), 2, "přesně na nulu")
+	assert_eq(Stats.hits_to_kill(0.0, 100.0), Stats.NEVER, "bez poškození nezabije")
+	# (zásahy − 1) × cyklus + čas do zásahu
+	assert_almost_eq(Stats.kill_time(3, 1.0, 0.4), 2.4)
+	assert_almost_eq(Stats.kill_time(1, 1.0, 0.4), 0.4)
+
+
+## Pilíř 2 (pravidla 30–32) pro všech 8 předmětů s výchozími `tune_*` hráče i zombie.
+func test_pillar_two_no_item_kills_fast() -> void:
+	var zombie: Node = preload("res://scenes/zombie/zombie.gd").new()
+	var health: float = zombie.get("tune_health")
+	var melee: Node = preload("res://scenes/player/melee.gd").new()
+	var unaware: float = melee.get("tune_unaware_damage")
+	zombie.free()
+	melee.free()
+	assert_almost_eq(health, 100.0, 0.0001, "výchozí zdraví zombie")
+	var all := _all_stats()
+	for id: StringName in all:
+		var s: Dictionary = all[id]
+		var hits := Stats.hits_to_kill(s["damage"], health)
+		assert_true(hits >= 3, "pravidlo 30: %s zabije na %d zásahů" % [id, hits])
+		assert_true(float(s["damage"]) * unaware < health, "pravidlo 31: %s zezadu %.1f" % [id, float(s["damage"]) * unaware])
+		var t := Stats.kill_time(hits, s["cycle"], s["hit_time"])
+		assert_true(t >= 2.0, "pravidlo 32: %s zabije za %.2f s" % [id, t])
+
+
+## Holé ruce = odstrčení s pevnými `tune_shove_*` (sekce 4 a tabulka v sekci 5).
+func test_shove_uses_fixed_values() -> void:
+	var s := Stats.shove(_params())
+	assert_almost_eq(s["damage"], 0.0)
+	assert_almost_eq(s["reach"], 1.1)
+	assert_almost_eq(s["hit_time"], 0.25, 0.0001, "nápřah + 0,05 s")
+	assert_almost_eq(s["cycle"], 0.8)
+	assert_almost_eq(s["stamina"], 10.0)
+	assert_almost_eq(s["stagger"], 0.6)
+	assert_almost_eq(s["knockback"], 1.2)
+	assert_almost_eq(s["hit_noise"], 3.0)
+
+
+## Upuštění těžké zvučné věci je hlasitější než lehké tiché (pravidlo 7).
+func test_drop_noise_grows_with_mass_and_resonance() -> void:
+	var all := _all_stats()
+	assert_true(all["chair"]["drop_noise"] > all["knife"]["drop_noise"], "židle > nůž")
+	assert_true(all["pan"]["drop_noise"] > all["bucket"]["drop_noise"], "pánev > kýbl")
+	assert_true(all["bucket"]["drop_noise"] >= 1.0, "aspoň 1 m")

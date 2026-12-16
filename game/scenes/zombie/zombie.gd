@@ -92,6 +92,11 @@ const LOOK_AROUND_FACTOR: float = 0.2
 @export_range(0.5, 5.0, 0.1) var tune_grab_duration: float = 2.0
 ## Po uvolnění hráče je zombie chvíli „omámená“ (nevidí), jinak by ho hned chytila znovu.
 @export_range(0.0, 4.0, 0.1) var tune_post_grab_daze: float = Brain.POST_GRAB_DAZE_DEFAULT
+# Obrana (0.0.3d, docs/design/obrana.md, pravidla 17–22).
+## Zdraví; neobnovuje se, F4 a aktivace ho vrátí na plné.
+@export_range(40.0, 250.0, 5.0) var tune_health: float = 100.0
+## Jak dlouho po konci zapotácení zombie další zásah nezastaví (s).
+@export_range(0.0, 2.0, 0.05) var tune_stagger_immunity: float = 0.8
 
 var state: Brain.State = Brain.State.WANDER
 ## Poslední známá pozice hráče (viděná nebo slyšená) a zda nějaká je.
