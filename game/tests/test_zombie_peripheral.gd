@@ -225,6 +225,25 @@ func test_alert_freeze_only_adds_to_look_back() -> void:
 			>= Peripheral.look_back_stand_time(0.0, 1.0, turn, look), "zaražení %s jen přidá" % f)
 
 
+## BUG-28, pravidlo 27: reakční doba středu během zaražení neběží (hlava se ke zdroji smí
+## otočit, ale `notice_progress` stojí). Mimo zaražení se chová jako dřív: roste, když vidí, jinak 0.
+func test_notice_step_holds_during_alert_freeze() -> void:
+	assert_almost_eq(Peripheral.notice_step(0.1, true, false, 0.05), 0.15, 0.0001, "vidí, roste")
+	assert_almost_eq(Peripheral.notice_step(0.1, false, false, 0.05), 0.0, 0.0001, "nevidí, nula")
+	assert_almost_eq(Peripheral.notice_step(0.1, true, true, 0.05), 0.1, 0.0001, "zaražení, stojí")
+	assert_almost_eq(Peripheral.notice_step(0.1, false, true, 0.05), 0.0, 0.0001, "zaražení, nevidí, nula")
+	# Simulace 60 Hz: hráč je ve středu od signálu. CHASE nejdřív po zaražení + reakci, ne dřív.
+	var freeze := 0.2
+	var notice := 0.35
+	var dt := 1.0 / 60.0
+	var progress := 0.0
+	var t := 0.0
+	while progress < notice:
+		progress = Peripheral.notice_step(progress, true, t < freeze, dt)
+		t += dt
+	assert_true(t >= freeze + notice - 0.0001, "CHASE za %s s ≥ %s s" % [t, freeze + notice])
+
+
 ## Pravidlo 9: dívání `look_time` se počítá až od chvíle, kdy je tělo natočené k místu (−1 = ještě
 ## se otáčí). Jednou natočená zombie dívání dokončí, i když se místo trochu posune.
 func test_look_back_step() -> void:
@@ -270,3 +289,4 @@ func test_alert_growl_is_not_noise() -> void:
 	events.disconnect("noise_emitted", _count_noise)
 	assert_eq(_noise_count, 0, "žádný noise_emitted")
 	voice.free()
+

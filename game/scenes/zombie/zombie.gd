@@ -492,10 +492,8 @@ func _physics_process(delta: float) -> void:
 	var heard := _pending_noise_valid
 	var tracked := _tick_track(target, delta)
 
-	if sees:
-		_notice_progress += delta
-	else:
-		_notice_progress = 0.0
+	# BUG-28: během zaražení reakce středu stojí (pravidlo 27, signál nezrychlí CHASE).
+	_notice_progress = Peripheral.notice_step(_notice_progress, sees, _alert_left > 0.0, delta)
 	if state == Brain.State.CHASE:
 		# Pravidlo 6 (zombie_honicka): stopa nuluje časovač ztráty jako slyšený hluk.
 		_lost_time = Brain.update_lose_timer(_lost_time, sees, heard or tracked, delta)
