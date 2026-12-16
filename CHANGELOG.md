@@ -13,6 +13,13 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Devlog: `/devlog`, `docs/devlog/`, ve hře F12 (screenshot) a Shift+F12 (záznam snímků), `tools/capture.py gif`. 6 + 4 testy.
 - Specifikace 0.0.3c Proměna a útěk (`docs/design/promena_a_utek.md`): kousnutí, proměna do ~15 s. Plán úrovně umí body scénáře (`markers`).
 
+### Obrana (0.0.3d, čeká na playtest)
+- Na aréně leží 8 předmětů (židle, kbelík, láhev, lať, pánev, nůž, páčidlo, kladivo), greybox kvádry a válce v barvě materiálu. `E` sebere / vymění (nad předmětem popisek „E: vzít …“), `G` položí k nohám (hluk podle hmotnosti a materiálu), levé tlačítko myši = úder ve směru natočení, s prázdnýma rukama odstrčení.
+- Předmět je datový záznam `ItemData` (`game/data/items/*.tres`) se šesti fyzikálními čísly; poškození, dosah, čas do zásahu, cyklus, stamina, zapotácení, odhoz, hluk zásahu, výdrž a hluk upuštění se počítají vzorcem (`weapon_stats.gd`). Páčidlo zabije na 3 rány, kladivo na 5, nůž na 6, ostatní zombii jen zdrží.
+- Úder stojí staminu (bez ní je unavený: slabší a pomalejší), během cyklu je hráč pomalejší. Zásah nic netušící zombie má dvojnásobné poškození. Zásah zombii zapotácí a odhodí, pak je 0,8 s odolná a jde rovnou po hráči. Zombie se zdravím 0 si lehne a zešedne. Předmět se opotřebí, na 25 % výdrže zčervená, pak se rozbije (hluk).
+- Pokus má nový výsledek `KILLED` a měření boje (bojoval, údery, zásahy, předměty, rozbito, největší hluk, „úder a útěk“); F4 vrací předměty, prázdné ruce a plné zdraví zombie. F3: statistiky drženého předmětu, kužel úderu, pruh zdraví a odpočet zapotácení nad zombií.
+- 34 hodnot `tune_*` na uzlu `Player/Melee` a `tune_health`, `tune_stagger_immunity` na zombie (F1). Nové akce `attack` (LMB) a `drop` (G), signály `zombie_hit`, `zombie_killed`, `item_picked`, `item_dropped`, `item_broken`, `melee_swing`. Pilíř 2 hlídají testy (žádný předmět nezabije pod 3 zásahy, jednou ranou ani zezadu, nejrychlejší zabití ≥ 2 s). 29 nových testů.
+
 ### Procházení zombie (0.0.3b, čeká na playtest)
 - Zombie bez podnětu chodí po aréně mezi 16 body zájmu (průchody, otvory, kouty, volná místa; skupina `wander_poi`), vybírá je váženým losem (průchody ×2, krátkodobá paměť 8 míst, drží se domova do 20 m, občas se vrátí). Trasa nezávisí na poloze hráče. Bez bodů zájmu chodí po náhodných bodech v kruhu jako dřív.
 - Každý úsek má jiné tempo (1,0 m/s ±30 %, nejvýš 1,3 < 2,2 šetření), plynulý rozjezd a zastavení, zpomalení před cílem, zaoblené rohy, u ostré zatáčky se nejdřív otočí na místě. Občas zastaví uprostřed cesty.
