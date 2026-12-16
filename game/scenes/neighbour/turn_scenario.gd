@@ -52,6 +52,7 @@ func _ready() -> void:
 	Events.melee_swing_interrupted.connect(_on_melee_swing_interrupted)
 	Events.item_broken.connect(_on_item_broken)
 	_begin_attempt()
+	Events.attempt_started.emit(attempt_index, false)
 	if OS.is_debug_build():
 		_build_ui()
 		_set_enabled(false)
@@ -119,6 +120,7 @@ func restart(quick: bool = false) -> void:
 		current["quick"] = true
 		_turned = true
 		print("[pokus %d] rychlý reset do boje" % attempt_index)
+	Events.attempt_started.emit(attempt_index, quick)
 
 
 func summary_text() -> String:

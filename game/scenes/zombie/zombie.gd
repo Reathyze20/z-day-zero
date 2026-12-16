@@ -131,6 +131,8 @@ var facing_yaw: float = 0.0
 var last_noise_pos: Vector3 = Vector3.ZERO
 var last_noise_radius: float = 0.0
 var last_noise_age: float = INF
+## Vidí v posledním kroku nějakého hráče (záznam pokusů, F3)?
+var sees_target: bool = false
 
 ## Proměna souseda (0.0.3c): zombie dovstávala po `activate()`. Soused podle toho rozhodne,
 ## jestli rovnou honí (`start_chase`). Lokální signál, posluchač je jen ten, kdo aktivoval.
@@ -301,6 +303,7 @@ func _physics_process(delta: float) -> void:
 	if _daze_left > 0.0:
 		target = null
 	var sees: bool = target != null
+	sees_target = sees
 	var heard := _pending_noise_valid
 
 	if sees:
@@ -470,6 +473,8 @@ func _update_investigate_target(noise: Vector3) -> void:
 func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D) -> void:
 	state = next
 	_apply_color()
+	if next != previous:
+		Events.zombie_state_changed.emit(self, previous, next)
 	if previous == Brain.State.WANDER and next != Brain.State.WANDER:
 		# BUG-9: vyrušení čekající na další snímek i zvýhodnění směru k hluku patří jen k procházení.
 		_glance_requested = false
@@ -1051,6 +1056,21 @@ func _apply_color() -> void:
 	_material.albedo_color = Brain.STATE_COLORS[state]
 
 
+## Záznam pokusů: jak dlouho v CHASE nevidí hráče (s).
+func lost_time() -> float:
+	return _lost_time
+
+
+## Záznam pokusů: zbývající čas rozhlížení v SEARCH (s); 0 = ještě jde k poslednímu místu nebo jiný stav.
+func search_time_left() -> float:
+	return _search_time_left if state == Brain.State.SEARCH and _search_looking else 0.0
+
+
+## Záznam pokusů: kam právě jde (cíl pohybu), nebo null.
+func move_target() -> Variant:
+	return _target_pos if _has_target else null
+
+
 ## Časovač pro debug: reakce / ztráta stopy / hledání (jinak 0).
 func debug_timer() -> float:
 	match state:
@@ -1164,8 +1184,12 @@ func _finish_rise() -> void:
 
 ## Čistý start mozku po probuzení: WANDER kolem `_home`, žádné staré stopy, hluky ani časovače.
 func _reset_brain() -> void:
+	var previous := state
 	state = Brain.State.WANDER
+	sees_target = false
 	_apply_color()
+	if previous != state:
+		Events.zombie_state_changed.emit(self, previous, state)
 	last_known = Vector3.ZERO
 	has_last_known = false
 	last_dir = Vector3.ZERO

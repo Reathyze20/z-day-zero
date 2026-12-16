@@ -30,6 +30,18 @@ signal neighbour_turned(neighbour: Node3D, zombie: Node3D)
 @warning_ignore("unused_signal")
 signal attempt_finished(index: int, outcome: int)
 
+## Začal pokus scénáře proměny (start scény, F4, Shift+F4 = `quick`). Záznam pokusů (RunRecorder).
+@warning_ignore("unused_signal")
+signal attempt_started(index: int, quick: bool)
+
+## Zombie přešla do jiného stavu automatu (ZombieBrain.State). Záznam pokusů (RunRecorder).
+@warning_ignore("unused_signal")
+signal zombie_state_changed(zombie: Node3D, old_state: int, new_state: int)
+
+## Hráč uložil poznámku z hraní (F2). Záznam pokusů (RunRecorder) ji vloží mezi vzorky.
+@warning_ignore("unused_signal")
+signal playtest_note_added(text: String)
+
 # --- Obrana (0.0.3d, docs/design/obrana.md) ---
 
 ## Hráč zasáhl zombii úderem nebo odstrčením. `hit` (HitInfo) nese poškození (už s bonusem
