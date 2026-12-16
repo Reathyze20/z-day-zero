@@ -14,6 +14,8 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Specifikace 0.0.3c Proměna a útěk (`docs/design/promena_a_utek.md`): kousnutí, proměna do ~15 s. Plán úrovně umí body scénáře (`markers`).
 - CI hlídá i pracovní větve `exp/**` a instaluje Pillow pro test `tools/capture.py` (CI na `main` kvůli němu padalo).
 - Agent `gameplay-programmer` si API Godotu ověřuje v běžícím editoru (`mcp__godot-ai__api_manage`), nepíše ho z paměti.
+- Scénáře pro hraní (F6, jen debug build): menu s 5 situacemi (od začátku, kousač vybíhá, proměna za 3 s, zombie vstává u hráče, zombie bloudí). Číslo nebo klik spustí nový pokus rovnou v situaci, F4 ji opakuje. `scripts/debug/scenarios.gd`, `NeighbourBrain.path_to`, 7 testů.
+- Kouřový test `tools/smoke_test.py`: hlavní scéna bez okna, F6 a výběr klávesou, pak všechny scénáře po 3 s; selže na pádu, chybě v logu nebo nedoběhnutí. Běží v `run_tests.py`, tedy před commitem i v CI. 3 testy čtení logu.
 
 ### Procházení zombie (0.0.3b, čeká na playtest)
 - Zombie bez podnětu chodí po aréně mezi 16 body zájmu (průchody, otvory, kouty, volná místa; skupina `wander_poi`), vybírá je váženým losem (průchody ×2, krátkodobá paměť 8 míst, drží se domova do 20 m, občas se vrátí). Trasa nezávisí na poloze hráče. Bez bodů zájmu chodí po náhodných bodech v kruhu jako dřív.

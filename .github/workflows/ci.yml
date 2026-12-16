@@ -37,7 +37,8 @@ jobs:
           v=$(cat VERSION | tr -d '[:space:]')
           grep -q "config/version=\"$v\"" game/project.godot || { echo "VERSION ($v) neodpovídá project.godot"; exit 1; }
 
-      - name: Testy
+      # Testy Godotu, kouřový test hry (hlavní scéna a scénáře F6 bez okna) a testy nástrojů.
+      - name: Testy a kouřový test
         run: python tools/run_tests.py
 
   assets:

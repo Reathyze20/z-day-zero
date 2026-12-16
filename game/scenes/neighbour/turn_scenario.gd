@@ -10,6 +10,7 @@ const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieBrain := preload("res://scripts/zombie/zombie_brain.gd")
 const NeighbourScript := preload("res://scenes/neighbour/neighbour.gd")
 const ZombieScript := preload("res://scenes/zombie/zombie.gd")
+const ScenarioMenu := preload("res://scenes/debug/scenario_menu.gd")
 
 ## O kolik metrů se hráč během krmení a křečí vzdálí, aby to bylo „utíkal předem“ (pravidlo 19).
 const FLED_THRESHOLD: float = 3.0
@@ -41,6 +42,8 @@ var _feed_min_dist: float = INF
 var _enabled: bool = false
 var _layer: CanvasLayer
 var _label: Label
+## Menu scénářů F6 (jen debug build); F4 přes něj opakuje zvolený scénář.
+var _menu: ScenarioMenu
 
 
 func _ready() -> void:
@@ -54,13 +57,20 @@ func _ready() -> void:
 	if OS.is_debug_build():
 		_build_ui()
 		_set_enabled(false)
+		_menu = ScenarioMenu.new()
+		_menu.name = "ScenarioMenu"
+		_menu.turn_scenario = self
+		add_child(_menu)
 	else:
 		set_process_unhandled_input(false)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("scenario_restart"):
-		restart()
+		if _menu != null:
+			_menu.replay()
+		else:
+			restart()
 	elif event.is_action_pressed("debug_overlay"):
 		_set_enabled(not _enabled)
 
@@ -132,7 +142,7 @@ func restart() -> void:
 func summary_text() -> String:
 	var lines: PackedStringArray = []
 	var status: String = "běží" if outcome == Brain.Outcome.RUNNING else Brain.Outcome.keys()[outcome]
-	lines.append("Pokus %d: %s   (F4 = nový pokus)" % [attempt_index, status])
+	lines.append("Pokus %d: %s   (F4 = nový pokus, F6 = scénáře)" % [attempt_index, status])
 	if current.has("dist_bite"):
 		lines.append("  kousnutí %s m%s" % [_num(current["dist_bite"]), ", viděl" if current["saw_bite"] else ""])
 	if _bitten:
@@ -251,8 +261,9 @@ func _finish(result: Brain.Outcome) -> void:
 	attempts.append(current.duplicate())
 	Events.attempt_finished.emit(attempt_index, result)
 	var cause := int(current.get("disturb_cause", -1))
-	print("[pokus %d] %s za %s s od proměny | kousnutí %s m (viděl %s), kousač %s, nejblíž %s m (proplížil %s), ztuhnutí %s m (utíkal %s), proměna %s m (sledoval %s)" % [
-		attempt_index, Brain.Outcome.keys()[result], _num(float(current["time_to_outcome"])),
+	print("[pokus %d%s] %s za %s s od proměny | kousnutí %s m (viděl %s), kousač %s, nejblíž %s m (proplížil %s), ztuhnutí %s m (utíkal %s), proměna %s m (sledoval %s)" % [
+		attempt_index, ", scénář %s" % current["scenario"] if current.has("scenario") else "",
+		Brain.Outcome.keys()[result], _num(float(current["time_to_outcome"])),
 		_num(current.get("dist_bite", INF)), current.get("saw_bite", false),
 		"vyrušen (%s)" % DISTURB_NAMES[cause] if cause >= 0 else "nevyrušen",
 		_num(_feed_min_dist), current["sneaked"],

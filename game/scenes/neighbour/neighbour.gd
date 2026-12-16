@@ -133,6 +133,25 @@ func reset() -> void:
 	_reset_self()
 
 
+## Scénář F6: kousač vyběhne hned, bez čekání na hráče v dohledu.
+func trigger_now() -> void:
+	if state == Brain.State.HEALTHY and not _triggered:
+		_spawn_biter()
+
+
+## Scénář F6: soused skočí rovnou do fáze `target` (bez kousače) a z ní zbývá `time_left` s.
+## Projde všemi fázemi po cestě, takže `Events` a měření pokusu dostanou stejné události.
+func skip_to(target: Brain.State, time_left: float) -> void:
+	if state != Brain.State.HEALTHY:
+		return
+	_triggered = true
+	for s in Brain.path_to(target):
+		_enter_state(s)
+	if target != Brain.State.TURNED:
+		state_time_left = time_left
+	_update_visual()
+
+
 ## Nejbližší hráč ze skupiny `player` (co-op), nebo null.
 func nearest_player() -> Node3D:
 	var best: Node3D = null

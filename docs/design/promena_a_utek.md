@@ -63,7 +63,7 @@ Soused je kapsle neutrální světle modré barvy (jiná než hráč a zombie). 
     - `CAUGHT`: **kterákoli** zombie (kousač po vyrušení, nebo zombie z proměny) chytila hráče po kousnutí,
     - `ESCAPED`: aspoň jedna zombie byla v `CHASE` a pak se všechny aktivní zombie vrátily do `WANDER` (stopa zlomena),
     - `UNNOTICED`: od proměny uplynulo `tune_unnoticed_timeout` s a žádná zombie nebyla ani jednou v `CHASE`.
-17. Reset pokusu (klávesa `scenario_restart`, F4, jen debug build, přidat do `InputActions.ACTIONS`; funguje kdykoli, i uprostřed pokusu) vrátí souseda do `HEALTHY` na `t_soused`, deaktivuje `Zombie` i `Biter`, hráče přesune na start [8, 12], doplní mu staminu a ukončí případné chycení. Pokus ukončený resetem uprostřed se do statistiky nepočítá.
+17. Reset pokusu (klávesa `scenario_restart`, F4, jen debug build, přidat do `InputActions.ACTIONS`; funguje kdykoli, i uprostřed pokusu) vrátí souseda do `HEALTHY` na `t_soused`, deaktivuje `Zombie` i `Biter`, hráče přesune na start [8, 12], doplní mu staminu a ukončí případné chycení. Pokus ukončený resetem uprostřed se do statistiky nepočítá. *(Doplněno 2026-12-16: po výběru scénáře přes F6 vrací F4 do zvoleného scénáře; scénář 1 je tento běžný start. Viz log rozhodnutí.)*
 18. Hra pokus **nerestartuje sama**. Po výsledku zůstane scéna běžet a F3 ukáže výsledek, dokud hráč neresetuje.
 
 ### Měření (pro verdikt)

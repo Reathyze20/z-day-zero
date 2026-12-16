@@ -52,6 +52,15 @@ static func next_state(state: State, inputs: Dictionary) -> Dictionary:
 	return {"state": next, "changed": next != state}
 
 
+## Fáze, kterými soused projde od kousnutí až do `target` včetně (scénáře F6 skáčou do fáze
+## přes všechny mezi, aby měření pokusu dostalo stejné události jako při hraní). Zdravý = nic.
+static func path_to(target: State) -> Array[State]:
+	var result: Array[State] = []
+	for s in range(State.BITTEN, int(target) + 1):
+		result.append(s as State)
+	return result
+
+
 ## Spustí se kousnutí? (a) hráč je do `radius` m, mezi ním a sousedem není zeď a soused
 ## je v záběru kamery (`in_view`, BUG-7: kousnutí nikdy mimo obraz), nebo (b) od startu
 ## pokusu uplynulo `delay` s (pojistka, hráč u kousnutí být nemusí).

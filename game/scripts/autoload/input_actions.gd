@@ -17,6 +17,8 @@ const ACTIONS: Dictionary = {
 	"debug_overlay": [KEY_F3],
 	# Reset pokusu scénáře proměny (0.0.3c), funguje jen v debug buildu.
 	"scenario_restart": [KEY_F4],
+	# Menu scénářů pro hraní (skok rovnou do situace), jen debug build.
+	"debug_scenarios": [KEY_F6],
 	"debug_capture": [KEY_F12],
 }
 

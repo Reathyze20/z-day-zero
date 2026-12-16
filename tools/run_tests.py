@@ -1,4 +1,4 @@
-"""Spustí headless testy Godotu (game/tests/test_*.gd), testy nástrojů (tools/tests/test_*.py)
+"""Spustí headless testy Godotu (game/tests/test_*.gd), kouřový test hry (tools/smoke_test.py), testy nástrojů (tools/tests/test_*.py)
 a kontroly knihovny generátorů (art/blender/tests/check_*.py) v Blenderu.
 
 Použití: python tools/run_tests.py
@@ -9,6 +9,7 @@ from __future__ import annotations
 import subprocess
 import sys
 
+import smoke_test
 from zdz_paths import ART, GAME, ROOT, blender, godot
 
 
@@ -25,6 +26,10 @@ def main() -> None:
     if "SCRIPT ERROR" in proc.stdout + proc.stderr:
         print("[zdz-test] V logu je SCRIPT ERROR, testy se berou jako selhané", file=sys.stderr)
         code = code or 1
+
+    # Kouřový test: hlavní scéna naběhne bez okna a projede scénáře F6 bez chyby v logu.
+    smoke = smoke_test.run()
+    code = code or smoke
 
     # Testy nástrojů v Pythonu (např. klasifikace budov pro město z OSM/RÚIAN).
     tools_tests = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tools" / "tests"), "-p", "test_*.py"])
