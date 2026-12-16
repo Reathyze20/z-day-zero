@@ -92,3 +92,16 @@ signal zombie_lunge_started(zombie: Node3D)
 ## Úder zrušilo chycení dřív, než nastal zásah (BUG-22); `melee_swing` pro něj nepřijde.
 @warning_ignore("unused_signal")
 signal melee_swing_interrupted(player: Node3D, item: Node3D)
+
+# --- Periferní vidění (docs/design/periferni_videni.md) ---
+
+## Zombie periferií zahlédla pohyb hráče (pravidlo 25): úhel od směru pohledu (stupně), vzdálenost
+## (m), vodorovná rychlost hráče (m/s) a zda se plížil. Záznam pokusů, F3.
+@warning_ignore("unused_signal")
+signal zombie_glimpsed(zombie: Node3D, player: Node3D, angle_deg: float, distance: float, speed: float,
+	sneaking: bool)
+
+## Zombie dala najevo, že něco zaslechla nebo zahlédla (signál pozornosti, 3F, pravidlo 30).
+## `source` = &"noise" | &"glimpse" | &"glance", `at` = kam se otáčí.
+@warning_ignore("unused_signal")
+signal zombie_alerted(zombie: Node3D, source: StringName, at: Vector3)

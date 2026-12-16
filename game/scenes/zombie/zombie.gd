@@ -10,6 +10,8 @@ const Wander := preload("res://scripts/zombie/wander_logic.gd")
 const Melee := preload("res://scripts/player/melee_logic.gd")
 const Hunt := preload("res://scripts/zombie/hunt_logic.gd")
 const Feel := preload("res://scripts/player/hit_feel_logic.gd")
+const Peripheral := preload("res://scripts/zombie/peripheral_logic.gd")
+const Voice := preload("res://scenes/zombie/zombie_voice.gd")
 
 ## Podstavy procházení (0.0.3b) uvnitř WANDER; automat `next_state` je nezná.
 ## BACK není samostatný podstav: je to WALK na úseku zpět na předchozí POI.
@@ -56,6 +58,15 @@ const SENSE_HEIGHT: float = 1.0
 const TRACK_SAMPLE: float = 0.1
 ## Konec cesty k hráči smí ležet nejvýš tolik od něj, jinak cesta „neexistuje“ (stopa končí), m.
 const TRACK_REACH_TOLERANCE: float = 1.0
+# Periferní vidění a signál pozornosti (periferni_videni.md, pravidla 9, 24 a 28).
+## Ohlédnutí: tělo je natočené k místu, když se liší o méně (stupně), pak se dívá `look_time`.
+const LOOK_BACK_REACHED_DEG: float = 8.0
+## Jak dlouho F3 ukazuje čáru ke zahlédnutému místu, s.
+const GLIMPSE_LINE_TIME: float = 1.0
+## Náklon kapsle bez kosti hlavy ke zdroji při zaražení, rad.
+const ALERT_LEAN: float = 0.1
+## Výška hlasu (zachrčení) nad zemí, m.
+const VOICE_HEIGHT: float = 1.6
 ## Předpověď za zdí se zkrátí na tolik před zeď, m.
 const PREDICT_WALL_MARGIN: float = 0.3
 ## Bod hledání se přichytí na navmesh; když se posune víc, neplatí (navmesh tam není), m.
@@ -279,6 +290,30 @@ var _flinch_t: float = INF
 ## Natočení hlavy vůči tělu (rad); směr pohledu = `view_yaw()` (pravidlo 18).
 var head_yaw: float = 0.0
 
+# --- Periferní vidění (periferni_videni.md, pravidla 6–18) ---
+## Měřiče zahlédnutí (s) podle `instance_id` hráče (co-op: každý hráč zvlášť).
+var _glimpse_meters: Dictionary = {}
+## Zahlédnutí v tomto snímku čeká na mozek jako hluk (pravidlo 8).
+var _glimpse_pending: bool = false
+## Poslední zahlédnuté místo (přesně, bez chyby sluchu) a kolik s ho ještě ukazuje F3.
+var last_glimpse_pos: Vector3 = Vector3.ZERO
+var _glimpse_line_left: float = 0.0
+## Ohlédnutí (podstav INVESTIGATE, pravidlo 9): kam, a jak dlouho se už dívá (−1 = otáčí se).
+var _look_back: bool = false
+var _look_back_pos: Vector3 = Vector3.ZERO
+var _look_back_held: float = -1.0
+# --- Signál pozornosti (3F, pravidla 26–30) ---
+## Zbývající zaražení (s), kam se škubne hlava, s od posledního signálu a náklon kapsle (x, z).
+var _alert_left: float = 0.0
+var _alert_pos: Vector3 = Vector3.ZERO
+var _since_alert: float = INF
+var _alert_lean: Vector2 = Vector2.ZERO
+var _voice: Voice = null
+## Jen pro řidiče bota (P6, sekce 9), ne `tune_*`: `debug_hold` = WANDER bez chůze, pauz, pohledů
+## a GLANCE (končí odchodem z WANDER), `debug_deaf` = neslyší hluk.
+var debug_hold: bool = false
+var debug_deaf: bool = false
+
 # --- Honička (0.0.3d, zombie_honicka.md, pravidla 1–8) ---
 ## Hráč, kterého zombie naposledy viděla v CHASE; stopa platí jen pro něj (co-op).
 var _track_target: Node3D = null
@@ -399,6 +434,10 @@ func _ready() -> void:
 	_apply_color()
 	_start_wander_pause()
 	Events.noise_emitted.connect(_on_noise)
+	_voice = Voice.new()
+	_voice.name = "Voice"
+	_voice.position = Vector3(0.0, VOICE_HEIGHT, 0.0)
+	add_child(_voice)
 	_collision_layer_on = collision_layer
 	_collision_mask_on = collision_mask
 	health = tune_health
@@ -438,12 +477,16 @@ func _physics_process(delta: float) -> void:
 	_bias_left = maxf(_bias_left - delta, 0.0)
 	_since_side_flip += delta
 	_state_time += delta
+	_since_alert += delta
+	_glimpse_line_left = maxf(_glimpse_line_left - delta, 0.0)
 
 	var players := _player_nodes()
 	var sight := _sense_players(players)
 	var target: Node3D = sight["target"]
 	if _daze_left > 0.0:
 		target = null
+	# Periferie (pravidlo 8): zahlédnutí je podnět jako hluk, proto před `heard`.
+	_tick_glimpse(players, sight["in_view"], delta)
 	var sees: bool = target != null
 	sees_target = sees
 	var heard := _pending_noise_valid
@@ -496,11 +539,15 @@ func _physics_process(delta: float) -> void:
 	var next: Brain.State = result["state"]
 	if heard and next == Brain.State.INVESTIGATE:
 		_update_investigate_target(_pending_noise)
+		if _glimpse_pending:
+			# Pravidla 9 a 13: po zahlédnutí (i novém v INVESTIGATE) začíná ohlédnutím.
+			_start_look_back(_pending_noise)
 	if next != previous:
 		_enter_state(next, previous, target)
 		if result["emit_caught"] and target != null:
 			_grab(target)
 	_pending_noise_valid = false
+	_glimpse_pending = false
 	if stagger_ended:
 		_chase_attacker()
 
@@ -526,10 +573,11 @@ func _player_nodes() -> Array[Node3D]:
 	return result
 
 
-## Vybere nejbližšího hráče, kterého zombie vidí. Vrací {"target": Node3D nebo null}.
+## Vybere nejbližšího hráče, kterého zombie vidí. Vrací {"target": Node3D nebo null, "in_view": Array}.
 func _sense_players(players: Array[Node3D]) -> Dictionary:
 	var positions: Array[Vector3] = []
 	var seen: Array = []
+	var in_view_list: Array = []
 	var eye := global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
 	for p in players:
 		positions.append(p.global_position)
@@ -546,8 +594,10 @@ func _sense_players(players: Array[Node3D]) -> Dictionary:
 			deg_to_rad(tune_sight_half_angle), sense_r, false)
 		# Paprsek jen pro kandidáty, kteří by jinak byli vidět (šetří fyziku).
 		seen.append(in_view and not _wall_between(eye, target_eye))
+		in_view_list.append(in_view)
 	var idx := Brain.closest_visible(global_position, positions, seen)
-	return {"target": players[idx] if idx >= 0 else null}
+	# `in_view` = ve středním kuželu nebo blízkém smyslu (bez zdi), periferie je nepočítá (pravidlo 5).
+	return {"target": players[idx] if idx >= 0 else null, "in_view": in_view_list}
 
 
 func _wall_between(from: Vector3, to: Vector3) -> bool:
@@ -555,8 +605,120 @@ func _wall_between(from: Vector3, to: Vector3) -> bool:
 	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
+## Periferní vidění (pravidla 1–7, 13–18): měřič zahlédnutí pro každého hráče. Po dosažení prahu
+## zombie hráče zahlédla: přesné místo jde do mozku jako slyšený hluk (bez `noisy_target`,
+## `last_noise_pos` se nemění) a všechny měřiče se vynulují. Zahlédnutí má přednost před hlukem
+## ve stejném snímku (přesné místo). `in_view` = hráči ve středu nebo blízkém smyslu (pravidlo 5).
+func _tick_glimpse(players: Array[Node3D], in_view: Array, delta: float) -> void:
+	if tune_peripheral_range <= 0.0 or not Peripheral.active_in(state, _daze_left > 0.0, active):
+		_glimpse_meters.clear()
+		return
+	# Během ohlédnutí a zaražení měřiče nerostou (pravidlo 13), jen klesají.
+	var growing := not _look_back and _alert_left <= 0.0
+	var eye := global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
+	var center := deg_to_rad(tune_sight_half_angle)
+	var peri := deg_to_rad(tune_peripheral_half_angle)
+	var meters: Array = []
+	var distances: Array = []
+	for i in players.size():
+		var p := players[i]
+		var glimpsing := false
+		if growing and not bool(in_view[i]):
+			var pl := p as Player
+			var sneaking := pl != null and pl.current_mode == Stamina.Mode.SNEAK
+			var range_m := Peripheral.peripheral_range(tune_peripheral_range, tune_peripheral_sneak_range, sneaking)
+			var speed := _flat_velocity(p).length()
+			# Paprsek zdi jen pro kandidáty, kteří projdou ostatním (šetří fyziku, pravidlo 4).
+			if Peripheral.can_glimpse(eye, view_yaw(), p.global_position, speed, center, peri, range_m,
+					tune_peripheral_min_speed, false):
+				glimpsing = not _wall_between(eye, p.global_position + Vector3(0.0, SENSE_HEIGHT, 0.0))
+		var id := p.get_instance_id()
+		var meter := Peripheral.step_meter(float(_glimpse_meters.get(id, 0.0)), glimpsing, delta, tune_peripheral_decay)
+		_glimpse_meters[id] = meter
+		meters.append(meter)
+		distances.append(_flat_distance(global_position, p.global_position))
+	var idx := Peripheral.pick_glimpsed(meters, distances, tune_peripheral_notice_time)
+	if idx < 0:
+		return
+	var who := players[idx]
+	_glimpse_meters.clear()
+	var at := who.global_position
+	_pending_noise = at
+	_pending_noise_vel = Vector3.ZERO
+	_pending_noise_valid = true
+	_glimpse_pending = true
+	last_glimpse_pos = at
+	_glimpse_line_left = GLIMPSE_LINE_TIME
+	var forward := Vector2(-sin(view_yaw()), -cos(view_yaw()))
+	var to := Vector2(at.x - global_position.x, at.z - global_position.z)
+	var who_player := who as Player
+	Events.zombie_glimpsed.emit(self, who, rad_to_deg(absf(forward.angle_to(to))), to.length(),
+		_flat_velocity(who).length(), who_player != null and who_player.current_mode == Stamina.Mode.SNEAK)
+
+
+## Ohlédnutí (pravidlo 9): zastaví, otočí tělo k místu a dívá se `tune_peripheral_look_time`.
+func _start_look_back(at: Vector3) -> void:
+	_look_back = true
+	_look_back_pos = at
+	_look_back_held = -1.0
+
+
+func _tick_look_back(delta: float) -> void:
+	var error := angle_difference(facing_yaw, _yaw_to(_look_back_pos))
+	_look_back_held = Peripheral.look_back_step(_look_back_held, error, deg_to_rad(LOOK_BACK_REACHED_DEG), delta)
+	if _look_back_held >= tune_peripheral_look_time:
+		_look_back = false
+
+
+## Signál pozornosti (3F, pravidla 26–30): zaražení, škubnutí hlavou (bez hlavy náklon kapsle)
+## a zachrčení. Ne v CHASE, ATTACK, při omámení, u neaktivní zombie a v cooldownu. Hluk nevysílá.
+func _try_alert(source: StringName, at: Vector3) -> void:
+	if not Peripheral.alert_allowed(state, _daze_left > 0.0, active and _rise_left <= 0.0, _since_alert,
+			tune_alert_cooldown):
+		return
+	_since_alert = 0.0
+	_alert_left = tune_alert_freeze
+	_alert_pos = at
+	_alert_lean = Vector2.ZERO
+	if not _has_head() and tune_alert_freeze > 0.0:
+		_alert_lean = Peripheral.alert_lean(angle_difference(facing_yaw, _yaw_to(at)), ALERT_LEAN)
+	if _voice != null:
+		_voice.growl(tune_alert_sound_range)
+	Events.zombie_alerted.emit(self, source, at)
+
+
+## Zaražení (pravidla 27 a 28): stojí, tělo se neotáčí, hlava se škubne ke zdroji rychlostí
+## `tune_alert_head_speed`. Časovače podstavů stojí, doba se tak připočte na jejich začátek.
+func _tick_alert_freeze(delta: float) -> void:
+	_alert_left = maxf(_alert_left - delta, 0.0)
+	velocity.x = 0.0
+	velocity.z = 0.0
+	_wander_speed = 0.0
+	var head_max := _head_max()
+	var wanted := Wander.head_target(facing_yaw, _yaw_to(_alert_pos), head_max)
+	head_yaw = clampf(move_toward(head_yaw, wanted, tune_alert_head_speed * delta), -head_max, head_max)
+	if _char_visual != null:
+		_char_visual.set_head_yaw(head_yaw)
+	if _alert_left <= 0.0:
+		_alert_lean = Vector2.ZERO
+	rotation.y = facing_yaw
+
+
+func _end_alert() -> void:
+	_alert_left = 0.0
+	_alert_lean = Vector2.ZERO
+
+
+func _has_head() -> bool:
+	return _char_visual != null and _char_visual.has_head()
+
+
+func _head_max() -> float:
+	return deg_to_rad(tune_head_turn_max) if _has_head() else 0.0
+
+
 func _on_noise(noise_pos: Vector3, radius: float) -> void:
-	if radius <= 0.0 or state == Brain.State.ATTACK:
+	if radius <= 0.0 or state == Brain.State.ATTACK or debug_deaf:
 		return
 	var eye := global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
 	var wall := _wall_between(eye, Vector3(noise_pos.x, global_position.y + SENSE_HEIGHT, noise_pos.z))
@@ -849,6 +1011,12 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D) -> v
 		# BUG-9: vyrušení čekající na další snímek i zvýhodnění směru k hluku patří jen k procházení.
 		_glance_requested = false
 		_bias_left = 0.0
+		debug_hold = false
+	if next != Brain.State.INVESTIGATE:
+		_look_back = false
+	if next == Brain.State.CHASE or next == Brain.State.ATTACK:
+		# Signál CHASE nezdrží (pravidlo 26, pilíř).
+		_end_alert()
 	match next:
 		Brain.State.WANDER:
 			# Přerušený úsek se zahodí, paměť POI zůstává (pravidlo 28).
@@ -867,7 +1035,10 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D) -> v
 			else:
 				_start_wander_pause()
 		Brain.State.INVESTIGATE:
-			pass  # cíl nastavil _update_investigate_target (hluk vyvolal přechod)
+			# Cíl nastavil _update_investigate_target (hluk nebo zahlédnutí vyvolalo přechod).
+			if previous != Brain.State.INVESTIGATE:
+				var src := &"glimpse" if _look_back else &"noise"
+				_try_alert(src, _look_back_pos if _look_back else (_target_pos if _has_target else last_known))
 		Brain.State.CHASE:
 			_lost_time = 0.0
 			_overrun_stage = 0
@@ -935,6 +1106,9 @@ func _start_wander_pause() -> void:
 # --- Pohyb ---------------------------------------------------------------
 
 func _move(delta: float, target: Node3D) -> void:
+	if _alert_left > 0.0:
+		_tick_alert_freeze(delta)
+		return
 	if state == Brain.State.WANDER:
 		_wander_move(delta, target)
 		_update_head(delta)
@@ -948,7 +1122,14 @@ func _move(delta: float, target: Node3D) -> void:
 	var turn_rate := tune_turn_speed
 	match state:
 		Brain.State.INVESTIGATE:
-			if _has_target and not _arrived():
+			if _look_back:
+				# Ohlédnutí (pravidlo 9): stojí, tělo k místu `tune_turn_speed`, hlava napřed.
+				_tick_look_back(delta)
+				face_target = _look_back_pos
+				has_face_target = true
+				_look_on = true
+				_look_yaw = _yaw_to(_look_back_pos)
+			elif _has_target and not _arrived():
 				speed = tune_investigate_speed
 		Brain.State.CHASE:
 			turn_rate = tune_chase_turn_speed
@@ -1038,9 +1219,9 @@ func view_yaw() -> float:
 
 ## Hlava míří na pohled dřív než tělo, nejvýš ±`tune_head_turn_max`; bez kosti hlavy je 0.
 func _update_head(delta: float) -> void:
-	var head_max := deg_to_rad(tune_head_turn_max) if _char_visual != null and _char_visual.has_head() else 0.0
+	var head_max := _head_max()
 	var wanted := 0.0
-	if (state == Brain.State.WANDER or state == Brain.State.SEARCH) and _look_on:
+	if (state == Brain.State.WANDER or state == Brain.State.SEARCH or _look_back) and _look_on:
 		wanted = Wander.head_target(facing_yaw, _look_yaw, head_max)
 	head_yaw = clampf(move_toward(head_yaw, wanted, HEAD_TURN_SPEED * delta), -head_max, head_max)
 	if _char_visual != null:
@@ -1134,6 +1315,13 @@ func is_listening() -> bool:
 
 func _wander_move(delta: float, target: Node3D) -> void:
 	_look_on = false
+	if debug_hold and target == null:
+		# Řidič bota (P6): stojí bez chůze, pauz, pohledů a GLANCE; podněty běží normálně.
+		_glance_requested = false
+		_wander_speed = 0.0
+		velocity.x = 0.0
+		velocity.z = 0.0
+		return
 	var target_speed := 0.0
 	var walking := false
 	if target != null:
@@ -1270,7 +1458,7 @@ func _tick_pause(delta: float) -> void:
 
 
 func _maybe_glance(noise_pos: Vector3, effective_radius: float) -> void:
-	if state != Brain.State.WANDER or _glance_cooldown_left > 0.0:
+	if state != Brain.State.WANDER or _glance_cooldown_left > 0.0 or debug_hold:
 		return
 	if not Wander.distant_noise(_flat_distance(global_position, noise_pos), effective_radius, tune_distant_noise_factor):
 		return
@@ -1288,6 +1476,7 @@ func _start_glance() -> void:
 	_need_leg = false
 	_wsub = WanderSub.GLANCE
 	_glance_left = tune_glance_time
+	_try_alert(&"glance", _glance_pos)
 
 
 ## Vybere a nastaví další úsek (pravidla 1-11, 26). False = navigace ještě není připravená
@@ -1633,6 +1822,27 @@ func debug_hunt() -> Dictionary:
 
 
 ## Časovač pro debug: reakce / ztráta stopy / hledání (jinak 0).
+## Pro F3 (periferni_videni, pravidla 24 a 30): nejvyšší měřič zahlédnutí (s), ohlédnutí,
+## zbývající zaražení (s) a jak dlouho ještě ukazovat čáru ke zahlédnutému místu (s).
+func glimpse_meter() -> float:
+	var best := 0.0
+	for m: float in _glimpse_meters.values():
+		best = maxf(best, m)
+	return best
+
+
+func is_looking_back() -> bool:
+	return _look_back
+
+
+func alert_time_left() -> float:
+	return _alert_left
+
+
+func glimpse_line_time_left() -> float:
+	return _glimpse_line_left
+
+
 func debug_timer() -> float:
 	match state:
 		Brain.State.CHASE:
@@ -1794,6 +2004,16 @@ func _reset_brain() -> void:
 	_pose_tilt = 0.0
 	_flinch_t = INF
 	_flinch_angle = 0.0
+	# Periferie a signál pozornosti: měřiče, ohlédnutí i zaražení od nuly; řidič bota nastaví znovu.
+	_glimpse_meters.clear()
+	_glimpse_pending = false
+	_glimpse_line_left = 0.0
+	_look_back = false
+	_look_back_held = -1.0
+	_end_alert()
+	_since_alert = INF
+	debug_hold = false
+	debug_deaf = false
 	_reset_wander()
 	_start_wander_pause()
 
@@ -1919,7 +2139,9 @@ func _apply_tilt() -> void:
 	if _visual == null or dead or _rise_left > 0.0:
 		return
 	var flinch := _flinch_angle * Melee.flinch_envelope(_flinch_t, tune_flinch_time)
-	_visual.rotation.x = maxf(_pose_tilt, flinch) if flinch > 0.0 else _pose_tilt
+	_visual.rotation.x = (maxf(_pose_tilt, flinch) if flinch > 0.0 else _pose_tilt) + _alert_lean.x
+	# Náklon kapsle bez hlavy ke zdroji při zaražení (3F, pravidlo 28).
+	_visual.rotation.z = _alert_lean.y
 
 
 ## Probíhá cuk po zásahu? (F3 ukazuje „CUK“.)

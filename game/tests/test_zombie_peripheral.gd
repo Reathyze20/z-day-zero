@@ -242,3 +242,31 @@ func test_look_back_step() -> void:
 		held = Peripheral.look_back_step(held, yaw_err, reached, dt)
 		t += dt
 	assert_almost_eq(t, deg_to_rad(92.0) / 6.0 + 0.6, 0.04, "doba ohlédnutí %s" % t)
+
+
+var _noise_count: int = 0
+
+
+func _count_noise(_pos: Vector3, _radius: float) -> void:
+	_noise_count += 1
+
+
+## 3F, pravidlo 29: zachrčení hraje 3D do `tune_alert_sound_range`, ale není hluk pro jiné zombie
+## (`Events.noise_emitted` se nevysílá). Dosah 0 = bez zvuku.
+func test_alert_growl_is_not_noise() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var events: Node = tree.root.get_node_or_null("Events")
+	assert_true(events != null, "autoload Events")
+	if events == null:
+		return
+	# Mimo strom (kořen v `_initialize` runneru ještě ve stromu není): hlas zvuk jen připraví.
+	var voice: AudioStreamPlayer3D = load("res://scenes/zombie/zombie_voice.gd").new()
+	_noise_count = 0
+	events.connect("noise_emitted", _count_noise)
+	assert_true(voice.call("growl", 8.0), "zahraje")
+	assert_almost_eq(voice.max_distance, 8.0, 0.0001, "slyšet do 8 m")
+	assert_true(voice.stream != null, "má zvuk")
+	assert_true(not voice.call("growl", 0.0), "dosah 0 = bez zvuku")
+	events.disconnect("noise_emitted", _count_noise)
+	assert_eq(_noise_count, 0, "žádný noise_emitted")
+	voice.free()
