@@ -104,6 +104,8 @@ Záměr režiséra (2026-12-16, upraveno týž den v diskuzi `/vize` „Proč v�
 - Hra začne **venku za běžného dne**, pár ulic od domova (pilot 200–300 m). Hráč ví,
   kde bydlí, a jediný cíl je **dostat se domů** (v krizi se lidé nejdřív snaží domů).
   Hra ho tam nenutí: může zalézt do nejbližší budovy a opevnit ji.
+- Místo šipky má **papírovou mapu** výřezu: domov zakroužkovaný, později i místo evakuace,
+  žádná značka vlastní polohy. Orientuje se podle ulic a výrazných budov (rozhodnuto 2026-12-16).
 - Svět během pár minut **eskaluje** (pilíř 1): sirény, lidé utíkají, první proměna.
   Zprávy přicházejí venku (rozhlas, lidé, sirény), ne z televize.
 - Byt (panelák nebo rodinný dům podle seedu) **není vybavený jako ve skutečnosti**, ale má
@@ -129,9 +131,13 @@ Sedět za barikádou a čekat musí být špatné rozhodnutí. Hráče ven žene
 - **Horda je fronta nákazy:** infikovaní z padlé zóny táhnou dál a jednou projdou tvou
   ulicí, hluk je strhává a horda roste. Hráč ji vidí přicházet a **přečkává a přelstí**
   (ticho, tma, odlákání, zablokované schodiště, přesun). Boj je až poslední možnost.
-- **Finále:** průchod poslední fronty, pak evakuace nebo útěk z města.
+- **Finále:** průchod poslední fronty, pak evakuace nebo útěk z města. Čas a místo evakuace
+  zná hráč od eskalace (rozhlas) a může s nimi plánovat. Kdo ji nestihne, hraje dál
+  v padlém městě (rozhodnuto 2026-12-16).
 - **Rytmus:** den venku → večer návrat → noc obrany → ráno, co došlo a co se změnilo.
-- Hlad a žízeň jsou pomalé pozadí, ne hlavní důvod jít ven.
+  V pilotu jedna výprava a jedna noc; fronta projde v noci a je vrcholem běhu.
+- Hlad a žízeň jsou pomalé pozadí, ne hlavní důvod jít ven. V pilotu jen žízeň, navázaná
+  na výpadek vody.
 - Zbraně (i palné, po 0.1.0) jsou vzácné a hlasité: koupí čas, hordu nevyřeší.
 
 ## Šíření nákazy (core systém)
@@ -164,7 +170,12 @@ Sedět za barikádou a čekat musí být špatné rozhodnutí. Hráče ven žene
 - **Hluk** se vysílá po jednotlivých krocích (`Events.noise_emitted`):
   ve stoje 0 m, plížení 2 m (krok každých ~0,8 s), chůze 8 m (~0,55 s),
   sprint 18 m (~0,32 s). V co-opu přibude hlas (viz Co-op).
-- Potřeby (pilot): hlad, žízeň, stamina, zdraví. Později: spánek, zranění, infekce.
+- Potřeby (pilot): žízeň, stamina, zranění. Hlad v pilotu není (za 20 minut se neprojeví),
+  přijde s běhy na víc dní. Později: spánek, léčení, další zranění.
+- **Chycení a smrt** (rozhodnuto 2026-12-16): první chycení hráč přežije, vytrhne se za cenu
+  staminy a je **zraněný** (pomalejší, hlasitější). Druhé chycení je **kousnutí**: do ~15 s
+  se promění a běh končí. Žádný ukazatel zdraví, v pilotu žádné léčení. Pravidlo světa
+  „kousnutý se promění“ platí pro hráče stejně jako pro všechny ostatní.
 - Inventář: **slotový**, 8 slotů v pilotu (rozhodnuto 2026-12-16). Batoh váhu nesčítá;
   velká věc jde jen do rukou a zpomalí, těžká jen tlačit (viz Svět jako sada nástrojů).
 
@@ -179,6 +190,19 @@ Sedět za barikádou a čekat musí být špatné rozhodnutí. Hráče ven žene
   nad hráčem se skryjí, aby hráč nikdy neztratil postavu z pohledu.
 - Viz [`art-style.md`](art-style.md).
 
+### Co hráč vidí a slyší (rozhodnuto 2026-12-16)
+
+Kamera je shora, ale hráč ví jen to, co by věděla jeho postava (viz Tón).
+
+- **Svět je vidět vždy a celý:** ulice, terén a budovy zvenku. Žádná mlha, žádné ztmavení.
+- **Do budov vidět není.** Místnost se ukáže, až když v ní postava je.
+- **Postavy (zombie, lidé) jsou vidět jen v zorném poli:** před postavou a periferně po
+  stranách, s volným výhledem. Za zády hráč nevidí nic, i když tam zombie jsou. Uprostřed
+  náměstí vidí, co má před sebou a vedle sebe, ne to, co se k němu blíží zezadu.
+- **Co není vidět, jde slyšet.** Zvuk je druhá polovina vnímání: kroky, zombie, bouchání,
+  sirény. V pilotu zástupné syntetické zvuky, finální až ve vertical slice.
+- Platí stejné pravidlo jako pro zombie: zorné pole, dosah, zeď v cestě, v noci kratší dohled.
+
 ## Mapa a seed
 
 - Každá hra má **seed** (např. `CZ-4F9K2`), který je vidět a jde zadat.
@@ -187,6 +211,8 @@ Sedět za barikádou a čekat musí být špatné rozhodnutí. Hráče ven žene
   (půdorysy, ulice) jsou z reálných dat.
 - Pilot: výřez ~400 × 400 m. Dlouhodobá vize jsou velké mapy, proto se mapa
   dělí na dlaždice od začátku.
+- Okraj výřezu je **karanténní uzávěra** (zátarasy, za nimi město jen jako kulisa). Vysvětluje,
+  proč nejde prostě odejít pěšky, a dává směr evakuaci (rozhodnuto 2026-12-16).
 - Do **každé** budovy jde vstoupit, ale některé dveře jsou zamčené (v paneláku většina
   bytů) a jdou **vypáčit s hlukem**, který přitahuje zombie. Viz
   [budovy-a-interiery.md](design/budovy-a-interiery.md). Interiér má obecnou šablonu, typové šablony
@@ -231,6 +257,7 @@ Rozhodnuto v diskuzi `/vize` (2026-12-16). Hra jde hrát sólo i v co-opu.
 - **Tón:** žádné děti jako oběti; zranitelní lidé mají vždy co nabídnout.
 - Samostatní parťáci (vzor Dragon Age) ne: ve hře o plížení každá chyba AI zabije partu.
 
+## Co NEDĚLÁME (scope)
 
 - Žádný obří svět v pilotu – jeden výřez města o pevné velikosti (~400 × 400 m)
   se seedem. Velké mapy jsou vize, ne pilot.
@@ -239,6 +266,8 @@ Rozhodnuto v diskuzi `/vize` (2026-12-16). Hra jde hrát sólo i v co-opu.
 - Žádné volné stavění od základů – jen barikády a úpravy existujících budov.
 - Žádný multiplayer v pilotu. Co-op je cíl verze 0.2.0, ne až 1.0.
 - Žádné vozidla v pilotu.
+- Žádný hlad, výroba ani léčení v pilotu (rozhodnuto 2026-12-16): věci se nacházejí hotové,
+  zranění se nedá vyléčit.
 
 ## Pilot (0.0.x → 0.1.0) – na co odpovídá
 
