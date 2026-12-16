@@ -43,7 +43,7 @@
 - Závažnost: vadí (předběžně, ověřit hraním)
 - Poznámka producenta: po kole 2 má zombie zelenošedou mikinu, tmavší džíny, odkrytou zelenou šíji a temeno, velké dlaně a větší krev; nutno posoudit v kameře hry.
 
-## BUG-7: Kousnutí se při výchozí kameře může spustit mimo obraz a F3 ho přesto zapíše jako „viděl“  [otevřený]
+## BUG-7: Kousnutí se při výchozí kameře může spustit mimo obraz a F3 ho přesto zapíše jako „viděl“  [opraveno v 843dff8: spouštěč i „viděl“ / „sledoval“ vyžadují souseda v záběru kamery s rezervou 8 % (`NeighbourBrain.in_view`, test); z průchodu se kousnutí spustí až blíž, ~6–9 m]
 - Verze / milník: 0.0.3c P1 (VERSION 0.0.2, větev exp/promena-a-utek, 4c56ecf)
 - Kroky: 1. Spustit arénu s výchozí kamerou (`camera_rig.gd`: distance 18 m, pitch 55°, yaw 45°, fov 40°, okno 1600×900). 2. Dojít ze startu [8, 12] do průchodu v příčce (x≈3, z≈−4) a zastavit se. 3. Spouštěč (a) platí (soused 13 m, bez zdi), kousač za ~1,1 s kousne.
 - Očekávání: Pravidlo 6: „Kousnutí se nikdy neděje mimo obraz bez šance ho vidět“. Měření „viděl kousnutí“ (pravidlo 15, kritérium playtestu 1) odpovídá tomu, co hráč viděl na obrazovce.

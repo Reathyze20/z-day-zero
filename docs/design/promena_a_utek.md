@@ -27,10 +27,10 @@ Stavy souseda: `HEALTHY`, `BITTEN`, `CONVULSING`, `COLLAPSED`, `TURNED`. Soused 
 
 1. Na startu scény stojí jeden soused na pozici `t_soused` z `docs/levels/zombie_arena.json` ([-9, -9]) ve stavu `HEALTHY`. Zombie z 0.0.3 (uzel `Zombie` v aréně) je na startu **neaktivní**: skrytá, bez fyziky a smyslů, mimo skupinu `zombie`. Kousač na startu neexistuje.
 2. `HEALTHY`: soused stojí a když je hráč blíž než `tune_face_player_radius`, pomalu se k němu otáčí. Nechodí, nemluví, nic nedělá. Hráč ho nemůže zranit ani s ním interagovat.
-3. Kousnutí se spustí, když platí jedno z: (a) hráč je blíž než `tune_trigger_radius` **a** mezi hráčem a sousedem není zeď (paprsek ve vrstvě zdí), (b) od startu pokusu uplynulo `tune_start_delay` s (pojistka, aby test nečekal donekonečna).
+3. Kousnutí se spustí, když platí jedno z: (a) hráč je blíž než `tune_trigger_radius`, mezi hráčem a sousedem není zeď (paprsek ve vrstvě zdí) **a** soused je v záběru kamery s rezervou 8 % od okraje obrazu (BUG-7), (b) od startu pokusu uplynulo `tune_start_delay` s (pojistka, aby test nečekal donekonečna).
 4. Spuštěním se na pevném místě [-14, -14] (severozápadní roh severní zóny, ~7 m od souseda; souřadnici zapíše `/level` do plánu) objeví kousač a rychlostí `tune_biter_speed` běží po navigaci k sousedovi. Kousač hráči nic nedělá, nenarazí do něj a neblokuje ho.
 5. Když kousač dorazí (≤ 1 m od souseda), soused přejde do `BITTEN` (okamžik kousnutí = čas 0 pro odpočet). Kousač stojí `tune_biter_linger` s a pak běží zpátky na místo, kde se objevil, a tam zmizí. Do `TURNED` ho nikdy nic neovlivní.
-6. Kousnutí se nikdy neděje „mimo obraz“ bez šance ho vidět: v případě (a) je mezi hráčem a sousedem volný výhled, v případě (b) ho hráč může minout (do měření se zapíše „neviděl“).
+6. Kousnutí se nikdy neděje „mimo obraz“ bez šance ho vidět: v případě (a) je mezi hráčem a sousedem volný výhled a soused je v záběru kamery, v případě (b) ho hráč může minout (do měření se zapíše „neviděl“).
 
 ### Proměna souseda (~15 s)
 
@@ -43,7 +43,7 @@ Stavy souseda: `HEALTHY`, `BITTEN`, `CONVULSING`, `COLLAPSED`, `TURNED`. Soused 
 
 ### Zombie po proměně
 
-9. Aktivovaná zombie stojí `tune_rise_time` s (rychle vstává, nehýbe se, nevidí), pak je **hned v plné rychlosti**: je-li hráč blíž než `tune_turn_aware_radius`, zombie přejde rovnou do `CHASE` s `burst` (`tune_burst_speed`, 6,0 m/s, 3 s) bez `tune_notice_time`. Je-li hráč dál, začne ve `WANDER` na místě proměny. Dál platí všechna pravidla a `tune_*` z 0.0.3. Uzel se jmenuje `Zombie`, takže platí preset z F1.
+9. Aktivovaná zombie stojí `tune_rise_time` s (rychle vstává, nehýbe se, nevidí), pak je **hned v plné rychlosti**: je-li hráč blíž než `tune_turn_aware_radius` a mezi ním a zombií není zeď, zombie přejde rovnou do `CHASE` s `burst` (`tune_burst_speed`, 6,0 m/s, 3 s) bez `tune_notice_time`. Je-li hráč v poloměru, ale za zdí, zombie přejde do `INVESTIGATE` na jeho pozici (tuší ho, nevidí; platí pravidlo 10 a úkryt je férový). Je-li hráč dál, začne ve `WANDER` na místě proměny. Dál platí všechna pravidla a `tune_*` z 0.0.3. Uzel se jmenuje `Zombie`, takže platí preset z F1.
 10. Po proměně zombie slyší hluk a vidí hráče jen podle pravidel 0.0.3. Žádná zvláštní „všudypřítomnost“.
 11. Soused, kousač ani zombie nezabíjejí hráče: chycení = existující `ATTACK` (znehybnění 2 s, čítač chycení, `Events.player_grabbed`), beze změny.
 
@@ -58,7 +58,7 @@ Stavy souseda: `HEALTHY`, `BITTEN`, `CONVULSING`, `COLLAPSED`, `TURNED`. Soused 
 
 ### Měření (pro verdikt)
 
-15. Za každý pokus se zapíše: výsledek, vzdálenost hráče od souseda v okamžiku kousnutí, na začátku `COLLAPSED` a v okamžiku proměny, zda hráč **viděl kousnutí** (vzdálenost ≤ `tune_watch_radius` a bez zdi mezi nimi), zda **sledoval proměnu** (totéž v okamžiku `TURNED`), zda se v průběhu `CONVULSING` vzdálil o ≥ 3 m (= „utíkal předem“) a čas od proměny do prvního chycení / ztráty stopy.
+15. Za každý pokus se zapíše: výsledek, vzdálenost hráče od souseda v okamžiku kousnutí, na začátku `COLLAPSED` a v okamžiku proměny, zda hráč **viděl kousnutí** (vzdálenost ≤ `tune_watch_radius`, bez zdi mezi nimi a soused v záběru kamery), zda **sledoval proměnu** (totéž v okamžiku `TURNED`), zda se v průběhu `CONVULSING` vzdálil o ≥ 3 m (= „utíkal předem“) a čas od proměny do prvního chycení / ztráty stopy.
 16. F3 ukazuje: stav souseda (text nad ním, barva podle stavu), **odpočet od kousnutí** (uplynulý čas / celkem, např. „7,3 / 15,0 s“) a zbývající čas do vstání, kružnici `tune_trigger_radius` kolem souseda (jen v `HEALTHY`), čáru k hráči (zeleně = bez zdi, červeně = za zdí), vzdálenost hráče a souhrn pokusů (`CAUGHT / ESCAPED / UNNOTICED`, počty „viděl kousnutí“, „sledoval proměnu“ a „utíkal předem“).
 
 ### Čistá logika a komunikace
@@ -83,7 +83,7 @@ Všechny jako `@export var tune_*` na uzlu souseda (skupina `tunable`, panel F1)
 | `tune_convulsion_rate` | 10 | Hz | 4–16 | Křeče jsou rychlejší a divočejší. |
 | `tune_convulsion_amplitude` | 0,25 | m | 0,05–0,6 | Soused se při křečích víc třese do stran. |
 | `tune_face_player_radius` | 8 | m | 0–15 | Soused „sleduje“ hráče z větší dálky (čitelnější, že žije). |
-| `tune_turn_aware_radius` | 12 | m | 0–20 | Zombie po vstání jde rovnou za hráčem z větší dálky, těžší únik. |
+| `tune_turn_aware_radius` | 12 | m | 0–20 | Zombie po vstání jde rovnou za hráčem (nebo za zdí šetřit) z větší dálky, těžší únik. |
 | `tune_unnoticed_timeout` | 45 | s | 15–120 | Pokus „nezpozorován“ končí později. |
 | `tune_watch_radius` | 18 | m | 8–30 | Do měření „viděl / sledoval“ se počítá i hráč z větší dálky (jen statistika). |
 
@@ -117,18 +117,19 @@ Verdikt režiséra: zábavné / upravit / zahodit (roadmapa). Co ladit při špa
 Soubor `game/tests/test_neighbour.gd`, logika v `neighbour_brain.gd` (`extends RefCounted`, jen `static func`):
 
 - `next_state(state, inputs) -> Dictionary`: každý přechod `HEALTHY` → `BITTEN` → `CONVULSING` → `COLLAPSED` → `TURNED`, žádné přeskočení stavu, `TURNED` je koncový, `HEALTHY` zůstane do kousnutí.
-- `should_trigger_bite(player_dist, wall_between, elapsed, radius, delay) -> bool`: uvnitř poloměru bez zdi = ano, za zdí = ne, mimo poloměr = ne, po `delay` = ano vždy.
+- `should_trigger_bite(player_dist, wall_between, in_view, elapsed, radius, delay) -> bool`: uvnitř poloměru bez zdi a v záběru = ano, za zdí = ne, mimo záběr = ne, mimo poloměr = ne, po `delay` = ano vždy.
+- `in_view(screen_pos, behind, viewport_size, margin) -> bool`: promítnutý bod leží v obdélníku viewportu zmenšeném o rezervu, bod za kamerou nikdy.
 - `bite_landed(biter_dist, reach) -> bool`: kousnutí nastane až při doběhnutí kousače do dosahu.
 - `time_to_turn(state, state_time_left, convulsion_time, collapse_time) -> float`: odpočet pro F3 (v `BITTEN` zbytek + křeče + ztuhnutí, jinak odpovídající součet, po `TURNED` 0) a `time_since_bite(...)`.
 - `total_time(shock, convulsion, collapse, rise) -> float`: výchozí hodnoty dávají 15,0 s a test hlídá rozmezí 12–18 s.
 - `warning_is_fair(shock, convulsion, collapse) -> bool`: `collapse ≥ 2 s` a součet ≥ 4 s; test hlídá výchozí hodnoty.
 - `convulsion_offset(t, amplitude, rate) -> Vector2`: výchylka je omezená amplitudou, nulová při nulové amplitudě nebo frekvenci.
-- `turn_awareness(player_dist, aware_radius) -> bool`: zombie jde po vstání rovnou do `CHASE` jen uvnitř poloměru (hranice včetně).
+- `rise_reaction(player_dist, wall_between, aware_radius) -> RiseReaction`: uvnitř poloměru (hranice včetně) bez zdi = `CHASE`, za zdí = `INVESTIGATE`, jinak `WANDER`.
 - `evaluate_attempt(caught, was_chase, now_wander_after_chase, time_since_turn, timeout) -> int`: `CAUGHT` má přednost, `ESCAPED` jen po `CHASE`, `UNNOTICED` až po timeoutu bez `CHASE`, jinak „běží“.
-- `watched(player_dist, wall_between, watch_radius) -> bool` (kousnutí i proměna) a `fled_early(dist_at_bite, dist_at_collapse, threshold) -> bool`.
+- `watched(player_dist, wall_between, in_view, watch_radius) -> bool` (kousnutí i proměna) a `fled_early(dist_at_bite, dist_at_collapse, threshold) -> bool`.
 - `summarize(attempts) -> Dictionary`: počty výsledků a „viděl kousnutí“ / „sledoval proměnu“ / „utíkal předem“ pro F3.
 
-Scéna (běh kousače, třesení, překlopení kapsle, záblesk, aktivace zombie, zmizení kousače, reset, F3) se ověřuje ručně a screenshotem přes MCP. Ruční kontrola: z `t_soused` je vidět do 15 m bez zdi; průchod příčkou (x≈3) je od souseda ~13 m, tedy ve spouštěcím poloměru; kousač z [-14, -14] k sousedovi doběhne za ~1,2 s.
+Scéna (běh kousače, třesení, překlopení kapsle, záblesk, aktivace zombie, zmizení kousače, reset, F3) se ověřuje ručně a screenshotem přes MCP. Ruční kontrola: z `t_soused` je vidět do 15 m bez zdi; průchod příčkou (x≈3) je od souseda ~13 m, ve spouštěcím poloměru, ale při výchozí kameře je soused ~80 px nad horním okrajem obrazu, takže se spustí až blíž (z měření ~6–9 m, BUG-7); kousač z [-14, -14] k sousedovi doběhne za ~1,2 s.
 
 ## 8. Rozsah a priority (max 1 týden)
 
