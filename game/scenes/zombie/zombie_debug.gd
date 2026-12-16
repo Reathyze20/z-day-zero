@@ -1,6 +1,7 @@
 extends Node3D
 ## Ladicí zobrazení zombie (F3, jen v debug buildu): text stavu nad hlavou, kužel vidění,
 ## čára a koule na `last_known`, prstenec posledního slyšeného hluku a časovač.
+## Procházení (0.0.3b): podstav, statistika, čára k cílovému POI a značky POI.
 ## Všechny děti mají `top_level`, takže se řídí světovými souřadnicemi.
 
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
@@ -24,6 +25,11 @@ var _sphere_material: StandardMaterial3D
 var _ring: MeshInstance3D
 var _ring_material: StandardMaterial3D
 var _ring_radius: float = -1.0
+# Procházení (0.0.3b): čára k cílovému POI a značky POI podle věku v paměti.
+var _wander_line: MeshInstance3D
+var _wander_line_mesh: ImmediateMesh
+var _poi_mesh: CylinderMesh
+var _poi_markers: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
@@ -53,11 +59,18 @@ func _process(_delta: float) -> void:
 	var color: Color = Brain.STATE_COLORS[_zombie.state]
 	_label.global_position = _zombie.global_position + Vector3(0.0, 2.5, 0.0)
 	_label.modulate = color
-	_label.text = "%s  %.1f" % [Brain.State.keys()[_zombie.state], _zombie.debug_timer()]
+	var head := "%s  %.1f" % [Brain.State.keys()[_zombie.state], _zombie.debug_timer()]
+	if _zombie.state == Brain.State.WANDER:
+		head = "WANDER/%s" % _zombie.wander_sub_name()
+	var st: Dictionary = _zombie.wander_stats()
+	_label.text = "%s\nzasek %d  sekt %d/9  stání max %.1f s (%.0f %%)\ntempo %.2f-%.2f" % [
+		head, st["stuck"], st["sectors"], st["longest_stand"], float(st["stand_fraction"]) * 100.0,
+		st["speed_min"], st["speed_max"]]
 
 	_update_cone(color)
 	_update_last_known(color)
 	_update_ring()
+	_update_wander()
 
 
 func _build() -> void:
@@ -87,6 +100,14 @@ func _build() -> void:
 	_ring_material = _unshaded(Color(1.0, 0.55, 0.1, 0.8))
 	_ring = _mesh_node(TorusMesh.new(), _ring_material)
 
+	_wander_line_mesh = ImmediateMesh.new()
+	_wander_line = _mesh_node(_wander_line_mesh, _unshaded(Color(0.2, 0.9, 1.0, 0.9)))
+	_poi_mesh = CylinderMesh.new()
+	_poi_mesh.top_radius = 0.25
+	_poi_mesh.bottom_radius = 0.25
+	_poi_mesh.height = 0.1
+	_poi_mesh.radial_segments = 12
+
 
 func _mesh_node(mesh: Mesh, material: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -110,7 +131,7 @@ static func _unshaded(color: Color) -> StandardMaterial3D:
 ## Kužel vidění z aktuálních `tune_*` (plochý vějíř těsně nad zemí, natočený podle zombie).
 func _update_cone(color: Color) -> void:
 	_cone.global_position = _zombie.global_position + Vector3(0.0, 0.08, 0.0)
-	_cone.rotation = Vector3(0.0, _zombie.facing_yaw, 0.0)
+	_cone.rotation = Vector3(0.0, _zombie.view_yaw(), 0.0)
 	_cone_material.albedo_color = Color(color.r, color.g, color.b, 0.16)
 	var key := Vector2(_zombie.tune_sight_range, _zombie.tune_sight_half_angle)
 	if key == _cone_key:
@@ -162,3 +183,33 @@ func _update_ring() -> void:
 		torus.ring_segments = 4
 	_ring.global_position = _zombie.last_noise_pos + Vector3(0.0, 0.06, 0.0)
 	_ring_material.albedo_color.a = 0.8 * (1.0 - age / NOISE_RING_SHOW_TIME)
+
+
+## Procházení: azurová čára k cílovému POI, značky POI (čerstvě navštívený = tmavý,
+## dávno / nikdy = světlý, zablokovaný po zaseknutí = červený).
+func _update_wander() -> void:
+	var goal: Variant = _zombie.debug_wander_target()
+	_wander_line.visible = goal != null
+	if goal != null:
+		var to: Vector3 = goal
+		_wander_line.global_transform = Transform3D.IDENTITY
+		_wander_line_mesh.clear_surfaces()
+		_wander_line_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+		_wander_line_mesh.surface_add_vertex(_zombie.global_position + Vector3(0.0, 0.15, 0.0))
+		_wander_line_mesh.surface_add_vertex(to + Vector3(0.0, 0.15, 0.0))
+		_wander_line_mesh.surface_end()
+	var pois := _zombie.debug_pois()
+	while _poi_markers.size() < pois.size():
+		var marker := _mesh_node(_poi_mesh, _unshaded(Color.WHITE))
+		_poi_markers.append(marker)
+	for i in pois.size():
+		var poi: Dictionary = pois[i]
+		var marker := _poi_markers[i]
+		marker.global_position = Vector3(poi["pos"]) + Vector3(0.0, 0.05, 0.0)
+		var material := marker.material_override as StandardMaterial3D
+		if bool(poi["blocked"]):
+			material.albedo_color = Color(0.9, 0.15, 0.1, 0.9)
+		else:
+			var fresh := 1.0 - clampf(float(poi["age"]) / _zombie.tune_memory_decay, 0.0, 1.0)
+			var v := lerpf(0.95, 0.15, fresh)
+			material.albedo_color = Color(v, v, v, 0.9)

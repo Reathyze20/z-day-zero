@@ -13,6 +13,15 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Devlog: `/devlog`, `docs/devlog/`, ve hře F12 (screenshot) a Shift+F12 (záznam snímků), `tools/capture.py gif`. 6 + 4 testy.
 - Specifikace 0.0.3c Proměna a útěk (`docs/design/promena_a_utek.md`): kousnutí, proměna do ~15 s. Plán úrovně umí body scénáře (`markers`).
 
+### Procházení zombie (0.0.3b, čeká na playtest)
+- Zombie bez podnětu chodí po aréně mezi 16 body zájmu (průchody, otvory, kouty, volná místa; skupina `wander_poi`), vybírá je váženým losem (průchody ×2, krátkodobá paměť 8 míst, drží se domova do 20 m, občas se vrátí). Trasa nezávisí na poloze hráče. Bez bodů zájmu chodí po náhodných bodech v kruhu jako dřív.
+- Každý úsek má jiné tempo (1,0 m/s ±30 %, nejvýš 1,3 < 2,2 šetření), plynulý rozjezd a zastavení, zpomalení před cílem, zaoblené rohy, u ostré zatáčky se nejdřív otočí na místě. Občas zastaví uprostřed cesty.
+- U cíle stojí 1-3 s a rozhlédne se 1-3krát střídavě do stran (u průchodu 2-3krát); hlava (kost `head`) míří na pohled dřív a tělo ji dohání, kužel vidění = tělo + hlava. Zrak má dál přednost.
+- Vzdálený hluk (do 1,6× dosahu slyšení) zombie jen vyruší: zastaví, otočí se k němu, 2 s stojí a pak zamíří zhruba tím směrem (bez `INVESTIGATE`).
+- Zaseknutí (méně než 0,3 m za 2 s) zahodí úsek a cíl na 30 s zablokuje. Po `SEARCH` jde nejdřív k nejbližšímu bodu zájmu.
+- F3: podstav (`WALK`/`BACK`/`PAUSE`/`LOOK`/`GLANCE`), čára k cíli, značky bodů zájmu (tmavší = čerstvě navštívený, červený = zablokovaný), počet zaseknutí, pokryté sektory 3 × 3, nejdelší stání a podíl stání, rozpětí tempa.
+- 20 nových `tune_*` na zombie (F1), `tune_wander_radius` 8 → 20 m; `ZombieVisual.tune_anim_min_scale` 0,5 → 0,3, aby bylo tempo vidět na klipu. `wander_logic.gd` + 26 testů (vč. simulace pokrytí a směrů nad body arény), dalších 6 testů na aréně, hlavě a tempu klipu.
+
 ### Proměna a útěk (0.0.3c, čeká na playtest)
 - Soused (světle modrá kapsle na `t_soused`): když ho hráč vidí do 15 m (nebo po 60 s), přiběhne kousač, kousne ho a soused se za 15 s promění (šok 2 + křeče 9,5 + ztuhnutí 2,5 + vstání 1 s): záblesk, zežloutnutí, třesení, podřep, pád na zem, bílý záblesk. Pak se na jeho místě aktivuje zombie z arény a do 12 m rovnou honí (je-li hráč za zdí, jde ho hledat na jeho pozici). Kousnutí se spustí jen se sousedem v záběru kamery (BUG-7).
 - Pokusy: `CAUGHT` / `ESCAPED` / `UNNOTICED`, měření (vzdálenost při kousnutí / ztuhnutí / proměně, viděl kousnutí, sledoval proměnu, utíkal předem). F3 ukazuje stav a odpočet nad sousedem, kružnici spouštěče, čáru k hráči a souhrn pokusů. F4 (`scenario_restart`, jen debug) = nový pokus. Hráč startuje na [8, 12].

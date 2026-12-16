@@ -49,3 +49,38 @@
 - Očekávání: Pravidlo 6: „Kousnutí se nikdy neděje mimo obraz bez šance ho vidět“. Měření „viděl kousnutí“ (pravidlo 15, kritérium playtestu 1) odpovídá tomu, co hráč viděl na obrazovce.
 - Skutečnost: Spouštěč i „viděl“ zkoumají jen vzdálenost (≤ 15 m, resp. ≤ 18 m) a paprsek bez zdi (`neighbour.gd` `_should_trigger`, `turn_scenario.gd` `_on_bitten`), ne záběr kamery. Výpočet z parametrů kamery: horní okraj obrazu je na zemi ~10,7 m před hráčem (směr SZ), soused z průchodu leží ~12,0 m vpřed a ~5 m bokem, tedy ~1,3 m za horním okrajem. Kousač z [−14, −14] je ~19 m vpřed. Když hráč v průchodu stojí, kousnutí proběhne mimo obraz a F3 zapíše „viděl“. Do severní zóny se jde jen tímto průchodem, takže to není okrajový případ. Hodnota je spočtená, screenshotem neověřená (MCP neběžel). Specifikace v sekci 7 průchod ve 13 m výslovně počítá jako uvnitř poloměru, je to tedy rozpor mezi specifikací a kamerou. Rozhodnout musí designér: menší `tune_trigger_radius`, kontrola záběru kamery, nebo jiná pozice souseda či kamery.
 - Závažnost: vadí
+
+## BUG-8: Zombie z místa proměny nechodí na východ a jihovýchod arény, kritérium pokrytí (≥ 7/9 sektorů za 5 min) neplní  [otevřený]
+- Verze / milník: 0.0.3b Procházení (VERSION 0.0.2, větev exp/promena-a-utek, necommitnutý strom nad 207e81d)
+- Kroky: 1. Aréna, zombie aktivovaná na místě souseda (−9, −9) jako po proměně (`neighbour.gd` → `zombie.activate(_home…)`), bez hráče. 2. 5 min procházení, F3 / `wander_stats()`. (Ověřeno headless: celá scéna `zombie_arena.tscn`, `--fixed-fps 60`, 7 běhů; MCP editor neběžel.)
+- Očekávání: Spec sekce 6, kritérium 1: za 2 min ≥ 4/9 a za 5 min ≥ 7/9 sektorů, včetně místnosti a průchodu.
+- Skutečnost: Sektory za 5 min 6, 6, 6, 6, 5, 5, 7 (≥ 7 jen 1/7 běhů); za 2 min jednou jen 3. Body (12, 12), (11, 1) a (6,5; 7,5) leží 22–30 m od domova (−9, −9), tedy za `tune_wander_radius` 20 m (pravidlo 2), a nejsou nikdy kandidáty. Sektor 8 (JV, včetně startu hráče [8, 12] a auta) a sektor 5 (V) zombie prakticky nenavštíví. Výběr úseků nad skutečnou navmesh arény, 40 seedů: domov (−9, −9) → ≥ 7 sektorů 19/40, sektory 5 a 8 0/40, POI 6, 9, 12 0 návštěv. Ani ze starého startu (0, −11) se nikdy nevybere (12, 12) a (−12, 8) (25,9 a 22,5 m od domova). `test_simulated_wander_covers_arena_and_varies_directions` počítá se startem (0, −11) a délkou cesty = vzdušná čára × 1,15, proto prochází. Rozhodnout musí designér: větší `tune_wander_radius`, jiné POI, nebo jiné kritérium pro arénu s proměnou (a jestli je jihovýchod jako „bezpečný start“ záměr).
+- Závažnost: vadí
+
+## BUG-9: Po návratu ze SEARCH zombie nejdřív 2 s „vyrušeně“ kouká ke starému hluku z doby před honičkou  [otevřený]
+- Verze / milník: 0.0.3b Procházení (VERSION 0.0.2, necommitnutý strom nad 207e81d)
+- Kroky: 1. Zombie ve WANDER vidí hráče (běží reakční doba). 2. Ve stejné chvíli přijde hluk v pásmu „tuší“ (např. chůze 10 m daleko bez zdi). 3. Zombie přejde do CHASE → ATTACK → SEARCH → WANDER.
+- Očekávání: Vyrušení patří jen do WANDER (pravidla 20–21); po SEARCH platí pravidlo 10 (pauza 0 a první úsek k nejbližšímu POI), žádný starý podnět.
+- Skutečnost: `_maybe_glance` nastaví `_glance_requested = true`, ale `_wander_move` ho při viděném hráči (`target != null`) nezpracuje a `_enter_state` ho nemaže. Po návratu do WANDER je první podstav `GLANCE` (ověřeno headless: podstavy po návratu `["GLANCE", "WALK"]`) – zombie 2 s stojí a kouká k místu hluku z doby před honičkou a znovu se zapne `_bias_*` k tomuto místu.
+- Závažnost: kosmetika
+
+## BUG-10: Při zaoblování rohu se zombie otírá o hranu průchodu v příčce a o sloup (−2, −9)  [otevřený]
+- Verze / milník: 0.0.3b Procházení (VERSION 0.0.2, necommitnutý strom nad 207e81d)
+- Kroky: 1. Procházení 5 min (headless, 7 běhů). 2. Sledovat kolize `move_and_slide` se svislými stěnami při WALK/BACK.
+- Očekávání: Pravidlo 13–14: plynulá chůze, změna rychlosti nejvýš `tune_wander_accel` (2 m/s²), rohy zaoblené bez kontaktu se zdí.
+- Skutečnost: Ve 4 ze 7 běhů 17–34 snímků s kolizí, vždy na konvexních rozích: konce příčky v průchodu (2,34; −3,74) a (3,79; −4,48) a roh sloupu (−1,3; −9,8). Kapsle (r 0,35 m) se dotkne rohu, protože předhled 0,8 m řeže roh cesty a navmesh má rezervu jen 0,5 m. Rychlost skočí o 0,1–0,2 m/s za snímek (až 12 m/s²). K zaseknutí nedošlo (0 zaseknutí, 0 stání > 5 s), vizuálně jde jen o škrtnutí; ověřit okem, jestli to vypadá jako drhnutí.
+- Závažnost: kosmetika
+
+## BUG-11: Při nízké `tune_wander_turn_speed` souvislé stání přesáhne `tune_wander_pause_max` + 2 s (pravidlo 19)  [otevřený]
+- Verze / milník: 0.0.3b Procházení (VERSION 0.0.2, necommitnutý strom nad 207e81d)
+- Kroky: 1. V F1 nastavit `Zombie.tune_wander_turn_speed` na 1,0 (spodní mez rozsahu ve specifikaci i `@export_range`). 2. 5 min procházení, F3 „stání max“.
+- Očekávání: Pravidlo 19: stání nikdy nepřesáhne `tune_wander_pause_max` + 2 s = 5 s.
+- Skutečnost: Nejdelší stání 4,6 / 5,1 / 5,5 s (3 běhy headless). Pauza smí trvat až max + 0,5 s a pak se zombie otáčí na místě až o 180°; komentář u `Wander.TURN_IN_PLACE_WORST` počítá s nejnižší rychlostí otáčení 2,5 rad/s, rozsah ale povoluje 1,0. Při výchozích hodnotách je stání 2,7–3,8 s, v pořádku.
+- Závažnost: kosmetika
+
+## BUG-12: Kritéria 2 a 4 na hraně: málo stání a občas 3 návštěvy téhož POI v 6 úsecích  [otevřený]
+- Verze / milník: 0.0.3b Procházení (VERSION 0.0.2, necommitnutý strom nad 207e81d)
+- Kroky: 1. 5 min procházení s výchozími `tune_*` (headless, 7 běhů, domov (−9, −9)).
+- Očekávání: Kritérium 2: podíl stání 15–40 %. Kritérium 4: ≤ 2 návštěvy téhož POI v 6 po sobě jdoucích úsecích.
+- Skutečnost: Podíl stání 14,4 / 17,3 / 13,5 / 13,8 / 15,7 / 16,9 / 15,9 % (3/7 pod 15 %). Okna 6 úseků s 3 návštěvami téhož POI ve 2/7 bězích (2 a 4 okna, např. 14, 13, 14, 13, 8, 13 – návrat a pak znovu). Simulační test toleruje až 5 % takových oken (sám hlásí 9/273), specifikace to bere absolutně. Spíš k ladění (`tune_pause_chance`, `tune_backtrack_chance`, `tune_memory_floor`) nebo úpravě kritéria designérem.
+- Závažnost: kosmetika

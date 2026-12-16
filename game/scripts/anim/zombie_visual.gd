@@ -8,6 +8,9 @@ extends CharacterVisual
 
 func _init() -> void:
 	model_path = "res://assets/models/zombie_zakladni.glb"
+	# Procházení 0.0.3b: tempo 0,7-1,3 m/s je pod polovinou ref. rychlosti shamble (2,2),
+	# s ořezem 0,5 by se proměnlivé tempo na klipu ztratilo.
+	tune_anim_min_scale = 0.3
 
 
 func _pick_clip(speed: float) -> String:
