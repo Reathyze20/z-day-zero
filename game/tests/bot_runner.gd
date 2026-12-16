@@ -291,7 +291,16 @@ func _step_approach(step: Dictionary) -> bool:
 ## s chybou kurzoru σ. Když se nepřibližuje (odhoz, zapotácení), dojde k ní. Během úderu stojí.
 ## S `click_dist` [min, max] (sekce 12.3 obrany) klikne bez předstihu, jakmile je zombie blíž než
 ## vzdálenost vylosovaná pro každý úder z rozmezí (jako člověk v playtestu 3).
-func _step_fight(step: Dictionary, _delta: float) -> bool:
+## S `"mode": "sneak"` drží plížení i ve stoje a během úderu jako opatrný hráč (BUG-25: puštěný Ctrl
+## při zastavení zvětšil blízký smysl na `tune_sense_radius` a zombie hráče zezadu hned ucítila).
+func _step_fight(step: Dictionary, delta: float) -> bool:
+	var done := _fight_tick(step, delta)
+	if String(step.get("mode", "walk")) == "sneak":
+		Input.action_press("sneak")
+	return done
+
+
+func _fight_tick(step: Dictionary, _delta: float) -> bool:
 	var melee := _player.get("melee") as Node
 	var z := _nearest_zombie()
 	var max_swings := int(step.get("swings", -1))
