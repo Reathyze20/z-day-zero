@@ -83,6 +83,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Druhá zombie převezme ladění (`tune_*` a domov) od první zombie ve scéně, sama v panelu
 ## F1 není. Hned jde prověřit místo, kde stojí nejbližší hráč, ať se boj dvou dá zkusit hned.
+## Bez signálu pozornosti: zachrčení by tu nebylo reakcí na nic, co hráč udělal.
 func spawn_debug_zombie() -> void:
 	remove_debug_zombie()
 	var zombie := ZombieScene.instantiate() as Node3D
@@ -99,7 +100,7 @@ func spawn_debug_zombie() -> void:
 	zombie.call("activate", DEBUG_ZOMBIE_SPAWN, 0.0, 0.0)
 	var players := get_tree().get_nodes_in_group("player")
 	if not players.is_empty():
-		zombie.call("start_investigate", (players[0] as Node3D).global_position)
+		zombie.call("start_investigate", (players[0] as Node3D).global_position, false)
 	_debug_zombie = zombie
 
 

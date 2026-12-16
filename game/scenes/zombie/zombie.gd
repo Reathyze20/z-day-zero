@@ -492,10 +492,8 @@ func _physics_process(delta: float) -> void:
 	var heard := _pending_noise_valid
 	var tracked := _tick_track(target, delta)
 
-	if sees:
-		_notice_progress += delta
-	else:
-		_notice_progress = 0.0
+	# BUG-28: během zaražení reakce středu stojí (pravidlo 27, signál nezrychlí CHASE).
+	_notice_progress = Peripheral.notice_step(_notice_progress, sees, _alert_left > 0.0, delta)
 	if state == Brain.State.CHASE:
 		# Pravidlo 6 (zombie_honicka): stopa nuluje časovač ztráty jako slyšený hluk.
 		_lost_time = Brain.update_lose_timer(_lost_time, sees, heard or tracked, delta)
@@ -1000,7 +998,8 @@ func _update_investigate_target(noise: Vector3) -> void:
 		_approach_from = global_position
 
 
-func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D) -> void:
+## `alert` = false: vstup do INVESTIGATE bez signálu pozornosti (zombie z F5 hned po objevení).
+func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, alert: bool = true) -> void:
 	state = next
 	if next != previous:
 		_state_time = 0.0
@@ -1036,7 +1035,7 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D) -> v
 				_start_wander_pause()
 		Brain.State.INVESTIGATE:
 			# Cíl nastavil _update_investigate_target (hluk nebo zahlédnutí vyvolalo přechod).
-			if previous != Brain.State.INVESTIGATE:
+			if previous != Brain.State.INVESTIGATE and alert:
 				var src := &"glimpse" if _look_back else &"noise"
 				_try_alert(src, _look_back_pos if _look_back else (_target_pos if _has_target else last_known))
 		Brain.State.CHASE:
@@ -1919,12 +1918,13 @@ func start_chase(target: Node3D) -> void:
 
 
 ## Šetření na `pos` bez slyšeného hluku (proměněný soused tuší hráče za zdí, pravidlo 9 z 0.0.3c).
-func start_investigate(pos: Vector3) -> void:
+## `alert` = false: bez signálu pozornosti (zombie z F5 nemá zachrčet hned po objevení).
+func start_investigate(pos: Vector3, alert: bool = true) -> void:
 	if not active:
 		return
 	_daze_left = 0.0
 	_update_investigate_target(pos)
-	_enter_state(Brain.State.INVESTIGATE, state, null)
+	_enter_state(Brain.State.INVESTIGATE, state, null, alert)
 
 
 ## Vstává? (F3 souseda ukazuje zbývající čas.)

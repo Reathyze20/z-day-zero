@@ -356,8 +356,8 @@ func _fight_tick(step: Dictionary, _delta: float) -> bool:
 		if _step_t >= float(_st["click_at"]):
 			var sigma := float(step.get("sigma", _scenario.get("sigma", DEFAULT_SIGMA)))
 			var aim := BotPlan.aim_point(_flat(z.global_position), sigma, _rng)
-			var me := _flat(_player.global_position)
-			_player.call("face_now", atan2(-(aim.x - me.x), -(aim.y - me.y)))
+			var here := _flat(_player.global_position)
+			_player.call("face_now", atan2(-(aim.x - here.x), -(aim.y - here.y)))
 			_press("attack")
 			_st.erase("click_at")
 			_st.erase("reaction")

@@ -98,3 +98,12 @@ static func look_back_step(held: float, facing_error: float, reached: float, del
 	if held < 0.0:
 		return 0.0 if absf(facing_error) <= reached else -1.0
 	return held + delta
+
+
+## Reakční doba středního kužele (pravidlo 6 `infikovany.md`) za jeden snímek. Během zaražení
+## (`freezing`, pravidlo 27, BUG-28) stojí: hlava se ke zdroji otočí, ale reakce začne běžet až po
+## zaražení, takže signál CHASE nezrychlí. Kdo není vidět, má reakci od nuly.
+static func notice_step(progress: float, sees: bool, freezing: bool, delta: float) -> float:
+	if not sees:
+		return 0.0
+	return progress if freezing else progress + delta
