@@ -1,0 +1,107 @@
+extends "res://tests/test_case.gd"
+## Boj zblízka (0.0.3d, docs/design/obrana.md, pravidla 5, 10–21, 25).
+
+const Melee := preload("res://scripts/player/melee_logic.gd")
+const Stamina := preload("res://scripts/player/stamina.gd")
+const ZombieBrain := preload("res://scripts/zombie/zombie_brain.gd")
+
+
+## Pravidlo 12: nejbližší cíl v kuželu do dosahu, bez zdi; zasáhne nejvýš jeden.
+func test_select_target_picks_nearest_in_arc_and_reach() -> void:
+	# Hráč v počátku hledí do -Z (yaw 0), kužel 90° (±45°), dosah 1,5 m.
+	var positions: Array[Vector3] = [Vector3(0, 0, -1.4), Vector3(0.3, 0, -1.0), Vector3(0, 0, 1.0)]
+	var blocked: Array = [false, false, false]
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, positions, blocked, 1.5, 90.0), 1, "nejbližší v kuželu")
+	blocked = [false, true, false]
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, positions, blocked, 1.5, 90.0), 0, "za zdí ne")
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, positions, blocked, 1.2, 90.0), -1, "mimo dosah")
+	var behind: Array[Vector3] = [Vector3(0, 0, 1.0), Vector3(1.0, 0, -0.5)]
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, behind, [false, false], 1.5, 90.0), -1,
+		"za zády a 63° do strany mimo kužel")
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, behind, [false, false], 1.5, 150.0), 1, "širší kužel trefí")
+
+
+## Pravidlo 5: do poloměru má přednost nejbližší předmět ve směru natočení (±90°), jinak nejbližší.
+func test_choose_pickup_prefers_items_in_front() -> void:
+	# Hledí do -Z. Vzadu blíž (0,5 m), vpředu dál (1,2 m), mimo poloměr (2 m).
+	var positions: Array[Vector3] = [Vector3(0, 0, 0.5), Vector3(0.2, 0, -1.2), Vector3(0, 0, -2.0)]
+	assert_eq(Melee.choose_pickup(Vector3.ZERO, 0.0, positions, 1.5), 1, "vpředu má přednost")
+	var only_behind: Array[Vector3] = [Vector3(0, 0, 1.4), Vector3(0, 0, 0.6)]
+	assert_eq(Melee.choose_pickup(Vector3.ZERO, 0.0, only_behind, 1.5), 1, "jinak nejbližší vůbec")
+	var far: Array[Vector3] = [Vector3(0, 0, -2.0)]
+	assert_eq(Melee.choose_pickup(Vector3.ZERO, 0.0, far, 1.5), -1, "nic v dosahu")
+
+
+## Pravidla 14 a 18: unavený úder zraňuje méně a má delší cyklus; nic netušící zombie dostane víc.
+func test_swing_profile_tired_and_unaware_damage() -> void:
+	var stats := {"damage": 20.0, "cycle": 0.5, "hit_time": 0.3, "stamina": 7.0}
+	var tune := {"tired_damage": 0.5, "tired_slowdown": 1.5}
+	var fresh := Melee.swing_profile(stats, false, tune)
+	assert_almost_eq(fresh["damage"], 20.0)
+	assert_almost_eq(fresh["cycle"], 0.5)
+	assert_almost_eq(fresh["hit_time"], 0.3)
+	var tired := Melee.swing_profile(stats, true, tune)
+	assert_almost_eq(tired["damage"], 10.0)
+	assert_almost_eq(tired["cycle"], 0.75)
+	assert_almost_eq(tired["hit_time"], 0.3, 0.0001, "čas do zásahu se nemění")
+	assert_true(tired["tired"], "označený jako unavený")
+	assert_almost_eq(stats["damage"], 20.0, 0.0001, "vstup se nemění")
+	assert_almost_eq(Melee.hit_damage(20.0, true, 2.0), 40.0)
+	assert_almost_eq(Melee.hit_damage(20.0, false, 2.0), 20.0)
+
+
+## Pravidla 19–20: zásah zapotácí; během zapotácení ani během odolnosti po něm se neprodlouží.
+func test_stagger_does_not_extend_and_immunity_follows() -> void:
+	var hit := Melee.apply_stagger(0.0, 0.0, 1.0)
+	assert_true(hit["staggered"], "první zásah zapotácí")
+	assert_almost_eq(hit["stagger_left"], 1.0)
+	var again := Melee.apply_stagger(0.4, 0.0, 2.0)
+	assert_true(not again["staggered"], "během zapotácení se neprodlouží")
+	assert_almost_eq(again["stagger_left"], 0.4)
+	# Konec zapotácení spustí odolnost.
+	var t := Melee.tick_stagger(0.3, 0.0, 0.5, 0.8)
+	assert_almost_eq(t["stagger_left"], 0.0)
+	assert_almost_eq(t["immunity_left"], 0.8, 0.0001, "odolnost od konce zapotácení")
+	assert_true(t["ended"], "zapotácení právě skončilo")
+	var immune := Melee.apply_stagger(0.0, 0.5, 1.5)
+	assert_true(not immune["staggered"], "během odolnosti nezastaví")
+	assert_almost_eq(immune["stagger_left"], 0.0)
+	t = Melee.tick_stagger(0.0, 0.5, 0.6, 0.8)
+	assert_almost_eq(t["immunity_left"], 0.0)
+	assert_true(not t["ended"])
+	assert_true(Melee.apply_stagger(0.0, 0.0, 1.5)["staggered"], "po odolnosti zase zapotácí")
+	assert_true(not Melee.apply_stagger(0.0, 0.0, 0.0)["staggered"], "nulové zapotácení nic")
+
+
+## Pravidlo 25: zásah ubere bod výdrže; ≤ 25 % (nejméně 1) praská; 0 = rozbitý.
+func test_wear_cracking_and_breaking() -> void:
+	assert_eq(Melee.wear(34), 33)
+	assert_eq(Melee.wear(0), 0, "pod nulu ne")
+	assert_true(not Melee.is_cracking(9, 34), "9/34 ještě ne")
+	assert_true(Melee.is_cracking(8, 34), "8/34 ≤ 25 %")
+	assert_true(Melee.is_cracking(1, 3), "nejméně 1 bod praská vždy")
+	assert_true(not Melee.is_cracking(2, 3), "2/3 ne")
+	assert_true(Melee.is_cracking(1, 1), "láhev praská hned")
+	assert_true(not Melee.is_cracking(0, 3), "rozbitý už nepraská")
+	assert_true(Melee.is_broken(0) and not Melee.is_broken(1))
+
+
+## Pravidlo 10: kliknutí v posledních 0,15 s cyklu se zapamatuje, dřív se zahodí.
+func test_buffer_click_only_near_end_of_cycle() -> void:
+	assert_true(Melee.accepts_buffered_click(0.1), "zbývá 0,1 s")
+	assert_true(Melee.accepts_buffered_click(0.15), "hranice")
+	assert_true(not Melee.accepts_buffered_click(0.3), "moc brzy")
+
+
+## Pravidlo 18: bonus jen na zombii ve WANDER / INVESTIGATE / SEARCH, která nevstává,
+## není omámená ani zapotácená.
+func test_unaware_states() -> void:
+	var S := ZombieBrain.State
+	assert_true(Melee.is_unaware_state(S.WANDER, false, false, false))
+	assert_true(Melee.is_unaware_state(S.INVESTIGATE, false, false, false))
+	assert_true(Melee.is_unaware_state(S.SEARCH, false, false, false))
+	assert_true(not Melee.is_unaware_state(S.CHASE, false, false, false))
+	assert_true(not Melee.is_unaware_state(S.ATTACK, false, false, false))
+	assert_true(not Melee.is_unaware_state(S.WANDER, true, false, false), "vstává")
+	assert_true(not Melee.is_unaware_state(S.WANDER, false, true, false), "omámená")
+	assert_true(not Melee.is_unaware_state(S.SEARCH, false, false, true), "zapotácená")

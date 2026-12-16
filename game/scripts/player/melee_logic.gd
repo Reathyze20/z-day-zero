@@ -1,0 +1,131 @@
+extends RefCounted
+## Čistá logika boje zblízka (0.0.3d Obrana, docs/design/obrana.md): výběr cíle v kuželu,
+## výběr předmětu k sebrání, unavený úder, zapotácení s odolností, opotřebení. Bez scény.
+## Směr: yaw 0 = do -Z (stejně jako hráč a zombie), vzdálenosti jsou vodorovné.
+
+## „Ve směru natočení“ pro sebrání: ±90° (pravidlo 5), stupně celkem.
+const PICKUP_FRONT_ARC: float = 180.0
+## Kliknutí v posledních tolika s cyklu se zapamatuje (pravidlo 10).
+const CLICK_BUFFER: float = 0.15
+## Předmět praská při výdrži ≤ tolika z plné (pravidlo 25).
+const CRACK_FRACTION: float = 0.25
+
+const Brain := preload("res://scripts/zombie/zombie_brain.gd")
+
+
+## Je bod `pos` v kuželu úderu: do `reach` m a nejvýš `arc_deg` / 2 od natočení?
+static func in_arc(origin: Vector3, facing_yaw: float, pos: Vector3, reach: float, arc_deg: float) -> bool:
+	var to := Vector2(pos.x - origin.x, pos.z - origin.z)
+	var d := to.length()
+	if d > reach:
+		return false
+	if d < 0.0001:
+		return true
+	var forward := Vector2(-sin(facing_yaw), -cos(facing_yaw))
+	return absf(forward.angle_to(to)) <= deg_to_rad(arc_deg) * 0.5
+
+
+## Index cíle úderu (pravidlo 12): nejbližší v kuželu a dosahu, který nemá zeď mezi
+## (`blocked[i]`). -1 = máchnutí naprázdno.
+static func select_target(origin: Vector3, facing_yaw: float, positions: Array[Vector3], blocked: Array,
+		reach: float, arc_deg: float) -> int:
+	var best := -1
+	var best_d := INF
+	for i in positions.size():
+		if blocked[i] or not in_arc(origin, facing_yaw, positions[i], reach, arc_deg):
+			continue
+		var d := _flat(origin, positions[i])
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
+
+
+## Index předmětu k sebrání (pravidlo 5): do `radius` m má přednost nejbližší ve směru
+## natočení (±90°), jinak nejbližší vůbec. -1 = nic v dosahu.
+static func choose_pickup(origin: Vector3, facing_yaw: float, positions: Array[Vector3], radius: float) -> int:
+	var front := -1
+	var front_d := INF
+	var any := -1
+	var any_d := INF
+	for i in positions.size():
+		var d := _flat(origin, positions[i])
+		if d > radius:
+			continue
+		if d < any_d:
+			any_d = d
+			any = i
+		if in_arc(origin, facing_yaw, positions[i], radius, PICKUP_FRONT_ARC) and d < front_d:
+			front_d = d
+			front = i
+	return front if front >= 0 else any
+
+
+## Statistiky jednoho úderu (pravidlo 14): unavený úder má poškození × `tired_damage`
+## a cyklus × `tired_slowdown`. `tune` = {tired_damage, tired_slowdown}. Vrací kopii `stats`
+## s upraveným poškozením a cyklem a klíčem `tired`.
+static func swing_profile(stats: Dictionary, tired: bool, tune: Dictionary) -> Dictionary:
+	var result := stats.duplicate()
+	result["tired"] = tired
+	if tired:
+		result["damage"] = float(stats["damage"]) * float(tune["tired_damage"])
+		result["cycle"] = float(stats["cycle"]) * float(tune["tired_slowdown"])
+	return result
+
+
+## Poškození zásahu (pravidlo 18): zombie, která o hráči neví, dostane × `unaware_mult`.
+static func hit_damage(damage: float, unaware: bool, unaware_mult: float) -> float:
+	return damage * unaware_mult if unaware else damage
+
+
+## Zásah se zapotácením `stagger` s (pravidla 19–20). Během zapotácení ani odolnosti se
+## zapotácení neprodlužuje ani neobnovuje. Vrací {stagger_left, staggered}; `staggered`
+## = zásah nově zapotácel (jen pak se použije i odhození).
+static func apply_stagger(stagger_left: float, immunity_left: float, stagger: float) -> Dictionary:
+	if stagger_left > 0.0 or immunity_left > 0.0 or stagger <= 0.0:
+		return {"stagger_left": stagger_left, "staggered": false}
+	return {"stagger_left": stagger, "staggered": true}
+
+
+## Odpočet zapotácení a odolnosti. Když zapotácení v tomto kroku skončí, začne odolnost
+## `immunity` s. Vrací {stagger_left, immunity_left, ended}.
+static func tick_stagger(stagger_left: float, immunity_left: float, delta: float, immunity: float) -> Dictionary:
+	if stagger_left > 0.0:
+		var left := stagger_left - delta
+		if left <= 0.0:
+			return {"stagger_left": 0.0, "immunity_left": immunity, "ended": true}
+		return {"stagger_left": left, "immunity_left": 0.0, "ended": false}
+	return {"stagger_left": 0.0, "immunity_left": maxf(0.0, immunity_left - delta), "ended": false}
+
+
+## Výdrž po jednom zásahu (pravidlo 25).
+static func wear(left: int) -> int:
+	return maxi(0, left - 1)
+
+
+## Varování „praská“: výdrž ≤ 25 % plné, nejméně 1 bod; rozbitý předmět už ne.
+static func is_cracking(left: int, full: int) -> bool:
+	if left <= 0:
+		return false
+	return left <= maxi(1, floori(float(full) * CRACK_FRACTION))
+
+
+static func is_broken(left: int) -> bool:
+	return left <= 0
+
+
+## Zapamatuje se kliknutí, když do konce cyklu zbývá `cycle_left` s (pravidlo 10)?
+static func accepts_buffered_click(cycle_left: float) -> bool:
+	return cycle_left <= CLICK_BUFFER + 0.000001
+
+
+## Ví zombie o hráči (pravidlo 18)? Bonus zezadu jen ve WANDER / INVESTIGATE / SEARCH,
+## a ne když vstává, je omámená po chycení nebo zapotácená.
+static func is_unaware_state(state: int, rising: bool, dazed: bool, staggered: bool) -> bool:
+	if rising or dazed or staggered:
+		return false
+	return state == Brain.State.WANDER or state == Brain.State.INVESTIGATE or state == Brain.State.SEARCH
+
+
+static func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()

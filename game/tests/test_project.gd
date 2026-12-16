@@ -22,3 +22,17 @@ func test_input_actions_registered() -> void:
 	InputActionsScript.register()
 	for action: String in InputActionsScript.ACTIONS:
 		assert_true(InputMap.has_action(action), action)
+
+
+## Obrana (0.0.3d): útok je levé tlačítko myši, upuštění G.
+func test_attack_is_left_mouse_and_drop_is_g() -> void:
+	InputActionsScript.register()
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	assert_true(InputMap.event_is_action(click, "attack"), "LMB = attack")
+	assert_true(not InputMap.event_is_action(click, "interact"), "LMB není E")
+	var g := InputEventKey.new()
+	g.physical_keycode = KEY_G
+	g.pressed = true
+	assert_true(InputMap.event_is_action(g, "drop"), "G = drop")
