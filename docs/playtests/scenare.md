@@ -1,0 +1,106 @@
+# Katalog testovacích scénářů (bot + člověk)
+
+Co všechno jde ověřit automaticky botem (`tools/bot_runs.py`, záznamy `RunRecorder`) a co
+musí posoudit Tomáš při hraní. Bot měří **mechaniku** (časy, úspěšnost, nálezy), člověk
+**pocit** (napětí, frustrace, čitelnost). Čísla bota porovnáváme hlavně mezi verzemi
+(před / po změně), ne s člověkem.
+
+Stav: **B** = baseline (jde už teď), **H** = po `zombie_honicka`, **Z** = po obraně kolo 2B
+(zóny), **M** = až v pozdějším milníku (číslo verze).
+
+Cíle jsou ze specifikací (`docs/design/`). Kde cíl ještě není, je „—“ a doplní ho spec.
+
+## 1. Honička (pilíř 2: útěk má smysl, ale nejde obehrát triviálně)
+
+| # | Scénář | Bot dělá | Měříme | Cíl | Stav |
+|---|---|---|---|---|---|
+| H1 | `pillar_walk` | krouží chůzí kolem sloupu | čas do chycení, kroužení, ztráty zraku zblízka | chycen do 10 s ve 4/5 | B, H |
+| H2 | `car_walk` | krouží kolem auta | totéž | chycen do 20 s ve 3/5 | B, H |
+| H3 | `pillar_sprint` | krouží sprintem, dokud má staminu | kdy dojde stamina, chycení | chycen po vyčerpání staminy | B, H |
+| H4 | `sprint_escape` | sprint rovně pryč | vzdálenost při vyčerpání, ESCAPED/CAUGHT | — (útěk jen s úkrytem) | B, H |
+| H5 | `zigzag` | kličkuje na volné ploše | jestli kličkování zdrží zombii | nesmí být spolehlivý únik | H |
+| H6 | `door_slam` | proběhne dveřmi a zavře je | zda zombie ztratí stopu | únik ve většině | M 0.0.5 |
+
+## 2. Ztráta zraku a hledání
+
+| # | Scénář | Bot dělá | Měříme | Cíl | Stav |
+|---|---|---|---|---|---|
+| S1 | `break_los_stand` | za roh, ~10 m po cestě, pak stojí | ESCAPED/CAUGHT, body hledání | únik 4/5 | B, H |
+| S2 | `break_los_sneak` | za roh, pak se plíží pryč | totéž | únik 4/5 | B, H |
+| S3 | `hide_quiet` | schová se za zeď a stojí | jestli ho hledání najde | najde ≤ 10 % (cíl 0) | B, H |
+| S4 | `stand_open` | stojí volně ~4 m od místa ztráty | jestli ho hledání najde | najde ≥ 80 % | B, H |
+| S5 | `hide_then_move` | schová se, během hledání vyběhne | jestli ho prozradí kroky | — (pohyb = riziko) | H |
+| S6 | `listen_trap` | plíží se za zdí kolem poslouchající zombie | prozrazení do 1,5 m | jen do 1,5 m | H |
+| S7 | `linger_return` | uteče, po 20 s se vrátí na místo | potkání při potulování | — (riziko nezmizí hned) | H |
+
+## 3. Smysly (sluch, zrak, plížení)
+
+| # | Scénář | Bot dělá | Měříme | Cíl | Stav |
+|---|---|---|---|---|---|
+| P1 | `sneak_behind` | plíží se k zombii zezadu | odhalení, vzdálenost | neodhalen do 1 m (BUG-16) | B |
+| P2 | `walk_behind` | jde k zombii zezadu chůzí | vzdálenost odhalení | odhalen dřív než při plížení | B |
+| P3 | `sprint_near` | sprintuje 8–12 m od zombie | zda ji hluk přiláká | přiláká | B |
+| P4 | `noise_lure` | rozbije / upustí předmět dál od sebe | zda zombie jde k hluku, ne k hráči | jde k hluku | B (hody M) |
+| P5 | `wall_muffle` | hlučí za zdí | dosah slyšení přes zeď | tlumený podle `tune_wall_muffle` | B |
+| P6 | `view_cone` | stojí v kuželu / mimo / za zdí | čas zpozorování | za zdí nikdy | B |
+
+## 4. Obrana (pilíř 2: obrana je nouzová)
+
+| # | Scénář | Bot dělá | Měříme | Cíl | Stav |
+|---|---|---|---|---|---|
+| O1 | `fight_crowbar` | bojuje páčidlem | zásahy %, rány do zabití, KILLED/CAUGHT | zásahy ≥ 50 %, min 3 rány | B |
+| O2 | `fight_knife` | nožem | totéž | totéž | B |
+| O3 | `fight_chair` | židlí | totéž + rozbití | rozbije se, slabá | B |
+| O4 | `fight_bare` | holé ruce | odstrčení, útěk | nezabije | B |
+| O5 | `hit_and_run` | 1–2 rány, pak útěk | ESCAPED po zásahu | aspoň někdy uspěje | B |
+| O6 | `lunge_counter` | trefuje výpad (13a) | zrušení výpadu zásahem | jen rychlá rána | B |
+| O7 | `sneak_kill` | plíží se a bije zezadu | ×2 poškození, nezabije jednou ranou | pilíř 2 | B |
+| O8 | `headshot_fight` | míří na hlavu | rány do zabití | hlava 3, trup 4–5 | Z |
+| O9 | `trip_and_finish` | nohy → pád → hlava | čas zabití | ≥ 2 s | Z |
+| O10 | `limp_escape` | rozkulhá zombii a uteče | ESCAPED | aspoň jednou | Z |
+
+## 5. Víc zombií (pilíř 2: víc než jedna = sebevražda)
+
+| # | Scénář | Bot dělá | Měříme | Cíl | Stav |
+|---|---|---|---|---|---|
+| V1 | `two_zombies_fight` | bojuje se dvěma | CAUGHT | téměř vždy chycen | B |
+| V2 | `two_zombies_run` | utíká před dvěma | ESCAPED | jen s úkrytem | B |
+| V3 | `noise_pulls_second` | bojuje hlučně, druhá dál | kdy přijde druhá | hluk ji přivolá | B |
+| V4 | `chokepoint_hold` | drží úzký průchod | počet zvládnutých | kosení jen v úzkém místě | M 0.0.7 |
+
+## 6. Procházení a proměna (regrese 0.0.3b a 0.0.3c)
+
+| # | Scénář | Bot dělá | Měříme | Cíl | Stav |
+|---|---|---|---|---|---|
+| R1 | `wander_coverage` | nic, 180 s | zaseknutí, pokrytí arény | stuck 0, 8 oktantů | B |
+| R2 | `turn_watch` | sleduje proměnu souseda (F4) | fáze, čas do CHASE | podle `promena_a_utek.md` | B |
+| R3 | `turn_flee_early` | uteče hned po kousnutí | ESCAPED/UNNOTICED | únik možný | B |
+| R4 | `turn_hide` | schová se během proměny | UNNOTICED | — | B |
+
+## 7. Technika a invarianty (vždy, každý běh)
+
+- Zombie nikdy nevidí skrz zeď (žádné zpozorování, když paprsek protíná zeď).
+- Zombie se nezasekne (nález „zaseknutí“ = 0).
+- Žádná rána nezabije zombii s plným zdravím (pilíř 2).
+- Žádný `SCRIPT ERROR` / `WARNING` v logu běhu.
+- Výkon: FPS headless běhu, velikost záznamu (~100 kB/min), délka běhu.
+
+## 8. Jen člověk (bot to nezměří)
+
+- Napětí v úkrytu: „najde mě, nebo ne?“
+- Chycení působí fér: „slyšela mě“, ne „věděla“.
+- Pocit zásahu (hit-stop, záblesk, otřes, zvuk) – není moc, není otravný.
+- Čitelnost: je vidět, co zombie dělá a proč (hledá, poslouchá, honí).
+- Chuť to zkusit znovu po prohře.
+- Míření ukazatelem výšky (Z): je to zábava, nebo minihra navíc?
+
+## 9. Později (M)
+
+| Milník | Co testovat |
+|---|---|
+| 0.0.4 město | procházení ulic, zaseknutí na OSM geometrii, výkon s více zombiemi |
+| 0.0.5 interiéry | dveře, schody, patra, úkryt v bytě, honička po schodech |
+| 0.0.6 loot | čas lootování vs. riziko, hluk při hledání, hlad/žízeň |
+| 0.0.7 domov | výdrž barikády, vlna v úzkém místě, kosení |
+| 0.0.8 den/noc | zrak v noci, aktivita, úspěšnost útěku ve tmě |
+| 0.0.9 šíření | počet zombií v zóně, dostupnost lootu, délka přežití |
