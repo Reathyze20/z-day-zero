@@ -15,6 +15,7 @@ const ACTIONS: Dictionary = {
 	"debug_tuning": [KEY_F1],
 	"debug_notes": [KEY_F2],
 	"debug_overlay": [KEY_F3],
+	"debug_capture": [KEY_F12],
 }
 
 

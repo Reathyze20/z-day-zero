@@ -5,6 +5,13 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Nástroje režiséra a studia
+- Pravidlo „nejdřív zábava“ (jen greybox do 0.1.0) a milník 0.0.3c Proměna a útěk v roadmapě.
+- `tools/level_plan.py` + `/level`: 2D plán úrovně (JSON → HTML) před 3D greyboxem; vzor `docs/levels/zombie_arena.json`.
+- `tools/review_board.py` (task „ZDZ: Review board“): náhledy, screenshoty a reference vedle sebe, Schválit / Přepracovat + poznámka → `docs/review/verdicts.json`.
+- `docs/godot-prohlidka.md`: prohlídka Godot editoru (12 kroků).
+- Devlog: `/devlog`, `docs/devlog/`, ve hře F12 (screenshot) a Shift+F12 (záznam snímků), `tools/capture.py gif`. 6 + 4 testy.
+
 ### Postavy (0.0.3a, čeká na playtest)
 - Nové modely `postava_hrac` (456 trojúhelníků) a `zombie_zakladni` (652), ručně modelované generátory v Blenderu (ne AI), sdílená kostra 16 kostí, tuhý skinning; reference z `docs/references/` jsou jen podklad.
 - Animace smyček: hráč `idle`/`sneak`/`walk`/`run`, zombie `idle`/`shamble`/`run`; klip a tempo se vybírají podle skutečné rychlosti (`scripts/anim/locomotion_anim.gd`, testy). Kapsle zůstávají jako záloha bez modelu.

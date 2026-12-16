@@ -18,7 +18,8 @@ komentáře a dokumentace česky.
 - `game/assets/models/` – **generované** .glb. Nikdy needituj ručně, měň generátor.
 - `art/blender/generators/*.py` – generátory modelů, `art/blender/lib/zdz_common.py` – `Builder`.
 - `art/assets.toml` – co se generuje a s jakými parametry.
-- `tools/` – build_assets, make_palette, run_tests, run_godot, bump_version, export_playtest_notes.
+- `tools/` – build_assets, make_palette, run_tests, run_godot, bump_version, export_playtest_notes,
+  level_plan, review_board, capture.
 - `docs/design/` specifikace funkcí, `docs/bugs.md`, `docs/decisions/log.md`, `docs/playtests/`.
 
 ## Příkazy
@@ -70,7 +71,7 @@ Tomáš je **režisér**: zadává záměr, schvaluje, hraje a říká verdikt. 
 (verdikt k náhledu, nic neupravuje), `qa-tester` (testy, hra přes MCP, `docs/bugs.md`).
 
 Tok: `/zadani <záměr>` → Tomáš schválí specifikaci v `docs/design/` → `/postav <funkce>`
-→ Tomáš hraje (F1 ladění, F2 poznámky, F3 overlay) → `/verdikt <poznámky>`.
+→ Tomáš hraje (F1 ladění, F2 poznámky, F3 overlay, F12 screenshot) → `/verdikt <poznámky>`.
 Navíc `/status` (stav na max 15 řádků), `/asset` (model), `/release` (vydání).
 
 ## Pravidla týmu
@@ -97,6 +98,14 @@ Navíc `/status` (stav na max 15 řádků), `/asset` (model), `/release` (vydán
 7. **Před riskantní změnou nová větev** (`git switch -c exp/<téma>`): velký refaktor,
    změna generátoru používaného víc assety, úprava pipeline, pokusy, které mohou
    rozbít hru. Hotové se mergne do `main`, nepovedené se zahodí.
+
+## Devlog
+
+`/devlog` z CHANGELOGu, commitů, rozhodnutí a screenshotů od posledního záznamu připraví do
+`docs/devlog/` **návrh** (X česky + anglicky, delší příspěvek, osnova videa). Příběh: tester, který
+s AI týmem staví zombie hru z českého městečka. **Nic nepublikuj**, jen připrav ke schválení Tomáše.
+Média: ve hře **F12** = screenshot, **Shift+F12** = záznam snímků; `python tools/capture.py gif`
+je převede na GIF. Vše jde do `docs/devlog/media/`. Detail: `docs/devlog/README.md`.
 
 ## Review board (kontrola obrázky)
 

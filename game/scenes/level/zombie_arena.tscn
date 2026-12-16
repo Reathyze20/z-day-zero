@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scenes/debug/tuning_panel.gd" id="5_tuning"]
 [ext_resource type="Script" path="res://scenes/debug/playtest_notes_panel.gd" id="6_notes"]
 [ext_resource type="PackedScene" path="res://scenes/zombie/zombie.tscn" id="7_zombie"]
+[ext_resource type="Script" path="res://scenes/debug/capture_hotkey.gd" id="8_capture"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.45, 0.55, 0.68, 1)
@@ -55,6 +56,9 @@ script = ExtResource("5_tuning")
 
 [node name="PlaytestNotesPanel" type="Node" parent="."]
 script = ExtResource("6_notes")
+
+[node name="CaptureHotkey" type="Node" parent="."]
+script = ExtResource("8_capture")
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("3_camera")
