@@ -85,21 +85,21 @@
 - Skutečnost: Podíl stání 14,4 / 17,3 / 13,5 / 13,8 / 15,7 / 16,9 / 15,9 % (3/7 pod 15 %). Okna 6 úseků s 3 návštěvami téhož POI ve 2/7 bězích (2 a 4 okna, např. 14, 13, 14, 13, 8, 13 – návrat a pak znovu). Simulační test toleruje až 5 % takových oken (sám hlásí 9/273), specifikace to bere absolutně. Spíš k ladění (`tune_pause_chance`, `tune_backtrack_chance`, `tune_memory_floor`) nebo úpravě kritéria designérem.
 - Závažnost: kosmetika
 
-## BUG-13: Pokus skončí ESCAPED v okamžiku proměny, dřív než zombie ze souseda vstane; její následné chycení se už nezapíše  [otevřený]
+## BUG-13: Pokus skončí ESCAPED v okamžiku proměny, dřív než zombie ze souseda vstane; její následné chycení se už nezapíše  [upraveno, čeká na ověření: evaluate_attempt čeká na vstání (`settled`), test `test_evaluate_attempt_waits_for_rise`; headless: chycení 1,35 s po proměně = CAUGHT.]
 - Verze / milník: 0.0.3c Proměna a útěk, varianta A (VERSION 0.0.2, 003b615)
 - Kroky: 1. Vyrušit žeroucího kousače (blízkost, nebo chůzí ve 3 m), utéct (např. do místnosti), kousač po SEARCH přejde do WANDER ještě před proměnou (headless: WANDER v 10,4 s, proměna v 15,6 s). 2. Počkat na `TURNED`. 3. Během vstávání (1 s) stát do 12 m od souseda bez zdi.
 - Očekávání: Pravidlo 16: ESCAPED, až se po CHASE „všechny aktivní zombie vrátily do WANDER“. Zombie z proměny teprve vstává (pravidlo 9: po vstání může jít rovnou do CHASE), takže pokus má běžet dál, a když ho chytí, je to CAUGHT (pravidlo 11/16: kterákoli zombie po kousnutí).
 - Skutečnost: `attempt_finished ESCAPED` padne ve stejném snímku jako `TURNED` (zombie `rise_left=1,00`, stav WANDER z `_reset_brain`), čas „od proměny do výsledku“ 0,0 s. Za 1 s zombie vstane do CHASE a za 0,8 s hráče chytí (`player_grabbed by Zombie`), výsledek zůstane ESCAPED. Příčina: `turn_scenario.gd` `_zombies()` počítá vstávající zombie (`active`, `state == WANDER`, ne `scripted`) jako klidnou. Stejně v běhu s vyrušením hlukem (chůze). Zkresluje počty CAUGHT/ESCAPED pro kritérium 3.
 - Závažnost: vadí
 
-## BUG-14: Skriptovaný kousač se zasekne o hráče, který mu stojí v cestě (příchod i odchod)  [otevřený]
+## BUG-14: Skriptovaný kousač se zasekne o hráče, který mu stojí v cestě (příchod i odchod)  [upraveno, čeká na ověření: skriptovaný kousač bez vrstvy i masky, výška bez gravitace, test `test_scripted_collision`; headless: hráč na (−11,3; −11,3) i (−12; −12) příchod ani odchod nezastaví, F4 vrstvy obnoví.]
 - Verze / milník: 0.0.3c Proměna a útěk, varianta A (VERSION 0.0.2, 003b615)
 - Kroky: 1. Stát na spojnici místa objevení [−14, −14] a souseda [−9, −9], např. na (−11,3; −11,3) (kousnutí se spustí, soused je v záběru). 2. Nehýbat se. 3. Varianta: po `TURNED` se postavit do cesty odcházejícímu kousači.
 - Očekávání: Pravidlo 4: ve skriptovaném režimu kousač hráče ignoruje a „nenarazí do něj“ (komentář v `zombie.gd`: „hráč jí neblokuje cestu“). Pravidlo 14: nevyrušený kousač doběhne na místo objevení a zmizí.
 - Skutečnost: Kousač stojí u hráče na (−11,81; −11,81) tak dlouho, dokud hráč neodejde (headless 4,5 s, s hráčem na místě do konce běhu 40 s se kousnutí nestalo vůbec). Při odchodu totéž: 4 s po proměně je kousač stále `active`, viditelný, `scripted`, ve skupině `zombie`, `biter_left` nepřijde. Dokud tam stojí, `_zombies()` ho bere jako „neklidného“ a ESCAPED nemůže nastat. Příčina: `appear_scripted` / `_set_scripted` vypnou jen `collision_layer`, `collision_mask` zůstává 1, a hráč je ve vrstvě 1.
 - Závažnost: vadí
 
-## BUG-15: Plížící se hráč před žeroucím kousačem ve 2,5–2,8 m je viděn, ačkoli pravidlo 15 slibuje průchod od 2,5 m  [otevřený]
+## BUG-15: Plížící se hráč před žeroucím kousačem ve 2,5–2,8 m je viděn, ačkoli pravidlo 15 slibuje průchod od 2,5 m  [upraveno: rozhodnutí producenta: čísla beze změny, pravidlo 15 ve specifikaci upřesněno (zepředu 2,8 m, ze strany a zezadu 2,5 m).]
 - Verze / milník: 0.0.3c Proměna a útěk, varianta A (VERSION 0.0.2, 003b615)
 - Kroky: 1. Nechat kousače žrát. 2. V plížení (bez pohybu i s pohybem) stát 2,7 m před ním (ve směru k sousedovi, v kuželu zraku).
 - Očekávání: Pravidlo 15: výchozí hodnoty dovolí projít v plížení ve vzdálenosti ≥ `tune_feed_disturb_distance` (2,5 m); kružnice v F3 ukazuje právě 2,5 m.
