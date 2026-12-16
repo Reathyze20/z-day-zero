@@ -4,6 +4,8 @@ extends RefCounted
 ## hybnost) → poškození, dosah, časy, stamina, zapotácení, odhození, hluk a výdrž.
 
 const Item := preload("res://scripts/items/item_data.gd")
+const Logic := preload("res://scripts/player/melee_logic.gd")
+const Aim := preload("res://scripts/player/aim_logic.gd")
 
 ## Tvrdost H, zvučnost R, křehkost B (sekce 4a). Konstanty, ne `tune_*`.
 const MATERIALS: Dictionary = {
@@ -28,7 +30,7 @@ static func material_constants(kind: Item.MaterialKind) -> Dictionary:
 ## Statistiky předmětu (sekce 4b). `material` = `material_constants(item.material)` (test může
 ## podstrčit jiný), `params` = konstanty vzorců z uzlu `Melee` (`Melee.params()`).
 ## Vrací: damage, reach, hit_time, cycle, stamina, stagger, knockback, hit_noise, durability (int),
-## drop_noise a mezivýsledky inertia, omega, energy, momentum.
+## drop_noise a mezivýsledky inertia, inertia_total (+ setrvačnost paže), omega, energy, momentum.
 static func compute(item: ItemData, material: Dictionary, params: Dictionary) -> Dictionary:
 	var m := item.mass
 	var length := item.length()
@@ -62,6 +64,7 @@ static func compute(item: ItemData, material: Dictionary, params: Dictionary) ->
 		"durability": maxi(1, floori(float(params["durability_energy"]) * k * k * (1.0 - brittleness) / energy)),
 		"drop_noise": 1.0 + float(params["drop_noise_per_kg"]) * m * resonance,
 		"inertia": inertia,
+		"inertia_total": inertia_total,
 		"omega": omega,
 		"energy": energy,
 		"momentum": momentum,
@@ -142,6 +145,47 @@ static func kill_time(hits: int, cycle: float, hit_time: float) -> float:
 	return float(hits - 1) * cycle + hit_time
 
 
+## Nejkratší čistý čas zabití vědomé zombie přes všechny kombinace zón (kolo 2B, pravidlo 70), s.
+## Čas = Σ přípravy zón + (zásahy − 1) × cyklus + čas do zásahu; přípravy bez třesu při nejrychlejší
+## značce (n = `fear_max_count`), hlava odkrytá u předmětů, které srazí nebo podrazí (dolní mez).
+## Pořadí zásahů čas nemění, stačí projít počty (hlava, nohy) a doplnit trupem.
+## `params` = `tune_*` Melee a `health`, `trip_impulse`, `head_knockdown_impulse` zombie. INF = nezabije.
+static func min_kill_time(item: ItemData, params: Dictionary) -> float:
+	var stats := compute(item, material_constants(item.material), params)
+	var health := float(params["health"])
+	var s := item.sharpness
+	var d_head := float(Logic.zone_hit(stats, Logic.Zone.HEAD, s, false, false, params)["damage"])
+	var d_torso := float(Logic.zone_hit(stats, Logic.Zone.TORSO, s, false, false, params)["damage"])
+	var d_legs := float(Logic.zone_hit(stats, Logic.Zone.LEGS, s, false, false, params)["damage"])
+	var p := float(stats["momentum"])
+	var downs := p >= float(params["trip_impulse"]) or p >= float(params["head_knockdown_impulse"])
+	var v := Aim.aim_speed(float(stats["inertia_total"]), int(params["fear_max_count"]), params)
+	var prep_head := Aim.zone_prep_time(Logic.Zone.HEAD, v, downs, params)
+	var prep_legs := Aim.zone_prep_time(Logic.Zone.LEGS, v, false, params)
+	var cycle := float(stats["cycle"])
+	var hit_time := float(stats["hit_time"])
+	var max_head := hits_to_kill(d_head, health)
+	var max_legs := hits_to_kill(d_legs, health)
+	if max_head == NEVER and max_legs == NEVER and d_torso <= 0.0:
+		return INF
+	max_head = mini(max_head, 1000)
+	max_legs = mini(max_legs, 1000)
+	var best := INF
+	for h in max_head + 1:
+		for l in max_legs + 1:
+			var left := health - h * d_head - l * d_legs
+			var t := 0
+			if left > 0.000001:
+				if d_torso <= 0.0:
+					continue
+				t = hits_to_kill(d_torso, left)
+			var hits := h + l + t
+			if hits <= 0:
+				continue
+			best = minf(best, h * prep_head + l * prep_legs + kill_time(hits, cycle, hit_time))
+	return best
+
+
 ## Odstrčení holýma rukama (pravidlo 15): pevné `tune_shove_*`, bez poškození, výdrže a upuštění.
 ## Stejné klíče jako `compute`, aby se úder vyhodnocoval jednou cestou.
 static func shove(params: Dictionary) -> Dictionary:
@@ -157,6 +201,7 @@ static func shove(params: Dictionary) -> Dictionary:
 		"durability": NEVER,
 		"drop_noise": 0.0,
 		"inertia": 0.0,
+		"inertia_total": float(params["arm_inertia"]),
 		"omega": 0.0,
 		"energy": 0.0,
 		"momentum": 0.0,

@@ -190,7 +190,7 @@ func _move_speed() -> float:
 	# Připravený úder zpomalí jako švih (sekce 12.3, pravidlo 85).
 	var swinging: bool = melee.call("is_swinging") or melee.call("is_ready_waiting")
 	return melee_speed(speed, tune_sneak_speed, melee.call("is_picking_up"), swinging,
-		melee.get("tune_swing_move_slow"))
+		melee.get("tune_swing_move_slow"), melee.call("is_aiming"), melee.get("tune_aim_move_slow"))
 
 
 func speed_for(mode: Stamina.Mode) -> float:
@@ -256,10 +256,14 @@ static func grab_step(time_left: float, delta: float) -> float:
 
 
 ## Rychlost během boje (0.0.3d, pravidla 5 a 11 obrany): při sebrání nejvýš plížení,
-## během cyklu úderu × `swing_slow`. Statická kvůli testům.
-static func melee_speed(base: float, sneak_speed: float, picking_up: bool, swinging: bool, swing_slow: float) -> float:
+## během cyklu úderu × `swing_slow`, při míření výšky rány × `aim_slow` (kolo 2B, pravidlo 46).
+## Statická kvůli testům.
+static func melee_speed(base: float, sneak_speed: float, picking_up: bool, swinging: bool, swing_slow: float,
+		aiming: bool = false, aim_slow: float = 1.0) -> float:
 	if picking_up:
 		return minf(base, sneak_speed)
 	if swinging:
 		return base * swing_slow
+	if aiming:
+		return base * aim_slow
 	return base

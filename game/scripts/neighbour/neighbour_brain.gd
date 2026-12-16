@@ -247,7 +247,35 @@ static func machine_line(index: int, record: Dictionary) -> String:
 		"+".join(PackedStringArray(items)) if not items.is_empty() else "-", int(record.get("broken", 0)),
 		float(record.get("max_hit_noise", 0.0)), "ano" if result == Outcome.ESCAPED and hits > 0 else "ne",
 		int(record.get("searches", 0)), int(record.get("found_in_search", 0)), int(record.get("tracks", 0)),
-		int(record.get("caught_tracked", 0))]
+		int(record.get("caught_tracked", 0))] + zone_text(record)
+
+
+## Obrana kolo 2B (pravidlo 73): započte zásah zombie do záznamu pokusu `record`. `zone` podle
+## `MeleeLogic.Zone` (0 nohy, 1 trup, 2 hlava), `knocked` = zásah srazil / podrazil, `was_down` = zombie
+## před zásahem ležela, `limp` = její násobič kulhání po zásahu.
+static func record_zone_hit(record: Dictionary, zone: int, knocked: bool, was_down: bool, limp: float) -> void:
+	var zones: Array = record.get("zone_hits", [0, 0, 0])
+	zones[clampi(zone, 0, 2)] = int(zones[clampi(zone, 0, 2)]) + 1
+	record["zone_hits"] = zones
+	if knocked:
+		var key := "trips" if zone == 0 else "knockdowns"
+		record[key] = int(record.get(key, 0)) + 1
+	if was_down and zone == 2:
+		record["finishers"] = int(record.get("finishers", 0)) + 1
+	record["limp_min"] = minf(float(record.get("limp_min", 1.0)), limp)
+
+
+## Obrana kolo 2B (pravidlo 73): konec strojového řádku. `zone_hits` = zásahy podle `MeleeLogic.Zone`
+## (nohy, trup, hlava), `trips` podražení (nohy), `knockdowns` sražení (hlava), `finishers` zásahy hlavy
+## ležící zombie, `limp_min` nejnižší násobič kulhání. Útěk po kulhání = ESCAPED s kulháním < 1.
+static func zone_text(record: Dictionary) -> String:
+	var zones: Array = record.get("zone_hits", [0, 0, 0])
+	var limp := float(record.get("limp_min", 1.0))
+	var escaped_limping: bool = int(record.get("outcome", Outcome.RUNNING)) == Outcome.ESCAPED and limp < 1.0
+	return ", zóny H%d T%d N%d, podraž. %d, sraž. %d, dorazení %d, kulhá %s, útěk po kulhání %s" % [
+		int(zones[2]), int(zones[1]), int(zones[0]), int(record.get("trips", 0)),
+		int(record.get("knockdowns", 0)), int(record.get("finishers", 0)),
+		("%.2f" % limp).replace(".", ","), "ano" if escaped_limping else "ne"]
 
 
 ## Rychlý reset do boje (Shift+F4): kde se objeví proměněná zombie. `distance` m od startu hráče

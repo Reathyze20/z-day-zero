@@ -10,6 +10,9 @@ extends Node3D
 
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 const ZombieScript := preload("res://scenes/zombie/zombie.gd")
+const Melee := preload("res://scripts/player/melee_logic.gd")
+## Názvy zón podle `Melee.Zone` (F3, kolo 2B).
+const ZONE_NAMES: PackedStringArray = ["NOHY", "TRUP", "HLAVA"]
 
 const NOISE_RING_SHOW_TIME: float = 4.0
 const CONE_SEGMENTS: int = 24
@@ -471,4 +474,17 @@ func _health_line() -> String:
 	# BUG-17: výpad před chycením s odpočtem (okno na úder).
 	if _zombie.lunge_time_left() > 0.0:
 		line += "  VÝPAD %.2f s" % _zombie.lunge_time_left()
+	# Kolo 2B (pravidlo 72): zóna posledního zásahu na 1 s, kulhání, ležení / vstávání a odolnost.
+	var zone := _zombie.shown_hit_zone()
+	if zone >= 0:
+		line += "  " + ZONE_NAMES[zone]
+	if _zombie.limp < 1.0:
+		line += "  kulhá %d %%" % roundi(_zombie.limp * 100.0)
+	match _zombie.down_phase():
+		Melee.DownPhase.FALL, Melee.DownPhase.LIE:
+			line += "  LEŽÍ %.1f s" % _zombie.down_time_left()
+		Melee.DownPhase.RISE:
+			line += "  VSTÁVÁ"
+	if _zombie.down_immunity_left() > 0.0:
+		line += "  nesrazit %.1f s" % _zombie.down_immunity_left()
 	return line

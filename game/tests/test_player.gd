@@ -63,6 +63,8 @@ func test_melee_speed_limits() -> void:
 	assert_almost_eq(PlayerScript.melee_speed(6.5, 1.6, true, false, 0.5), 1.6, 0.0001, "sebrání = plížení")
 	assert_almost_eq(PlayerScript.melee_speed(1.0, 1.6, true, false, 0.5), 1.0, 0.0001, "pomalejší zůstane")
 	assert_almost_eq(PlayerScript.melee_speed(3.5, 1.6, false, true, 0.5), 1.75, 0.0001, "úder zpomalí")
+	# Kolo 2B (pravidlo 46): míření zpomalí na × `tune_aim_move_slow`.
+	assert_almost_eq(PlayerScript.melee_speed(3.5, 1.6, false, false, 0.5, true, 0.85), 2.975, 0.0001, "míření")
 
 
 ## BUG-16 kolo 2 (0.0.3d): hráč, který drží plížení a stojí, se pro blízký smysl zombie

@@ -221,6 +221,9 @@ func test_hit_reaction() -> void:
 	assert_eq(Melee.hit_reaction(false, false, false), &"flinch", "při odolnosti aspoň cuk")
 	assert_eq(Melee.hit_reaction(true, false, false), &"none", "zabití")
 	assert_eq(Melee.hit_reaction(false, true, false), &"none", "vstává")
+	# Kolo 2B (pravidla 59 a 105): sražení a podražení cuk nahradí pádem, ležící jen záblesk.
+	assert_eq(Melee.hit_reaction(false, false, false, true), &"down", "srazila ji")
+	assert_eq(Melee.hit_reaction(true, false, false, true), &"none", "zabití má přednost")
 
 
 ## Test pilíře, pravidla 75 a 80: zásah během odolnosti ani zapotácení nezapotácí, nezmění
@@ -352,3 +355,78 @@ func test_arc_state_priority() -> void:
 	var ready: Color = arc.state_color(Melee.ArcState.READY)
 	assert_almost_eq(ready.a, 0.5, 0.001)
 	assert_true(ready.r > 0.8 and ready.g > 0.7 and ready.b < 0.4, "žlutá")
+
+
+# --- Kolo 2B: zóny (pravidla 50–57) -------------------------------------------
+
+## Pravidla 50–52 a 57: hlava × (1 + bonus × (1 − s)), omráčení × 1,5 se stropem, odhoz × 0,5;
+## nohy × 0,6, zapotácení × 0,5, bez odhozu, kulhání; trup beze změny. Strop 48 / 95 HP.
+func test_zone_hit_multipliers_and_cap() -> void:
+	var p := _zone_params()
+	var stats := {"damage": 30.0, "stagger": 1.0, "knockback": 0.6}
+	var torso := Melee.zone_hit(stats, Melee.Zone.TORSO, 0.0, false, false, p)
+	assert_almost_eq(float(torso["damage"]), 30.0, 0.0001, "trup = základ")
+	assert_almost_eq(float(torso["stagger"]), 1.0, 0.0001)
+	assert_almost_eq(float(torso["knockback"]), 0.6, 0.0001)
+	assert_almost_eq(float(torso["limp_step"]), 0.0, 0.0001, "trup nekulhá")
+	var head := Melee.zone_hit({"damage": 20.0, "stagger": 1.0, "knockback": 0.6}, Melee.Zone.HEAD, 0.5, false,
+		false, p)
+	assert_almost_eq(float(head["damage"]), 30.0, 0.0001, "20 × 1,5")
+	assert_almost_eq(float(head["stagger"]), 1.5, 0.0001, "omráčení × 1,5")
+	assert_almost_eq(float(head["knockback"]), 0.3, 0.0001, "odhoz × 0,5")
+	var stun_cap := Melee.zone_hit({"damage": 1.0, "stagger": 2.0, "knockback": 0.0}, Melee.Zone.HEAD, 0.0, false,
+		false, p)
+	assert_almost_eq(float(stun_cap["stagger"]), 2.5, 0.0001, "strop zapotácení")
+	var legs := Melee.zone_hit(stats, Melee.Zone.LEGS, 0.9, false, false, p)
+	assert_almost_eq(float(legs["damage"]), 18.0, 0.0001, "nohy × 0,6")
+	assert_almost_eq(float(legs["stagger"]), 0.5, 0.0001, "nohy zapotácí na půl")
+	assert_almost_eq(float(legs["knockback"]), 0.0, 0.0001, "nohy neodhodí")
+	assert_almost_eq(float(legs["limp_step"]), 0.19, 0.0001, "nůž 0,1 × 1,9")
+	var capped := Melee.zone_hit({"damage": 47.2, "stagger": 1.0, "knockback": 0.6}, Melee.Zone.HEAD, 0.3, false,
+		false, p)
+	assert_almost_eq(float(capped["damage"]), 48.0, 0.0001, "vědomá: strop 0,48 × 100")
+	var unaware := Melee.zone_hit({"damage": 47.2, "stagger": 1.0, "knockback": 0.6}, Melee.Zone.HEAD, 0.3, true,
+		false, p)
+	assert_almost_eq(float(unaware["damage"]), 95.0, 0.0001, "nic netušící: strop 0,95 × 100")
+	var tired := Melee.zone_hit(stats, Melee.Zone.TORSO, 0.0, true, true, p)
+	assert_almost_eq(float(tired["damage"]), 30.0, 0.0001, "trup × 2 (zezadu) × 0,5 (unavený)")
+
+
+## Pravidla 53, 54, 59, 60 a 100: kulhání klesá do podlahy; nohy podrazí a hlava srazí od prahu
+## hybnosti, jen když zombie neleží, nevstává a nemá odolnost po vstání; trup nikdy.
+func test_limp_and_knockdown_rules() -> void:
+	assert_almost_eq(Melee.limp_after(1.0, 0.19, 0.6), 0.81, 0.0001)
+	assert_almost_eq(Melee.limp_after(0.7, 0.19, 0.6), 0.6, 0.0001, "podlaha")
+	assert_almost_eq(Melee.limp_after(0.8, 0.0, 0.6), 0.8, 0.0001, "bez kroku beze změny")
+	assert_true(Melee.knocks_down(Melee.Zone.LEGS, 22.9, 15.0, 15.0, false, 0.0), "páčidlo podrazí")
+	assert_true(not Melee.knocks_down(Melee.Zone.LEGS, 8.5, 15.0, 15.0, false, 0.0), "kladivo ne")
+	assert_true(Melee.knocks_down(Melee.Zone.HEAD, 18.3, 15.0, 15.0, false, 0.0), "pánev do hlavy srazí")
+	assert_true(not Melee.knocks_down(Melee.Zone.HEAD, 18.3, 15.0, 20.0, false, 0.0), "vlastní práh hlavy")
+	assert_true(not Melee.knocks_down(Melee.Zone.TORSO, 50.0, 15.0, 15.0, false, 0.0), "trup nesrazí")
+	assert_true(not Melee.knocks_down(Melee.Zone.LEGS, 22.9, 15.0, 15.0, true, 0.0), "ležící znovu ne")
+	assert_true(not Melee.knocks_down(Melee.Zone.HEAD, 22.9, 15.0, 15.0, false, 1.0), "odolnost po vstání")
+
+
+## Pravidla 58 a 60: pád 0,25 s, ležení 2,5 s, vstávání 0,6 s; póza 0 (stojí) až 1 (leží).
+func test_down_phases_and_pose() -> void:
+	assert_eq(Melee.down_phase(0.1, 0.25, 2.5, 0.6), Melee.DownPhase.FALL)
+	assert_eq(Melee.down_phase(0.3, 0.25, 2.5, 0.6), Melee.DownPhase.LIE)
+	assert_eq(Melee.down_phase(2.8, 0.25, 2.5, 0.6), Melee.DownPhase.RISE)
+	assert_eq(Melee.down_phase(3.35, 0.25, 2.5, 0.6), Melee.DownPhase.NONE, "po 3,35 s stojí")
+	assert_almost_eq(Melee.down_pose(0.0, 0.25, 2.5, 0.6), 0.0, 0.0001, "pád začíná ve stoje")
+	assert_almost_eq(Melee.down_pose(0.25, 0.25, 2.5, 0.6), 1.0, 0.0001, "po pádu leží")
+	assert_almost_eq(Melee.down_pose(1.5, 0.25, 2.5, 0.6), 1.0, 0.0001)
+	var rising := Melee.down_pose(2.75 + 0.3, 0.25, 2.5, 0.6)
+	assert_true(rising > 0.0 and rising < 0.5, "vstávání se nejdřív prudce zvedne: %s" % rising)
+	assert_almost_eq(Melee.down_pose(3.35, 0.25, 2.5, 0.6), 0.0, 0.0001, "stojí")
+	var mid_fall := Melee.down_pose(0.125, 0.25, 2.5, 0.6)
+	assert_true(mid_fall > 0.0 and mid_fall < 1.0, "pád plynule")
+
+
+## Parametry zón: výchozí `tune_*` Melee a zdraví zombie 100.
+func _zone_params() -> Dictionary:
+	var melee: Node = preload("res://scenes/player/melee.gd").new()
+	var p: Dictionary = melee.call("params")
+	melee.free()
+	p["health"] = 100.0
+	return p

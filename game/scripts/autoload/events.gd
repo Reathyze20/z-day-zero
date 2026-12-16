@@ -54,6 +54,10 @@ signal playtest_note_added(text: String)
 @warning_ignore("unused_signal")
 signal zombie_hit(zombie: Node3D, attacker: Node3D, hit: HitInfo)
 
+## Obrana kolo 2B (pravidla 54 a 100): zásah zombii podrazil (`zone` nohy) nebo srazil (hlava).
+@warning_ignore("unused_signal")
+signal zombie_tripped(zombie: Node3D, zone: int)
+
 ## Zombie umřela (zdraví 0). Tělo leží do resetu F4.
 @warning_ignore("unused_signal")
 signal zombie_killed(zombie: Node3D, attacker: Node3D)

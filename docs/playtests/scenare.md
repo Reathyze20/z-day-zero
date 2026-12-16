@@ -10,8 +10,8 @@ Stav: **B** = baseline (jde už teď), **H** = po `zombie_honicka`, **Z** = po o
 
 Cíle jsou ze specifikací (`docs/design/`). Kde cíl ještě není, je „—“ a doplní ho spec.
 
-**Bot umí (2026-12-16):** H1–H4, S1–S4, S4g, S8, S9, P1–P3, P6a–P6l, O1–O5, O1e, O2e, O4h, O7, V1, V2, R1
-(38 scénářů v `game/tests/bot_scenarios.json`). R1 zatím neměří pokrytí oktantů. Rodinu variant pustí
+**Bot umí (2026-12-16):** H1–H4, S1–S4, S4g, S8, S9, P1–P3, P6a–P6l, O1–O5, O1e, O1z, O2e, O4h, O7, V1, V1z, V2, R1
+(40 scénářů v `game/tests/bot_scenarios.json`). R1 zatím neměří pokrytí oktantů. Rodinu variant pustí
 `python tools/bot_runs.py --scenario P6`. Baseline před chytřejší honičkou:
 `docs/playtests/runs/bots/2026-12-16_15-26/vysledky.md`. Spuštění: `python tools/bot_runs.py`.
 
@@ -71,6 +71,7 @@ jsou to pokusy 3a. Rozbor po zombie_honicka P1: `docs/playtests/runs/bots/2026-1
 | O5 | `hit_and_run` | 1–2 rány, pak útěk | ESCAPED po zásahu | aspoň někdy uspěje | B |
 | O6 | `lunge_counter` | trefuje výpad (13a) | zrušení výpadu zásahem | jen rychlá rána | B |
 | O7 | `sneak_kill` | plíží se a bije zezadu (Ctrl drží i ve stoje a při úderu) | ×2 poškození, nezabije jednou ranou | pilíř 2; první zásah nic netušící zombie aspoň v 1/4 pokusů (BUG-25) | B |
+| O1z | `fight_crowbar_zones` | páčidlo, míří výšku rány (`"aim": "zones"`): pustí v nohou nebo v hlavě, ležící zombii dorazí do hlavy; puštění na střed zóny s chybou σ 0,06 s | KILLED, zóny H/T/N, podražení, dorazení | KILLED 40–60 % (obrana 102) | B (kolo 2B) |
 | O8 | `headshot_fight` | míří na hlavu | rány do zabití | hlava 3, trup 4–5 | Z |
 | O9 | `trip_and_finish` | nohy → pád → hlava | čas zabití | ≥ 2 s | Z |
 | O10 | `limp_escape` | rozkulhá zombii a uteče | ESCAPED | aspoň jednou | Z |
@@ -80,6 +81,7 @@ jsou to pokusy 3a. Rozbor po zombie_honicka P1: `docs/playtests/runs/bots/2026-1
 | # | Scénář | Bot dělá | Měříme | Cíl | Stav |
 |---|---|---|---|---|---|
 | V1 | `two_zombies_fight` | bojuje se dvěma | CAUGHT | téměř vždy chycen | B |
+| V1z | `two_zombies_fight_zones` | dvě zombie, taktika jako O1z | CAUGHT | CAUGHT ≥ 90 % (obrana 102) | B (kolo 2B) |
 | V2 | `two_zombies_run` | utíká před dvěma | ESCAPED | jen s úkrytem | B |
 | V3 | `noise_pulls_second` | bojuje hlučně, druhá dál | kdy přijde druhá | hluk ji přivolá | B |
 | V4 | `chokepoint_hold` | drží úzký průchod | počet zvládnutých | kosení jen v úzkém místě | M 0.0.7 |

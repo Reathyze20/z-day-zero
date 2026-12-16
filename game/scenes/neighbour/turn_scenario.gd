@@ -58,6 +58,7 @@ func _ready() -> void:
 	Events.zombie_killed.connect(_on_zombie_killed)
 	Events.melee_swing_started.connect(_on_melee_swing_started)
 	Events.melee_swing.connect(_on_melee_swing)
+	Events.zombie_hit.connect(_on_zombie_hit)
 	Events.melee_swing_interrupted.connect(_on_melee_swing_interrupted)
 	Events.item_broken.connect(_on_item_broken)
 	Events.zombie_state_changed.connect(_on_zombie_state_changed)
@@ -157,6 +158,7 @@ func summary_text() -> String:
 		current.get("interrupted", 0),
 		", ".join(PackedStringArray(used)) if not used.is_empty() else "-",
 		current.get("broken", 0), _num(current.get("max_hit_noise", 0.0))])
+	lines.append("  " + Brain.zone_text(current).trim_prefix(", "))
 	lines.append("Souhrn %d (rychlý reset %d): CAUGHT %d / ESCAPED %d / KILLED %d / UNNOTICED %d" % [
 		s["total"], s["quick"], s["caught"], s["escaped"], s["killed"], s["unnoticed"]])
 	lines.append("bojoval %d (zabil %d, chycen %d), vyhnul se %d, úder a útěk %d, předmětů %d" % [
@@ -280,6 +282,12 @@ func _on_melee_swing(_player: Node3D, _item: Node3D, target: Node3D, aware: bool
 	current["max_hit_noise"] = maxf(float(current["max_hit_noise"]), noise)
 	if aware:
 		current["fought"] = true
+
+
+## Kolo 2B (pravidlo 73): zásahy podle zón, podražení / sražení, dorazení a kulhání.
+func _on_zombie_hit(_zombie: Node3D, _attacker: Node3D, hit: HitInfo) -> void:
+	if outcome == Brain.Outcome.RUNNING:
+		Brain.record_zone_hit(current, hit.zone, hit.knocked_down, hit.was_down, hit.limp_after)
 
 
 func _on_item_broken(_item: Node3D, _at: Vector3) -> void:

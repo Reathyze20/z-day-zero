@@ -110,7 +110,8 @@ def main() -> None:
 
     catalog = json.loads(SCENARIOS.read_text(encoding="utf-8"))
     chosen = select_scenarios(catalog, args.scenario)
-    out: Path = args.out or OUT_ROOT / datetime.now().strftime("%Y-%m-%d_%H-%M")
+    # Relativní --out vůči aktuální složce: Godot běží s --path game a relativní cestu by bral od game/.
+    out: Path = (args.out or OUT_ROOT / datetime.now().strftime("%Y-%m-%d_%H-%M")).resolve()
     out.mkdir(parents=True, exist_ok=True)
     exe = godot()
     print(f"[bot_runs] {len(chosen)} scénářů × {args.repeat} → {out}")
