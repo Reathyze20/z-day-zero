@@ -874,3 +874,39 @@ Pojistka pilíře (přepisuje „chycení za 5 minut 1–6“ ze sekcí 7 a 11.7
 - **Chycení:** `TurnScenario.grab_ends_attempt` předá zombii `hold_grab = true` při `start` a `restart`. `Zombie` v `ATTACK` při `hold_grab` neodpočítává `_attack_time_left` a `Player.grab(INF)`. Reset volá existující `_reset_brain()` a hráčovo uvolnění.
 - **Záznam a bot:** `RunRecorder` zapisuje u zásahu `reaction`, `knockback_applied` a `effect` a nové události `lunge_started`, `ready_wait` (doba) a `item_label` (text). `bot_runner.gd` krok `fight` dostane nepovinný `click_dist` [min, max]. `analyze_runs --by-scenario` počítá podíl zásahů s reakcí, medián odhozu, poměr zásahů, výpady před zabitím a chycení na pokus. Varianty O1e, O2e a O4h se přidají do `bot_scenarios.json` a `scenare.md`.
 - **F3** navíc ukazuje nad zombií „CUK“ (0,3 s) a u hráče „ČEKÁ x s“ při připraveném úderu.
+
+## 13. Kolo 2B: zóny a sražení (schváleno režisérem 2026-12-16)
+
+Podklad: hraní hřiště 2026-12-16. Tomáš: „nemám moc šanci je ubít nebo zabít“ a „když ho fláknu do hlavy, můžu ho srazit na zem, vůbec tam nemáme zaměřování hlava, trup, nohy“. Bot to potvrzuje: páčidlo proti jedné zombii (O1) 0 zabití z 20. Pilíř 2 říká, že sebevražda je **víc než jedna** zombie. S jednou má být šance.
+
+Staví se část B ze sekce 11 (pravidla 40–62, 68–73, čísla 11.4 a 11.5, priority 11.8) s těmito změnami:
+
+### 13.1 Rána do hlavy sráží (změna režiséra)
+
+100. *(Doplňuje 50.)* Zásah do **hlavy** s hybností `p ≥ tune_head_knockdown_impulse` (výchozí 15 kg·m/s, rozmezí 8–30) zombii **srazí na zem**. Pád, ležení a vstávání jsou stejné jako u podražení (pravidla 58–60).
+    - Srazí: páčidlo, židle, pánev, lať. Nesrazí: nůž, kladivo, láhev, kýbl. Ty do hlavy jen omráčí (pravidlo 50).
+    - Sražení a podražení sdílí odolnost `tune_down_immunity` (pravidlo 60): po vstání ji ani rána do hlavy znovu nesrazí, jen omráčí.
+    - Ležící zombii znovu srazit nejde (pravidlo 59).
+    - Měření a F3 rozliší „podražení“ (nohy) a „sražení“ (hlava). `Events.zombie_tripped(zombie)` dostane druhý parametr `zone`.
+
+### 13.2 Trup 4–5 ran, hlava 3 (připomínka rozhodnutí z 2026-12-16)
+
+101. Poškození do trupu se sníží tak, aby vědomou zombii zabil páčidlem trup za 4–5 zásahů a hlava za 3 (log 2026-12-16, schválení kola 2). Hlava má být znatelně nejúčinnější. Prahy slov síly (sekce 12.4) se přepočítají tak, aby páčidlo zůstalo „velká“.
+
+### 13.3 Jedna zombie jde porazit, dvě ne (cíl pro bota)
+
+102. Nové varianty bota v `bot_scenarios.json` (stejné rozestavení jako O1 a V1, 20 opakování):
+    - **O1z** (páčidlo, jedna zombie, míří: nohy nebo hlava → dorazit ležící do hlavy): zabití v **40–60 %** pokusů.
+    - **O1** (páčidlo, jen rychlé rány do trupu): zabití nejvýš 20 %. Bez míření se vyhrát nemá.
+    - **V1z** (dvě zombie, stejná taktika jako O1z): chycen v **≥ 90 %** pokusů.
+    - H1, S1–S9 a P6 beze změny proti poslednímu běhu.
+103. Když cíl 102 nevyjde, ladí se jen v mezích pilíře (pravidla 68–70): `tune_down_time`, `tune_head_knockdown_impulse`, `tune_trip_impulse`, `tune_get_up_time`. Pravidla 68–70 se nemění.
+
+### 13.4 Navázání na sekci 12
+
+104. Puštění tlačítka spustí úder do vybrané zóny. Když zombie ještě není v dosahu, úder počká jako připravený úder (12.3) a zónu si pamatuje.
+105. Cuk (12.1) a odhoz (12.2) platí i se zónami. Sražení a podražení cuk nahrazuje pádem.
+
+### 13.5 Jak poznáme, že je to zábavné
+
+Platí kritéria 11.7. Navíc: Tomáš na hřišti aspoň jednou porazí jednu zombii tak, že ji srazí nebo podrazí a dorazí, a aspoň jednou ho při pokusu o totéž chytí druhá zombie.
