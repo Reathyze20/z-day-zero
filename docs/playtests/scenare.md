@@ -10,10 +10,15 @@ Stav: **B** = baseline (jde už teď), **H** = po `zombie_honicka`, **Z** = po o
 
 Cíle jsou ze specifikací (`docs/design/`). Kde cíl ještě není, je „—“ a doplní ho spec.
 
-**Bot umí (2026-12-16):** H1–H4, S1–S4, P1–P3, O1–O5, O7, V1, V2, R1 (20 scénářů v
+**Bot umí (2026-12-16):** H1–H4, S1–S4, S8, S9, P1–P3, O1–O5, O7, V1, V2, R1 (22 scénářů v
 `game/tests/bot_scenarios.json`). Chybí P6 (potřebuje vlastní geometrii), R1 zatím neměří
 pokrytí oktantů. Baseline před chytřejší honičkou:
 `docs/playtests/runs/bots/2026-12-16_15-26/vysledky.md`. Spuštění: `python tools/bot_runs.py`.
+
+S1, S2 a S4 zombii zrak neztratí na dost dlouho (drží se 2–3 m za hráčem), do SEARCH se nedostanou,
+takže kritéria 2 a 3a neměří. Na kritérium 2 jsou S8 a S9 (náskok 15 m, aby hráč byl opravdu ≥ 10 m po
+cestě od místa ztráty). S3 neměří 3b: úkryt u otvoru je vidět z bodů uvnitř místnosti, podle definice
+jsou to pokusy 3a. Rozbor po zombie_honicka P1: `docs/playtests/runs/bots/2026-12-16_15-42/vysledky.md`.
 
 ## 1. Honička (pilíř 2: útěk má smysl, ale nejde obehrát triviálně)
 
@@ -37,6 +42,8 @@ pokrytí oktantů. Baseline před chytřejší honičkou:
 | S5 | `hide_then_move` | schová se, během hledání vyběhne | jestli ho prozradí kroky | — (pohyb = riziko) | H |
 | S6 | `listen_trap` | plíží se za zdí kolem poslouchající zombie | prozrazení do 1,5 m | jen do 1,5 m | H |
 | S7 | `linger_return` | uteče, po 20 s se vrátí na místo | potkání při potulování | — (riziko nezmizí hned) | H |
+| S8 | `gap_escape` | s náskokem 15 m proběhne průchodem v příčce, sprintem ≥ 10 m za ni, pak se plíží do rohu a stojí s Ctrl | ESCAPED/CAUGHT, body a délka hledání | únik 4/5 (kritérium 2, „za příčku“) | B, H |
+| S9 | `corner_escape` | s náskokem 15 m zaběhne za místnost, uličkou ≥ 10 m za roh, pak se plíží pryč a stojí s Ctrl | totéž | únik 4/5 (kritérium 2) | B, H |
 
 ## 3. Smysly (sluch, zrak, plížení)
 

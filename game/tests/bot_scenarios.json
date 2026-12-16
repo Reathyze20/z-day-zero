@@ -57,6 +57,20 @@
                 {"do": "stand"}]
     },
     {
+      "id": "S8", "name": "gap_escape", "goal": "únik (ESCAPED) ve 4/5", "limit": 45,
+      "start": {"player": [3.0, -1.0], "zombie": [3.0, 14.0]},
+      "steps": [{"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[3.0, -3.0], [3.0, -5.3], [-9.0, -5.3]]},
+                {"do": "goto", "mode": "sneak", "path": [[-13.0, -13.0]]},
+                {"do": "stand", "sneak": true}]
+    },
+    {
+      "id": "S9", "name": "corner_escape", "goal": "únik (ESCAPED) ve 4/5", "limit": 45,
+      "start": {"player": [-7.0, 0.5], "zombie": [8.0, 0.5]},
+      "steps": [{"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-14.0, 0.5], [-14.1, 2.5], [-14.1, 12.3], [-10.0, 12.3]]},
+                {"do": "goto", "mode": "sneak", "path": [[-4.0, 13.5]]},
+                {"do": "stand", "sneak": true}]
+    },
+    {
       "id": "P1", "name": "sneak_behind", "goal": "neodhalí do 1 m", "limit": 20,
       "start": {"player": [3.0, 6.5], "zombie": [3.0, 11.5], "zombie_state": "wander", "zombie_face": "away"},
       "steps": [{"do": "approach", "dist": 1.0, "mode": "sneak"}, {"do": "stand", "sneak": true}]
