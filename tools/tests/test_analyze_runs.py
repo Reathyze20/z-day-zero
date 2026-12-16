@@ -49,6 +49,15 @@ class Parse(unittest.TestCase):
         self.assertEqual([(x.start, x.end) for x in run.attempts], [(0, 0.5), (0.5, 3.0), (3.0, 4.0)])
         self.assertEqual(run.attempts[1].samples[0].players[0]["x"], 0)
 
+    def test_bot_tags_on_attempt_line(self) -> None:
+        rows = [HEADER, ev(0, "attempt", quick=False),
+                ev(0.5, "attempt", quick=True, scenario="pillar_walk", sid="H1", seed=1001, rep=1),
+                ev(3.0, "bot_end", reason="timeout")]
+        run = ar.parse(rows)
+        self.assertEqual([(x.scenario, x.sid, x.seed) for x in run.attempts],
+                         [(None, None, None), ("pillar_walk", "H1", 1001)])
+        self.assertEqual(run.attempts[1].events[-1]["reason"], "timeout")
+
 
 
 def attempt(rows: list[dict], quick: bool = False) -> "ar.Attempt":
@@ -203,6 +212,55 @@ class Render(unittest.TestCase):
 
 
 
+def bot_attempt(a: int, scenario: str, sid: str, start: float, rows: list[dict]) -> list[dict]:
+    return [ev(start, "attempt", a=a, quick=True, scenario=scenario, sid=sid, seed=1000 + a, rep=a)] + \
+        [{**r, "a": a, "t": round(start + r["t"], 2)} for r in rows]
+
+
+class ByScenario(unittest.TestCase):
+    def runs(self) -> list:
+        caught = [sample(0.1, (0, 0), [zb(1, 3, 0, "CHASE", (0, 0))]), ev(0.2, "swing_start", pid=1, item="knife"),
+                  ev(0.3, "swing", pid=1, item="knife", zid=1), ev(0.3, "hit", zid=1, dmg=5),
+                  ev(0.5, "swing_start", pid=1, item="knife"), ev(0.6, "swing", pid=1, item="knife", zid=None),
+                  ev(4.0, "grab", pid=1, zid=1, x=0, z=0), ev(4.0, "outcome", outcome="CAUGHT")]
+        escaped = [sample(0.1, (0, 0), [zb(1, 3, 0, "CHASE", (0, 0))]),
+                   sample(0.2, (0, 0), [zb(1, 3, 0, "CHASE", (0, 0), sees=0)]),
+                   ev(3.0, "zstate", zid=1, to="SEARCH", x=0, z=0, dist=6.0, **{"from": "CHASE"}),
+                   ev(5.0, "zstate", zid=1, to="CHASE", x=0, z=0, dist=4.0, **{"from": "SEARCH"}),
+                   ev(9.0, "outcome", outcome="ESCAPED")]
+        run1 = ar.parse([HEADER, ev(0, "attempt", quick=False),
+                         *bot_attempt(1, "fight_knife", "O2", 1.0, caught),
+                         *bot_attempt(2, "fight_knife", "O2", 10.0, caught[:-1] + [ev(8.0, "outcome", outcome="CAUGHT")]),
+                         *bot_attempt(3, "fight_knife", "O2", 20.0, [ev(30.0, "bot_end", reason="timeout")])])
+        run2 = ar.parse([HEADER, *bot_attempt(1, "hide_quiet", "S3", 0.5, escaped)])
+        return [run1, run2]
+
+    def test_groups_tagged_attempts_by_scenario(self) -> None:
+        groups = ar.by_scenario(self.runs())
+        self.assertEqual(list(groups), ["fight_knife", "hide_quiet"])
+        self.assertEqual([a.index for a in groups["fight_knife"]], [1, 2, 3])
+
+    def test_scenario_stats(self) -> None:
+        groups = ar.by_scenario(self.runs())
+        s = ar.scenario_stats(groups["fight_knife"])
+        self.assertEqual(s["sid"], "O2")
+        self.assertEqual(s["n"], 3)
+        self.assertEqual(s["outcomes"], {"CAUGHT": 2, "ESCAPED": 0, "KILLED": 0, "UNNOTICED": 0, "TIMEOUT": 1})
+        self.assertAlmostEqual(s["caught_median"], 6.0)
+        self.assertEqual((s["swings"], s["hits"]), (4, 2))
+        self.assertEqual(s["grabbed"], 2)
+        h = ar.scenario_stats(groups["hide_quiet"])
+        self.assertEqual(h["outcomes"]["ESCAPED"], 1)
+        self.assertIsNone(h["caught_median"])
+        self.assertEqual((h["searched"], h["found_in_search"], h["close_loss"]), (1, 1, 1))
+
+    def test_scenario_table_markdown(self) -> None:
+        md = ar.render_scenarios(ar.by_scenario(self.runs()), "baseline", goals={"fight_knife": "zásahy ≥ 50 %"})
+        self.assertIn("| O2 | fight_knife | 3 | 2/0/0/0/1 | 6.0 | 2/4 (50 %) |", md)
+        self.assertIn("zásahy ≥ 50 %", md)
+        self.assertIn("| S3 | hide_quiet | 1 | 0/1/0/0/0 | - | - |", md)
+
+
 class Files(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -233,6 +291,19 @@ class Files(unittest.TestCase):
         self.assertEqual(out.name, "2026-12-16_09-00-00.md")
         self.assertTrue(out.read_text(encoding="utf-8").startswith("# Záznam 2026-12-16_09-00-00"))
         self.assertIn("<svg", (self.dir / "md" / "2026-12-16_09-00-00.html").read_text(encoding="utf-8"))
+
+    def test_write_scenario_table_from_files_and_goals(self) -> None:
+        f = self.dir / "car_walk.jsonl"
+        rows = [HEADER, *bot_attempt(1, "car_walk", "H2", 0.5, [ev(5.0, "outcome", outcome="CAUGHT")])]
+        f.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+        goals_file = self.dir / "scenarios.json"
+        goals_file.write_text(json.dumps({"scenarios": [{"name": "car_walk", "id": "H2", "goal": "chycen do 20 s"}]}),
+                              encoding="utf-8")
+        out = ar.write_scenarios([f], self.dir / "vysledky.md", "test", ar.scenario_goals(goals_file))
+        md = out.read_text(encoding="utf-8")
+        self.assertIn("| H2 | car_walk | 1 | 1/0/0/0/0 | 5.0 |", md)
+        self.assertIn("chycen do 20 s", md)
+        self.assertEqual(ar.scenario_goals(self.dir / "chybi.json"), {})
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ Použití:
     python tools/analyze_runs.py soubor.jsonl       # zadaný záznam
     python tools/analyze_runs.py --since 2026-12-16 # všechny od data
     python tools/analyze_runs.py --latest --html    # navíc mapa shora .html (cesty, události, nálezy)
+    python tools/analyze_runs.py --by-scenario --dir docs/playtests/runs/bots/<běh>  # tabulka po scénářích bota
 
 Výstup: docs/playtests/runs/<záznam>.md (max MAX_LINES řádků). Záznamy tam kopíruje
 tools/export_runs.py. Formát řádku .jsonl: {"t": herní s, "a": pokus, "k": druh, ...};
@@ -21,9 +22,11 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from zdz_paths import ROOT
+from zdz_paths import GAME, ROOT
 
 RUNS = ROOT / "docs" / "playtests" / "runs"
+# Scénáře bota (tools/bot_runs.py); odtud se berou cíle do tabulky --by-scenario.
+BOT_SCENARIOS = GAME / "tests" / "bot_scenarios.json"
 
 # --- Prahy automatických nálezů (ladit tady) ---
 # Kroužení kolem překážky v CHASE: hráč se aspoň CIRCLE_TIME s drží v kruhu o poloměru
@@ -72,6 +75,10 @@ class Attempt:
     interval: float = 0.1
     samples: list[Sample] = field(default_factory=list)
     events: list[dict] = field(default_factory=list)
+    # Bot (game/tests/bot_runner.gd): jméno a ID scénáře z katalogu docs/playtests/scenare.md, semínko.
+    scenario: str | None = None
+    sid: str | None = None
+    seed: int | None = None
 
 
 @dataclass
@@ -103,7 +110,8 @@ def parse(rows: list[dict]) -> Run:
             if attempts:
                 attempts[-1].end = t
             attempts.append(Attempt(int(row.get("a", 0)), bool(row.get("quick", False)), t,
-                                    interval=float(header.get("interval", 0.1))))
+                                    interval=float(header.get("interval", 0.1)), scenario=row.get("scenario"),
+                                    sid=row.get("sid"), seed=row.get("seed")))
             continue
         if not attempts:
             continue
@@ -424,6 +432,99 @@ def render(run: Run, name: str) -> str:
     return "\n".join(lines[:MAX_LINES]) + "\n"
 
 
+# --- Souhrn po scénářích bota (tools/bot_runs.py) ---
+OUTCOMES = ("CAUGHT", "ESCAPED", "KILLED", "UNNOTICED", "TIMEOUT")
+
+
+def by_scenario(runs: list[Run]) -> dict[str, list[Attempt]]:
+    """Pokusy se jménem scénáře (řádek `attempt` od bota) seskupené podle scénáře, v pořadí výskytu.
+    Pokusy bez jména (start scény, hraní člověka) se vynechají."""
+    out: dict[str, list[Attempt]] = {}
+    for run in runs:
+        for a in run.attempts:
+            if a.scenario:
+                out.setdefault(a.scenario, []).append(a)
+    return out
+
+
+def _median(values: list[float]) -> float | None:
+    if not values:
+        return None
+    v = sorted(values)
+    mid = len(v) // 2
+    return v[mid] if len(v) % 2 else (v[mid - 1] + v[mid]) / 2
+
+
+def scenario_stats(attempts: list[Attempt]) -> dict:
+    """Souhrn opakování jednoho scénáře: výsledky (bez výsledku = TIMEOUT, bot pokus ukončil limitem),
+    medián času do chycení od startu pokusu, údery (zahájené, jako F3) a zásahy, ztráty zraku zblízka,
+    v kolika pokusech zombie hledala (SEARCH) a v kolika hráče při hledání našla (SEARCH → CHASE),
+    v kolika pokusech byl hráč chycen kteroukoli zombií (`grab`, i druhou z F5) a počty nálezů."""
+    outcomes = {k: 0 for k in OUTCOMES}
+    caught_t: list[float] = []
+    findings: dict[str, int] = {}
+    s = {"sid": next((a.sid for a in attempts if a.sid), None), "n": len(attempts), "swings": 0, "hits": 0,
+         "close_loss": 0, "searched": 0, "found_in_search": 0, "grabbed": 0}
+    for a in attempts:
+        outcome = a.outcome if a.outcome in outcomes else "TIMEOUT"
+        outcomes[outcome] += 1
+        if outcome == "CAUGHT":
+            t = next((e["t"] for e in a.events if e["k"] == "outcome"), a.end)
+            caught_t.append(round(t - a.start, 2))
+        s["swings"] += sum(1 for e in a.events if e["k"] == "swing_start")
+        s["hits"] += sum(1 for e in a.events if e["k"] == "hit")
+        zstates = [e for e in a.events if e["k"] == "zstate"]
+        s["searched"] += any(e.get("to") == "SEARCH" for e in zstates)
+        s["found_in_search"] += any(e.get("from") == "SEARCH" and e.get("to") == "CHASE" for e in zstates)
+        s["grabbed"] += any(e["k"] == "grab" for e in a.events)
+        for f in all_findings(a):
+            findings[f["kind"]] = findings.get(f["kind"], 0) + 1
+    s["close_loss"] = findings.get("close_loss", 0)
+    s.update(outcomes=outcomes, caught_median=_median(caught_t), findings=findings)
+    return s
+
+
+def render_scenarios(groups: dict[str, list[Attempt]], title: str, goals: dict[str, str] | None = None,
+                     note: str = "") -> str:
+    """Tabulka po scénářích (Markdown). `goals` = cíl ze scénáře (docs/playtests/scenare.md)."""
+    goals = goals or {}
+    lines = [f"# Boti: {title}", ""]
+    if note:
+        lines += [note, ""]
+    lines += ["Výsledky C/E/K/U/T = CAUGHT / ESCAPED / KILLED / UNNOTICED / TIMEOUT (bot pokus ukončil limitem). "
+              "Čas do chycení od startu pokusu. Údery = zahájené (jako F3). SEARCH = pokusy, kdy zombie hledala; "
+              "nalezen = SEARCH → CHASE. Chycen = `grab` kteroukoli zombií. Prahy nálezů: tools/analyze_runs.py.", "",
+              "| ID | scénář | n | C/E/K/U/T | medián do chycení s | zásahy/údery | ztráty zblízka | SEARCH | "
+              "nalezen v SEARCH | chycen | nálezy | cíl |",
+              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for name, attempts in groups.items():
+        s = scenario_stats(attempts)
+        o = s["outcomes"]
+        med = f"{s['caught_median']:.1f}" if s["caught_median"] is not None else "-"
+        hits = f"{s['hits']}/{s['swings']} ({round(100 * s['hits'] / s['swings'])} %)" if s["swings"] else "-"
+        found = ", ".join(f"{KIND_LABEL[k]} {v}" for k, v in s["findings"].items()) or "-"
+        lines.append(f"| {s['sid'] or '-'} | {name} | {s['n']} | {'/'.join(str(o[k]) for k in OUTCOMES)} | {med} | "
+                     f"{hits} | {s['close_loss']} | {s['searched']} | {s['found_in_search']} | {s['grabbed']} | "
+                     f"{found} | {goals.get(name, '-')} |")
+    return "\n".join(lines) + "\n"
+
+
+def scenario_goals(path: Path) -> dict[str, str]:
+    """Cíle scénářů (`{"scenarios": [{"name", "goal"}]}` z game/tests/bot_scenarios.json); bez souboru {}."""
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {str(s["name"]): str(s.get("goal", "-")) for s in data.get("scenarios", [])}
+
+
+def write_scenarios(files: list[Path], out: Path, title: str, goals: dict[str, str] | None = None,
+                    note: str = "") -> Path:
+    """Tabulka po scénářích ze všech `files` do `out` (.md); vrátí `out`."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(render_scenarios(by_scenario([load(f) for f in files]), title, goals, note), encoding="utf-8")
+    return out
+
+
 def load(path: Path) -> Run:
     """Načte .jsonl; nedopsaný poslední řádek (hra ještě běží) přeskočí."""
     rows = []
@@ -567,7 +668,18 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=RUNS, help="kam zapsat .md (a .html)")
     parser.add_argument("--html", action="store_true", help="navíc mapa shora .html")
     parser.add_argument("--print", action="store_true", help="vypsat souhrn i na výstup")
+    parser.add_argument("--by-scenario", action="store_true",
+                        help="jedna tabulka po scénářích bota ze všech záznamů (soubory, nebo celá --dir) do --out/vysledky.md")
     args = parser.parse_args()
+    if args.by_scenario:
+        files = args.files or select(args.dir, since=args.since)
+        if not files:
+            raise SystemExit(f"Žádné záznamy v {args.dir}")
+        # Bez --out vedle záznamů (běh bota má vlastní složku).
+        out_dir = args.out if args.out != RUNS else files[0].parent
+        out = write_scenarios(files, out_dir / "vysledky.md", out_dir.name, scenario_goals(BOT_SCENARIOS))
+        print(out.read_text(encoding="utf-8") if args.print else f"✔ {out}")
+        return
     files = args.files or select(args.dir, latest=not args.since, since=args.since)
     if not files:
         raise SystemExit(f"Žádné záznamy v {args.dir} (nejdřív python tools/export_runs.py)")
