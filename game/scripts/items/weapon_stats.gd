@@ -56,7 +56,7 @@ static func compute(item: ItemData, material: Dictionary, params: Dictionary) ->
 		"stamina": float(params["stamina_base"]) + float(params["stamina_per_inertia"]) * inertia_total,
 		"stagger": minf(float(params["stagger_max"]),
 			float(params["stagger_per_impulse"]) * momentum + float(params["stun_per_joule"]) * impact * f),
-		"knockback": float(params["knockback_per_impulse"]) * momentum * (1.0 - s),
+		"knockback": knockback(energy, hardness, s, params),
 		"hit_noise": float(params["hit_noise_base"])
 			+ float(params["hit_noise_per_joule"]) * impact * resonance * (1.0 - s),
 		"durability": maxi(1, floori(float(params["durability_energy"]) * k * k * (1.0 - brittleness) / energy)),
@@ -66,6 +66,68 @@ static func compute(item: ItemData, material: Dictionary, params: Dictionary) ->
 		"energy": energy,
 		"momentum": momentum,
 	}
+
+
+## Sekce 12.4 (pravidlo 90): podíl poškození do trupu vědomé zombie a jejího zdraví.
+static func strength_fraction(damage: float, health: float) -> float:
+	return damage / health if health > 0.0 else 0.0
+
+
+## Slovo síly předmětu podle podílu `frac` (prahy `strength_strong`, `_medium`, `_weak` z Melee).
+static func strength_word(frac: float, params: Dictionary) -> String:
+	if frac >= float(params["strength_strong"]):
+		return "velká"
+	if frac >= float(params["strength_medium"]):
+		return "střední"
+	if frac >= float(params["strength_weak"]):
+		return "malá"
+	return "skoro žádná"
+
+
+## Nápis po sebrání: „PÁČIDLO · síla: velká“, s vlastnostmi (pravidlo 91) na druhém řádku.
+static func pickup_label(display_name: String, word: String, traits: PackedStringArray = PackedStringArray()) -> String:
+	var text := "%s · síla: %s" % [display_name.to_upper(), word]
+	if not traits.is_empty():
+		text += "\n" + ", ".join(traits)
+	return text
+
+
+## Prahy nápadných vlastností předmětu (sekce 12.4, pravidlo 91; konstanty, ne `tune_*`).
+const TRAIT_FRAGILE_DURABILITY: int = 3
+const TRAIT_STUN_STAGGER: float = 1.5
+const TRAIT_LOUD_NOISE: float = 10.0
+const TRAIT_QUIET_NOISE: float = 4.0
+const TRAIT_PUSH_KNOCKBACK: float = 0.6
+const TRAIT_LONG_REACH: float = 1.5
+const TRAIT_MAX: int = 2
+
+
+## Nejvýš `TRAIT_MAX` nápadných vlastností ze statistik `compute` v pořadí přednosti (pravidlo 91):
+## křehké, omráčí, hlučné / tiché, odhodí, dlouhé.
+static func item_traits(stats: Dictionary) -> PackedStringArray:
+	var all := PackedStringArray()
+	if int(stats["durability"]) <= TRAIT_FRAGILE_DURABILITY:
+		all.append("křehké")
+	if float(stats["stagger"]) >= TRAIT_STUN_STAGGER:
+		all.append("omráčí")
+	if float(stats["hit_noise"]) >= TRAIT_LOUD_NOISE:
+		all.append("hlučné")
+	elif float(stats["hit_noise"]) <= TRAIT_QUIET_NOISE:
+		all.append("tiché")
+	if float(stats["knockback"]) >= TRAIT_PUSH_KNOCKBACK:
+		all.append("odhodí")
+	if float(stats["reach"]) >= TRAIT_LONG_REACH:
+		all.append("dlouhé")
+	return all.slice(0, TRAIT_MAX)
+
+
+## Odhoz zásahem do trupu (sekce 12.2, pravidlo 79): `knockback_min` + (`knockback_max` − `knockback_min`)
+## × E × (1 − s), kde E = clamp(KE × H / `knockback_energy_ref`) je tvrdost rány. Ostré věci pronikají
+## a netlačí. Odhoz nastane jen se zapotácením (pravidlo 80, `melee_logic.resolve_hit`).
+static func knockback(energy: float, hardness: float, sharpness: float, params: Dictionary) -> float:
+	var lo := float(params["knockback_min"])
+	var e := clampf(energy * hardness / maxf(float(params["knockback_energy_ref"]), 0.001), 0.0, 1.0)
+	return lo + (float(params["knockback_max"]) - lo) * e * (1.0 - clampf(sharpness, 0.0, 1.0))
 
 
 ## Kolik zásahů zabije zombii s `health` HP (zbytek se zaokrouhluje nahoru).

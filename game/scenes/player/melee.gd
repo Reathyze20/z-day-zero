@@ -14,7 +14,8 @@ const Feel := preload("res://scripts/player/hit_feel_logic.gd")
 ## Měření pokusu (poměr zásahů pro F3).
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 
-enum Action { NONE, SWING, PICKUP }
+## READY = připravený úder čeká na zombii (sekce 12.3), cyklus ještě neběží.
+enum Action { NONE, READY, SWING, PICKUP }
 
 ## Fyzikální vrstva zdí (bit 2), stejná jako u zombie.
 const WALL_MASK: int = 2
@@ -30,6 +31,9 @@ const HAND_POSITION: Vector3 = Vector3(0.3, 1.1, -0.2)
 const DROP_AHEAD: float = 0.5
 ## Odstrčení: o kolik se pěst vysune dopředu (greybox), m.
 const SHOVE_PUSH: float = 0.45
+## Nápis síly po sebrání (12.4): výška nad hráčem (m) a zdraví zombie, když žádná ve scéně není.
+const LABEL_HEIGHT: float = 2.4
+const DEFAULT_ZOMBIE_HEALTH: float = 100.0
 
 @export_range(60.0, 250.0, 1.0) var tune_swing_energy: float = 120.0
 @export_range(12.0, 30.0, 0.5) var tune_max_angular_speed: float = 20.0
@@ -53,7 +57,12 @@ const SHOVE_PUSH: float = 0.45
 @export_range(0.01, 0.08, 0.005) var tune_stagger_per_impulse: float = 0.03
 @export_range(0.0, 0.05, 0.005) var tune_stun_per_joule: float = 0.02
 @export_range(1.0, 4.0, 0.1) var tune_stagger_max: float = 2.5
-@export_range(0.0, 0.08, 0.005) var tune_knockback_per_impulse: float = 0.03
+## Sekce 12.2 (pravidlo 79): odhoz podle tvrdosti rány E = KE × H / `tune_knockback_energy_ref`, m.
+@export_range(0.0, 0.5, 0.01) var tune_knockback_min: float = 0.3
+@export_range(0.5, 1.2, 0.01) var tune_knockback_max: float = 0.8
+@export_range(60.0, 200.0, 5.0) var tune_knockback_energy_ref: float = 110.0
+## Sekce 12 (účinek rány S): poškození, od kterého je rána „silná“ (plný cuk, bílý záblesk), HP.
+@export_range(20.0, 60.0, 1.0) var tune_strong_hit_damage: float = 40.0
 @export_range(0.0, 8.0, 0.5) var tune_hit_noise_base: float = 3.0
 @export_range(0.05, 0.3, 0.01) var tune_hit_noise_per_joule: float = 0.15
 @export_range(0.0, 20.0, 0.5) var tune_break_noise: float = 10.0
@@ -74,6 +83,16 @@ const SHOVE_PUSH: float = 0.45
 @export_range(0.0, 0.06, 0.005) var tune_hitstop_base: float = 0.03
 @export_range(0.0, 0.0015, 0.0001) var tune_hitstop_per_joule: float = 0.0006
 @export_range(0.05, 0.2, 0.01) var tune_hitstop_max: float = 0.1
+## Sekce 12.3 (pravidla 82–84): připravený úder počká na zombii do dosahu + tolerance + tolik m,
+## nejdéle `tune_ready_max` s.
+@export_range(0.5, 2.5, 0.05) var tune_ready_range: float = 1.8
+@export_range(0.2, 0.6, 0.01) var tune_ready_max: float = 0.4
+## Sekce 12.4 (pravidlo 90): nápis „PŘEDMĚT · síla: slovo“ po sebrání (s, 0 = vypnuto) a prahy slova
+## jako podíl poškození do trupu vědomé zombie a jejího `tune_health`.
+@export_range(0.0, 4.0, 0.1) var tune_pickup_label_time: float = 2.0
+@export_range(0.15, 0.4, 0.01) var tune_strength_strong: float = 0.2
+@export_range(0.05, 0.2, 0.01) var tune_strength_medium: float = 0.1
+@export_range(0.01, 0.08, 0.005) var tune_strength_weak: float = 0.03
 
 
 ## Konstanty vzorců pro `WeaponStats` (klíče = jména `tune_*` bez prefixu).
@@ -108,7 +127,10 @@ var _action: Action = Action.NONE
 var _t: float = 0.0
 var _profile: Dictionary = {}
 var _hit_done: bool = false
-var _buffered: bool = false
+## Fáze úderu pro `Logic.swing_step` (čekání, cyklus, zapamatované kliknutí, pravidla 10 a 82–87).
+var _swing: Dictionary = Logic.swing_state()
+## Živá zombie v kuželu do dosahu + tolerance (stav výseče, pravidlo 89).
+var _in_reach: bool = false
 ## Směr úderu zamčený od začátku úderu do zásahu (kolo 2, pravidla 35–36).
 var _locked_yaw: float = 0.0
 ## Směr ke kurzoru v okamžiku kliknutí (a zapamatovaného kliknutí).
@@ -119,6 +141,8 @@ var _interact_pressed: bool = false
 var _drop_pressed: bool = false
 var _candidate: PickupItem = null
 var _pickup_target: PickupItem = null
+var _label: Label3D
+var _label_left: float = 0.0
 
 
 func _ready() -> void:
@@ -134,6 +158,7 @@ func _ready() -> void:
 	_reach_arc = ReachArc.new()
 	_reach_arc.name = "ReachArc"
 	add_child(_reach_arc)
+	_build_label()
 	if OS.is_debug_build():
 		var debug := MeleeDebug.new()
 		debug.name = "MeleeDebug"
@@ -155,6 +180,20 @@ func _build_hand() -> void:
 	_fist.mesh = box
 	_fist.visible = false
 	_hand.add_child(_fist)
+
+
+## Nápis síly po sebrání (sekce 12.4): greybox `Label3D` nad hráčem, vidět i mimo debug build.
+## Rodič `Melee` není Node3D, takže se pozice nastavuje ve světě každý snímek.
+func _build_label() -> void:
+	_label = Label3D.new()
+	_label.name = "PickupLabel"
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.no_depth_test = true
+	_label.font_size = 48
+	_label.outline_size = 12
+	_label.pixel_size = 0.004
+	_label.visible = false
+	add_child(_label)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -182,41 +221,111 @@ func _physics_process(delta: float) -> void:
 	if _player.is_frozen():
 		# Hit-stop (pravidlo 63): časovače úderu stojí, stisky počkají na konec zastavení.
 		return
-	match _action:
-		Action.SWING:
-			_t += delta
-			if not _hit_done and _t >= float(_profile["hit_time"]):
-				_resolve_hit(p)
-			_update_swing_pose()
-			if _attack_pressed and Logic.accepts_buffered_click(float(_profile["cycle"]) - _t):
-				_buffered = true
-				_buffered_yaw = _press_yaw
-			if _t >= float(_profile["cycle"]):
-				_end_swing()
-				if _buffered:
-					_start_swing(p, _buffered_yaw)
-		Action.PICKUP:
-			_t += delta
-			if _t >= tune_pickup_time:
-				_finish_pickup(p)
+	if _action == Action.PICKUP:
+		_t += delta
+		if _t >= tune_pickup_time:
+			_finish_pickup(p)
+	elif _action == Action.READY and (_interact_pressed or _drop_pressed):
+		# Sebrání a upuštění čekání zruší bez úderu, nic se nezapočítá (pravidlo 86).
+		_cancel_action()
+		_attack_pressed = false
+	if _action != Action.PICKUP:
+		_step_swing(p, delta)
 	if _action == Action.NONE:
-		if _attack_pressed:
-			_start_swing(p, _press_yaw)
-		elif _interact_pressed:
+		if _interact_pressed:
 			_start_pickup()
 		elif _drop_pressed:
 			drop(p)
 	_clear_presses()
 	_set_candidate(_find_candidate() if _action == Action.NONE else null)
+	_update_in_reach(p)
+
+
+## Fáze úderu (`Logic.swing_step`): kliknutí úder zahájí, připravený úder počká na zombii (12.3),
+## švih běží cyklus, kliknutí na konci cyklu se zapamatuje. Tady jsou jen vedlejší účinky.
+func _step_swing(p: Dictionary, delta: float) -> void:
+	var before := int(_swing["phase"])
+	if before == Logic.SwingPhase.SWING and _attack_pressed and not _swing["buffered"]:
+		_buffered_yaw = _press_yaw
+	var begin_yaw := _press_yaw
+	if before == Logic.SwingPhase.READY:
+		begin_yaw = _locked_yaw
+	elif before == Logic.SwingPhase.SWING:
+		begin_yaw = _buffered_yaw
+	var stats := current_stats(p)
+	var cycle := float(_profile.get("cycle", 0.0)) if before == Logic.SwingPhase.SWING else 0.0
+	var decide := func(waited: float) -> int: return _ready_decision(stats, begin_yaw, waited)
+	_swing = Logic.swing_step(_swing, delta, _attack_pressed, cycle, decide)
+	if before == Logic.SwingPhase.SWING:
+		_t = float(_profile["cycle"]) if _swing["ended"] else float(_swing["t"])
+		if not _hit_done and _t >= float(_profile["hit_time"]):
+			_resolve_hit(p)
+		if _swing["ended"]:
+			_end_swing()
+		else:
+			_update_swing_pose()
+	if _swing["began"] and int(_swing["phase"]) == Logic.SwingPhase.READY:
+		# Připravený úder (pravidlo 85): směr zamčený od kliknutí, tělo se natočí, cyklus neběží.
+		_action = Action.READY
+		_locked_yaw = begin_yaw
+		_player.face_now(begin_yaw)
+	if _swing["started"]:
+		_start_swing(p, begin_yaw)
+
+
+## Rozhodnutí připraveného úderu (pravidla 82–84) pro směr `yaw`: nejbližší živá zombie v kuželu.
+func _ready_decision(stats: Dictionary, yaw: float, waited: float) -> int:
+	var reach := float(stats["reach"])
+	var target := _nearest_in_arc(yaw, reach + tune_reach_tolerance + tune_ready_range)
+	return Logic.ready_decision(float(target["d"]), float(target["v_c"]), float(stats["hit_time"]), reach,
+		tune_reach_tolerance, tune_ready_range, waited, tune_ready_max)
+
+
+## Nejbližší živá zombie v kuželu úderu od `yaw` do `max_dist` m, bez zdi mezi: {d (INF = žádná),
+## v_c = rychlost přibližování k hráči z její rychlosti, m/s}.
+func _nearest_in_arc(yaw: float, max_dist: float) -> Dictionary:
+	var origin := _player.global_position
+	var best := {"d": INF, "v_c": 0.0}
+	for node in get_tree().get_nodes_in_group("zombie"):
+		var z := node as Node3D
+		if z == null or not z.has_method("take_hit") or z.get("dead") == true or z.get("active") == false:
+			continue
+		if not Logic.in_arc(origin, yaw, z.global_position, max_dist, tune_hit_arc):
+			continue
+		var d := Logic._flat(origin, z.global_position)
+		if d >= float(best["d"]) or _wall_between(origin, z.global_position):
+			continue
+		var to_me := Vector3(origin.x - z.global_position.x, 0.0, origin.z - z.global_position.z)
+		var v_c := 0.0
+		var body := z as CharacterBody3D
+		if body != null and to_me.length() > 0.001:
+			v_c = Vector3(body.velocity.x, 0.0, body.velocity.z).dot(to_me.normalized())
+		best = {"d": d, "v_c": v_c}
+	return best
+
+
+## Stav výseče „zombie v dosahu“ (pravidlo 89), jen když je výseč vidět (předmět v ruce).
+func _update_in_reach(p: Dictionary) -> void:
+	_in_reach = false
+	if held == null or _reach_arc == null:
+		return
+	var reach := float(current_stats(p)["reach"]) + tune_reach_tolerance
+	var yaw := _locked_yaw if _action in [Action.SWING, Action.READY] else _player.aim_yaw()
+	_in_reach = float(_nearest_in_arc(yaw, reach)["d"]) <= reach
 
 
 ## Výseč dosahu (pravidlo 38) se kreslí každý snímek, ať plynule sleduje kurzor.
 func _process(delta: float) -> void:
 	if _reach_arc == null:
 		return
+	_label_left = maxf(_label_left - delta, 0.0)
+	_label.visible = _label_left > 0.0
+	if _label.visible:
+		_label.global_position = _player.global_position + Vector3(0.0, LABEL_HEIGHT, 0.0)
 	var on := held != null
-	var yaw := _locked_yaw if _action == Action.SWING else _player.aim_yaw()
+	var yaw := _locked_yaw if _action in [Action.SWING, Action.READY] else _player.aim_yaw()
 	var reach := float(current_stats()["reach"]) if on else 0.0
+	_reach_arc.set_state(_in_reach, _action == Action.READY)
 	_reach_arc.show_arc(on, _player.global_position, yaw, reach, tune_hit_arc, delta)
 
 
@@ -228,9 +337,15 @@ func is_picking_up() -> bool:
 	return _action == Action.PICKUP
 
 
-## Je směr úderu zamčený (od začátku úderu do zásahu, kolo 2 pravidlo 36)? Hráč se pak neotáčí.
+## Čeká připravený úder na zombii (sekce 12.3)? Cyklus ještě neběží, hráč je zpomalený.
+func is_ready_waiting() -> bool:
+	return _action == Action.READY
+
+
+## Je směr úderu zamčený (od kliknutí do zásahu, kolo 2 pravidlo 36, i během čekání 12.3)?
+## Hráč se pak neotáčí.
 func is_aim_locked() -> bool:
-	return _action == Action.SWING and not _hit_done
+	return _action == Action.READY or (_action == Action.SWING and not _hit_done)
 
 
 ## Statistiky aktuálního úderu (předmět v ruce, nebo odstrčení).
@@ -250,6 +365,7 @@ func reset() -> void:
 	if held != null:
 		held.reset()
 	held = null
+	_label_left = 0.0
 	last_swing = {}
 	swings = 0
 	hits = 0
@@ -273,7 +389,6 @@ func _start_swing(p: Dictionary, yaw: float) -> void:
 	_action = Action.SWING
 	_t = 0.0
 	_hit_done = false
-	_buffered = false
 	_fist.visible = held == null
 
 
@@ -351,6 +466,9 @@ func _make_hit(target: Node3D, origin: Vector3, damage: float) -> HitInfo:
 	var front := dir.normalized() * HIT_POINT_FRONT if dir.length() > 0.001 else Vector3.ZERO
 	hit.point = target.global_position + Vector3(0.0, HIT_POINT_HEIGHT, 0.0) - front
 	hit.hitstop = Feel.hitstop_time(hit.energy_h(), tune_hitstop_base, tune_hitstop_per_joule, tune_hitstop_max)
+	# Sekce 12: účinek S (cuk, záblesk) ze skutečného poškození, tvrdost E (odhoz) z KE × H.
+	hit.effect = Logic.hit_effect(damage, tune_strong_hit_damage)
+	hit.hit_hardness = Logic.hit_hardness(hit.energy_h(), tune_knockback_energy_ref)
 	return hit
 
 
@@ -405,7 +523,7 @@ func _cancel_action() -> void:
 	_action = Action.NONE
 	_t = 0.0
 	_pickup_target = null
-	_buffered = false
+	_swing = Logic.swing_state()
 
 
 func _clear_presses() -> void:
@@ -469,6 +587,30 @@ func _finish_pickup(p: Dictionary) -> void:
 	held = item
 	item.attach_to(_hand, _player)
 	Events.item_picked.emit(_player, item)
+	_show_pickup_label(p)
+
+
+## Nápis „PŘEDMĚT · síla: slovo“ a nápadné vlastnosti na `tune_pickup_label_time` s (pravidla 90, 91). Slovo podle poškození
+## do trupu vědomé zombie (bez únavy) a zdraví zombie ve scéně.
+func _show_pickup_label(p: Dictionary) -> void:
+	if held == null or held.data == null or tune_pickup_label_time <= 0.0 or _label == null:
+		return
+	var stats := current_stats(p).duplicate()
+	var frac := Stats.strength_fraction(float(stats["damage"]), _zombie_health())
+	# Křehkost (pravidlo 91) podle zbývající výdrže, ne plné.
+	stats["durability"] = held.durability_left(int(stats["durability"]))
+	_label.text = Stats.pickup_label(held.data.display_name, Stats.strength_word(frac, p), Stats.item_traits(stats))
+	_label_left = tune_pickup_label_time
+	Events.item_label_shown.emit(_player, _label.text)
+
+
+## `tune_health` první zombie ve scéně (všechny mají stejné), jinak `DEFAULT_ZOMBIE_HEALTH`.
+func _zombie_health() -> float:
+	for node in get_tree().get_nodes_in_group("zombie"):
+		var health: Variant = node.get("tune_health")
+		if health != null:
+			return float(health)
+	return DEFAULT_ZOMBIE_HEALTH
 
 
 ## Položí držený předmět k nohám (G, pravidlo 7) s hlukem podle hmotnosti a materiálu.
@@ -520,6 +662,8 @@ func debug_text() -> String:
 	var tired := ""
 	if _action == Action.SWING and bool(_profile.get("tired", false)):
 		tired = "  UNAVENÝ ÚDER"
+	elif _action == Action.READY:
+		tired = "  ČEKÁ %.2f s" % float(_swing["waited"])
 	var last := "–"
 	if not last_swing.is_empty():
 		last = "naprázdno"

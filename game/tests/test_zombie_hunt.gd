@@ -223,6 +223,19 @@ func test_listen_looks_start_in_escape_direction() -> void:
 	assert_eq(Hunt.listen_looks(1.0, true, 3.0, [] as Array[float]), [1.0] as Array[float], "aspoň pohled ve směru")
 
 
+## BUG-23: bez směru útěku se zombie na bodě aspoň jednou podívá zpět ke středu hledání.
+func test_center_look_added_without_escape_direction() -> void:
+	var looks: Array[float] = [3.8]
+	# Bod 3 m na +X od středu: ke středu je směr −X, tedy yaw atan2(1, 0) = PI/2.
+	var out := Hunt.with_center_look(looks, Vector3(3, 0, 0), Vector3.ZERO, 3.8, 0.5)
+	assert_eq(out.size(), 2, "pohled ke středu navíc")
+	assert_almost_eq(out[0], 3.8, 0.0001, "původní pohled zůstává první")
+	assert_almost_eq(out[1], PI / 2.0, 0.0001, "poslední pohled ke středu")
+	var at_center := Hunt.with_center_look(looks, Vector3(0.2, 0, 0), Vector3.ZERO, 1.0, 0.5)
+	assert_almost_eq(at_center[1], 1.0 + PI, 0.0001, "ve středu se otočí zpět (za záda)")
+	assert_eq(looks.size(), 1, "vstup se nemění")
+
+
 func test_noise_velocity_from_two_steps_capped_and_only_close_in_time() -> void:
 	var v := Hunt.noise_velocity(Vector3(0.0, 0.0, 0.0), 1.0, Vector3(3.0, 0.5, 4.0), 2.0, 1.0, 7.0)
 	assert_vec_almost_eq(v, Vector3(3.0, 0.0, 4.0), 0.0001, "rychlost z posunu kroků (vodorovně)")

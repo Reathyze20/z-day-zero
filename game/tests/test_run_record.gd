@@ -69,3 +69,10 @@ func test_walls_drop_height_and_round() -> void:
 	var walls: Array = [[0.0, -15.25, 31.0, 0.5, 2.5], [6.0, 4.0, 1.0, 1.0, 2.5]]
 	assert_eq(RunRecord.walls(walls), [[0.0, -15.25, 31.0, 0.5], [6.0, 4.0, 1.0, 1.0]])
 	assert_eq(RunRecord.walls([]), [])
+
+
+## BUG-24: `opt` místo ternárního `x if c else null` (varování nekompatibilních typů).
+func test_opt_returns_value_or_null() -> void:
+	assert_eq(RunRecord.opt(true, 1.5), 1.5)
+	assert_eq(RunRecord.opt(false, 1.5), null)
+	assert_eq(RunRecord.opt(true, "crowbar"), "crowbar")

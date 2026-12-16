@@ -10,6 +10,9 @@ const Footsteps := preload("res://scripts/player/footsteps.gd")
 @export var tune_walk_speed: float = 3.5
 @export var tune_sprint_speed: float = 6.5
 @export var tune_sneak_speed: float = 1.6
+## Poloměr hluku kroku plížení (m), výchozí 2 m z GDD. BUG-25: ladí riziko útoku zezadu; bot O7
+## při 1,8–2,0 zasáhne nic netušící zombii ve ~40 % pokusů, při ≤ 1,5 skoro vždy.
+@export_range(0.5, 3.0, 0.05) var tune_sneak_step_noise: float = 2.0
 @export var tune_acceleration: float = 18.0
 ## Rychlost natáčení ke kurzoru (kolo 2 obrany, pravidlo 39: 12 → 25).
 @export_range(10.0, 40.0, 0.5) var tune_turn_speed: float = 25.0
@@ -25,6 +28,8 @@ var sneak_held: bool = false
 var facing_yaw: float = 0.0
 ## Zbývající doba chycení zombií (s). Dokud je > 0, hráč se nemůže hýbat (zástupná rvačka).
 var grab_time_left: float = 0.0
+## Obrana 12.5: chycení v aréně drží až do resetu (`hold_grab`).
+var _held: bool = false
 ## Kolikrát byl hráč chycen od startu scény. Čte ho debug overlay.
 var grab_count: int = 0
 
@@ -78,7 +83,7 @@ func _physics_process(delta: float) -> void:
 	var footstep := Footsteps.step(_step_timer, current_mode, delta)
 	_step_timer = footstep["timer"]
 	if footstep["stepped"]:
-		Events.noise_emitted.emit(global_position, Footsteps.radius(current_mode))
+		Events.noise_emitted.emit(global_position, Footsteps.radius(current_mode, tune_sneak_step_noise))
 
 	# Od začátku úderu do zásahu je směr zamčený, tělo se za myší neotáčí (kolo 2, pravidlo 36).
 	var locked: bool = melee != null and melee.call("is_aim_locked")
@@ -130,7 +135,16 @@ func grab(duration: float) -> void:
 
 
 func is_grabbed() -> bool:
-	return grab_time_left > 0.0
+	return grab_time_left > 0.0 or _held
+
+
+## Obrana 12.5 (pravidlo 96): chycení drží do `reset_to` (F4 / Shift+F4), ne `duration`.
+func hold_grab() -> void:
+	_held = true
+
+
+func is_held() -> bool:
+	return _held
 
 
 ## Hit-stop po zásahu (pravidlo 63): hráč na `duration` s ztuhne, zbytek světa běží dál.
@@ -155,6 +169,7 @@ func reset_to(pos: Vector3) -> void:
 	velocity = Vector3.ZERO
 	stamina_state = Stamina.initial()
 	grab_time_left = 0.0
+	_held = false
 	_step_timer = 0.0
 	_freeze_left = 0.0
 	_set_anim_paused(false)
@@ -172,7 +187,9 @@ func _move_speed() -> float:
 	var speed := speed_for(current_mode)
 	if melee == null:
 		return speed
-	return melee_speed(speed, tune_sneak_speed, melee.call("is_picking_up"), melee.call("is_swinging"),
+	# Připravený úder zpomalí jako švih (sekce 12.3, pravidlo 85).
+	var swinging: bool = melee.call("is_swinging") or melee.call("is_ready_waiting")
+	return melee_speed(speed, tune_sneak_speed, melee.call("is_picking_up"), swinging,
 		melee.get("tune_swing_move_slow"))
 
 

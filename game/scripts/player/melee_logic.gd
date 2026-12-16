@@ -14,6 +14,13 @@ const CRACK_FRACTION: float = 0.25
 
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 
+## Připravený úder (sekce 12.3, pravidla 82–84): švihnout hned, počkat, nebo švihnout po čekání.
+enum ReadyStep { SWING_NOW, WAIT, SWING_TIMEOUT }
+## Fáze úderu: nic, připravený úder čeká (12.3), běží cyklus švihu.
+enum SwingPhase { IDLE, READY, SWING }
+## Stav výseče dosahu (pravidlo 89), pozdější má přednost.
+enum ArcState { NORMAL, IN_REACH, READY, FLASH }
+
 
 ## Je bod `pos` v kuželu úderu: do `reach` m a nejvýš `arc_deg` / 2 od natočení?
 static func in_arc(origin: Vector3, facing_yaw: float, pos: Vector3, reach: float, arc_deg: float) -> bool:
@@ -123,15 +130,65 @@ static func tick_stagger(stagger_left: float, immunity_left: float, delta: float
 
 
 ## Zásah zombie (pravidla 17, 20, 22): ubere zdraví (i během zapotácení), zapotácí podle
-## `apply_stagger`; při zdraví 0 je zombie mrtvá a už se nepotácí.
-## Vrací {health, stagger_left, staggered, killed}.
+## `apply_stagger`; při zdraví 0 je zombie mrtvá a už se nepotácí. Odhoz `knockback` m se použije
+## jen se zapotácením (sekce 12, pravidlo 80); odolnost zásah nemění (75).
+## Vrací {health, stagger_left, immunity_left, staggered, killed, knockback}.
 static func resolve_hit(health: float, stagger_left: float, immunity_left: float, damage: float,
-		stagger: float) -> Dictionary:
+		stagger: float, knockback: float = 0.0) -> Dictionary:
 	var left := maxf(0.0, health - damage)
 	if left <= 0.0:
-		return {"health": 0.0, "stagger_left": 0.0, "staggered": false, "killed": true}
+		return {"health": 0.0, "stagger_left": 0.0, "immunity_left": 0.0, "staggered": false, "killed": true,
+			"knockback": 0.0}
 	var s := apply_stagger(stagger_left, immunity_left, stagger)
-	return {"health": left, "stagger_left": s["stagger_left"], "staggered": s["staggered"], "killed": false}
+	var staggered: bool = s["staggered"]
+	return {"health": left, "stagger_left": s["stagger_left"], "immunity_left": immunity_left,
+		"staggered": staggered, "killed": false, "knockback": maxf(knockback, 0.0) if staggered else 0.0}
+
+
+## Účinek rány S (sekce 12): clamp(skutečné poškození / `strong_hit_damage`, 0, 1). Jak rána bolí:
+## cuk, záblesk, nápisy.
+static func hit_effect(damage: float, strong_hit_damage: float) -> float:
+	if strong_hit_damage <= 0.0:
+		return 1.0 if damage > 0.0 else 0.0
+	return clampf(damage / strong_hit_damage, 0.0, 1.0)
+
+
+## Tvrdost rány E (sekce 12): clamp(KE × H / `energy_ref`, 0, 1). Jak rána zatlačí: odhoz.
+static func hit_hardness(energy_h: float, energy_ref: float) -> float:
+	if energy_ref <= 0.0:
+		return 1.0 if energy_h > 0.0 else 0.0
+	return clampf(energy_h / energy_ref, 0.0, 1.0)
+
+
+## Náklon cuku dozadu v rad (pravidlo 74): `flinch_min` + (`flinch_max` − `flinch_min`) × S.
+## `params` = {flinch_min, flinch_max} (tune_* zombie bez prefixu).
+static func flinch_angle(s: float, params: Dictionary) -> float:
+	var lo := float(params["flinch_min"])
+	return lo + (float(params["flinch_max"]) - lo) * clampf(s, 0.0, 1.0)
+
+
+## Útlum cuku: 1 v čase 0, plynule (kosinus) k 0 v `time`, potom 0.
+static func flinch_envelope(t: float, time: float) -> float:
+	if time <= 0.0 or t >= time:
+		return 0.0
+	return 0.5 * (1.0 + cos(PI * maxf(t, 0.0) / time))
+
+
+## Reakce zombie na zásah (pravidla 74, 76, 77): `&"stagger"` (zapotácela), `&"flinch"` (jen cuk,
+## třeba během odolnosti), `&"none"` (zabití nebo vstávání po proměně, jen záblesk).
+static func hit_reaction(killed: bool, rising: bool, staggered: bool) -> StringName:
+	if killed or rising:
+		return &"none"
+	return &"stagger" if staggered else &"flinch"
+
+
+## Pilíř 2 (sekce 12.2, pravidlo 81): odhoz koupí nejvýš polovinu odolnosti, tedy
+## max(`knockback_max`, `shove_knockback`) / `chase_speed` ≤ 0,5 × `immunity`.
+static func knockback_time_ok(knockback_max: float, shove_knockback: float, chase_speed: float,
+		immunity: float) -> bool:
+	if chase_speed <= 0.0:
+		return false
+	return maxf(knockback_max, shove_knockback) / chase_speed <= 0.5 * immunity + 0.000001
 
 
 ## Výdrž po jednom zásahu (pravidlo 25).
@@ -148,6 +205,91 @@ static func is_cracking(left: int, full: int) -> bool:
 
 static func is_broken(left: int) -> bool:
 	return left <= 0
+
+
+## Připravený úder (sekce 12.3, pravidla 82–84). `d` = vzdálenost nejbližší živé zombie v kuželu
+## (INF = žádná), `v_c` = jak rychle se k hráči přibližuje (záporná se bere jako 0), `time_to_hit`
+## = čas od začátku švihu do zásahu, `waited` = jak dlouho už úder čeká.
+## Švihne hned, když je zombie v dosahu + tolerance, nebo mimo rozšířený dosah (+ `ready_range`),
+## nebo když v okamžiku zásahu bude v dosahu. Jinak čeká, nejdéle `ready_max` s.
+static func ready_decision(d: float, v_c: float, time_to_hit: float, reach: float, tol: float,
+		ready_range: float, waited: float, ready_max: float) -> ReadyStep:
+	var hit_reach := reach + tol
+	if d <= hit_reach or d > hit_reach + ready_range:
+		return ReadyStep.SWING_NOW
+	if d - maxf(v_c, 0.0) * time_to_hit <= hit_reach:
+		return ReadyStep.SWING_NOW
+	if waited >= ready_max:
+		return ReadyStep.SWING_TIMEOUT
+	return ReadyStep.WAIT
+
+
+## Stav výseče dosahu (pravidlo 89): zásah > připravený úder čeká > zombie v dosahu > normální.
+static func arc_state(in_reach: bool, ready: bool, flashing: bool) -> ArcState:
+	if flashing:
+		return ArcState.FLASH
+	if ready:
+		return ArcState.READY
+	if in_reach:
+		return ArcState.IN_REACH
+	return ArcState.NORMAL
+
+
+## Výchozí stav pro `swing_step`.
+static func swing_state() -> Dictionary:
+	return {"phase": SwingPhase.IDLE, "t": 0.0, "waited": 0.0, "buffered": false,
+		"began": false, "started": false, "ended": false, "buffered_now": false}
+
+
+## Jeden krok fáze úderu (pravidla 10, 82–87). `pressed` = stisk útoku v tomto kroku, `cycle` = cyklus
+## běžícího švihu, `decide(waited) -> ReadyStep` = rozhodnutí připraveného úderu (`ready_decision`).
+## Stisk v IDLE nebo zapamatované kliknutí na konci cyklu úder „zahájí“ (`began`): buď švihne hned,
+## nebo čeká (READY). Švih (`started`) teprve začne cyklus, čekání se do něj nepočítá (87).
+## Stisky během čekání se zahodí (86). Vrací nový stav s příznaky `began`, `started`, `ended`
+## (skončil cyklus) a `buffered_now` (právě se zapamatovalo kliknutí).
+static func swing_step(state: Dictionary, delta: float, pressed: bool, cycle: float, decide: Callable) -> Dictionary:
+	var s := state.duplicate()
+	s["began"] = false
+	s["started"] = false
+	s["ended"] = false
+	s["buffered_now"] = false
+	match int(s["phase"]):
+		SwingPhase.SWING:
+			s["t"] = float(s["t"]) + delta
+			if pressed and not s["buffered"] and accepts_buffered_click(cycle - float(s["t"])):
+				s["buffered"] = true
+				s["buffered_now"] = true
+			if float(s["t"]) >= cycle:
+				s["ended"] = true
+				s["phase"] = SwingPhase.IDLE
+				s["t"] = 0.0
+				if s["buffered"]:
+					s["buffered"] = false
+					_begin_swing(s, decide)
+		SwingPhase.READY:
+			s["waited"] = float(s["waited"]) + delta
+			if int(decide.call(float(s["waited"]))) != ReadyStep.WAIT:
+				_start_swing(s)
+		_:
+			if pressed:
+				_begin_swing(s, decide)
+	return s
+
+
+static func _begin_swing(s: Dictionary, decide: Callable) -> void:
+	s["began"] = true
+	s["waited"] = 0.0
+	if int(decide.call(0.0)) == ReadyStep.WAIT:
+		s["phase"] = SwingPhase.READY
+	else:
+		_start_swing(s)
+
+
+static func _start_swing(s: Dictionary) -> void:
+	s["phase"] = SwingPhase.SWING
+	s["t"] = 0.0
+	s["started"] = true
+	s["buffered"] = false
 
 
 ## Zapamatuje se kliknutí, když do konce cyklu zbývá `cycle_left` s (pravidlo 10)?

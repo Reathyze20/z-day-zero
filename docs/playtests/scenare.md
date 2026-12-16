@@ -10,7 +10,7 @@ Stav: **B** = baseline (jde už teď), **H** = po `zombie_honicka`, **Z** = po o
 
 Cíle jsou ze specifikací (`docs/design/`). Kde cíl ještě není, je „—“ a doplní ho spec.
 
-**Bot umí (2026-12-16):** H1–H4, S1–S4, S8, S9, P1–P3, O1–O5, O7, V1, V2, R1 (22 scénářů v
+**Bot umí (2026-12-16):** H1–H4, S1–S4, S4g, S8, S9, P1–P3, O1–O5, O1e, O2e, O4h, O7, V1, V2, R1 (26 scénářů v
 `game/tests/bot_scenarios.json`). Chybí P6 (potřebuje vlastní geometrii), R1 zatím neměří
 pokrytí oktantů. Baseline před chytřejší honičkou:
 `docs/playtests/runs/bots/2026-12-16_15-26/vysledky.md`. Spuštění: `python tools/bot_runs.py`.
@@ -39,6 +39,7 @@ jsou to pokusy 3a. Rozbor po zombie_honicka P1: `docs/playtests/runs/bots/2026-1
 | S2 | `break_los_sneak` | za roh, pak se plíží pryč | totéž | únik 4/5 | B, H |
 | S3 | `hide_quiet` | schová se za zeď a stojí | jestli ho hledání najde | najde ≤ 10 % (cíl 0) | B, H |
 | S4 | `stand_open` | stojí volně ~4 m od místa ztráty | jestli ho hledání najde | najde ≥ 80 % | B, H |
+| S4g | `stand_after_grab` | nechá se chytit u sloupu a stojí (chycení z 0.0.3, `grab_ends_attempt: false`) | hledání bez směru útěku najde stojícího u středu (BUG-23) | najde ≥ 80 % | B, H |
 | S5 | `hide_then_move` | schová se, během hledání vyběhne | jestli ho prozradí kroky | — (pohyb = riziko) | H |
 | S6 | `listen_trap` | plíží se za zdí kolem poslouchající zombie | prozrazení do 1,5 m | jen do 1,5 m | H |
 | S7 | `linger_return` | uteče, po 20 s se vrátí na místo | potkání při potulování | — (riziko nezmizí hned) | H |
@@ -49,7 +50,7 @@ jsou to pokusy 3a. Rozbor po zombie_honicka P1: `docs/playtests/runs/bots/2026-1
 
 | # | Scénář | Bot dělá | Měříme | Cíl | Stav |
 |---|---|---|---|---|---|
-| P1 | `sneak_behind` | plíží se k zombii zezadu | odhalení, vzdálenost | neodhalen do 1 m (BUG-16) | B |
+| P1 | `sneak_behind` | plíží se k zombii zezadu | odhalení, vzdálenost | odhalen nejdál na `tune_sneak_step_noise` (2 m), ne dál; BUG-25: krok plížení uvnitř 2 m je zamýšlené riziko, cíl „neodhalen do 1 m“ (BUG-16) mu odporoval | B |
 | P2 | `walk_behind` | jde k zombii zezadu chůzí | vzdálenost odhalení | odhalen dřív než při plížení | B |
 | P3 | `sprint_near` | sprintuje 8–12 m od zombie | zda ji hluk přiláká | přiláká | B |
 | P4 | `noise_lure` | rozbije / upustí předmět dál od sebe | zda zombie jde k hluku, ne k hráči | jde k hluku | B (hody M) |
@@ -64,9 +65,12 @@ jsou to pokusy 3a. Rozbor po zombie_honicka P1: `docs/playtests/runs/bots/2026-1
 | O2 | `fight_knife` | nožem | totéž | totéž | B |
 | O3 | `fight_chair` | židlí | totéž + rozbití | rozbije se, slabá | B |
 | O4 | `fight_bare` | holé ruce | odstrčení, útěk | nezabije | B |
+| O1e | `fight_crowbar_early` | páčidlo, klikne už na 1,3–2,9 m (`click_dist`, jako člověk v playtestu 3) | zásahy %, čekání na úder | zásahy ≥ 60 % (playtest 3: 43 %) | B (obrana 12.3) |
+| O2e | `fight_knife_early` | nůž, klikání jako O1e | totéž | totéž | B (obrana 12.3) |
+| O4h | `fight_bare_hold` | holé ruce, pokus nekončí chycením (limit 20 s) | chycení na pokus, pohyb hráče po chycení | 1 chycení, hráč se nehýbe | B (obrana 12.5) |
 | O5 | `hit_and_run` | 1–2 rány, pak útěk | ESCAPED po zásahu | aspoň někdy uspěje | B |
 | O6 | `lunge_counter` | trefuje výpad (13a) | zrušení výpadu zásahem | jen rychlá rána | B |
-| O7 | `sneak_kill` | plíží se a bije zezadu | ×2 poškození, nezabije jednou ranou | pilíř 2 | B |
+| O7 | `sneak_kill` | plíží se a bije zezadu (Ctrl drží i ve stoje a při úderu) | ×2 poškození, nezabije jednou ranou | pilíř 2; první zásah nic netušící zombie aspoň v 1/4 pokusů (BUG-25) | B |
 | O8 | `headshot_fight` | míří na hlavu | rány do zabití | hlava 3, trup 4–5 | Z |
 | O9 | `trip_and_finish` | nohy → pád → hlava | čas zabití | ≥ 2 s | Z |
 | O10 | `limp_escape` | rozkulhá zombii a uteče | ESCAPED | aspoň jednou | Z |

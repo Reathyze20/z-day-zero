@@ -468,19 +468,69 @@ def _until_end(a: Attempt) -> list[dict]:
     return out
 
 
+def _hit_reaction(e: dict) -> tuple[str, float | None]:
+    """Reakce zombie na zásah a odhoz. Záznamy před sekcí 12 obrany pole `reaction` nemají: zapotácení
+    (`stagger` > 0) se bere jako reakce s odhozem `kb`, jinak žádná reakce."""
+    if "reaction" in e:
+        kb = e.get("knockback_applied")
+        return str(e["reaction"]), float(kb) if kb is not None else None
+    if float(e.get("stagger") or 0.0) > 0.0:
+        return "stagger", float(e["kb"]) if e.get("kb") is not None else None
+    return "none", None
+
+
+def _until_bot_end(a: Attempt) -> list[dict]:
+    """Události do `bot_end` (včetně); bez něj do konce pokusu. Pro scénáře s `end_on_outcome` false, kde pokus
+    po výsledku pokračuje (O4h: počítají se chycení i po prvním)."""
+    out: list[dict] = []
+    for e in a.events:
+        out.append(e)
+        if e["k"] == "bot_end":
+            return out
+    return _until_end(a)
+
+
+def held_drift(a: Attempt) -> float | None:
+    """Obrana 12.5: nejdál, kam se chycený hráč posunul (m) od prvního vzorku po prvním `grab` do `bot_end`
+    (bez něj do konce pokusu). Bez chycení None. Držený hráč by měl stát (≤ 0,1 m)."""
+    grab = next((e for e in a.events if e["k"] == "grab"), None)
+    if grab is None:
+        return None
+    end = next((e["t"] for e in a.events if e["k"] == "bot_end"), a.end)
+    pid = grab.get("pid")
+    ref: tuple[float, float] | None = None
+    drift = 0.0
+    for smp in a.samples:
+        if smp.t < grab["t"] or smp.t > end:
+            continue
+        p = next((pl for pl in smp.players if pl.get("id") == pid), None)
+        if p is None:
+            continue
+        if ref is None:
+            ref = (float(p["x"]), float(p["z"]))
+        drift = max(drift, math.hypot(float(p["x"]) - ref[0], float(p["z"]) - ref[1]))
+    return round(drift, 3) if ref is not None else None
+
+
 def scenario_stats(attempts: list[Attempt]) -> dict:
     """Souhrn opakování jednoho scénáře: výsledky (bez výsledku = TIMEOUT, bot pokus ukončil limitem),
     medián času do chycení od startu pokusu, údery (zahájené, jako F3) a zásahy, ztráty zraku zblízka,
     v kolika pokusech zombie hledala (SEARCH) a v kolika hráče při hledání našla (SEARCH → CHASE),
     v kolika pokusech byl hráč chycen kteroukoli zombií (`grab`, i druhou z F5), v kolika si ho zombie
     všimla (WANDER → INVESTIGATE/CHASE po startu pokusu; přesun zombie botem při startu se nepočítá)
-    a medián vzdálenosti v tu chvíli, a počty nálezů."""
+    a medián vzdálenosti v tu chvíli, a počty nálezů.
+    Boj (sekce 12.8 obrany): kolik nezabíjejících zásahů mělo reakci (`stagger` / `flinch`), medián odhozu
+    zapotácejících zásahů (`knockback_applied`), v kolika pokusech KILLED zombie před zabitím začala výpad
+    a nejvíc chycení v jednom pokusu (do `bot_end`, i po výsledku). Obrana 12.5: největší posun drženého hráče."""
     outcomes = {k: 0 for k in OUTCOMES}
     caught_t: list[float] = []
     notice_d: list[float] = []
     findings: dict[str, int] = {}
     s = {"sid": next((a.sid for a in attempts if a.sid), None), "n": len(attempts), "swings": 0, "hits": 0,
-         "close_loss": 0, "searched": 0, "found_in_search": 0, "grabbed": 0, "noticed": 0}
+         "close_loss": 0, "searched": 0, "found_in_search": 0, "grabbed": 0, "noticed": 0,
+         "nonkill_hits": 0, "reacted": 0, "killed_with_lunge": 0, "grabs_max": 0,
+         "held_drift_max": None}
+    knockbacks: list[float] = []
     for a in attempts:
         outcome = a.outcome if a.outcome in outcomes else "TIMEOUT"
         events = _until_end(a)
@@ -494,6 +544,21 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
         s["searched"] += any(e.get("to") == "SEARCH" for e in zstates)
         s["found_in_search"] += any(e.get("from") == "SEARCH" and e.get("to") == "CHASE" for e in zstates)
         s["grabbed"] += any(e["k"] == "grab" for e in events)
+        for e in events:
+            if e["k"] != "hit" or e.get("killed"):
+                continue
+            s["nonkill_hits"] += 1
+            reaction, kb = _hit_reaction(e)
+            s["reacted"] += reaction in ("stagger", "flinch")
+            if reaction == "stagger" and kb is not None:
+                knockbacks.append(kb)
+        if outcome == "KILLED":
+            kill_t = next((e["t"] for e in events if e["k"] == "outcome"), a.end)
+            s["killed_with_lunge"] += any(e["k"] == "lunge" and e["t"] <= kill_t for e in events)
+        s["grabs_max"] = max(s["grabs_max"], sum(1 for e in _until_bot_end(a) if e["k"] == "grab"))
+        drift = held_drift(a)
+        if drift is not None:
+            s["held_drift_max"] = max(s["held_drift_max"] or 0.0, drift)
         notice = next((e for e in zstates if e["t"] > a.start + NOTICE_SETUP_WINDOW and e.get("from") == "WANDER"
                        and e.get("to") in ("INVESTIGATE", "CHASE")), None)
         if notice is not None:
@@ -503,7 +568,8 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
         for f in all_findings(a):
             findings[f["kind"]] = findings.get(f["kind"], 0) + 1
     s["close_loss"] = findings.get("close_loss", 0)
-    s.update(outcomes=outcomes, caught_median=_median(caught_t), notice_median=_median(notice_d), findings=findings)
+    s.update(outcomes=outcomes, caught_median=_median(caught_t), notice_median=_median(notice_d), findings=findings,
+             knockback_median=_median(knockbacks))
     return s
 
 
@@ -531,6 +597,23 @@ def render_scenarios(groups: dict[str, list[Attempt]], title: str, goals: dict[s
         lines.append(f"| {s['sid'] or '-'} | {name} | {s['n']} | {'/'.join(str(o[k]) for k in OUTCOMES)} | {med} | "
                      f"{hits} | {s['close_loss']} | {s['searched']} | {s['found_in_search']} | {s['grabbed']} | "
                      f"{noticed} | {found} | {goals.get(name, '-')} |")
+    fight = [(name, scenario_stats(attempts)) for name, attempts in groups.items()]
+    fight = [(name, s) for name, s in fight if s["hits"] or s["grabbed"]]
+    if fight:
+        lines += ["", "## Boj (sekce 12.8 obrany)", "",
+                  "Reakce = nezabíjející zásahy se zapotácením nebo cukem. Odhoz = medián `knockback_applied` "
+                  "zapotácejících zásahů (m). KILLED s výpadem = pokusy KILLED, kde zombie před zabitím začala výpad. "
+                  "Chycení max = nejvíc chycení v jednom pokusu (i po výsledku, do konce pokusu botem). "
+                  "Posun drženého = nejdál, kam se hráč po prvním chycení posunul (m, 12.5: ≤ 0,1).", "",
+                  "| ID | scénář | reakce | odhoz m | KILLED s výpadem | chycení max | posun drženého m |",
+                  "|---|---|---|---|---|---|---|"]
+        for name, s in fight:
+            reacted = (f"{s['reacted']}/{s['nonkill_hits']} ({round(100 * s['reacted'] / s['nonkill_hits'])} %)"
+                       if s["nonkill_hits"] else "-")
+            kb = f"{s['knockback_median']:.2f}" if s["knockback_median"] is not None else "-"
+            drift = f"{s['held_drift_max']:.2f}" if s["held_drift_max"] is not None else "-"
+            lines.append(f"| {s['sid'] or '-'} | {name} | {reacted} | {kb} | "
+                         f"{s['killed_with_lunge']}/{s['outcomes']['KILLED']} | {s['grabs_max']} | {drift} |")
     return "\n".join(lines) + "\n"
 
 

@@ -36,7 +36,7 @@ func test_compute_crowbar_matches_spec_table() -> void:
 	assert_almost_eq(s["cycle"], 1.02, 0.005, "cyklus")
 	assert_almost_eq(s["stamina"], 19.4, 0.05, "stamina")
 	assert_almost_eq(s["stagger"], 0.90, 0.005, "zapotácení")
-	assert_almost_eq(s["knockback"], 0.48, 0.005, "odhození")
+	assert_almost_eq(s["knockback"], 0.63, 0.01, "odhození (sekce 12.2)")
 	assert_almost_eq(s["hit_noise"], 10.7, 0.05, "hluk zásahu")
 	assert_eq(s["durability"], 38, "výdrž")
 	assert_almost_eq(s["drop_noise"], 1.0 + 1.5 * 2.5 * 0.7, 0.001, "hluk upuštění")
@@ -99,8 +99,8 @@ static func _arena_items() -> Dictionary:
 	return result
 
 
-## Židle: nejpomalejší cyklus a nejdražší stamina, poškození < 10, největší odhození,
-## rozbije se do 4 zásahů.
+## Židle: nejpomalejší cyklus a nejdražší stamina, poškození < 10, rozbije se do 4 zásahů.
+## Největší odhoz už nemá (sekce 12.2, odhoz podle tvrdosti rány), viz test odhozu.
 func test_chair_is_slow_expensive_weak_pushes_and_breaks() -> void:
 	var all := _all_stats()
 	var chair: Dictionary = all["chair"]
@@ -112,7 +112,27 @@ func test_chair_is_slow_expensive_weak_pushes_and_breaks() -> void:
 		var s: Dictionary = all[id]
 		assert_true(chair["cycle"] > s["cycle"], "cyklus židle > %s" % id)
 		assert_true(chair["stamina"] > s["stamina"], "stamina židle > %s" % id)
-		assert_true(chair["knockback"] > s["knockback"], "odhození židle > %s" % id)
+
+
+## Sekce 12.2, pravidlo 79: odhoz = min + (max − min) × E × (1 − s), E = clamp(KE × H / ref).
+## Tabulka „teď“ s tolerancí 0,02 m; tvrdé věci ≥ 0,6, nůž a kýbl ≤ 0,35, pánev nejvíc.
+func test_knockback_follows_hit_hardness_table() -> void:
+	var expected := {"crowbar": 0.63, "pan": 0.68, "hammer": 0.53, "chair": 0.53, "lath": 0.49, "bottle": 0.40,
+		"bucket": 0.34, "knife": 0.31}
+	var all := _all_stats()
+	for id: StringName in all:
+		assert_almost_eq(all[id]["knockback"], expected[String(id)], 0.02, "odhoz %s" % id)
+	for id: StringName in [&"pan", &"crowbar"]:
+		assert_true(all[id]["knockback"] >= 0.6, "%s odhodí ≥ 0,6 m" % id)
+	for id: StringName in [&"knife", &"bucket"]:
+		assert_true(all[id]["knockback"] <= 0.35, "%s odhodí ≤ 0,35 m" % id)
+	for id: StringName in all:
+		if id != &"pan":
+			assert_true(all["pan"]["knockback"] > all[id]["knockback"], "pánev odhodí víc než %s" % id)
+	var p := _params()
+	assert_almost_eq(Stats.knockback(0.0, 1.0, 0.0, p), 0.3, 0.0001, "nejslabší rána = min")
+	assert_almost_eq(Stats.knockback(500.0, 1.0, 0.0, p), 0.8, 0.0001, "strop = max")
+	assert_almost_eq(Stats.knockback(500.0, 1.0, 1.0, p), 0.3, 0.0001, "ostré netlačí")
 
 
 ## Statistiky všech předmětů arény s výchozími `tune_*`.
@@ -224,3 +244,47 @@ func test_drop_noise_grows_with_mass_and_resonance() -> void:
 	assert_true(all["chair"]["drop_noise"] > all["knife"]["drop_noise"], "židle > nůž")
 	assert_true(all["pan"]["drop_noise"] > all["bucket"]["drop_noise"], "pánev > kýbl")
 	assert_true(all["bucket"]["drop_noise"] >= 1.0, "aspoň 1 m")
+
+
+## Sekce 12.4, pravidlo 90: slovo síly z podílu poškození do trupu vědomé zombie a `tune_health`.
+func test_strength_word_follows_table() -> void:
+	var expected := {"crowbar": "velká", "hammer": "velká", "knife": "střední", "lath": "střední",
+		"pan": "střední", "chair": "malá", "bottle": "malá", "bucket": "skoro žádná"}
+	var zombie: Node = preload("res://scenes/zombie/zombie.gd").new()
+	var health: float = zombie.get("tune_health")
+	zombie.free()
+	var p := _params()
+	var all := _all_stats()
+	for id: StringName in all:
+		var frac := Stats.strength_fraction(float(all[id]["damage"]), health)
+		assert_eq(Stats.strength_word(frac, p), expected[String(id)], "%s (%.3f)" % [id, frac])
+	assert_eq(Stats.strength_word(0.2, p), "velká", "hranice")
+	assert_eq(Stats.strength_word(0.0, p), "skoro žádná")
+	assert_almost_eq(Stats.strength_fraction(10.0, 0.0), 0.0, 0.0001, "bez zdraví")
+	assert_eq(Stats.pickup_label("Kuchyňský nůž", "střední"), "KUCHYŇSKÝ NŮŽ · síla: střední")
+
+
+## Obrana 12.4, pravidlo 91 (P2): nejvýš dvě nápadné vlastnosti v pořadí přednosti, druhý řádek nápisu.
+func test_item_traits_priority_and_limit() -> void:
+	var plain := {"durability": 50, "stagger": 0.5, "hit_noise": 6.0, "knockback": 0.4, "reach": 1.2}
+	assert_eq(Stats.item_traits(plain), PackedStringArray(), "nic nápadného")
+	var all_traits := {"durability": 3, "stagger": 1.5, "hit_noise": 10.0, "knockback": 0.6, "reach": 1.5}
+	assert_eq(Stats.item_traits(all_traits), PackedStringArray(["křehké", "omráčí"]), "nejvýš dvě podle přednosti")
+	var quiet_long := {"durability": 50, "stagger": 0.5, "hit_noise": 4.0, "knockback": 0.4, "reach": 1.6}
+	assert_eq(Stats.item_traits(quiet_long), PackedStringArray(["tiché", "dlouhé"]))
+	var loud_push := {"durability": 4, "stagger": 1.4, "hit_noise": 12.0, "knockback": 0.7, "reach": 1.0}
+	assert_eq(Stats.item_traits(loud_push), PackedStringArray(["hlučné", "odhodí"]))
+	assert_eq(Stats.pickup_label("Pánev", "střední", PackedStringArray(["hlučné", "omráčí"])),
+		"PÁNEV · síla: střední\nhlučné, omráčí")
+	assert_eq(Stats.pickup_label("Pánev", "střední", PackedStringArray()), "PÁNEV · síla: střední")
+
+
+
+## Obrana 12.4, tabulka „Síla podle předmětu“: vlastnosti (P2) pro 8 předmětů při výchozích `tune_*`.
+func test_item_traits_follow_table() -> void:
+	var expected := {"crowbar": ["hlučné", "odhodí"], "hammer": [], "knife": ["tiché"], "lath": ["dlouhé"],
+		"pan": ["omráčí", "hlučné"], "chair": ["křehké", "omráčí"], "bottle": ["křehké"], "bucket": ["tiché"]}
+	var all := _all_stats()
+	for id: StringName in all:
+		var want := PackedStringArray(expected[String(id)])
+		assert_eq(Stats.item_traits(all[id]), want, String(id))

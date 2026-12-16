@@ -30,3 +30,10 @@ func test_noise_radius_by_mode() -> void:
 	assert_almost_eq(Footsteps.radius(Stamina.Mode.SNEAK), 2.0)
 	assert_almost_eq(Footsteps.radius(Stamina.Mode.WALK), 8.0)
 	assert_almost_eq(Footsteps.radius(Stamina.Mode.SPRINT), 18.0)
+
+
+## BUG-25: poloměr kroku plížení jde ladit (`Player.tune_sneak_step_noise`), ostatní režimy ne.
+func test_sneak_radius_is_tunable() -> void:
+	assert_almost_eq(Footsteps.radius(Stamina.Mode.SNEAK, 1.3), 1.3)
+	assert_almost_eq(Footsteps.radius(Stamina.Mode.WALK, 1.3), 8.0)
+	assert_almost_eq(Footsteps.radius(Stamina.Mode.IDLE, 1.3), 0.0)

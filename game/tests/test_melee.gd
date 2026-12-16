@@ -182,3 +182,173 @@ func test_arc_fan_spans_reach_and_arc() -> void:
 	assert_vec_almost_eq(v[v.size() - 1], Vector3(-sin(half), 0.0, -cos(half)) * 1.5, 0.0001, "druhý kraj")
 	for i in range(1, v.size(), 3):
 		assert_almost_eq(v[i].length(), 1.5, 0.0001, "vnější vrchol na dosahu")
+
+
+## Sekce 12 (definice): účinek rány S = clamp(poškození / ref) a tvrdost E = clamp(KE × H / ref).
+func test_hit_effect_and_hardness_are_clamped_ratios() -> void:
+	assert_almost_eq(Melee.hit_effect(20.0, 40.0), 0.5, 0.0001)
+	assert_almost_eq(Melee.hit_effect(47.2, 40.0), 1.0, 0.0001, "silná rána = 1")
+	assert_almost_eq(Melee.hit_effect(0.0, 40.0), 0.0, 0.0001, "odstrčení = 0")
+	assert_almost_eq(Melee.hit_effect(10.0, 0.0), 1.0, 0.0001, "nulový ref nedělí nulou")
+	assert_almost_eq(Melee.hit_hardness(55.0, 110.0), 0.5, 0.0001)
+	assert_almost_eq(Melee.hit_hardness(300.0, 110.0), 1.0, 0.0001)
+	assert_almost_eq(Melee.hit_hardness(-1.0, 110.0), 0.0, 0.0001)
+
+
+## Pravidlo 74: cuk = flinch_min + (flinch_max − flinch_min) × S, roste monotónně; útlum 1 → 0
+## za `tune_flinch_time`.
+func test_flinch_angle_and_envelope() -> void:
+	var p := {"flinch_min": 0.08, "flinch_max": 0.35}
+	assert_almost_eq(Melee.flinch_angle(0.0, p), 0.08, 0.0001, "S = 0")
+	assert_almost_eq(Melee.flinch_angle(1.0, p), 0.35, 0.0001, "S = 1")
+	assert_almost_eq(Melee.flinch_angle(0.03, p), 0.088, 0.001, "kýbl ~0,09 rad")
+	var prev := -1.0
+	for i in 11:
+		var a := Melee.flinch_angle(float(i) / 10.0, p)
+		assert_true(a > prev, "monotónní v S = %.1f" % (float(i) / 10.0))
+		prev = a
+	assert_almost_eq(Melee.flinch_envelope(0.0, 0.18), 1.0, 0.0001, "začátek naplno")
+	assert_almost_eq(Melee.flinch_envelope(0.18, 0.18), 0.0, 0.0001, "konec")
+	assert_almost_eq(Melee.flinch_envelope(0.5, 0.18), 0.0, 0.0001, "po konci")
+	var mid := Melee.flinch_envelope(0.09, 0.18)
+	assert_true(mid > 0.0 and mid < 1.0, "plynulý návrat: %s" % mid)
+	assert_almost_eq(Melee.flinch_envelope(0.0, 0.0), 0.0, 0.0001, "nulová doba = bez cuku")
+
+
+## Pravidla 74 a 77: reakce zásahu pro záznam a obraz. Zabití a vstávající zombie necuknou.
+func test_hit_reaction() -> void:
+	assert_eq(Melee.hit_reaction(false, false, true), &"stagger")
+	assert_eq(Melee.hit_reaction(false, false, false), &"flinch", "při odolnosti aspoň cuk")
+	assert_eq(Melee.hit_reaction(true, false, false), &"none", "zabití")
+	assert_eq(Melee.hit_reaction(false, true, false), &"none", "vstává")
+
+
+## Test pilíře, pravidla 75 a 80: zásah během odolnosti ani zapotácení nezapotácí, nezmění
+## časovače a neodhodí (jen cukne). Odhoz jen se zapotácením.
+func test_pillar_hit_during_immunity_does_not_knock_back() -> void:
+	var r := Melee.resolve_hit(100.0, 0.0, 0.5, 47.2, 0.9, 0.63)
+	assert_true(not r["staggered"], "odolnost nezapotácí")
+	assert_almost_eq(r["immunity_left"], 0.5, 0.0001, "odolnost se nemění")
+	assert_almost_eq(r["stagger_left"], 0.0, 0.0001, "zapotácení se nemění")
+	assert_almost_eq(r["knockback"], 0.0, 0.0001, "bez odhozu")
+	r = Melee.resolve_hit(100.0, 0.4, 0.0, 10.0, 0.9, 0.63)
+	assert_almost_eq(r["stagger_left"], 0.4, 0.0001, "zapotácení neprodlouží")
+	assert_almost_eq(r["knockback"], 0.0, 0.0001, "během zapotácení bez odhozu")
+	r = Melee.resolve_hit(100.0, 0.0, 0.0, 10.0, 0.9, 0.63)
+	assert_true(r["staggered"])
+	assert_almost_eq(r["knockback"], 0.63, 0.0001, "se zapotácením odhodí")
+	r = Melee.resolve_hit(5.0, 0.0, 0.0, 10.0, 0.9, 0.63)
+	assert_almost_eq(r["knockback"], 0.0, 0.0001, "mrtvá neodlétá")
+
+
+## Test pilíře, pravidlo 81: odhoz nekoupí víc času než polovinu odolnosti,
+## max(knockback_max, shove_knockback) / chase_speed ≤ 0,5 × stagger_immunity. Hlídá i ladění (1,9 m).
+func test_pillar_knockback_buys_less_than_half_immunity() -> void:
+	var melee: Node = preload("res://scenes/player/melee.gd").new()
+	var zombie: Node = preload("res://scenes/zombie/zombie.gd").new()
+	var kb_max: float = melee.get("tune_knockback_max")
+	var shove: float = melee.get("tune_shove_knockback")
+	var speed: float = zombie.get("tune_chase_speed")
+	var immunity: float = zombie.get("tune_stagger_immunity")
+	melee.free()
+	zombie.free()
+	assert_true(Melee.knockback_time_ok(kb_max, shove, speed, immunity),
+		"%.2f / %.1f ≤ 0,5 × %.2f" % [maxf(kb_max, shove), speed, immunity])
+	assert_almost_eq(maxf(kb_max, shove) / speed, 0.27, 0.01, "1,2 / 4,5")
+	assert_true(not Melee.knockback_time_ok(1.9, shove, speed, immunity), "knockback_max 1,9 m test poruší")
+
+
+## Sekce 12.3, pravidla 82–84: připravený úder. Kladivo: dosah s tolerancí 1,23 m, 0,29 s do zásahu,
+## zombie v CHASE 4,5 m/s, rozšířený dosah + 1,8 m, čeká nejvýš 0,4 s.
+func test_ready_decision() -> void:
+	var now := Melee.ReadyStep.SWING_NOW
+	assert_eq(Melee.ready_decision(1.1, 4.5, 0.29, 1.03, 0.2, 1.8, 0.0, 0.4), now, "v dosahu")
+	assert_eq(Melee.ready_decision(2.9, 4.5, 0.29, 1.03, 0.2, 1.8, 0.0, 0.4), Melee.ReadyStep.WAIT, "2,9 m čeká")
+	assert_eq(Melee.ready_decision(2.5, 4.5, 0.29, 1.03, 0.2, 1.8, 0.1, 0.4), now, "2,5 m dojde do dosahu")
+	assert_eq(Melee.ready_decision(2.0, 0.0, 0.29, 1.03, 0.2, 1.8, 0.39, 0.4), Melee.ReadyStep.WAIT, "stojí")
+	assert_eq(Melee.ready_decision(2.0, 0.0, 0.29, 1.03, 0.2, 1.8, 0.4, 0.4), Melee.ReadyStep.SWING_TIMEOUT)
+	assert_eq(Melee.ready_decision(2.0, -3.0, 0.29, 1.03, 0.2, 1.8, 0.0, 0.4), Melee.ReadyStep.WAIT,
+		"vzdaluje se: záporná rychlost nepomáhá")
+	assert_eq(Melee.ready_decision(3.5, 4.5, 0.29, 1.03, 0.2, 1.8, 0.0, 0.4), now, "mimo rozšířený dosah")
+	assert_eq(Melee.ready_decision(INF, 0.0, 0.29, 1.03, 0.2, 1.8, 0.0, 0.4), now, "žádná zombie")
+
+
+## Simulace kliknutí (`click_times`, s) krokem 1/60 s přes `swing_step`. Vrací časy začátků švihů.
+func _swing_starts(click_times: Array, cycle: float, decide: Callable, duration: float) -> Array[float]:
+	var dt := 1.0 / 60.0
+	var state := Melee.swing_state()
+	var starts: Array[float] = []
+	var next_click := 0
+	var t := 0.0
+	while t < duration:
+		var pressed := false
+		while next_click < click_times.size() and float(click_times[next_click]) <= t:
+			pressed = true
+			next_click += 1
+		state = Melee.swing_step(state, dt, pressed, cycle, decide)
+		if state["started"]:
+			starts.append(t)
+		t += dt
+	return starts
+
+
+## Test pilíře, pravidlo 87: čekání připraveného úderu cyklus nezkracuje. Rozestup začátků švihů
+## je vždy aspoň cyklus, a když úder čeká, čekání se do cyklu nepočítá (přidá se k němu).
+func test_pillar_ready_wait_does_not_shorten_cycle() -> void:
+	var cycle := 0.5
+	var clicks: Array = []
+	for i in 10:
+		clicks.append(i * 0.1)
+	var spam: Array = []
+	for i in 600:
+		spam.append(i / 60.0)
+	var now := func(_waited: float) -> int: return Melee.ReadyStep.SWING_NOW
+	var wait := func(waited: float) -> int:
+		return Melee.ReadyStep.WAIT if waited < 0.25 else Melee.ReadyStep.SWING_NOW
+	var standing := func(waited: float) -> int:
+		return Melee.ready_decision(2.0, 0.0, 0.29, 1.03, 0.2, 1.8, waited, 0.4)
+	for decide: Callable in [now, wait, standing]:
+		for input: Array in [clicks, spam]:
+			var starts := _swing_starts(input, cycle, decide, 10.0)
+			assert_true(starts.size() >= 2, "aspoň dva švihy")
+			for i in range(1, starts.size()):
+				assert_true(starts[i] - starts[i - 1] >= cycle - 0.0001,
+					"rozestup %.3f ≥ cyklus %.2f" % [starts[i] - starts[i - 1], cycle])
+	# Čekání 0,25 s se přičte k cyklu, ne odečte (zapamatované kliknutí na konci cyklu čeká znovu).
+	var waited := _swing_starts(spam, cycle, wait, 3.0)
+	assert_true(waited[1] - waited[0] >= cycle + 0.25 - 1.0 / 60.0, "cyklus + čekání")
+	# Deset kliknutí po 0,1 s bez čekání: první hned, další jen ze zapamatovaného kliknutí
+	# v posledních 0,15 s cyklu (0,4 a 0,9 s), zbytek se zahodí.
+	assert_eq(_swing_starts(clicks, cycle, now, 10.0).size(), 3)
+
+
+## Pravidlo 86: čekání nic nestojí (švih začne až po něm) a další stisk během čekání se zahodí.
+func test_ready_wait_discards_presses_and_starts_later() -> void:
+	var wait := func(waited: float) -> int:
+		return Melee.ReadyStep.WAIT if waited < 0.2 else Melee.ReadyStep.SWING_NOW
+	var state := Melee.swing_step(Melee.swing_state(), 0.016, true, 0.5, wait)
+	assert_eq(state["phase"], Melee.SwingPhase.READY)
+	assert_true(state["began"] and not state["started"], "začalo čekání, švih ne")
+	for i in 20:
+		state = Melee.swing_step(state, 0.016, true, 0.5, wait)
+		if state["started"]:
+			break
+	assert_true(state["started"], "švih po čekání")
+	assert_eq(state["phase"], Melee.SwingPhase.SWING)
+	assert_true(not state["buffered"], "stisky během čekání se zahodily")
+
+
+## Pravidlo 89: stav výseče dosahu, při víc stavech najednou vyhraje pozdější v seznamu
+## (normální < zombie v dosahu < připravený úder čeká < zásah).
+func test_arc_state_priority() -> void:
+	assert_eq(Melee.arc_state(false, false, false), Melee.ArcState.NORMAL)
+	assert_eq(Melee.arc_state(true, false, false), Melee.ArcState.IN_REACH)
+	assert_eq(Melee.arc_state(true, true, false), Melee.ArcState.READY)
+	assert_eq(Melee.arc_state(false, true, false), Melee.ArcState.READY)
+	assert_eq(Melee.arc_state(true, true, true), Melee.ArcState.FLASH)
+	var arc := preload("res://scenes/player/reach_arc.gd")
+	assert_almost_eq(arc.state_color(Melee.ArcState.NORMAL).a, 0.25, 0.001)
+	assert_almost_eq(arc.state_color(Melee.ArcState.IN_REACH).a, 0.45, 0.001)
+	var ready: Color = arc.state_color(Melee.ArcState.READY)
+	assert_almost_eq(ready.a, 0.5, 0.001)
+	assert_true(ready.r > 0.8 and ready.g > 0.7 and ready.b < 0.4, "žlutá")

@@ -41,7 +41,15 @@ const PLAYER_FIELDS: Array[String] = ["id", "x", "z", "yaw", "mode", "stamina", 
 static func player_row(id: int, pos: Vector3, yaw: float, mode: String, stamina: float, item: String,
 		grabbed: bool, swinging: bool) -> Array:
 	return [id, r2(pos.x), r2(pos.z), r2(yaw), mode, roundf(stamina * 10.0) / 10.0,
-		item if not item.is_empty() else null, int(grabbed), int(swinging)]
+		opt(not item.is_empty(), item), int(grabbed), int(swinging)]
+
+
+## `value`, nebo null (JSON `null`), když chybí. Místo ternárního `x if c else null`, který
+## u typovaných hodnot hlásí varování nekompatibilních typů (BUG-24).
+static func opt(present: bool, value: Variant) -> Variant:
+	if present:
+		return value
+	return null
 
 
 ## Zaokrouhlení na setiny (cm, setiny s): dělení dá nejbližší double, JSON pak píše „1.23“.
@@ -62,10 +70,10 @@ static func zombie_row(id: int, pos: Vector3, yaw: float, state: String, last_kn
 	var lk: Vector3 = last_known if last_known != null else Vector3.ZERO
 	var tg: Vector3 = target if target != null else Vector3.ZERO
 	return [id, r2(pos.x), r2(pos.z), r2(yaw), state,
-		r2(lk.x) if last_known != null else null, r2(lk.z) if last_known != null else null,
-		r2(tg.x) if target != null else null, r2(tg.z) if target != null else null,
+		opt(last_known != null, r2(lk.x)), opt(last_known != null, r2(lk.z)),
+		opt(target != null, r2(tg.x)), opt(target != null, r2(tg.z)),
 		roundf(health * 10.0) / 10.0, int(sees), r2(lost), r2(search_left),
-		r2(dist) if is_finite(dist) else null]
+		opt(is_finite(dist), r2(dist))]
 
 
 ## Zdroj hluku podle místa: „step“, když vychází z pozice některého hráče (kroky), jinak „other“.

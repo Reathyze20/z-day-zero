@@ -100,7 +100,9 @@ func _connect_events() -> void:
 	Events.melee_swing.connect(_on_swing)
 	Events.zombie_hit.connect(_on_zombie_hit)
 	Events.zombie_killed.connect(_on_zombie_killed)
+	Events.zombie_lunge_started.connect(_on_zombie_lunge)
 	Events.item_picked.connect(_on_item_picked)
+	Events.item_label_shown.connect(_on_item_label)
 	Events.item_dropped.connect(_on_item_dropped)
 	Events.item_broken.connect(_on_item_broken)
 	Events.player_grabbed.connect(_on_player_grabbed)
@@ -140,7 +142,7 @@ func _write_sample() -> void:
 		if z == null:
 			continue
 		zrows.append(RunRecord.zombie_row(_zombie_id(z), z.global_position, z.facing_yaw,
-			ZombieBrain.State.keys()[z.state], z.last_known if z.has_last_known else null, z.move_target(),
+			ZombieBrain.State.keys()[z.state], RunRecord.opt(z.has_last_known, z.last_known), z.move_target(),
 			z.health, z.sees_target, z.lost_time(), z.search_time_left(), _nearest_distance(z, players)))
 	var nb: Array = []
 	for node in get_tree().get_nodes_in_group("neighbour"):
@@ -182,7 +184,7 @@ static func _item_id(item: Node3D) -> String:
 
 static func _item_or_null(item: Node3D) -> Variant:
 	var id := _item_id(item)
-	return id if not id.is_empty() else null
+	return RunRecord.opt(not id.is_empty(), id)
 
 
 # --- Události ------------------------------------------------------------------
@@ -253,7 +255,10 @@ func _on_zombie_hit(zombie: Node3D, attacker: Node3D, hit: HitInfo) -> void:
 	_write("hit", {"zid": _zombie_id(zombie), "pid": _player_id(attacker), "dmg": RunRecord.r2(hit.damage),
 		"stagger": RunRecord.r2(hit.stagger_applied), "kb": RunRecord.r2(hit.knockback),
 		"energy": RunRecord.r2(hit.energy), "mat": hit.material, "hitstop": RunRecord.r2(hit.hitstop),
-		"killed": hit.killed, "x": RunRecord.r2(hit.point.x), "z": RunRecord.r2(hit.point.z)})
+		"killed": hit.killed, "x": RunRecord.r2(hit.point.x), "z": RunRecord.r2(hit.point.z),
+		# Sekce 12 obrany: reakce zombie, skutečný odhoz (0 bez zapotácení) a účinek rány S.
+		"reaction": String(hit.reaction), "knockback_applied": RunRecord.r2(hit.knockback_applied),
+		"effect": RunRecord.r2(hit.effect)})
 
 
 func _on_zombie_killed(zombie: Node3D, attacker: Node3D) -> void:
@@ -261,8 +266,16 @@ func _on_zombie_killed(zombie: Node3D, attacker: Node3D) -> void:
 		"x": RunRecord.r2(zombie.global_position.x), "z": RunRecord.r2(zombie.global_position.z)})
 
 
+func _on_zombie_lunge(zombie: Node3D) -> void:
+	_write("lunge", {"zid": _zombie_id(zombie)})
+
+
 func _on_item_picked(player: Node3D, item: Node3D) -> void:
 	_write("pick", {"pid": _player_id(player), "item": _item_or_null(item)})
+
+
+func _on_item_label(player: Node3D, text: String) -> void:
+	_write("item_label", {"pid": _player_id(player), "text": text})
 
 
 func _on_item_dropped(player: Node3D, item: Node3D) -> void:
@@ -287,7 +300,7 @@ func _on_zombie_state_changed(zombie: Node3D, old_state: int, new_state: int) ->
 	var dist := _nearest_distance(zombie, players)
 	_write("zstate", {"zid": _zombie_id(zombie), "from": ZombieBrain.State.keys()[old_state],
 		"to": ZombieBrain.State.keys()[new_state], "x": RunRecord.r2(zombie.global_position.x),
-		"z": RunRecord.r2(zombie.global_position.z), "dist": RunRecord.r2(dist) if is_finite(dist) else null})
+		"z": RunRecord.r2(zombie.global_position.z), "dist": RunRecord.opt(is_finite(dist), RunRecord.r2(dist))})
 
 
 func _on_neighbour_state_changed(_neighbour: Node3D, old_state: int, new_state: int) -> void:

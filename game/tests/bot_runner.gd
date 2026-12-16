@@ -113,6 +113,8 @@ func _start_rep() -> void:
 	var j := float(_scenario.get("jitter", DEFAULT_JITTER))
 	p += Vector2(_rng.randf_range(-j, j), _rng.randf_range(-j, j))
 	_scenario_node.set("player_start", Vector3(p.x, 0.1, p.y))
+	# Obrana 12.5: v aréně chycení drží do resetu; scénář ho smí vypnout (hledání po chycení, BUG-23).
+	_scenario_node.set("grab_ends_attempt", bool(_scenario.get("grab_ends_attempt", true)))
 	_scenario_node.call("restart", true)
 	var zombie := _main_zombie()
 	if zombie != null:
@@ -287,14 +289,25 @@ func _step_approach(step: Dictionary) -> bool:
 ## Boj jako QA: nechá zombii přijít (když se blíží, stojí), mávne s předstihem, aby byla v dosahu
 ## ve chvíli zásahu (`BotPlan.should_swing`), po reakční době klikne na její tehdejší pozici
 ## s chybou kurzoru σ. Když se nepřibližuje (odhoz, zapotácení), dojde k ní. Během úderu stojí.
-func _step_fight(step: Dictionary, _delta: float) -> bool:
+## S `click_dist` [min, max] (sekce 12.3 obrany) klikne bez předstihu, jakmile je zombie blíž než
+## vzdálenost vylosovaná pro každý úder z rozmezí (jako člověk v playtestu 3).
+## S `"mode": "sneak"` drží plížení i ve stoje a během úderu jako opatrný hráč (BUG-25: puštěný Ctrl
+## při zastavení zvětšil blízký smysl na `tune_sense_radius` a zombie hráče zezadu hned ucítila).
+func _step_fight(step: Dictionary, delta: float) -> bool:
+	var done := _fight_tick(step, delta)
+	if String(step.get("mode", "walk")) == "sneak":
+		Input.action_press("sneak")
+	return done
+
+
+func _fight_tick(step: Dictionary, _delta: float) -> bool:
 	var melee := _player.get("melee") as Node
 	var z := _nearest_zombie()
 	var max_swings := int(step.get("swings", -1))
 	var done_swings: int = _st.get("swings", 0)
 	if melee == null or z == null:
 		return true
-	if bool(melee.call("is_swinging")):
+	if bool(melee.call("is_swinging")) or bool(melee.call("is_ready_waiting")):
 		_release_moves()
 		return false
 	if max_swings >= 0 and done_swings >= max_swings:
@@ -302,6 +315,7 @@ func _step_fight(step: Dictionary, _delta: float) -> bool:
 	var reaction: Array = step.get("reaction", DEFAULT_REACTION)
 	if not _st.has("reaction"):
 		_st["reaction"] = _rng.randf_range(float(reaction[0]), float(reaction[1]))
+		_st["click_d"] = BotPlan.click_distance(step, _rng)
 	if _st.has("click_at"):
 		_release_moves()
 		if _step_t >= float(_st["click_at"]):
@@ -312,6 +326,7 @@ func _step_fight(step: Dictionary, _delta: float) -> bool:
 			_press("attack")
 			_st.erase("click_at")
 			_st.erase("reaction")
+			_st.erase("click_d")
 			_st["swings"] = done_swings + 1
 		return false
 	var stats: Dictionary = melee.call("current_stats")
@@ -321,7 +336,16 @@ func _step_fight(step: Dictionary, _delta: float) -> bool:
 	var dist := to_me.length()
 	var zv: Vector3 = z.get("velocity")
 	var closing := Vector2(zv.x, zv.z).dot(to_me.normalized()) if dist > 0.01 else 0.0
-	if BotPlan.should_swing(dist, closing, float(_st["reaction"]) + float(stats["hit_time"]), reach):
+	var click_d := float(_st["click_d"])
+	if click_d >= 0.0:
+		if dist <= click_d:
+			_st["click_at"] = _step_t
+			_release_moves()
+		elif closing > APPROACH_WAIT_SPEED:
+			_release_moves()
+		else:
+			_steer(_flat(z.global_position), minf(click_d, reach * 0.8), String(step.get("mode", "walk")))
+	elif BotPlan.should_swing(dist, closing, float(_st["reaction"]) + float(stats["hit_time"]), reach):
 		_st["click_at"] = _step_t + float(_st["reaction"])
 		_release_moves()
 	elif closing > APPROACH_WAIT_SPEED:
