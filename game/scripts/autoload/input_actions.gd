@@ -2,6 +2,10 @@ extends Node
 ## Registruje herní akce v kódu, aby nebylo nutné ručně editovat Input Map
 ## v project.godot. Přidání akce = jeden řádek v ACTIONS.
 
+## Značka tlačítka myši v ACTIONS: `MOUSE | MOUSE_BUTTON_LEFT` (0.0.3d). Bit je nad všemi
+## kódy kláves i modifikátory, takže se s klávesou nesplete.
+const MOUSE: int = 1 << 40
+
 const ACTIONS: Dictionary = {
 	"move_forward": [KEY_W, KEY_UP],
 	"move_back": [KEY_S, KEY_DOWN],
@@ -10,6 +14,9 @@ const ACTIONS: Dictionary = {
 	"sprint": [KEY_SHIFT],
 	"sneak": [KEY_CTRL],
 	"interact": [KEY_E],
+	# Obrana (0.0.3d): úder ve směru natočení, upuštění drženého předmětu.
+	"attack": [MOUSE | MOUSE_BUTTON_LEFT],
+	"drop": [KEY_G],
 	"camera_rotate_left": [KEY_Q],
 	"camera_rotate_right": [KEY_R],
 	"debug_tuning": [KEY_F1],
@@ -19,6 +26,10 @@ const ACTIONS: Dictionary = {
 	"scenario_restart": [KEY_F4],
 	# Menu scénářů pro hraní (skok rovnou do situace), jen debug build.
 	"debug_scenarios": [KEY_F6],
+	# Rychlý reset do boje (0.0.3d): jako F4, ale zombie je hned proměněná a honí. Jen debug build.
+	"scenario_quick_restart": [KEY_F4 | KEY_MASK_SHIFT],
+	# Ladicí druhá zombie (0.0.3d, P2), funguje jen v debug buildu.
+	"debug_spawn_zombie": [KEY_F5],
 	"debug_capture": [KEY_F12],
 }
 
@@ -32,8 +43,22 @@ static func register() -> void:
 	for action: String in ACTIONS:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
-		for keycode: Key in ACTIONS[action]:
-			var ev := InputEventKey.new()
-			ev.physical_keycode = keycode
+		for code: int in ACTIONS[action]:
+			var ev := event_for(code)
 			if not InputMap.action_has_event(action, ev):
 				InputMap.action_add_event(action, ev)
+
+
+## Položka ACTIONS → událost: klávesa (fyzický kód, s modifikátorem `KEY_MASK_SHIFT` /
+## `KEY_MASK_CTRL` / `KEY_MASK_ALT`), nebo tlačítko myši se značkou MOUSE.
+static func event_for(code: int) -> InputEvent:
+	if code & MOUSE:
+		var mouse := InputEventMouseButton.new()
+		mouse.button_index = (code & ~MOUSE) as MouseButton
+		return mouse
+	var key := InputEventKey.new()
+	key.physical_keycode = (code & KEY_CODE_MASK) as Key
+	key.shift_pressed = (code & KEY_MASK_SHIFT) != 0
+	key.ctrl_pressed = (code & KEY_MASK_CTRL) != 0
+	key.alt_pressed = (code & KEY_MASK_ALT) != 0
+	return key

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"lath"
+display_name = "Dřevěná lať"
+prompt_name = "lať"
+size = Vector3(0.05, 0.03, 1.2)
+mass = 1.2
+material = 0
+sharpness = 0.05
+face = 0.3
+sturdiness = 0.5
+tags = PackedStringArray("tool")

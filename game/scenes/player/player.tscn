@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scenes/player/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/anim/player_visual.gd" id="2_visual"]
+[ext_resource type="Script" path="res://scenes/player/melee.gd" id="3_melee"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -41,3 +42,6 @@ surface_material_override/0 = SubResource("Mat_nose")
 
 [node name="PlayerVisual" type="Node3D" parent="Visual"]
 script = ExtResource("2_visual")
+
+[node name="Melee" type="Node" parent="."]
+script = ExtResource("3_melee")

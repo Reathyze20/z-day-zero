@@ -25,6 +25,8 @@ var _anim: AnimationPlayer
 var _carrier: CharacterBody3D
 var _current_clip: String = ""
 var _head_turn: HeadTurn
+## Hit-stop (obrana kolo 2, pravidlo 63): dokud je true, klip stojí (`speed_scale` 0).
+var anim_paused: bool = false
 
 
 func _ready() -> void:
@@ -54,6 +56,9 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_model.scale = Vector3.ONE * tune_model_scale
+	if anim_paused:
+		_anim.speed_scale = 0.0
+		return
 	var speed := Vector2(_carrier.velocity.x, _carrier.velocity.z).length()
 	var clip := _pick_clip(speed)
 	if not _anim.has_animation(clip):

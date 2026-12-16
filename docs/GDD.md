@@ -151,6 +151,20 @@ Sedět za barikádou a čekat musí být špatné rozhodnutí. Hráče ven žene
   dostupnost lootu, události (policejní zátarasy, evakuační bod, požár).
 - Rychlost šíření je hlavní knoflík obtížnosti.
 
+## Boj a kosení
+
+Záměr režiséra (2026-12-16):
+
+- Bránit se jde čímkoliv po ruce, ale obrana je **nouzová** (pilíř 2): v otevřeném prostoru je
+  víc než jedna zombie vždy sebevražda. Rána míří do hlavy, trupu nebo nohou (viz `design/obrana.md`).
+- **Kosení zombií je odměna, kterou si hráč vybojuje**, ne výchozí stav: přípravou, výbavou
+  a hlavně **místem**. V úzkém místě (dveře, okno, schody, plot, barikáda) lezou zombie po jedné
+  a hráč zvládne celou vlnu.
+- Kosení má cenu: hluk boje přivolá další, vlna roste, barikáda slábne a nakonec je potřeba utéct.
+  Strach zůstává.
+- V pilotu se kosení jako cíl nedělá (pilot ověřuje útěk a schovávání). Dovednosti, lepší zbraně
+  a obtížnost jsou v `napady.md`.
+
 ## Infikovaní
 
 - **Smysly:** sluch (hluk = hlavní spouštěč), zrak (kužel, horší v noci).

@@ -1,0 +1,585 @@
+"""Souhrn záznamů pokusů (RunRecorder ve hře) pro režiséra a producenta: co se v pokusech dělo
+a automatické nálezy (kroužení, ztráta zblízka, konec hledání u hráče, zaseklá zombie, víc zombie).
+
+Použití:
+    python tools/analyze_runs.py                    # nejnovější záznam v docs/playtests/runs/
+    python tools/analyze_runs.py soubor.jsonl       # zadaný záznam
+    python tools/analyze_runs.py --since 2026-12-16 # všechny od data
+    python tools/analyze_runs.py --latest --html    # navíc mapa shora .html (cesty, události, nálezy)
+
+Výstup: docs/playtests/runs/<záznam>.md (max MAX_LINES řádků). Záznamy tam kopíruje
+tools/export_runs.py. Formát řádku .jsonl: {"t": herní s, "a": pokus, "k": druh, ...};
+vzorky "k":"s" mají pole hráčů "p" a zombie "z" podle player_fields/zombie_fields v hlavičce "run".
+"""
+from __future__ import annotations
+
+import math
+import argparse
+import html
+import json
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from zdz_paths import ROOT
+
+RUNS = ROOT / "docs" / "playtests" / "runs"
+
+# --- Prahy automatických nálezů (ladit tady) ---
+# Kroužení kolem překážky v CHASE: hráč se aspoň CIRCLE_TIME s drží v kruhu o poloměru
+# CIRCLE_RADIUS m, urazí v něm aspoň CIRCLE_MIN_PATH m a zombie se k němu nedostane blíž než
+# CIRCLE_CATCH_DIST m (na chycení).
+CIRCLE_TIME = 5.0
+CIRCLE_RADIUS = 3.5
+CIRCLE_MIN_PATH = 8.0
+CIRCLE_CATCH_DIST = 1.5
+# Délka souhrnu .md (řádky na jeden soubor záznamu); nálezy, pokusy a poznámky se nad limit zkrátí.
+MAX_LINES = 80
+MAX_FINDINGS = 20
+MAX_ATTEMPT_ROWS = 30
+MAX_NOTES = 10
+# Ztráta hráče zblízka: zombie v CHASE přestane vidět hráče blíž než tolik metrů.
+CLOSE_LOSS_DIST = 4.0
+# Hledání skončilo (SEARCH → WANDER), i když hráč byl blíž než tolik metrů.
+SEARCH_END_NEAR_DIST = 6.0
+# Zaseklá zombie: má cíl dál než STUCK_TARGET_DIST m, nerozhlíží se, a za STUCK_TIME s se posune
+# méně než STUCK_MOVE m (zapotácení po zásahu trvá do ~2 s, proto 3 s).
+STUCK_STATES = ("CHASE", "INVESTIGATE", "SEARCH")
+STUCK_TIME = 3.0
+STUCK_MOVE = 0.3
+STUCK_TARGET_DIST = 1.5
+# Boj s víc zombie: aspoň MULTI_MIN zombie v CHASE/ATTACK blíž než MULTI_DIST m, déle než MULTI_MIN_TIME s.
+MULTI_MIN = 2
+MULTI_DIST = 6.0
+MULTI_MIN_TIME = 1.0
+
+
+@dataclass
+class Sample:
+    t: float
+    players: list[dict]
+    zombies: list[dict]
+    neighbours: list[str]
+
+
+@dataclass
+class Attempt:
+    index: int
+    quick: bool
+    start: float
+    end: float = 0.0
+    outcome: str | None = None
+    interval: float = 0.1
+    samples: list[Sample] = field(default_factory=list)
+    events: list[dict] = field(default_factory=list)
+
+
+@dataclass
+class Run:
+    header: dict
+    attempts: list[Attempt]
+
+    @property
+    def version(self) -> str:
+        return str(self.header.get("version", "?"))
+
+
+def parse(rows: list[dict]) -> Run:
+    """Řádky záznamu na pokusy. Každý řádek `attempt` (start, F4, Shift+F4) začíná nový úsek."""
+    header: dict = {}
+    attempts: list[Attempt] = []
+    pfields: list[str] = []
+    zfields: list[str] = []
+    last_t = 0.0
+    for row in rows:
+        kind = row.get("k")
+        t = float(row.get("t", 0.0))
+        last_t = max(last_t, t)
+        if kind == "run":
+            header = row
+            pfields, zfields = row.get("player_fields", []), row.get("zombie_fields", [])
+            continue
+        if kind == "attempt":
+            if attempts:
+                attempts[-1].end = t
+            attempts.append(Attempt(int(row.get("a", 0)), bool(row.get("quick", False)), t,
+                                    interval=float(header.get("interval", 0.1))))
+            continue
+        if not attempts:
+            continue
+        cur = attempts[-1]
+        if kind == "s":
+            cur.samples.append(Sample(t, [dict(zip(pfields, p)) for p in row.get("p", [])],
+                                      [dict(zip(zfields, z)) for z in row.get("z", [])], row.get("nb", [])))
+        elif kind == "outcome":
+            cur.outcome = cur.outcome or row.get("outcome")
+            cur.events.append(row)
+        elif kind != "end":
+            cur.events.append(row)
+    if attempts:
+        attempts[-1].end = last_t
+    return Run(header, attempts)
+
+
+def combat(a: Attempt) -> dict:
+    """Údery, zásahy, přerušené údery, zabití, sebrané a rozbité předměty, největší hluk podle zdroje."""
+    count = {k: sum(1 for e in a.events if e["k"] == k) for k in ("swing", "hit", "swing_int", "kill", "break")}
+    max_noise: dict[str, float] = {}
+    for e in a.events:
+        if e["k"] == "noise":
+            src = str(e.get("src", "other"))
+            max_noise[src] = max(max_noise.get(src, 0.0), e.get("r", 0.0))
+    return {"swings": count["swing"], "hits": count["hit"], "interrupted": count["swing_int"],
+            "kills": count["kill"], "broken": count["break"],
+            "items": [e.get("item") for e in a.events if e["k"] == "pick"], "max_noise": max_noise}
+
+
+def zombie_stats(a: Attempt) -> dict[int, dict]:
+    """Pro každou zombie: čas ve stavech (s, vzorek = interval záznamu) a nejmenší vzdálenost od hráče."""
+    out: dict[int, dict] = {}
+    for s in a.samples:
+        for z in s.zombies:
+            st = out.setdefault(z["id"], {"states": {}, "min_dist": math.inf})
+            st["states"][z["state"]] = st["states"].get(z["state"], 0.0) + a.interval
+            if z.get("dist") is not None:
+                st["min_dist"] = min(st["min_dist"], z["dist"])
+    return out
+
+
+def sight_losses(a: Attempt) -> list[dict]:
+    """Ztráty zraku v CHASE: začátek (vidí → nevidí), délka, vzdálenost při ztrátě a co následovalo
+    (`CHASE` = znovu uviděla, jiný stav = honička skončila, `-` = konec pokusu)."""
+    open_: dict[int, dict] = {}
+    prev: dict[int, dict] = {}
+    out: list[dict] = []
+    for s in a.samples:
+        for z in s.zombies:
+            zid, p = z["id"], prev.get(z["id"])
+            loss = open_.get(zid)
+            if loss is not None and (z["state"] != "CHASE" or z["sees"]):
+                loss.update(dur=round(s.t - loss["t"], 2), then=z["state"])
+                out.append(open_.pop(zid))
+            elif loss is None and z["state"] == "CHASE" and not z["sees"] and p is not None \
+                    and p["state"] == "CHASE" and p["sees"]:
+                open_[zid] = {"zid": zid, "t": s.t, "dist": z.get("dist"), "then": "-"}
+            prev[zid] = z
+    for loss in open_.values():
+        loss["dur"] = round(a.end - loss["t"], 2)
+        out.append(loss)
+    return sorted(out, key=lambda x: x["t"])
+
+
+def _player_xz(s: Sample) -> tuple[float, float] | None:
+    return (s.players[0]["x"], s.players[0]["z"]) if s.players else None
+
+
+def searches(a: Attempt) -> list[dict]:
+    """Úseky SEARCH: počet bodů hledání (změny cíle), jejich vzdálenost od hráče v okamžiku volby
+    (`near`/`far`), vzdálenost zombie od hráče na konci a stav, do kterého přešla."""
+    open_: dict[int, dict] = {}
+    out: list[dict] = []
+    for s in a.samples:
+        player = _player_xz(s)
+        for z in s.zombies:
+            zid, cur = z["id"], open_.get(z["id"])
+            if cur is not None and z["state"] != "SEARCH":
+                cur.update(dur=round(s.t - cur["t"], 2), then=z["state"], end_dist=z.get("dist"))
+                out.append(open_.pop(zid))
+                continue
+            if z["state"] != "SEARCH":
+                continue
+            if cur is None:
+                cur = open_[zid] = {"zid": zid, "t": s.t, "points": 0, "near": None, "far": None,
+                                    "then": "-", "end_dist": None, "_last": None}
+            tgt = (z.get("tgt_x"), z.get("tgt_z"))
+            if tgt[0] is not None and tgt != cur["_last"]:
+                cur["_last"] = tgt
+                cur["points"] += 1
+                if player is not None:
+                    d = round(math.hypot(tgt[0] - player[0], tgt[1] - player[1]), 2)
+                    cur["near"] = d if cur["near"] is None else min(cur["near"], d)
+                    cur["far"] = d if cur["far"] is None else max(cur["far"], d)
+            cur["end_dist"] = z.get("dist")
+    for cur in open_.values():
+        cur["dur"] = round(a.end - cur["t"], 2)
+        out.append(cur)
+    for cur in out:
+        cur.pop("_last", None)
+    return sorted(out, key=lambda x: x["t"])
+
+
+def finding(kind: str, t: float, text: str) -> dict:
+    return {"kind": kind, "t": round(t, 2), "text": text}
+
+
+def find_close_loss(a: Attempt) -> list[dict]:
+    """Zombie v CHASE ztratí hráče zblízka (< CLOSE_LOSS_DIST m)."""
+    return [finding("close_loss", x["t"], f"zombie {x['zid']} v CHASE ztratila hráče na {x['dist']:.1f} m "
+                    f"(nevidí {x['dur']:.1f} s, pak {x['then']})")
+            for x in sight_losses(a) if x["dist"] is not None and x["dist"] < CLOSE_LOSS_DIST]
+
+
+def find_search_end_near(a: Attempt) -> list[dict]:
+    """Zombie vzdá hledání (SEARCH → WANDER), přestože je hráč blíž než SEARCH_END_NEAR_DIST m."""
+    return [finding("search_end_near", e["t"], f"zombie {e['zid']} vzdala hledání a hráč byl {e['dist']:.1f} m od ní")
+            for e in a.events if e["k"] == "zstate" and e.get("from") == "SEARCH" and e.get("to") == "WANDER"
+            and e.get("dist") is not None and e["dist"] < SEARCH_END_NEAR_DIST]
+
+
+def find_stuck(a: Attempt) -> list[dict]:
+    """Zombie se stavem s cílem stojí na místě (viz prahy STUCK_*)."""
+    anchor: dict[int, tuple[float, float, float, str]] = {}  # zid -> (t, x, z, stav) začátku stání
+    out: list[dict] = []
+
+    def close(zid: int, t: float) -> None:
+        start = anchor.pop(zid, None)
+        if start is not None and t - start[0] >= STUCK_TIME:
+            out.append(finding("stuck", start[0], f"zombie {zid} stojí {t - start[0]:.1f} s v {start[3]} "
+                               f"u [{start[1]:.1f}; {start[2]:.1f}], cíl daleko"))
+
+    for s in a.samples:
+        for z in s.zombies:
+            zid = z["id"]
+            has_target = z["state"] in STUCK_STATES and z.get("tgt_x") is not None and not z.get("search_left")
+            if has_target and math.hypot(z["tgt_x"] - z["x"], z["tgt_z"] - z["z"]) <= STUCK_TARGET_DIST:
+                has_target = False
+            start = anchor.get(zid)
+            if not has_target:
+                close(zid, s.t)
+            elif start is None:
+                anchor[zid] = (s.t, z["x"], z["z"], z["state"])
+            elif math.hypot(z["x"] - start[1], z["z"] - start[2]) > STUCK_MOVE:
+                close(zid, s.t)
+                anchor[zid] = (s.t, z["x"], z["z"], z["state"])
+    for zid in list(anchor):
+        close(zid, a.end)
+    return sorted(out, key=lambda f: f["t"])
+
+
+def find_multi(a: Attempt) -> list[dict]:
+    """Úseky, kdy hráče honí nebo drží víc zombie najednou (prahy MULTI_*)."""
+    out: list[dict] = []
+    start: float | None = None
+    peak = 0
+
+    def close(t: float) -> None:
+        if start is not None and t - start >= MULTI_MIN_TIME:
+            out.append(finding("multi", start, f"boj s {peak} zombie najednou, {t - start:.1f} s"))
+
+    for s in a.samples:
+        n = sum(1 for z in s.zombies if z["state"] in ("CHASE", "ATTACK")
+                and z.get("dist") is not None and z["dist"] < MULTI_DIST)
+        if n >= MULTI_MIN:
+            if start is None:
+                start, peak = s.t, n
+            peak = max(peak, n)
+        elif start is not None:
+            close(s.t)
+            start = None
+    if start is not None:
+        close(a.end)
+    return out
+
+
+def _circling_window(track: list[tuple]) -> bool:
+    """`track` = [(t, px, pz, dist, sees)] jedné zombie v CHASE za okno CIRCLE_TIME."""
+    cx = sum(p[1] for p in track) / len(track)
+    cz = sum(p[2] for p in track) / len(track)
+    if any(math.hypot(p[1] - cx, p[2] - cz) > CIRCLE_RADIUS for p in track):
+        return False
+    path = sum(math.hypot(b[1] - a[1], b[2] - a[2]) for a, b in zip(track, track[1:]))
+    dists = [p[3] for p in track if p[3] is not None]
+    return path >= CIRCLE_MIN_PATH and bool(dists) and min(dists) > CIRCLE_CATCH_DIST
+
+
+def find_circling(a: Attempt) -> list[dict]:
+    """Hráč krouží kolem překážky a zombie v CHASE ho nechytí (prahy CIRCLE_*)."""
+    tracks: dict[int, list[list[tuple]]] = {}  # zid -> souvislé úseky CHASE
+    last_chase: dict[int, bool] = {}
+    for s in a.samples:
+        player = _player_xz(s)
+        for z in s.zombies:
+            chasing = z["state"] == "CHASE" and player is not None
+            if chasing:
+                if not last_chase.get(z["id"]):
+                    tracks.setdefault(z["id"], []).append([])
+                tracks[z["id"]][-1].append((s.t, player[0], player[1], z.get("dist"), z["sees"]))
+            last_chase[z["id"]] = chasing
+    out: list[dict] = []
+    for zid, segments in tracks.items():
+        for seg in segments:
+            episode: tuple[int, int] | None = None  # (index začátku, index konce)
+            j = 0
+            for i in range(len(seg)):
+                j = max(j, i)
+                while j < len(seg) and seg[j][0] - seg[i][0] < CIRCLE_TIME:
+                    j += 1
+                if j >= len(seg):
+                    break
+                if _circling_window(seg[i:j + 1]):
+                    if episode is not None and i <= episode[1]:
+                        episode = (episode[0], j)
+                    else:
+                        if episode is not None:
+                            out.append(_circling_finding(zid, seg, episode))
+                        episode = (i, j)
+            if episode is not None:
+                out.append(_circling_finding(zid, seg, episode))
+    return sorted(out, key=lambda f: f["t"])
+
+
+def _circling_finding(zid: int, seg: list[tuple], episode: tuple[int, int]) -> dict:
+    part = seg[episode[0]:episode[1] + 1]
+    cx = sum(p[1] for p in part) / len(part)
+    cz = sum(p[2] for p in part) / len(part)
+    blind = sum(1 for p in part if not p[4]) / len(part)
+    dists = [p[3] for p in part if p[3] is not None]
+    return finding("circling", part[0][0], f"hráč krouží kolem [{cx:.1f}; {cz:.1f}] {part[-1][0] - part[0][0]:.1f} s, "
+                   f"zombie {zid} v CHASE nejblíž {min(dists):.1f} m, nevidí {blind:.0%} času")
+
+
+FINDERS = (find_circling, find_close_loss, find_search_end_near, find_stuck, find_multi)
+KIND_LABEL = {"circling": "kroužení", "close_loss": "ztráta zblízka", "search_end_near": "konec hledání u hráče",
+              "stuck": "zaseklá", "multi": "víc zombie"}
+NOISE_LABEL = {"hit": "zásah", "break": "rozbití", "drop": "pád", "step": "krok", "other": "jiný"}
+
+
+def all_findings(a: Attempt) -> list[dict]:
+    return sorted((f for finder in FINDERS for f in finder(a)), key=lambda f: f["t"])
+
+
+def _trigger(a: Attempt, first: bool) -> str:
+    if a.quick:
+        return "Shift+F4"
+    return "start" if first else "F4"
+
+
+def _attempt_row(a: Attempt, first: bool, last: bool) -> str:
+    c = combat(a)
+    outcome = a.outcome or ("-" if last else "přerušen")
+    items = ", ".join(str(i) for i in c["items"]) or "-"
+    if c["broken"]:
+        items += f" (rozb. {c['broken']})"
+    noise = ", ".join(f"{NOISE_LABEL.get(k, k)} {v:g}" for k, v in
+                      sorted(c["max_noise"].items(), key=lambda kv: list(NOISE_LABEL).index(kv[0])
+                             if kv[0] in NOISE_LABEL else 99)) or "-"
+    zs = zombie_stats(a)
+    states: dict[str, float] = {}
+    for st in zs.values():
+        for k, v in st["states"].items():
+            states[k] = states.get(k, 0.0) + v
+    state_cell = ", ".join(f"{k} {v:.1f}" for k, v in sorted(states.items(), key=lambda kv: -kv[1])) or "-"
+    if len(zs) > 1:
+        state_cell = f"{len(zs)} zombie: " + state_cell
+    dists = [st["min_dist"] for st in zs.values() if math.isfinite(st["min_dist"])]
+    min_dist = f"{min(dists):.1f}" if dists else "-"
+    losses = sight_losses(a)
+    durations = ", ".join(f"{x['dur']:.1f}" for x in losses[:4]) + (", …" if len(losses) > 4 else "")
+    loss_cell = f"{len(losses)}× ({durations} s)" if losses else "0"
+    found = searches(a)
+    if found:
+        near = [x["near"] for x in found if x["near"] is not None]
+        far = [x["far"] for x in found if x["far"] is not None]
+        span = f", {min(near):.1f}–{max(far):.1f} m od hráče" if near else ""
+        search_cell = f"{len(found)}×, bodů {sum(x['points'] for x in found)}{span}"
+    else:
+        search_cell = "-"
+    return (f"| {a.index} | {_trigger(a, first)} | {outcome} | {a.end - a.start:.1f} | {a.start:.1f} | "
+            f"{c['swings']}/{c['hits']}/{c['interrupted']}/{c['kills']} | {items} | {noise} | {state_cell} | "
+            f"{min_dist} | {loss_cell} | {search_cell} |")
+
+
+def render(run: Run, name: str) -> str:
+    """Krátký souhrn záznamu pro AI i člověka (max MAX_LINES řádků)."""
+    scene = Path(str(run.header.get("scene", ""))).stem or "?"
+    total = (run.attempts[-1].end - run.attempts[0].start) if run.attempts else 0.0
+    lines = [f"# Záznam {name} · v{run.version} · {scene}", "",
+             f"Pokusů {len(run.attempts)}, {total:.0f} s herního času. `t` = herní s od startu záznamu "
+             f"(stejné jako v .jsonl), `p` = číslo pokusu. Prahy nálezů: konstanty v tools/analyze_runs.py.", ""]
+    found = [(a, f) for a in run.attempts for f in all_findings(a)]
+    counts: dict[str, int] = {}
+    for _, f in found:
+        counts[f["kind"]] = counts.get(f["kind"], 0) + 1
+    summary = ", ".join(f"{KIND_LABEL[k]} {v}" for k, v in counts.items()) or "žádné"
+    lines += [f"## Nálezy: {summary}"] + ([""] if found else [])
+    for a, f in found[:MAX_FINDINGS]:
+        lines.append(f"- p{a.index} t {f['t']:.1f} **{KIND_LABEL[f['kind']]}**: {f['text']}")
+    if len(found) > MAX_FINDINGS:
+        lines.append(f"- … a dalších {len(found) - MAX_FINDINGS} (viz počty v nadpisu)")
+    lines += ["", "## Pokusy", "",
+              "| p | spuštění | výsledek | délka s | od t | údery/zás./přer./zab. | předměty | max hluk m "
+              "| stavy zombie s | min vzd. m | ztráty zraku v CHASE | SEARCH |",
+              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    shown = run.attempts[-MAX_ATTEMPT_ROWS:]
+    if len(run.attempts) > MAX_ATTEMPT_ROWS:
+        lines.append(f"| … | prvních {len(run.attempts) - MAX_ATTEMPT_ROWS} vynecháno |||||||||||")
+    for a in shown:
+        lines.append(_attempt_row(a, a is run.attempts[0], a is run.attempts[-1]))
+    notes = [(a, e) for a in run.attempts for e in a.events if e["k"] == "note"]
+    if notes:
+        lines += ["", "## Poznámky F2", ""]
+        lines += [f"- p{a.index} t {e['t']:.1f}: {e.get('text', '')}" for a, e in notes[-MAX_NOTES:]]
+        if len(notes) > MAX_NOTES:
+            lines.append(f"- … a dalších {len(notes) - MAX_NOTES} dřív (celé v .jsonl, `\"k\":\"note\"`)")
+    return "\n".join(lines[:MAX_LINES]) + "\n"
+
+
+def load(path: Path) -> Run:
+    """Načte .jsonl; nedopsaný poslední řádek (hra ještě běží) přeskočí."""
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return parse(rows)
+
+
+def select(folder: Path, latest: bool = False, since: str | None = None) -> list[Path]:
+    """Záznamy ve složce podle jména `YYYY-MM-DD_HH-MM-SS.jsonl`: nejnovější, nebo od data (včetně)."""
+    files = sorted(folder.glob("*.jsonl"))
+    if since:
+        files = [f for f in files if f.stem[:len(since)] >= since]
+    return files[-1:] if latest else files
+
+
+# --- HTML mapa shora (jako tools/level_plan.py: samostatné SVG, x vpravo, z dolů) ---
+SCALE = 20  # px na metr
+STATE_COLOR = {"WANDER": "#9e9e9e", "INVESTIGATE": "#e0a030", "CHASE": "#d93636", "SEARCH": "#8e44ad",
+               "ATTACK": "#111111"}
+PLAYER_COLOR = "#2b6cb0"
+
+
+def _player_at(a: Attempt, t: float) -> tuple[float, float] | None:
+    best = min(a.samples, key=lambda s: abs(s.t - t), default=None)
+    return _player_xz(best) if best is not None else None
+
+
+def _svg(run: Run, a: Attempt) -> str:
+    walls = run.header.get("walls", [])
+    xs = [w[0] - w[2] / 2 for w in walls] + [w[0] + w[2] / 2 for w in walls]
+    zs = [w[1] - w[3] / 2 for w in walls] + [w[1] + w[3] / 2 for w in walls]
+    for s in a.samples:
+        for o in s.players + s.zombies:
+            xs.append(o["x"])
+            zs.append(o["z"])
+    if not xs:
+        xs, zs = [0.0], [0.0]
+    x0, z0 = min(xs) - 1, min(zs) - 1
+    w_px, h_px = (max(xs) + 1 - x0) * SCALE, (max(zs) + 1 - z0) * SCALE
+
+    def px(x: float, z: float) -> str:
+        return f"{(x - x0) * SCALE:.1f},{(z - z0) * SCALE:.1f}"
+
+    def title(text: str) -> str:
+        return f"<title>{html.escape(text)}</title>"
+
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w_px:.0f}" height="{h_px:.0f}" '
+           f'style="background:#f4f1ea;font:11px sans-serif">']
+    for w in walls:
+        out.append(f'<rect x="{(w[0] - w[2] / 2 - x0) * SCALE:.1f}" y="{(w[1] - w[3] / 2 - z0) * SCALE:.1f}" '
+                   f'width="{w[2] * SCALE:.1f}" height="{w[3] * SCALE:.1f}" fill="#8a8a8a"/>')
+    # Cesty zombie po úsecích stejného stavu (úsek začíná posledním bodem předchozího, ať čára navazuje).
+    paths: dict[int, list[tuple[str, list[str]]]] = {}
+    for s in a.samples:
+        for z in s.zombies:
+            segs = paths.setdefault(z["id"], [])
+            point = px(z["x"], z["z"])
+            if not segs or segs[-1][0] != z["state"]:
+                segs.append((z["state"], [segs[-1][1][-1]] if segs else []))
+            segs[-1][1].append(point)
+    for zid, segs in paths.items():
+        for state, pts in segs:
+            out.append(f'<polyline points="{" ".join(pts)}" fill="none" stroke="{STATE_COLOR.get(state, "#555")}" '
+                       f'stroke-width="2.5" opacity="0.85">{title(f"zombie {zid}: {state}")}</polyline>')
+    trail = [px(*_player_xz(s)) for s in a.samples if s.players]
+    if trail:
+        out.append(f'<polyline points="{" ".join(trail)}" fill="none" stroke="{PLAYER_COLOR}" stroke-width="2"/>')
+        out.append(f'<circle cx="{trail[0].split(",")[0]}" cy="{trail[0].split(",")[1]}" r="5" fill="{PLAYER_COLOR}">'
+                   f'{title("hráč: začátek")}</circle>')
+    for e in a.events:
+        k, t = e["k"], e["t"]
+        pos = (e["x"], e["z"]) if "x" in e else _player_at(a, t)
+        if pos is None:
+            continue
+        cx, cy = px(*pos).split(",")
+        if k == "noise" and e.get("src") != "step":
+            tip = title(f"t {t}: hluk {e.get('src')} {e.get('r')} m")
+            out.append(f'<circle cx="{cx}" cy="{cy}" r="{e["r"] * SCALE:.0f}" fill="none" stroke="#e0a030" '
+                       f'stroke-dasharray="4 4">{tip}</circle>')
+        elif k == "hit":
+            tip = title(f"t {t}: zásah zombie {e.get('zid')}, dmg {e.get('dmg')}")
+            out.append(f'<circle cx="{cx}" cy="{cy}" r="4" fill="#f08020">{tip}</circle>')
+        elif k in ("grab", "kill", "break", "note", "pick", "drop"):
+            mark = {"grab": ("×", "#d93636"), "kill": ("K", "#111"), "break": ("#", "#8a5a2b"), "note": ("!", "#2b6cb0"),
+                    "pick": ("+", "#2e7d32"), "drop": ("-", "#2e7d32")}[k]
+            label = e.get("text") or e.get("item") or ""
+            out.append(f'<text x="{cx}" y="{cy}" fill="{mark[1]}" font-size="16" font-weight="bold" '
+                       f'text-anchor="middle">{mark[0]}{title(f"t {t}: {k} {label}")}</text>')
+    for i, f in enumerate(all_findings(a), 1):
+        pos = _player_at(a, f["t"])
+        if pos is not None:
+            cx, cy = px(*pos).split(",")
+            tip = title(f"N{i} t {f['t']}: {f['text']}")
+            out.append(f'<circle cx="{cx}" cy="{cy}" r="9" fill="none" stroke="#c0158a" stroke-width="2">{tip}</circle>'
+                       f'<text x="{cx}" y="{float(cy) - 11:.1f}" fill="#c0158a" text-anchor="middle">N{i}</text>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+def render_html(run: Run, name: str) -> str:
+    """Mapa shora pro každý pokus: zdi, cesta hráče, cesty zombie barvou podle stavu, události, nálezy N1…"""
+    legend = " ".join(f'<span style="color:{c}">■ {k}</span>' for k, c in STATE_COLOR.items())
+    parts = [f"<!doctype html><meta charset='utf-8'><title>Záznam {html.escape(name)}</title>",
+             "<body style='font:14px sans-serif;margin:16px'>",
+             f"<h1>Záznam {html.escape(name)} · v{html.escape(run.version)}</h1>",
+             f"<p><span style='color:{PLAYER_COLOR}'>■ hráč</span> {legend} · ● zásah · ◌ hluk (ne kroky) · "
+             "× chycení · K zabití · # rozbití · + / - předmět · ! poznámka F2 · N nález. Najetím myší detail.</p>"]
+    for a in run.attempts[-MAX_ATTEMPT_ROWS:]:
+        found = all_findings(a)
+        parts.append(f"<h2>Pokus {a.index} · {_trigger(a, a is run.attempts[0])} · {a.outcome or '-'} · "
+                     f"t {a.start:.1f}–{a.end:.1f}</h2>")
+        if found:
+            parts.append("<ol>" + "".join(f"<li>t {f['t']:.1f} {html.escape(KIND_LABEL[f['kind']])}: "
+                                          f"{html.escape(f['text'])}</li>" for f in found) + "</ol>")
+        parts.append(_svg(run, a))
+    return "\n".join(parts) + "\n</body>\n"
+
+
+def write_summary(path: Path, out_dir: Path = RUNS, html_map: bool = False) -> Path:
+    """Zapíše `<out_dir>/<jméno>.md` (a s `html_map` i `.html` s mapou); vrátí cestu k .md."""
+    run = load(path)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"{path.stem}.md"
+    out.write_text(render(run, path.stem), encoding="utf-8")
+    if html_map:
+        (out_dir / f"{path.stem}.html").write_text(render_html(run, path.stem), encoding="utf-8")
+    return out
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("files", nargs="*", type=Path, help="záznamy .jsonl (bez nich --latest)")
+    parser.add_argument("--latest", action="store_true", help="nejnovější záznam ve složce --dir")
+    parser.add_argument("--since", metavar="DATUM", help="všechny záznamy od data YYYY-MM-DD (včetně)")
+    parser.add_argument("--dir", type=Path, default=RUNS, help="kde hledat pro --latest/--since")
+    parser.add_argument("--out", type=Path, default=RUNS, help="kam zapsat .md (a .html)")
+    parser.add_argument("--html", action="store_true", help="navíc mapa shora .html")
+    parser.add_argument("--print", action="store_true", help="vypsat souhrn i na výstup")
+    args = parser.parse_args()
+    files = args.files or select(args.dir, latest=not args.since, since=args.since)
+    if not files:
+        raise SystemExit(f"Žádné záznamy v {args.dir} (nejdřív python tools/export_runs.py)")
+    for f in files:
+        out = write_summary(f, args.out, args.html)
+        try:
+            print(f"✔ {out.relative_to(ROOT)}")
+        except ValueError:
+            print(f"✔ {out}")
+        if args.print:
+            print(out.read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    main()

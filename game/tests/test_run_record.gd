@@ -1,0 +1,71 @@
+extends "res://tests/test_case.gd"
+## Záznam testovacích pokusů (RunRecorder): název souboru a serializace řádků JSON Lines.
+
+const RunRecord := preload("res://scripts/debug/run_record.gd")
+const Stamina := preload("res://scripts/player/stamina.gd")
+
+
+func test_file_name_is_sortable_date_and_time() -> void:
+	var dt := {"year": 2026, "month": 12, "day": 6, "hour": 9, "minute": 3, "second": 7}
+	assert_eq(RunRecord.file_name(dt), "2026-12-06_09-03-07.jsonl")
+
+
+## Režim pohybu ve vzorku: stání s drženým Ctrl je samostatný režim (blízký smysl zombie, BUG-16).
+func test_move_mode_names_include_standing_with_ctrl() -> void:
+	assert_eq(RunRecord.move_mode(Stamina.Mode.IDLE, false), "stand")
+	assert_eq(RunRecord.move_mode(Stamina.Mode.IDLE, true), "stand_sneak")
+	assert_eq(RunRecord.move_mode(Stamina.Mode.SNEAK, true), "sneak")
+	assert_eq(RunRecord.move_mode(Stamina.Mode.WALK, false), "walk")
+	assert_eq(RunRecord.move_mode(Stamina.Mode.SPRINT, false), "sprint")
+
+
+## Řádek JSON Lines: nejdřív čas, pokus a druh, pak data; čas na setiny s (krátké řádky).
+func test_line_starts_with_time_attempt_and_kind() -> void:
+	assert_eq(RunRecord.line(12.346, 2, "note", {"text": "zombie mě ztratila"}),
+		'{"t":12.35,"a":2,"k":"note","text":"zombie mě ztratila"}')
+
+
+## Vzorek hráče: pole v pořadí `PLAYER_FIELDS`, pozice a yaw na cm / setiny rad, příznaky 0/1.
+func test_player_row_is_compact_and_matches_schema() -> void:
+	var row := RunRecord.player_row(1, Vector3(1.234, 0.1, -5.678), 0.5, "walk", 87.46, "crowbar", false, true)
+	assert_eq(row, [1, 1.23, -5.68, 0.5, "walk", 87.5, "crowbar", 0, 1])
+	assert_eq(row.size(), RunRecord.PLAYER_FIELDS.size())
+	var empty := RunRecord.player_row(2, Vector3.ZERO, 0.0, "stand", 100.0, "", true, false)
+	assert_eq(empty[6], null, "prázdná ruka = null")
+	assert_eq(empty[7], 1, "chycen")
+
+
+## Vzorek zombie: stav jménem, `last_known` a cíl pohybu (null = nemá), nekonečná vzdálenost = null.
+func test_zombie_row_handles_missing_target_and_infinite_distance() -> void:
+	var row := RunRecord.zombie_row(3, Vector3(2.0, 0.1, 3.456), -1.234, "CHASE", Vector3(4.0, 0.0, 5.0),
+		Vector3(4.111, 0.0, 5.0), 72.04, true, 0.4567, 0.0, 2.345)
+	assert_eq(row, [3, 2.0, 3.46, -1.23, "CHASE", 4.0, 5.0, 4.11, 5.0, 72.0, 1, 0.46, 0.0, 2.35])
+	assert_eq(row.size(), RunRecord.ZOMBIE_FIELDS.size())
+	var idle := RunRecord.zombie_row(1, Vector3.ZERO, 0.0, "WANDER", null, null, 100.0, false, 0.0, 0.0, INF)
+	assert_eq(idle.slice(5, 9), [null, null, null, null], "bez last_known a cíle")
+	assert_eq(idle[13], null, "bez hráče = null, ne inf (neplatné JSON)")
+
+
+## Zdroj hluku: krok vychází přesně z pozice hráče; ostatní (zásah, rozbití, upuštění) páruje
+## RunRecorder se signálem, který následuje ve stejném snímku, jinak „other“.
+func test_noise_source_step_comes_from_player_position() -> void:
+	var players: Array[Vector3] = [Vector3(1.0, 0.1, 2.0), Vector3(5.0, 0.1, 5.0)]
+	assert_eq(RunRecord.noise_source(Vector3(5.0, 0.1, 5.0), players), "step")
+	assert_eq(RunRecord.noise_source(Vector3(1.5, 0.1, 2.0), players), "other")
+	assert_eq(RunRecord.noise_source(Vector3.ZERO, [] as Array[Vector3]), "other")
+
+
+## Stabilní id (zombie, hráč) v rámci souboru: první výskyt dostane další číslo od 1, pak stejné.
+func test_id_for_assigns_stable_ids_from_one() -> void:
+	var ids := {}
+	assert_eq(RunRecord.id_for(ids, 9001), 1)
+	assert_eq(RunRecord.id_for(ids, 4242), 2)
+	assert_eq(RunRecord.id_for(ids, 9001), 1)
+	assert_eq(ids.size(), 2)
+
+
+## Zdi úrovně do hlavičky záznamu (pro mapu v `analyze_runs.py --html`): [cx, cz, š, h] bez výšky.
+func test_walls_drop_height_and_round() -> void:
+	var walls: Array = [[0.0, -15.25, 31.0, 0.5, 2.5], [6.0, 4.0, 1.0, 1.0, 2.5]]
+	assert_eq(RunRecord.walls(walls), [[0.0, -15.25, 31.0, 0.5], [6.0, 4.0, 1.0, 1.0]])
+	assert_eq(RunRecord.walls([]), [])

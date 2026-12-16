@@ -555,3 +555,14 @@ func test_simulated_wander_covers_arena_and_varies_directions() -> void:
 	assert_true(ok_room >= seeds * 0.9, "místnost i průchod za 5 min: %d/%d" % [ok_room, seeds])
 	assert_true(ok_octants >= seeds * 0.8, "kritérium 4 (oktanty): %d/%d" % [ok_octants, seeds])
 	assert_eq(bad_windows, 0, "kritérium 4 (<=2 návštěvy v 6 úsecích): %d/%d" % [bad_windows, windows])
+
+
+## BUG-16 kolo 2 (0.0.3d): vzdálené otočení za zvukem spouští jen hluk s poloměrem
+## ≥ `tune_glance_min_radius` (3 m). Krok plížení (2 m) zombii mimo slyšení neotočí,
+## chůze (8 m) a sprint (18 m) ano.
+func test_glance_needs_loud_enough_noise() -> void:
+	assert_true(not Wander.glance_noise(2.0, 3.0), "krok plížení neotočí")
+	assert_true(Wander.glance_noise(3.0, 3.0), "na hraně ano")
+	assert_true(Wander.glance_noise(8.0, 3.0), "krok chůze")
+	assert_true(Wander.glance_noise(18.0, 3.0), "krok sprintu")
+	assert_true(Wander.glance_noise(2.0, 0.0), "0 = jako v 0.0.3b")

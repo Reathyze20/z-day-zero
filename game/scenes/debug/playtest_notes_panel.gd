@@ -52,6 +52,7 @@ func _submit(text: String) -> void:
 		_status.text = "Uložení selhalo"
 		return
 	file.store_string(PlaytestNotes.append(existing, note))
+	Events.playtest_note_added.emit(text)
 	_edit.clear()
 	_status.text = "Uloženo. Esc zavře, F2 také."
 

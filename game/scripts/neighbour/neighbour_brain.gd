@@ -6,7 +6,8 @@ extends RefCounted
 ## DOWN = soused leží a kousač ho žere (0.0.3c po úpravě režiséra).
 enum State { HEALTHY, BITTEN, DOWN, CONVULSING, COLLAPSED, TURNED }
 ## Výsledek pokusu; RUNNING = pokus ještě běží.
-enum Outcome { RUNNING, CAUGHT, ESCAPED, UNNOTICED }
+## KILLED (0.0.3d Obrana) = hráč zombii zabil; přidáno na konec, ať se nemění čísla starších.
+enum Outcome { RUNNING, CAUGHT, ESCAPED, UNNOTICED, KILLED }
 ## Reakce zombie po vstání z proměny (pravidlo 9).
 enum RiseReaction { CHASE, INVESTIGATE, WANDER }
 
@@ -183,11 +184,15 @@ static func rise_reaction(player_dist: float, wall_between: bool, aware_radius: 
 ## `settled` = zombie ze souseda už dovstávala (před proměnou a během vstávání false),
 ## `any_chase_seen` = některá zombie byla aspoň jednou v CHASE, `all_calm_after_chase` =
 ## všechny aktivní zombie jsou po CHASE zpátky ve WANDER. `time_since_turn` = s od proměny.
-## Přednost: CAUGHT (kdykoli), pak až po vstání ESCAPED (jen po CHASE) a UNNOTICED (BUG-13).
+## `killed` = hráč zombii zabil (obrana 0.0.3d).
+## Přednost: CAUGHT (kdykoli), KILLED, pak až po vstání ESCAPED (jen po CHASE) a UNNOTICED (BUG-13).
 static func evaluate_attempt(caught: bool, settled: bool, any_chase_seen: bool,
-		all_calm_after_chase: bool, time_since_turn: float, timeout: float) -> Outcome:
+		all_calm_after_chase: bool, time_since_turn: float, timeout: float,
+		killed: bool = false) -> Outcome:
 	if caught:
 		return Outcome.CAUGHT
+	if killed:
+		return Outcome.KILLED
 	if not settled:
 		return Outcome.RUNNING
 	if any_chase_seen:
@@ -216,19 +221,83 @@ static func sneaked_past(min_dist: float, disturbed: bool, distance: float) -> b
 
 ## Souhrn dokončených pokusů pro F3. Pokus je Dictionary s klíči `outcome` (Outcome),
 ## `saw_bite`, `watched_turn`, `fled_early`, `disturbed`, `sneaked` (bool). Chybějící klíč = false.
+## Obrana (0.0.3d, pravidlo 29): navíc `fought` (bool), `swings`, `hits`, `interrupted`, `broken` (int),
+## `items` (Array id použitých předmětů), `max_hit_noise` (float).
+## Rychlý reset (Shift+F4): `quick` (bool) = pokus začal rovnou proměněnou zombie, bez kousnutí
+## a fází proměny; `quick` v souhrnu je jejich počet (ve výsledcích a boji jsou započtené).
 static func summarize(attempts: Array) -> Dictionary:
-	var s := {"total": 0, "caught": 0, "escaped": 0, "unnoticed": 0,
-		"saw_bite": 0, "watched_turn": 0, "fled_early": 0, "disturbed": 0, "sneaked": 0}
+	var s := {"total": 0, "quick": 0, "caught": 0, "escaped": 0, "unnoticed": 0, "killed": 0,
+		"saw_bite": 0, "watched_turn": 0, "fled_early": 0, "disturbed": 0, "sneaked": 0,
+		"fought": 0, "avoided": 0, "swings": 0, "hits": 0, "interrupted": 0, "broken": 0,
+		"max_hit_noise": 0.0,
+		"hit_and_run": 0, "fought_killed": 0, "fought_caught": 0, "items_used": 0}
+	var items := {}
 	for a: Dictionary in attempts:
 		s["total"] += 1
-		match int(a.get("outcome", Outcome.RUNNING)):
+		if a.get("quick", false):
+			s["quick"] += 1
+		var outcome := int(a.get("outcome", Outcome.RUNNING))
+		var fought: bool = a.get("fought", false)
+		match outcome:
 			Outcome.CAUGHT:
 				s["caught"] += 1
 			Outcome.ESCAPED:
 				s["escaped"] += 1
 			Outcome.UNNOTICED:
 				s["unnoticed"] += 1
+			Outcome.KILLED:
+				s["killed"] += 1
 		for flag: String in ["saw_bite", "watched_turn", "fled_early", "disturbed", "sneaked"]:
 			if a.get(flag, false):
 				s[flag] += 1
+		s["swings"] += int(a.get("swings", 0))
+		s["hits"] += int(a.get("hits", 0))
+		s["interrupted"] += int(a.get("interrupted", 0))
+		s["broken"] += int(a.get("broken", 0))
+		s["max_hit_noise"] = maxf(s["max_hit_noise"], float(a.get("max_hit_noise", 0.0)))
+		for id: Variant in a.get("items", []):
+			items[id] = true
+		if fought:
+			s["fought"] += 1
+			if outcome == Outcome.KILLED:
+				s["fought_killed"] += 1
+			elif outcome == Outcome.CAUGHT:
+				s["fought_caught"] += 1
+		elif outcome == Outcome.ESCAPED or outcome == Outcome.UNNOTICED:
+			s["avoided"] += 1
+		if outcome == Outcome.ESCAPED and int(a.get("hits", 0)) > 0:
+			s["hit_and_run"] += 1
+	s["items_used"] = items.size()
 	return s
+
+
+## Poměr zásahů k úderům (obrana kolo 2, pravidlo 73): „50 %“, bez úderů „-“.
+static func hit_ratio_text(swings: int, hits: int) -> String:
+	if swings <= 0:
+		return "-"
+	return "%d %%" % roundi(100.0 * float(hits) / float(swings))
+
+
+## P2 0.0.3d: jednořádkový výsledek pokusu, který se zapíše do F2 poznámek (pravidlo 29).
+## Úder a útěk = ESCAPED po aspoň jednom zásahu. „Přerušeno“ = zahájené údery, které chycení
+## zrušilo před zásahem (BUG-22); v `údery` jsou započtené. Pokus po rychlém resetu (Shift+F4)
+## má za číslem „(quick)“, ať se dá ze statistik proměny vyřadit.
+static func machine_line(index: int, record: Dictionary) -> String:
+	var result: Outcome = record.get("outcome", Outcome.RUNNING)
+	var items: Array = record.get("items", [])
+	var hits: int = record.get("hits", 0)
+	return "[auto] pokus %d%s: %s za %.1f s | bojoval %s, údery %d, zásahy %d (%s), přerušeno %d, předměty %s, rozbito %d, max hluk %.1f m, úder a útěk %s" % [
+		index, " (quick)" if record.get("quick", false) else "", Outcome.keys()[result],
+		float(record.get("time_to_outcome", 0.0)),
+		"ano" if record.get("fought", false) else "ne", int(record.get("swings", 0)), hits,
+		hit_ratio_text(int(record.get("swings", 0)), hits), int(record.get("interrupted", 0)),
+		"+".join(PackedStringArray(items)) if not items.is_empty() else "-", int(record.get("broken", 0)),
+		float(record.get("max_hit_noise", 0.0)), "ano" if result == Outcome.ESCAPED and hits > 0 else "ne"]
+
+
+## Rychlý reset do boje (Shift+F4): kde se objeví proměněná zombie. `distance` m od startu hráče
+## `from` vodorovně směrem k domu souseda `toward`, nejdál na jeho místě; výška z `from`.
+static func quick_spawn_point(from: Vector3, toward: Vector3, distance: float) -> Vector3:
+	var flat := Vector2(toward.x - from.x, toward.z - from.z)
+	var step := flat.limit_length(maxf(distance, 0.0))
+	return Vector3(from.x + step.x, from.y, from.z + step.y)

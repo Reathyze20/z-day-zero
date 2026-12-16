@@ -8,6 +8,7 @@ const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 const Stamina := preload("res://scripts/player/stamina.gd")
 const Wander := preload("res://scripts/zombie/wander_logic.gd")
 const Turn := preload("res://scripts/neighbour/neighbour_brain.gd")
+const Melee := preload("res://scripts/player/melee_logic.gd")
 
 ## Podstavy procházení (0.0.3b) uvnitř WANDER; automat `next_state` je nezná.
 ## BACK není samostatný podstav: je to WALK na úseku zpět na předchozí POI.
@@ -32,6 +33,15 @@ const STUCK_SAMPLE: float = 0.25
 const STAND_SPEED: float = Wander.STAND_SPEED
 ## Polovina arény pro statistiku sektorů 3 × 3 (aréna 30 × 30 m).
 const STATS_ARENA_HALF: float = 15.0
+## Odhození po zásahu proběhne plynule za tolik s (pravidlo 19 obrany).
+const KNOCKBACK_TIME: float = 0.15
+## Náklon `Visual` dozadu při zapotácení (greybox, bez animace), rad.
+const STAGGER_TILT: float = 0.35
+## Barva mrtvé zombie (pravidlo 22).
+const DEAD_COLOR: Color = Color(0.45, 0.45, 0.45)
+## Výpad před chycením (BUG-17): předklon `Visual` (rad) a natažení dopředu (m) na konci nápřahu.
+const LUNGE_TILT: float = 0.45
+const LUNGE_REACH_OUT: float = 0.25
 
 ## Fyzikální vrstva zdí (bit 2): paprsek zraku a sluchu se ptá jen na ni.
 const WALL_MASK: int = 2
@@ -65,6 +75,9 @@ const LOOK_AROUND_FACTOR: float = 0.2
 @export_range(0.0, 80.0, 1.0) var tune_head_turn_max: float = 50.0
 @export_range(0.0, 0.4, 0.01) var tune_backtrack_chance: float = 0.12
 @export_range(1.0, 3.0, 0.05) var tune_distant_noise_factor: float = 1.6
+## Nejslabší hluk (jeho poloměr, m), za kterým se zombie vzdáleně otočí (BUG-16 kolo 2, 0.0.3d).
+## Krok plížení (2 m) pod ním je, chůze (8 m) a sprint nad ním. 0 = každý hluk jako v 0.0.3b.
+@export_range(0.0, 10.0, 0.5) var tune_glance_min_radius: float = 3.0
 @export_range(0.5, 5.0, 0.1) var tune_glance_time: float = 2.0
 @export_range(1.0, 15.0, 0.5) var tune_glance_cooldown: float = 4.0
 @export_range(1.0, 6.0, 0.1) var tune_noise_bias: float = 3.0
@@ -84,6 +97,8 @@ const LOOK_AROUND_FACTOR: float = 0.2
 @export_range(20.0, 80.0, 1.0) var tune_sight_half_angle: float = 45.0
 @export_range(0.2, 1.0, 0.05) var tune_sight_sneak_factor: float = 0.5
 @export_range(0.0, 4.0, 0.1) var tune_sense_radius: float = 1.5
+## Blízký smysl, když se hráč plíží (BUG-16, 0.0.3d): pod dosahem nože, útok zezadu jde.
+@export_range(0.0, 2.0, 0.05) var tune_close_sense_sneak: float = 0.8
 @export_range(0.5, 2.0, 0.05) var tune_hearing_factor: float = 1.0
 @export_range(0.0, 1.0, 0.05) var tune_wall_muffle: float = 0.5
 @export_range(0.0, 0.5, 0.01) var tune_hearing_error: float = 0.15
@@ -91,8 +106,20 @@ const LOOK_AROUND_FACTOR: float = 0.2
 @export_range(2.0, 15.0, 0.5) var tune_turn_speed: float = 6.0
 @export_range(0.5, 2.0, 0.05) var tune_attack_distance: float = 1.0
 @export_range(0.5, 5.0, 0.1) var tune_grab_duration: float = 2.0
+## Výpad před chycením (BUG-17, 0.0.3d): jak dlouho se zombie v dosahu napřahuje, než chytí (s).
+## Zásah, který ji během výpadu zapotácí, výpad zruší. 0 = chytí hned jako v 0.0.3.
+@export_range(0.0, 1.0, 0.05) var tune_grab_windup: float = 0.4
+## O kolik dál než `tune_attack_distance` může být hráč na konci výpadu, aby ho chytila (m).
+@export_range(0.0, 1.0, 0.05) var tune_grab_lunge_reach: float = 0.3
 ## Po uvolnění hráče je zombie chvíli „omámená“ (nevidí), jinak by ho hned chytila znovu.
 @export_range(0.0, 4.0, 0.1) var tune_post_grab_daze: float = Brain.POST_GRAB_DAZE_DEFAULT
+# Obrana (0.0.3d, docs/design/obrana.md, pravidla 17–22).
+## Zdraví; neobnovuje se, F4 a aktivace ho vrátí na plné.
+@export_range(40.0, 250.0, 5.0) var tune_health: float = 100.0
+## Jak dlouho po konci zapotácení zombie další zásah nezastaví (s).
+@export_range(0.0, 2.0, 0.05) var tune_stagger_immunity: float = 0.8
+## Obrana kolo 2 (pravidlo 64): jak dlouho zasažená zombie svítí bíle, s.
+@export_range(0.0, 0.2, 0.01) var tune_hit_flash_time: float = 0.08
 
 var state: Brain.State = Brain.State.WANDER
 ## Poslední známá pozice hráče (viděná nebo slyšená) a zda nějaká je.
@@ -105,6 +132,8 @@ var facing_yaw: float = 0.0
 var last_noise_pos: Vector3 = Vector3.ZERO
 var last_noise_radius: float = 0.0
 var last_noise_age: float = INF
+## Vidí v posledním kroku nějakého hráče (záznam pokusů, F3)?
+var sees_target: bool = false
 
 ## Proměna souseda (0.0.3c): zombie dovstávala po `activate()`. Soused podle toho rozhodne,
 ## jestli rovnou honí (`start_chase`). Lokální signál, posluchač je jen ten, kdo aktivoval.
@@ -158,6 +187,24 @@ var _since_last_burst: float = INF
 var _look_dir: float = 1.0
 var _daze_left: float = 0.0
 var _material: StandardMaterial3D
+
+# --- Obrana (0.0.3d) ---
+var health: float = 100.0
+var dead: bool = false
+var _stagger_left: float = 0.0
+var _immunity_left: float = 0.0
+var _knockback_vel: Vector3 = Vector3.ZERO
+var _knockback_left: float = 0.0
+## Kdo zombii naposledy zasáhl: po zapotácení ho honí bez reakční doby (pravidlo 21).
+var _hit_by: Node3D = null
+## Zbývající nápřah výpadu (s), 0 = žádný výpad (BUG-17).
+var _lunge_left: float = 0.0
+var _dead_overlay: StandardMaterial3D
+## Hit-stop (obrana kolo 2, pravidlo 63): zbývající zastavení po zásahu, s.
+var _freeze_left: float = 0.0
+## Záblesk zásahu (pravidlo 64): zbývající čas a bílý materiál přes model i kapsli.
+var _flash_left: float = 0.0
+var _flash_overlay: StandardMaterial3D
 
 ## Natočení hlavy vůči tělu (rad); směr pohledu = `view_yaw()` (pravidlo 18).
 var head_yaw: float = 0.0
@@ -236,14 +283,30 @@ func _ready() -> void:
 	Events.noise_emitted.connect(_on_noise)
 	_collision_layer_on = collision_layer
 	_collision_mask_on = collision_mask
+	health = tune_health
 	if not start_active:
 		deactivate()
 
 
+## Záblesk běží ve vykreslovacím snímku, ať doběhne i během hit-stopu a po smrti.
+func _process(delta: float) -> void:
+	if _flash_left <= 0.0:
+		return
+	_flash_left = maxf(_flash_left - delta, 0.0)
+	if _flash_left <= 0.0:
+		_set_flash(false)
+
+
 func _physics_process(delta: float) -> void:
+	if _freeze_left > 0.0:
+		# Hit-stop: pohyb, mozek, časovače i klip stojí; zbytek světa běží dál (ne `Engine.time_scale`).
+		_freeze_left = maxf(_freeze_left - delta, 0.0)
+		_set_anim_paused(_freeze_left > 0.0)
+		return
 	if _rise_left > 0.0:
 		_tick_rise(delta)
 		return
+	var stagger_ended := _tick_stagger(delta)
 	if scripted:
 		_tick_scripted(delta)
 		return
@@ -261,6 +324,7 @@ func _physics_process(delta: float) -> void:
 	if _daze_left > 0.0:
 		target = null
 	var sees: bool = target != null
+	sees_target = sees
 	var heard := _pending_noise_valid
 
 	if sees:
@@ -288,6 +352,11 @@ func _physics_process(delta: float) -> void:
 			if d < nearest_d:
 				nearest_d = d
 				nearest = p
+	# Výpad (BUG-17): do mozku jde „v dosahu chycení“ až na jeho konci. Zapotácení ho ruší
+	# (zásah se vyhodnotí dřív, Melee má vyšší prioritu, pravidlo 13).
+	var lunge := Brain.lunge_step(_lunge_left, state == Brain.State.CHASE, distance, tune_attack_distance,
+		tune_grab_lunge_reach, tune_grab_windup, is_staggered(), delta)
+	_lunge_left = lunge["lunge_left"]
 	var inputs := {
 		"sees_target": sees,
 		"heard_noise": heard,
@@ -297,7 +366,8 @@ func _physics_process(delta: float) -> void:
 		"lose_sight_time": tune_lose_sight_time,
 		"search_time_left": _search_time_left if _search_looking else tune_search_time,
 		"arrived": _arrived(),
-		"distance_to_target": distance,
+		# Zapotácená zombie nechytá (pravidla 13 a 19 obrany); chytá jen konec výpadu (BUG-17).
+		"distance_to_target": 0.0 if lunge["grab"] else INF,
 		"attack_distance": tune_attack_distance,
 		"attack_time_left": _attack_time_left,
 		"feed_player_distance": nearest_d,
@@ -322,8 +392,18 @@ func _physics_process(delta: float) -> void:
 		if result["emit_caught"] and target != null:
 			_grab(target)
 	_pending_noise_valid = false
+	if stagger_ended:
+		_chase_attacker()
 
-	_move(delta, target)
+	if is_staggered():
+		# Stojí, neotáčí se, jen ji nese odhození (pravidlo 19 obrany). Vidí a slyší dál.
+		var pushing := _knockback_left > 0.0
+		velocity.x = _knockback_vel.x if pushing else 0.0
+		velocity.z = _knockback_vel.z if pushing else 0.0
+		_knockback_left = maxf(_knockback_left - delta, 0.0)
+	else:
+		_move(delta, target)
+		_apply_lunge_pose()
 	_apply_gravity_and_slide(delta)
 	if state == Brain.State.FEEDING:
 		_apply_feed_pose()
@@ -355,8 +435,11 @@ func _sense_players(players: Array[Node3D]) -> Dictionary:
 			range_m = Brain.feeding_sight_range(tune_sight_range, sneaking, tune_sight_sneak_factor,
 				tune_feed_sight_factor)
 		var target_eye := p.global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
+		# Blízký smysl: plížení počítá i stání s drženým plížením (BUG-16 kolo 2); dosah zraku ne.
+		var close_sneak := pl.is_sneaking() if pl != null else false
+		var sense_r := Brain.close_sense_radius(tune_sense_radius, close_sneak, tune_close_sense_sneak)
 		var in_view := Brain.can_see(eye, view_yaw(), p.global_position, range_m,
-			deg_to_rad(tune_sight_half_angle), tune_sense_radius, false)
+			deg_to_rad(tune_sight_half_angle), sense_r, false)
 		# Paprsek jen pro kandidáty, kteří by jinak byli vidět (šetří fyziku).
 		seen.append(in_view and not _wall_between(eye, target_eye))
 	var idx := Brain.closest_visible(global_position, positions, seen)
@@ -381,7 +464,8 @@ func _on_noise(noise_pos: Vector3, radius: float) -> void:
 	var effective := radius * hearing * (tune_wall_muffle if wall else 1.0)
 	if not Brain.can_hear(global_position, noise_pos, radius, hearing, wall, tune_wall_muffle):
 		# Pásmo „tuší“ (pravidlo 20) se vyhodnotí před návratem a `_pending_noise` nemění.
-		_maybe_glance(noise_pos, effective)
+		if Wander.glance_noise(radius, tune_glance_min_radius):
+			_maybe_glance(noise_pos, effective)
 		return
 	last_noise_pos = noise_pos
 	last_noise_radius = effective
@@ -443,6 +527,8 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D) -> v
 	if previous == Brain.State.FEEDING and next != Brain.State.FEEDING:
 		_visual.rotation = Vector3.ZERO
 		_visual.position = Vector3.ZERO
+	if next != previous:
+		Events.zombie_state_changed.emit(self, previous, next)
 	if previous == Brain.State.WANDER and next != Brain.State.WANDER:
 		# BUG-9: vyrušení čekající na další snímek i zvýhodnění směru k hluku patří jen k procházení.
 		_glance_requested = false
@@ -1027,6 +1113,21 @@ func _apply_color() -> void:
 	_material.albedo_color = Brain.STATE_COLORS[state]
 
 
+## Záznam pokusů: jak dlouho v CHASE nevidí hráče (s).
+func lost_time() -> float:
+	return _lost_time
+
+
+## Záznam pokusů: zbývající čas rozhlížení v SEARCH (s); 0 = ještě jde k poslednímu místu nebo jiný stav.
+func search_time_left() -> float:
+	return _search_time_left if state == Brain.State.SEARCH and _search_looking else 0.0
+
+
+## Záznam pokusů: kam právě jde (cíl pohybu), nebo null.
+func move_target() -> Variant:
+	return _target_pos if _has_target else null
+
+
 ## Časovač pro debug: reakce / ztráta stopy / hledání (jinak 0).
 func debug_timer() -> float:
 	match state:
@@ -1050,6 +1151,8 @@ static func _flat_distance(a: Vector3, b: Vector3) -> float:
 
 ## Uspí zombii: skrytá, bez kolize, smyslů a pohybu, mimo skupinu `zombie` (zůstává `tunable`).
 func deactivate() -> void:
+	_set_dead_look(false)
+	dead = false
 	active = false
 	_rise_left = 0.0
 	visible = false
@@ -1141,8 +1244,12 @@ func _finish_rise() -> void:
 
 ## Čistý start mozku po probuzení: WANDER kolem `_home`, žádné staré stopy, hluky ani časovače.
 func _reset_brain() -> void:
+	var previous := state
 	state = Brain.State.WANDER
+	sees_target = false
 	_apply_color()
+	if previous != state:
+		Events.zombie_state_changed.emit(self, previous, state)
 	last_known = Vector3.ZERO
 	has_last_known = false
 	last_dir = Vector3.ZERO
@@ -1169,6 +1276,20 @@ func _reset_brain() -> void:
 	_scripted_arrived_sent = false
 	_feed_victim = Vector3.ZERO
 	_feed_elapsed = 0.0
+	# Obrana (0.0.3d, pravidla 17 a 27): plné zdraví, žádné zapotácení ani odolnost.
+	health = tune_health
+	dead = false
+	_stagger_left = 0.0
+	_immunity_left = 0.0
+	_knockback_vel = Vector3.ZERO
+	_knockback_left = 0.0
+	_hit_by = null
+	_lunge_left = 0.0
+	_freeze_left = 0.0
+	_set_anim_paused(false)
+	if _flash_left > 0.0:
+		_flash_left = 0.0
+		_set_flash(false)
 	_reset_wander()
 	_start_wander_pause()
 
@@ -1294,3 +1415,196 @@ func _apply_feed_pose() -> void:
 	# Hlava je ~1,3 m od kotníků v náklonu: výchylka v m na úhel.
 	_visual.rotation = Vector3(-(deg_to_rad(Turn.FEED_LEAN_DEG) + bob / 1.3), 0.0, 0.0)
 	_visual.position = Vector3.ZERO
+
+
+# --- Obrana (0.0.3d, docs/design/obrana.md, pravidla 17–22) ---------------
+
+## Zásah od hráče (`hit`, HitInfo): ubere zdraví, zapotácí (s odolností) a odhodí ve směru
+## `hit.dir` o `hit.knockback` m. Vrací skutečné nové zapotácení v s (0 = nezapotácela) a zapíše
+## ho do `hit.stagger_applied`. Mrtvou nic nezasáhne. Vstávající zombie (proměna) jen ztrácí
+## zdraví, nepotácí se ani neodlétá (leží). Kolo 2: hit-stop `hit.hitstop`.
+func take_hit(hit: HitInfo) -> float:
+	if dead or not active:
+		return 0.0
+	var attacker := hit.attacker
+	var rising := _rise_left > 0.0
+	var r := Melee.resolve_hit(health, _stagger_left, _immunity_left, hit.damage, 0.0 if rising else hit.stagger)
+	health = r["health"]
+	_hit_by = attacker
+	if r["killed"]:
+		hit.killed = true
+		Events.zombie_hit.emit(self, attacker, hit)
+		_die(attacker)
+		flash_hit()
+		return 0.0
+	flash_hit()
+	freeze(hit.hitstop)
+	var new_stagger := 0.0
+	if r["staggered"]:
+		new_stagger = hit.stagger
+		_stagger_left = r["stagger_left"]
+		var dir := Vector3(hit.dir.x, 0.0, hit.dir.z)
+		if dir.length() > 0.001 and hit.knockback > 0.0:
+			_knockback_vel = dir.normalized() * (hit.knockback / KNOCKBACK_TIME)
+			_knockback_left = KNOCKBACK_TIME
+		_lunge_left = 0.0
+		if _visual != null:
+			_visual.rotation.x = STAGGER_TILT
+			_visual.position.z = 0.0
+	elif not rising and not is_staggered():
+		# Zásah bez zapotácení (odolnost): o útočníkovi ví hned, bez reakční doby.
+		_chase_attacker()
+	hit.stagger_applied = new_stagger
+	Events.zombie_hit.emit(self, attacker, hit)
+	return new_stagger
+
+
+## Hit-stop (pravidlo 63): zombie na `duration` s ztuhne (pohyb, mozek, časovače, klip).
+func freeze(duration: float) -> void:
+	_freeze_left = maxf(_freeze_left, duration)
+	_set_anim_paused(_freeze_left > 0.0)
+
+
+func is_frozen() -> bool:
+	return _freeze_left > 0.0
+
+
+## Záblesk zásahu (pravidlo 64): model i kapsle na `tune_hit_flash_time` s zbělají.
+func flash_hit() -> void:
+	if tune_hit_flash_time <= 0.0 or _visual == null:
+		return
+	_flash_left = tune_hit_flash_time
+	_set_flash(true)
+
+
+func is_flashing() -> bool:
+	return _flash_left > 0.0
+
+
+## Bílý `material_overlay` na všechno pod `Visual`; po záblesku se vrátí vzhled živé / mrtvé.
+func _set_flash(on: bool) -> void:
+	if on and _flash_overlay == null:
+		_flash_overlay = StandardMaterial3D.new()
+		_flash_overlay.albedo_color = Color(1.0, 1.0, 1.0, 0.9)
+		_flash_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_flash_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for node in _visual.find_children("*", "GeometryInstance3D", true, false):
+		var g := node as GeometryInstance3D
+		if on:
+			g.material_overlay = _flash_overlay
+		else:
+			g.material_overlay = _dead_overlay if dead and g != _body else null
+
+
+func _set_anim_paused(on: bool) -> void:
+	if _char_visual != null:
+		_char_visual.anim_paused = on
+
+
+## Probíhá výpad před chycením? (F3 ukazuje „VÝPAD“ a odpočet.)
+func lunge_time_left() -> float:
+	return _lunge_left
+
+
+## Greybox výpadu (BUG-17): s nápřahem se `Visual` předklání a natahuje dopředu, ať je čitelný.
+func _apply_lunge_pose() -> void:
+	if _visual == null:
+		return
+	var k := 0.0
+	if _lunge_left > 0.0 and tune_grab_windup > 0.0:
+		k = clampf(1.0 - _lunge_left / tune_grab_windup, 0.0, 1.0)
+	_visual.rotation.x = -LUNGE_TILT * k
+	_visual.position.z = -LUNGE_REACH_OUT * k
+
+
+## Ví zombie o hráči? Bonus zezadu (pravidlo 18) jen když ne.
+func is_unaware() -> bool:
+	return Melee.is_unaware_state(state, _rise_left > 0.0, _daze_left > 0.0, is_staggered())
+
+
+func is_staggered() -> bool:
+	return _stagger_left > 0.0
+
+
+## Pro F3: zbývající zapotácení a odolnost (s).
+func stagger_time_left() -> float:
+	return _stagger_left
+
+
+func immunity_time_left() -> float:
+	return _immunity_left
+
+
+## Odpočet zapotácení a odolnosti. Vrací true, když zapotácení právě skončilo.
+func _tick_stagger(delta: float) -> bool:
+	if _stagger_left <= 0.0 and _immunity_left <= 0.0:
+		return false
+	var t := Melee.tick_stagger(_stagger_left, _immunity_left, delta, tune_stagger_immunity)
+	_stagger_left = t["stagger_left"]
+	_immunity_left = t["immunity_left"]
+	if t["ended"]:
+		_knockback_left = 0.0
+		if _visual != null:
+			_visual.rotation.x = 0.0
+	return t["ended"]
+
+
+## Po zásahu honí útočníka bez reakční doby; sprint jen když je připravený (pravidlo 21).
+func _chase_attacker() -> void:
+	if dead or state == Brain.State.ATTACK or not is_instance_valid(_hit_by):
+		return
+	_notice_progress = tune_notice_time
+	_daze_left = 0.0
+	if state == Brain.State.CHASE:
+		last_known = _hit_by.global_position
+		has_last_known = true
+		_lost_time = 0.0
+		_set_target(last_known)
+		return
+	_enter_state(Brain.State.CHASE, state, _hit_by)
+
+
+## Smrt (pravidlo 22): lehne si, zešedne, bez kolize, smyslů a skupiny `zombie`. Leží do resetu.
+func _die(attacker: Node3D) -> void:
+	dead = true
+	health = 0.0
+	_stagger_left = 0.0
+	_immunity_left = 0.0
+	_knockback_left = 0.0
+	_lunge_left = 0.0
+	_rise_left = 0.0
+	velocity = Vector3.ZERO
+	collision_layer = 0
+	collision_mask = 0
+	remove_from_group("zombie")
+	set_physics_process(false)
+	if Events.noise_emitted.is_connected(_on_noise):
+		Events.noise_emitted.disconnect(_on_noise)
+	_set_dead_look(true)
+	Events.zombie_killed.emit(self, attacker)
+
+
+## Vzhled mrtvé: `Visual` položený na zem (jako začátek vstávání), šedá kapsle i model.
+func _set_dead_look(on: bool) -> void:
+	if _visual == null:
+		return
+	if on:
+		_visual.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
+		_visual.position = Vector3(0.0, 0.35, 0.0)
+		if _material != null:
+			_material.albedo_color = DEAD_COLOR
+		if _dead_overlay == null:
+			_dead_overlay = StandardMaterial3D.new()
+			_dead_overlay.albedo_color = Color(DEAD_COLOR, 0.8)
+			_dead_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_dead_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	else:
+		_visual.rotation = Vector3.ZERO
+		_visual.position = Vector3.ZERO
+		_apply_color()
+	if _char_visual != null:
+		_char_visual.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+	for node in _visual.find_children("*", "GeometryInstance3D", true, false):
+		var g := node as GeometryInstance3D
+		if g != _body:
+			g.material_overlay = _dead_overlay if on else null

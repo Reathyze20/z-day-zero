@@ -1,6 +1,10 @@
 class_name CameraRig
 extends Node3D
 ## Izometrická kamera, která plynule sleduje cíl. Kolečko myši = zoom.
+## Obrana kolo 2 (pravidlo 65): zásah sledovaného hráče kamerou otřese (posun `h_offset`
+## a `v_offset` kamery, sledování rigu se nemění). Cizí zásahy (co-op) ji nechají být.
+
+const Feel := preload("res://scripts/player/hit_feel_logic.gd")
 
 @export var target_path: NodePath
 @export_range(0.0, 360.0) var yaw_degrees: float = 45.0
@@ -12,10 +16,17 @@ extends Node3D
 @export var tune_zoom_step: float = 2.0
 ## Doba otočení o 90° (s).
 @export_range(0.05, 1.0, 0.01) var tune_rotate_duration: float = 0.25
+## Otřes při zásahu: amplituda = min(max, per_joule × KE × H) m po dobu `tune_shake_time` s.
+@export_range(0.0, 0.004, 0.0001) var tune_shake_per_joule: float = 0.0015
+@export_range(0.0, 0.3, 0.01) var tune_shake_max: float = 0.12
+@export_range(0.05, 0.4, 0.01) var tune_shake_time: float = 0.15
 
 @onready var _camera: Camera3D = $Camera3D
 var _target: Node3D
 var _target_yaw: float = 45.0
+var _shake_amp: float = 0.0
+var _shake_elapsed: float = INF
+var _shake_rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
@@ -26,6 +37,7 @@ func _ready() -> void:
 		global_position = _target.global_position
 		_sync_target_yaw()
 	_apply_transform()
+	Events.zombie_hit.connect(_on_zombie_hit)
 
 
 func _process(delta: float) -> void:
@@ -34,6 +46,35 @@ func _process(delta: float) -> void:
 		global_position = global_position.lerp(_target.global_position, 1.0 - exp(-tune_follow_speed * delta))
 		_sync_target_yaw()
 	_apply_transform()
+	_apply_shake(delta)
+
+
+## Otřes kamery o `amplitude` m (silnější přebije slabší doznívající).
+func add_shake(amplitude: float) -> void:
+	if amplitude <= 0.0:
+		return
+	var left := _shake_amp * Feel.shake_envelope(_shake_elapsed, tune_shake_time)
+	if amplitude >= left:
+		_shake_amp = amplitude
+		_shake_elapsed = 0.0
+
+
+func _on_zombie_hit(_zombie: Node3D, attacker: Node3D, hit: HitInfo) -> void:
+	if attacker == null or attacker != _target:
+		return
+	add_shake(Feel.shake_amplitude(hit.energy_h(), tune_shake_per_joule, tune_shake_max))
+
+
+func _apply_shake(delta: float) -> void:
+	_shake_elapsed += delta
+	var amp := _shake_amp * Feel.shake_envelope(_shake_elapsed, tune_shake_time)
+	if amp <= 0.0:
+		_camera.h_offset = 0.0
+		_camera.v_offset = 0.0
+		return
+	var dir := Vector2.from_angle(_shake_rng.randf() * TAU)
+	_camera.h_offset = dir.x * amp
+	_camera.v_offset = dir.y * amp
 
 
 func _unhandled_input(event: InputEvent) -> void:

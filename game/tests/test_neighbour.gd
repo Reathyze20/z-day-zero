@@ -207,7 +207,22 @@ func test_evaluate_attempt_waits_for_rise() -> void:
 		"chycení platí i během vstávání")
 	assert_eq(Brain.evaluate_attempt(true, false, false, false, -INF, 45.0), Brain.Outcome.CAUGHT,
 		"chycení kousačem před proměnou")
-	assert_eq(Brain.Outcome.size(), 4)
+	assert_eq(Brain.Outcome.size(), 5, "obrana (0.0.3d) přidala KILLED")
+
+
+## Obrana (0.0.3d, pravidlo 28): zabití zombie je výsledek; platí ten, který nastal první
+## (o pořadí rozhoduje volající: vyhodnotí každý snímek a první ne-RUNNING zamkne).
+## Argumenty: chycen, dovstávala, honila, všechny klidné, s od proměny, timeout, zabita.
+func test_evaluate_attempt_killed() -> void:
+	assert_eq(Brain.evaluate_attempt(false, true, true, false, 10.0, 45.0, true), Brain.Outcome.KILLED)
+	assert_eq(Brain.evaluate_attempt(false, true, false, false, 50.0, 45.0, true), Brain.Outcome.KILLED,
+		"zabití před timeoutem nezpozorování")
+	assert_eq(Brain.evaluate_attempt(false, true, true, true, 10.0, 45.0, true), Brain.Outcome.KILLED,
+		"mrtvá zombie se nevrací do WANDER, zabití vyhrává")
+	assert_eq(Brain.evaluate_attempt(true, true, true, false, 10.0, 45.0, true), Brain.Outcome.CAUGHT,
+		"chycení ve stejném snímku má přednost")
+	assert_eq(Brain.evaluate_attempt(false, false, false, false, 0.5, 45.0, true), Brain.Outcome.KILLED,
+		"zabití vstávající zombie platí hned (vstávající jen ztrácí zdraví)")
 
 
 func test_watched() -> void:
@@ -262,3 +277,90 @@ func test_summarize_empty() -> void:
 	assert_eq(s["saw_bite"], 0)
 	assert_eq(s["disturbed"], 0)
 	assert_eq(s["sneaked"], 0)
+	assert_eq(s["interrupted"], 0)
+
+
+## Obrana (0.0.3d, pravidlo 29): boj, údery, zásahy, předměty, rozbití, hluk, úder a útěk.
+func test_summarize_fight_measurements() -> void:
+	var attempts: Array = [
+		{"outcome": Brain.Outcome.KILLED, "fought": true, "swings": 5, "hits": 3, "interrupted": 1,
+			"items": ["crowbar"], "broken": 0, "max_hit_noise": 10.7},
+		{"outcome": Brain.Outcome.ESCAPED, "fought": true, "swings": 2, "hits": 1,
+			"items": ["pan", "chair"], "broken": 1, "max_hit_noise": 15.6},
+		{"outcome": Brain.Outcome.ESCAPED, "fought": false, "swings": 0, "hits": 0, "items": [], "broken": 0,
+			"max_hit_noise": 0.0},
+		{"outcome": Brain.Outcome.CAUGHT, "fought": true, "swings": 1, "hits": 0, "interrupted": 1, "items": ["pan"],
+			"broken": 0, "max_hit_noise": 0.0},
+	]
+	var s := Brain.summarize(attempts)
+	assert_eq(s["killed"], 1)
+	assert_eq(s["escaped"], 2)
+	assert_eq(s["fought"], 3)
+	assert_eq(s["avoided"], 1, "uteklo nebo nezpozorováno bez boje")
+	assert_eq(s["swings"], 8)
+	assert_eq(s["hits"], 4)
+	assert_eq(s["interrupted"], 2, "BUG-22: údery zrušené chycením před zásahem")
+	assert_eq(s["broken"], 1)
+	assert_almost_eq(s["max_hit_noise"], 15.6)
+	assert_eq(s["hit_and_run"], 1, "ESCAPED po aspoň jednom zásahu")
+	assert_eq(s["fought_killed"], 1)
+	assert_eq(s["fought_caught"], 1)
+	assert_eq(s["items_used"], 3, "různé předměty: páčidlo, pánev, židle")
+
+
+## P2 0.0.3d: strojový řádek výsledku pokusu pro F2 poznámky (export do docs/playtests/).
+func test_machine_line_for_playtest_notes() -> void:
+	var record := {"outcome": Brain.Outcome.ESCAPED, "time_to_outcome": 12.34, "fought": true,
+		"swings": 4, "hits": 2, "interrupted": 1, "items": ["crowbar", "pan"], "broken": 1,
+		"max_hit_noise": 10.74}
+	assert_eq(Brain.machine_line(3, record),
+		"[auto] pokus 3: ESCAPED za 12.3 s | bojoval ano, údery 4, zásahy 2 (50 %), přerušeno 1, předměty crowbar+pan, rozbito 1, max hluk 10.7 m, úder a útěk ano")
+	var quiet := {"outcome": Brain.Outcome.UNNOTICED, "time_to_outcome": 30.0}
+	assert_eq(Brain.machine_line(1, quiet),
+		"[auto] pokus 1: UNNOTICED za 30.0 s | bojoval ne, údery 0, zásahy 0 (-), přerušeno 0, předměty -, rozbito 0, max hluk 0.0 m, úder a útěk ne")
+
+
+## Obrana kolo 2 (pravidlo 73): poměr zásahů k úderům v procentech, bez úderů „-“.
+func test_hit_ratio_text() -> void:
+	assert_eq(Brain.hit_ratio_text(16, 2), "13 %", "playtest v0.0.2: 16 úderů, 2 zásahy")
+	assert_eq(Brain.hit_ratio_text(4, 4), "100 %")
+	assert_eq(Brain.hit_ratio_text(0, 0), "-", "bez úderů")
+
+
+## Rychlý reset do boje (Shift+F4): zombie stojí `distance` m od startu hráče směrem k domu
+## souseda, nejdál na jeho místě. Výška zůstává ze startu hráče.
+func test_quick_spawn_point_towards_home() -> void:
+	var start := Vector3(8.0, 0.1, 12.0)
+	var home := Vector3(-9.0, 0.0, -9.0)
+	var p := Brain.quick_spawn_point(start, home, 7.0)
+	assert_almost_eq(Vector2(p.x - start.x, p.z - start.z).length(), 7.0)
+	assert_almost_eq(p.y, 0.1)
+	assert_true(p.x < start.x and p.z < start.z, "směrem k domu souseda")
+	var near := Brain.quick_spawn_point(start, Vector3(10.0, 0.0, 12.0), 7.0)
+	assert_vec_almost_eq(near, Vector3(10.0, 0.1, 12.0), 0.0001, "dům blíž než distance = na jeho místě")
+
+
+## Pokus po rychlém resetu je v [auto] řádku označený a souhrn je spočítá zvlášť.
+func test_quick_attempt_is_flagged() -> void:
+	var record := {"outcome": Brain.Outcome.KILLED, "time_to_outcome": 4.0, "quick": true}
+	assert_true(Brain.machine_line(2, record).begins_with("[auto] pokus 2 (quick): KILLED za 4.0 s |"),
+		Brain.machine_line(2, record))
+	var s := Brain.summarize([record, {"outcome": Brain.Outcome.CAUGHT}])
+	assert_eq(s["quick"], 1)
+	assert_eq(s["total"], 2)
+
+
+## Rychlý reset v reálné aréně: zombie stojí na volné zemi (aspoň 0,6 m od zdí, sloupů a aut)
+## a mezi ní a startem hráče nic není, takže ho hned vidí a honí přímou čarou.
+func test_quick_spawn_in_arena_is_clear_of_walls() -> void:
+	var scene: Node = load("res://scenes/level/zombie_arena.tscn").instantiate()
+	var start: Vector3 = scene.get_node("TurnScenario").get("player_start")
+	var neighbour := scene.get_node("Neighbour") as Node3D
+	var p := Brain.quick_spawn_point(start, neighbour.position, neighbour.get("tune_quick_reset_distance"))
+	scene.free()
+	var arena := preload("res://scenes/level/zombie_arena.gd")
+	for i in 101:
+		var q := start.lerp(p, i / 100.0)
+		for w: Array in arena.WALLS:
+			var inside: bool = absf(q.x - w[0]) < w[2] * 0.5 + 0.6 and absf(q.z - w[1]) < w[3] * 0.5 + 0.6
+			assert_true(not inside, "zeď %s mezi startem a zombie (%s)" % [w, q])

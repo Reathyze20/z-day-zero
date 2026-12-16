@@ -22,3 +22,15 @@ static func append(existing_json: String, note: Dictionary) -> String:
 		notes = json.data
 	notes.append(note)
 	return JSON.stringify(notes, "\t")
+
+
+## Připíše poznámku do `FILE` (F2 i automatický řádek výsledku pokusu z 0.0.3d). Vrací úspěch.
+static func save(note: Dictionary) -> bool:
+	var existing := ""
+	if FileAccess.file_exists(FILE):
+		existing = FileAccess.get_file_as_string(FILE)
+	var file := FileAccess.open(FILE, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(append(existing, note))
+	return true

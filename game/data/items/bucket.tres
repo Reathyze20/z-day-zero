@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"bucket"
+display_name = "Plastový kýbl"
+prompt_name = "kýbl"
+size = Vector3(0.3, 0.35, 0.3)
+mass = 0.5
+material = 4
+sharpness = 0
+face = 0.8
+sturdiness = 0.4
+tags = PackedStringArray("tool")

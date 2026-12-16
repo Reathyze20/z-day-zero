@@ -284,3 +284,56 @@ func test_feeding_is_appended_after_existing_states() -> void:
 func test_scripted_collision() -> void:
 	assert_eq(Brain.scripted_collision(true, 4, 1), Vector2i(0, 0), "skriptovaný: bez vrstvy i masky")
 	assert_eq(Brain.scripted_collision(false, 4, 1), Vector2i(4, 1), "po vyrušení / krmení normálně")
+
+
+## BUG-16 (0.0.3d): plížícího se hráče blízký smysl cítí jen do `tune_close_sense_sneak`
+## (0,8 m, pod dosahem nože 1,0 m); při chůzi a sprintu platí `tune_sense_radius` (1,5 m).
+func test_close_sense_is_smaller_when_sneaking() -> void:
+	assert_almost_eq(Brain.close_sense_radius(1.5, false, 0.8), 1.5)
+	assert_almost_eq(Brain.close_sense_radius(1.5, true, 0.8), 0.8)
+	assert_almost_eq(Brain.close_sense_radius(0.5, true, 0.8), 0.5, 0.0001, "plížení smysl nikdy nezvětší")
+	# Plížící se hráč 1,0 m za zády (dosah nože) není vidět, chodící ano.
+	var behind := Vector3(0, 0, 1.0)
+	var sneak_r := Brain.close_sense_radius(1.5, true, 0.8)
+	var walk_r := Brain.close_sense_radius(1.5, false, 0.8)
+	assert_true(not Brain.can_see(Vector3.ZERO, 0.0, behind, 7.0, deg_to_rad(45.0), sneak_r, false), "plíživý nůž")
+	assert_true(Brain.can_see(Vector3.ZERO, 0.0, behind, 14.0, deg_to_rad(45.0), walk_r, false), "chůze")
+
+
+## BUG-16: zombie, která hráče teprve zaznamenává (reakce `notice_time`), zůstává ve svém
+## stavu, takže se počítá jako nic netušící (× 2) až do konce reakce.
+func test_zombie_stays_unaware_until_reaction_ends() -> void:
+	var Melee := preload("res://scripts/player/melee_logic.gd")
+	var during := _next(Brain.State.WANDER, {"sees_target": true, "notice_progress": 0.34})
+	assert_eq(during, Brain.State.WANDER)
+	assert_true(Melee.is_unaware_state(during, false, false, false), "během reakce nic netuší")
+	var after := _next(Brain.State.WANDER, {"sees_target": true, "notice_progress": 0.35})
+	assert_true(not Melee.is_unaware_state(after, false, false, false), "po reakci ví")
+
+
+## BUG-17 (0.0.3d): zombie v dosahu chycení nejdřív `windup` s napřahuje výpad, chytí až na
+## jeho konci a jen když je hráč pořád do dosahu + `reach_bonus`. Zapotácení výpad zruší.
+func test_grab_lunge_windup_then_grab_or_miss() -> void:
+	# lunge_step(lunge_left, in_chase, distance, attack_distance, reach_bonus, windup, staggered, delta)
+	var start := Brain.lunge_step(0.0, true, 0.9, 1.0, 0.3, 0.4, false, 1.0 / 60.0)
+	assert_almost_eq(float(start["lunge_left"]), 0.4, 0.0001, "výpad začne v dosahu")
+	assert_true(not start["grab"], "nechytí hned")
+	var far := Brain.lunge_step(0.0, true, 1.2, 1.0, 0.3, 0.4, false, 1.0 / 60.0)
+	assert_almost_eq(float(far["lunge_left"]), 0.0, 0.0001, "mimo dosah výpad nezačne")
+	var mid := Brain.lunge_step(0.4, true, 1.25, 1.0, 0.3, 0.4, false, 0.1)
+	assert_almost_eq(float(mid["lunge_left"]), 0.3, 0.0001, "výpad běží i mimo dosah")
+	assert_true(not mid["grab"] and not mid["cancelled"])
+	var hit := Brain.lunge_step(0.05, true, 1.25, 1.0, 0.3, 0.4, false, 0.1)
+	assert_true(hit["grab"], "na konci do dosahu + 0,3 m chytí")
+	assert_almost_eq(float(hit["lunge_left"]), 0.0, 0.0001)
+	var miss := Brain.lunge_step(0.05, true, 1.35, 1.0, 0.3, 0.4, false, 0.1)
+	assert_true(not miss["grab"] and miss["cancelled"], "hráč ucukl, výpad minul")
+	var lost := Brain.lunge_step(0.05, true, INF, 1.0, 0.3, 0.4, false, 0.1)
+	assert_true(not lost["grab"], "bez zraku nechytí")
+	var staggered := Brain.lunge_step(0.3, true, 0.5, 1.0, 0.3, 0.4, true, 0.1)
+	assert_true(not staggered["grab"] and staggered["cancelled"], "zapotácení výpad zruší")
+	assert_almost_eq(float(staggered["lunge_left"]), 0.0, 0.0001)
+	var calm := Brain.lunge_step(0.3, false, 0.5, 1.0, 0.3, 0.4, false, 0.1)
+	assert_true(not calm["grab"] and calm["cancelled"], "mimo CHASE výpad není")
+	var instant := Brain.lunge_step(0.0, true, 0.9, 1.0, 0.3, 0.0, false, 0.1)
+	assert_true(instant["grab"], "nápřah 0 = chycení hned jako v 0.0.3")

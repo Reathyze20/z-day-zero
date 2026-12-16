@@ -46,3 +46,22 @@ static func step(state: Dictionary, mode: Mode, delta: float) -> Dictionary:
 	elif result["value"] >= UNLOCK_AT:
 		result["exhausted"] = false
 	return result
+
+
+## Stačí stamina na jednorázový výdaj (úder, 0.0.3d)? Zamčená po vyčerpání nestačí nikdy.
+static func can_afford(state: Dictionary, cost: float) -> bool:
+	return not state["exhausted"] and float(state["value"]) >= cost - 0.000001
+
+
+## Jednorázový výdaj (úder, pravidlo 14 obrany): ubere `cost` a nastaví prodlevu obnovy jako
+## sprint. Když nestačí (`can_afford`), stamina klesne na 0 a zamkne se jako po sprintu.
+static func spend(state: Dictionary, cost: float) -> Dictionary:
+	var result := state.duplicate()
+	result["delay"] = REGEN_DELAY
+	if can_afford(state, cost):
+		result["value"] = maxf(0.0, float(state["value"]) - cost)
+	else:
+		result["value"] = 0.0
+	if result["value"] <= 0.0:
+		result["exhausted"] = true
+	return result

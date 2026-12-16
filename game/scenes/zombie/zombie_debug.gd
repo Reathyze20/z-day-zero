@@ -75,6 +75,7 @@ func _process(_delta: float) -> void:
 	_label.text = "%s\nzasek %d  sekt %d/9  stání max %.1f s (%.0f %%)\ntempo %.2f-%.2f" % [
 		head, st["stuck"], st["sectors"], st["longest_stand"], float(st["stand_fraction"]) * 100.0,
 		st["speed_min"], st["speed_max"]]
+	_label.text = "%s\n%s" % [_health_line(), _label.text]
 
 	_update_cone(color)
 	_update_last_known(color)
@@ -252,3 +253,21 @@ func _update_feeding() -> void:
 			torus.rings = 48
 			torus.ring_segments = 4
 		ring.global_position = _zombie.global_position + Vector3(0.0, 0.07 + 0.01 * i, 0.0)
+
+
+## Obrana (0.0.3d, pravidlo 33): pruh zdraví a odpočet zapotácení / odolnosti.
+func _health_line() -> String:
+	if _zombie.dead:
+		return "MRTVÁ"
+	const BAR: int = 10
+	var full := maxf(_zombie.tune_health, 1.0)
+	var filled := clampi(roundi(_zombie.health / full * BAR), 0, BAR)
+	var line := "[%s%s] %d HP" % ["#".repeat(filled), "-".repeat(BAR - filled), roundi(_zombie.health)]
+	if _zombie.is_staggered():
+		line += "  zapotácená %.1f s" % _zombie.stagger_time_left()
+	elif _zombie.immunity_time_left() > 0.0:
+		line += "  odolná %.1f s" % _zombie.immunity_time_left()
+	# BUG-17: výpad před chycením s odpočtem (okno na úder).
+	if _zombie.lunge_time_left() > 0.0:
+		line += "  VÝPAD %.2f s" % _zombie.lunge_time_left()
+	return line

@@ -1,0 +1,184 @@
+extends "res://tests/test_case.gd"
+## Boj zblízka (0.0.3d, docs/design/obrana.md, pravidla 5, 10–21, 25).
+
+const Melee := preload("res://scripts/player/melee_logic.gd")
+const Stamina := preload("res://scripts/player/stamina.gd")
+const ZombieBrain := preload("res://scripts/zombie/zombie_brain.gd")
+
+
+## Pravidlo 12: nejbližší cíl v kuželu do dosahu, bez zdi; zasáhne nejvýš jeden.
+func test_select_target_picks_nearest_in_arc_and_reach() -> void:
+	# Hráč v počátku hledí do -Z (yaw 0), kužel 90° (±45°), dosah 1,5 m.
+	var positions: Array[Vector3] = [Vector3(0, 0, -1.4), Vector3(0.3, 0, -1.0), Vector3(0, 0, 1.0)]
+	var blocked: Array = [false, false, false]
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, positions, blocked, 1.5, 90.0), 1, "nejbližší v kuželu")
+	blocked = [false, true, false]
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, positions, blocked, 1.5, 90.0), 0, "za zdí ne")
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, positions, blocked, 1.2, 90.0), -1, "mimo dosah")
+	var behind: Array[Vector3] = [Vector3(0, 0, 1.0), Vector3(1.0, 0, -0.5)]
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, behind, [false, false], 1.5, 90.0), -1,
+		"za zády a 63° do strany mimo kužel")
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, behind, [false, false], 1.5, 150.0), 1, "širší kužel trefí")
+
+
+## Kolo 2, pravidlo 37: cíl do dosahu + tolerance (0,2 m) v kuželu 120°.
+func test_select_target_forgives_reach_with_tolerance() -> void:
+	# Nůž: dosah 1,0 m. Zombie 1,15 m před hráčem a 1,0 m 55° do strany.
+	var near_miss: Array[Vector3] = [Vector3(0, 0, -1.15)]
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, near_miss, [false], 1.0, 120.0), -1, "bez tolerance mine")
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, near_miss, [false], 1.0, 120.0, 0.2), 0, "s tolerancí trefí")
+	var too_far: Array[Vector3] = [Vector3(0, 0, -1.25)]
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, too_far, [false], 1.0, 120.0, 0.2), -1, "tolerance má mez")
+	var side := Vector3(-sin(deg_to_rad(55.0)), 0.0, -cos(deg_to_rad(55.0)))
+	var wide: Array[Vector3] = [side]
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, wide, [false], 1.0, 90.0, 0.2), -1, "90° nestačí")
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, wide, [false], 1.0, 120.0, 0.2), 0, "120° stačí")
+
+
+## Pravidlo 5: do poloměru má přednost nejbližší předmět ve směru natočení (±90°), jinak nejbližší.
+func test_choose_pickup_prefers_items_in_front() -> void:
+	# Hledí do -Z. Vzadu blíž (0,5 m), vpředu dál (1,2 m), mimo poloměr (2 m).
+	var positions: Array[Vector3] = [Vector3(0, 0, 0.5), Vector3(0.2, 0, -1.2), Vector3(0, 0, -2.0)]
+	assert_eq(Melee.choose_pickup(Vector3.ZERO, 0.0, positions, 1.5), 1, "vpředu má přednost")
+	var only_behind: Array[Vector3] = [Vector3(0, 0, 1.4), Vector3(0, 0, 0.6)]
+	assert_eq(Melee.choose_pickup(Vector3.ZERO, 0.0, only_behind, 1.5), 1, "jinak nejbližší vůbec")
+	var far: Array[Vector3] = [Vector3(0, 0, -2.0)]
+	assert_eq(Melee.choose_pickup(Vector3.ZERO, 0.0, far, 1.5), -1, "nic v dosahu")
+
+
+## BUG-18: předmět za zdí (příčkou) sebrat nejde, ani když je nejblíž.
+func test_choose_pickup_skips_items_behind_wall() -> void:
+	var positions: Array[Vector3] = [Vector3(0, 0, -0.6), Vector3(0.5, 0, -1.2)]
+	assert_eq(Melee.choose_pickup(Vector3.ZERO, 0.0, positions, 1.5, [true, false]), 1, "za zdí se přeskočí")
+	assert_eq(Melee.choose_pickup(Vector3.ZERO, 0.0, positions, 1.5, [true, true]), -1, "všechno za zdí")
+
+
+## BUG-18: upuštění jde na první volné místo (před hráčem, k nohám, kousek dozadu);
+## když není volné žádné, leží u nohou.
+func test_drop_point_avoids_walls() -> void:
+	var candidates := Melee.drop_candidates(Vector3(1, 0, 1), 0.0, 0.5)
+	assert_vec_almost_eq(candidates[0], Vector3(1, 0, 0.5), 0.001, "před hráčem")
+	assert_vec_almost_eq(candidates[1], Vector3(1, 0, 1), 0.001, "u nohou")
+	assert_true(candidates.size() >= 3, "aspoň jedno místo za zády")
+	assert_true(candidates[2].z > 1.0, "za zády = proti natočení")
+	assert_vec_almost_eq(Melee.pick_drop_point(candidates, [false, false, false]), candidates[0], 0.001, "volno")
+	assert_vec_almost_eq(Melee.pick_drop_point(candidates, [true, false, false]), candidates[1], 0.001, "zeď před")
+	assert_vec_almost_eq(Melee.pick_drop_point(candidates, [true, true, false]), candidates[2], 0.001, "i u nohou")
+	var all_blocked: Array = []
+	all_blocked.resize(candidates.size())
+	all_blocked.fill(true)
+	assert_vec_almost_eq(Melee.pick_drop_point(candidates, all_blocked), candidates[1], 0.001, "nic volného")
+
+
+## Pravidla 14 a 18: unavený úder zraňuje méně a má delší cyklus; nic netušící zombie dostane víc.
+func test_swing_profile_tired_and_unaware_damage() -> void:
+	var stats := {"damage": 20.0, "cycle": 0.5, "hit_time": 0.3, "stamina": 7.0}
+	var tune := {"tired_damage": 0.5, "tired_slowdown": 1.5}
+	var fresh := Melee.swing_profile(stats, false, tune)
+	assert_almost_eq(fresh["damage"], 20.0)
+	assert_almost_eq(fresh["cycle"], 0.5)
+	assert_almost_eq(fresh["hit_time"], 0.3)
+	var tired := Melee.swing_profile(stats, true, tune)
+	assert_almost_eq(tired["damage"], 10.0)
+	assert_almost_eq(tired["cycle"], 0.75)
+	assert_almost_eq(tired["hit_time"], 0.3, 0.0001, "čas do zásahu se nemění")
+	assert_true(tired["tired"], "označený jako unavený")
+	assert_almost_eq(stats["damage"], 20.0, 0.0001, "vstup se nemění")
+	assert_almost_eq(Melee.hit_damage(20.0, true, 2.0), 40.0)
+	assert_almost_eq(Melee.hit_damage(20.0, false, 2.0), 20.0)
+
+
+## Pravidla 19–20: zásah zapotácí; během zapotácení ani během odolnosti po něm se neprodlouží.
+func test_stagger_does_not_extend_and_immunity_follows() -> void:
+	var hit := Melee.apply_stagger(0.0, 0.0, 1.0)
+	assert_true(hit["staggered"], "první zásah zapotácí")
+	assert_almost_eq(hit["stagger_left"], 1.0)
+	var again := Melee.apply_stagger(0.4, 0.0, 2.0)
+	assert_true(not again["staggered"], "během zapotácení se neprodlouží")
+	assert_almost_eq(again["stagger_left"], 0.4)
+	# Konec zapotácení spustí odolnost.
+	var t := Melee.tick_stagger(0.3, 0.0, 0.5, 0.8)
+	assert_almost_eq(t["stagger_left"], 0.0)
+	assert_almost_eq(t["immunity_left"], 0.8, 0.0001, "odolnost od konce zapotácení")
+	assert_true(t["ended"], "zapotácení právě skončilo")
+	var immune := Melee.apply_stagger(0.0, 0.5, 1.5)
+	assert_true(not immune["staggered"], "během odolnosti nezastaví")
+	assert_almost_eq(immune["stagger_left"], 0.0)
+	t = Melee.tick_stagger(0.0, 0.5, 0.6, 0.8)
+	assert_almost_eq(t["immunity_left"], 0.0)
+	assert_true(not t["ended"])
+	assert_true(Melee.apply_stagger(0.0, 0.0, 1.5)["staggered"], "po odolnosti zase zapotácí")
+	assert_true(not Melee.apply_stagger(0.0, 0.0, 0.0)["staggered"], "nulové zapotácení nic")
+
+
+## Pravidlo 25: zásah ubere bod výdrže; ≤ 25 % (nejméně 1) praská; 0 = rozbitý.
+func test_wear_cracking_and_breaking() -> void:
+	assert_eq(Melee.wear(34), 33)
+	assert_eq(Melee.wear(0), 0, "pod nulu ne")
+	assert_true(not Melee.is_cracking(9, 34), "9/34 ještě ne")
+	assert_true(Melee.is_cracking(8, 34), "8/34 ≤ 25 %")
+	assert_true(Melee.is_cracking(1, 3), "nejméně 1 bod praská vždy")
+	assert_true(not Melee.is_cracking(2, 3), "2/3 ne")
+	assert_true(Melee.is_cracking(1, 1), "láhev praská hned")
+	assert_true(not Melee.is_cracking(0, 3), "rozbitý už nepraská")
+	assert_true(Melee.is_broken(0) and not Melee.is_broken(1))
+
+
+## Pravidlo 10: kliknutí v posledních 0,15 s cyklu se zapamatuje, dřív se zahodí.
+func test_buffer_click_only_near_end_of_cycle() -> void:
+	assert_true(Melee.accepts_buffered_click(0.1), "zbývá 0,1 s")
+	assert_true(Melee.accepts_buffered_click(0.15), "hranice")
+	assert_true(not Melee.accepts_buffered_click(0.3), "moc brzy")
+
+
+## BUG-22: úder zrušený chycením je „přerušený“, jen když ještě nenastal zásah; v doběhu po
+## zásahu (i naprázdno) už se vyhodnotil a nepočítá se dvakrát.
+func test_swing_interrupted_only_before_hit() -> void:
+	assert_true(Melee.swing_interrupted(true, false), "chycen v nápřahu")
+	assert_true(not Melee.swing_interrupted(true, true), "chycen v doběhu po zásahu")
+	assert_true(not Melee.swing_interrupted(false, false), "nemáchal")
+
+
+## Pravidlo 18: bonus jen na zombii ve WANDER / INVESTIGATE / SEARCH, která nevstává,
+## není omámená ani zapotácená.
+func test_unaware_states() -> void:
+	var S := ZombieBrain.State
+	assert_true(Melee.is_unaware_state(S.WANDER, false, false, false))
+	assert_true(Melee.is_unaware_state(S.INVESTIGATE, false, false, false))
+	assert_true(Melee.is_unaware_state(S.SEARCH, false, false, false))
+	assert_true(not Melee.is_unaware_state(S.CHASE, false, false, false))
+	assert_true(not Melee.is_unaware_state(S.ATTACK, false, false, false))
+	assert_true(not Melee.is_unaware_state(S.WANDER, true, false, false), "vstává")
+	assert_true(not Melee.is_unaware_state(S.WANDER, false, true, false), "omámená")
+	assert_true(not Melee.is_unaware_state(S.SEARCH, false, false, true), "zapotácená")
+
+
+## Pravidla 17, 20, 22: zásah ubere zdraví i během zapotácení; při 0 zombie umře.
+func test_resolve_hit_health_stagger_and_death() -> void:
+	var r := Melee.resolve_hit(100.0, 0.0, 0.0, 47.2, 0.9)
+	assert_almost_eq(r["health"], 52.8, 0.0001)
+	assert_true(r["staggered"] and not r["killed"])
+	assert_almost_eq(r["stagger_left"], 0.9)
+	r = Melee.resolve_hit(52.8, 0.5, 0.0, 47.2, 0.9)
+	assert_almost_eq(r["health"], 5.6, 0.0001, "během zapotácení ubírá")
+	assert_true(not r["staggered"], "ale neprodlouží")
+	assert_almost_eq(r["stagger_left"], 0.5)
+	r = Melee.resolve_hit(5.6, 0.0, 0.3, 47.2, 0.9)
+	assert_almost_eq(r["health"], 0.0)
+	assert_true(r["killed"], "zdraví 0 = smrt")
+	assert_true(not r["staggered"], "mrtvá se nepotácí")
+	r = Melee.resolve_hit(30.0, 0.0, 0.0, 0.0, 0.6)
+	assert_almost_eq(r["health"], 30.0, 0.0001, "odstrčení nezraňuje")
+	assert_true(r["staggered"] and not r["killed"])
+
+
+## Kolo 2, pravidlo 38: výseč dosahu na zemi (trojúhelníky z hráče, yaw 0 = do -Z).
+func test_arc_fan_spans_reach_and_arc() -> void:
+	var v := Melee.arc_fan(1.5, 120.0, 12)
+	assert_eq(v.size(), 36, "3 vrcholy na segment")
+	assert_vec_almost_eq(v[0], Vector3.ZERO, 0.0001, "střed u hráče")
+	var half := deg_to_rad(60.0)
+	assert_vec_almost_eq(v[1], Vector3(sin(half), 0.0, -cos(half)) * 1.5, 0.0001, "kraj výseče")
+	assert_vec_almost_eq(v[v.size() - 1], Vector3(-sin(half), 0.0, -cos(half)) * 1.5, 0.0001, "druhý kraj")
+	for i in range(1, v.size(), 3):
+		assert_almost_eq(v[i].length(), 1.5, 0.0001, "vnější vrchol na dosahu")

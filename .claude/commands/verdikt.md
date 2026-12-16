@@ -11,6 +11,10 @@ Poznámky z playtestu: $ARGUMENTS
 1. Když existuje `user://playtest_notes.json` (Windows: `%APPDATA%\Godot\app_userdata\Z Day Zero\`),
    spusť `python tools/export_playtest_notes.py`, který poznámky z F2 převede do
    `docs/playtests/`. Přečti výsledek.
+1a. Spusť `python tools/export_runs.py --analyze` (záznamy pokusů z `RunRecorder`) a přečti
+   souhrny `docs/playtests/runs/*.md` od posledního verdiktu: výsledky, poměr zásahů, stavy
+   zombie a hlavně **Nálezy** (kroužení, ztráta zblízka, zaseknutí…). Technické poznatky
+   z dat vytáhni sám, Tomáše se ptej jen na pocit. Na mapu `--html` se podívej u sporných míst.
 2. Ulož Tomášovy poznámky i poznámky z F2 do `docs/playtests/<YYYY-MM-DD>-v<VERSION>.md`:
    **Kdo hrál / jak dlouho · Co bylo zábavné · Co frustrovalo / nudilo · Bugy (kroky) · Nápady**.
 3. Každý bod porovnej s pilíři v `docs/GDD.md` a s kritérii „Jak poznáme, že je to zábavné“

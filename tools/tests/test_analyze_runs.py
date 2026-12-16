@@ -1,0 +1,239 @@
+"""Testy rozboru záznamů pokusů (tools/analyze_runs.py). Spuštění: python tools/run_tests.py"""
+from __future__ import annotations
+
+import json
+import math
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import analyze_runs as ar  # noqa: E402
+
+HEADER = {"t": 0.0, "a": 1, "k": "run", "version": "0.0.2", "scene": "res://scenes/level/zombie_arena.tscn",
+          "seed": None, "started": "2026-12-16T10:00:00", "interval": 0.1, "walls": [[6.0, 4.0, 1.0, 1.0]],
+          "player_fields": ["id", "x", "z", "yaw", "mode", "stamina", "item", "grabbed", "swinging"],
+          "zombie_fields": ["id", "x", "z", "yaw", "state", "lk_x", "lk_z", "tgt_x", "tgt_z", "hp", "sees",
+                            "lost", "search_left", "dist"]}
+
+
+def ev(t: float, k: str, a: int = 1, **data) -> dict:
+    return {"t": round(t, 2), "a": a, "k": k, **data}
+
+
+def pl(x: float, z: float, mode: str = "walk") -> list:
+    return [1, x, z, 0.0, mode, 100.0, None, 0, 0]
+
+
+def zb(zid: int, x: float, z: float, state: str, player: tuple[float, float], sees: int = 1,
+       tgt: tuple[float, float] | None = None, search_left: float = 0.0) -> list:
+    tx, tz = tgt if tgt is not None else (None, None)
+    return [zid, x, z, 0.0, state, None, None, tx, tz, 100.0, sees, 0.0, search_left,
+            round(math.hypot(x - player[0], z - player[1]), 2)]
+
+
+def sample(t: float, player: tuple[float, float], zombies: list[list], a: int = 1) -> dict:
+    return ev(t, "s", a, p=[pl(*player)], z=zombies, nb=["TURNED"])
+
+
+class Parse(unittest.TestCase):
+    def test_attempt_lines_split_the_run(self) -> None:
+        rows = [HEADER, ev(0, "attempt", quick=False), sample(0.1, (0, 0), []),
+                ev(0.5, "attempt", quick=True), sample(0.6, (0, 0), []), ev(2.0, "outcome", outcome="CAUGHT"),
+                ev(3.0, "attempt", a=2, quick=False), sample(3.1, (0, 0), []), ev(4.0, "end", a=2)]
+        run = ar.parse(rows)
+        self.assertEqual(run.version, "0.0.2")
+        self.assertEqual([(x.index, x.quick, x.outcome) for x in run.attempts],
+                         [(1, False, None), (1, True, "CAUGHT"), (2, False, None)])
+        self.assertEqual([(x.start, x.end) for x in run.attempts], [(0, 0.5), (0.5, 3.0), (3.0, 4.0)])
+        self.assertEqual(run.attempts[1].samples[0].players[0]["x"], 0)
+
+
+
+def attempt(rows: list[dict], quick: bool = False) -> "ar.Attempt":
+    return ar.parse([HEADER, ev(0, "attempt", quick=quick), *rows]).attempts[0]
+
+
+class Summary(unittest.TestCase):
+    def test_combat_counts_swings_hits_items_and_noise(self) -> None:
+        a = attempt([ev(1, "pick", pid=1, item="chair"), ev(2, "swing_start", pid=1, item="chair"),
+                     ev(2.4, "noise", x=0, z=0, r=6.8, src="hit"), ev(2.4, "hit", zid=1, dmg=8.8, killed=False),
+                     ev(2.4, "swing", pid=1, item="chair", zid=1), ev(3, "swing_start", pid=1, item="chair"),
+                     ev(3.1, "swing_int", pid=1, item="chair"), ev(4, "noise", x=0, z=0, r=10, src="break"),
+                     ev(4, "break", item="chair"), ev(5, "noise", x=0, z=0, r=18, src="step"),
+                     ev(6, "kill", zid=1), ev(6, "pick", pid=1, item="pan")])
+        c = ar.combat(a)
+        self.assertEqual((c["swings"], c["hits"], c["interrupted"], c["kills"], c["broken"]), (1, 1, 1, 1, 1))
+        self.assertEqual(c["items"], ["chair", "pan"])
+        self.assertEqual(c["max_noise"], {"hit": 6.8, "break": 10, "step": 18})
+
+
+    def test_zombie_state_time_and_min_distance(self) -> None:
+        rows = [sample(0.1 * i, (0, 0), [zb(1, 5 - 0.1 * i, 0, "CHASE" if i < 20 else "SEARCH", (0, 0))])
+                for i in range(1, 31)]
+        z = ar.zombie_stats(attempt(rows))
+        self.assertEqual(list(z), [1])
+        self.assertAlmostEqual(z[1]["states"]["CHASE"], 1.9)
+        self.assertAlmostEqual(z[1]["states"]["SEARCH"], 1.1)
+        self.assertAlmostEqual(z[1]["min_dist"], 2.0)
+
+
+    def test_sight_losses_in_chase(self) -> None:
+        # Vidí 0.1–0.5, nevidí 0.6–0.9 (znovu vidí v 1.0), nevidí od 1.5, v 2.0 přejde do SEARCH.
+        sees = {i: 0 if 6 <= i <= 9 or i >= 15 else 1 for i in range(1, 25)}
+        rows = [sample(0.1 * i, (0, 0), [zb(1, 3, 0, "CHASE" if i < 20 else "SEARCH", (0, 0), sees=sees[i])])
+                for i in range(1, 25)]
+        losses = ar.sight_losses(attempt(rows))
+        self.assertEqual([(x["zid"], x["t"], x["dur"], x["dist"], x["then"]) for x in losses],
+                         [(1, 0.6, 0.4, 3.0, "CHASE"), (1, 1.5, 0.5, 3.0, "SEARCH")])
+
+
+    def test_search_points_and_distance_from_player(self) -> None:
+        # Hráč stojí v (0, 0); SEARCH 0.2–0.7 přes body (3, 4) a (0, 8), pak WANDER.
+        tg = {2: (3, 4), 3: (3, 4), 4: (3, 4), 5: (0, 8), 6: (0, 8), 7: (0, 8), 8: None}
+        rows = [sample(0.1, (0, 0), [zb(1, 2, 0, "CHASE", (0, 0), tgt=(0, 0))])]
+        rows += [sample(0.1 * i, (0, 0), [zb(1, 2, 0, "SEARCH" if i < 8 else "WANDER", (0, 0), sees=0,
+                                             tgt=tg[i])]) for i in range(2, 9)]
+        found = ar.searches(attempt(rows))
+        self.assertEqual(len(found), 1)
+        x = found[0]
+        self.assertEqual((x["zid"], x["t"], x["dur"], x["points"], x["then"]), (1, 0.2, 0.6, 2, "WANDER"))
+        self.assertEqual((x["near"], x["far"], x["end_dist"]), (5.0, 8.0, 2.0))
+
+
+
+class Findings(unittest.TestCase):
+    def test_close_loss_only_under_threshold(self) -> None:
+        rows = []
+        for i in range(1, 30):
+            near = i < 15
+            x = 2.0 if near else ar.CLOSE_LOSS_DIST + 2.0
+            seen = 0 if i in (5, 6, 20, 21) else 1
+            rows.append(sample(0.1 * i, (0, 0), [zb(1, x, 0, "CHASE", (0, 0), sees=seen)]))
+        found = ar.find_close_loss(attempt(rows))
+        self.assertEqual([(f["kind"], f["t"]) for f in found], [("close_loss", 0.5)])
+        self.assertIn("2.0 m", found[0]["text"])
+
+
+    def test_search_end_near_needs_wander_close_to_player(self) -> None:
+        near = ar.SEARCH_END_NEAR_DIST - 1.0
+        rows = [ev(1.0, "zstate", zid=1, **{"from": "SEARCH"}, to="WANDER", x=0, z=0, dist=near),
+                ev(2.0, "zstate", zid=1, **{"from": "SEARCH"}, to="CHASE", x=0, z=0, dist=1.0),
+                ev(3.0, "zstate", zid=2, **{"from": "SEARCH"}, to="WANDER", x=0, z=0,
+                   dist=ar.SEARCH_END_NEAR_DIST + 1.0)]
+        found = ar.find_search_end_near(attempt(rows))
+        self.assertEqual([(f["kind"], f["t"]) for f in found], [("search_end_near", 1.0)])
+
+
+    def test_stuck_zombie_with_target_that_does_not_move(self) -> None:
+        n = int((ar.STUCK_TIME + 1.0) / 0.1)
+        rows = [sample(0.1 * i, (0, 0), [
+            zb(1, 5.0, 0.0, "CHASE", (0, 0), tgt=(0, 0)),  # stojí s cílem: zaseklá
+            zb(2, -5.0 + 0.05 * i, 3.0, "CHASE", (0, 0), tgt=(0, 0)),  # jde k cíli
+            zb(3, 0.0, 5.0, "SEARCH", (0, 0), sees=0, tgt=(0, 9), search_left=2.0),  # rozhlíží se
+            zb(4, 0.5, 0.0, "CHASE", (0, 0), tgt=(0, 0)),  # u cíle
+        ]) for i in range(1, n)]
+        found = ar.find_stuck(attempt(rows))
+        self.assertEqual([(f["kind"], f["t"]) for f in found], [("stuck", 0.1)])
+        self.assertIn("zombie 1", found[0]["text"])
+
+
+    def test_multi_zombie_fight_episode(self) -> None:
+        far = ar.MULTI_DIST + 2.0
+        rows = []
+        for i in range(1, 40):
+            second = 2.0 if 10 <= i < 30 else far
+            rows.append(sample(0.1 * i, (0, 0), [zb(1, 1.0, 0, "ATTACK", (0, 0)), zb(2, second, 0, "CHASE", (0, 0)),
+                                                 zb(3, 0, 1.0, "WANDER", (0, 0))]))
+        found = ar.find_multi(attempt(rows))
+        self.assertEqual([(f["kind"], f["t"]) for f in found], [("multi", 1.0)])
+        self.assertIn("2 zombie", found[0]["text"])
+
+
+    def test_circling_obstacle_in_chase(self) -> None:
+        # Hráč krouží kolem sloupu (6, 4) v poloměru 2 m, zombie je naproti a nedostane se k němu.
+        rows = []
+        for i in range(1, 90):
+            ang = 1.5 * 0.1 * i
+            p = (6 + 2 * math.cos(ang), 4 + 2 * math.sin(ang))
+            zx, zz = 6 - 2 * math.cos(ang), 4 - 2 * math.sin(ang)
+            rows.append(sample(0.1 * i, p, [zb(1, zx, zz, "CHASE", p, sees=0, tgt=p)]))
+        found = ar.find_circling(attempt(rows))
+        self.assertEqual([(f["kind"], f["t"]) for f in found], [("circling", 0.1)])
+        self.assertRegex(found[0]["text"], r"kolem \[(5\.[89]|6\.[01]); (3\.[89]|4\.[01])\]")
+
+    def test_no_circling_when_running_away_or_caught(self) -> None:
+        away = [sample(0.1 * i, (0.6 * i, 0), [zb(1, 0.6 * i - 3, 0, "CHASE", (0.6 * i, 0), sees=0)])
+                for i in range(1, 90)]
+        self.assertEqual(ar.find_circling(attempt(away)), [])
+        caught = []
+        for i in range(1, 90):
+            ang = 1.5 * 0.1 * i
+            p = (6 + 2 * math.cos(ang), 4 + 2 * math.sin(ang))
+            caught.append(sample(0.1 * i, p, [zb(1, p[0] + 1.0, p[1], "CHASE", p, sees=1, tgt=p)]))
+        self.assertEqual(ar.find_circling(attempt(caught)), [])
+
+
+
+class Render(unittest.TestCase):
+    def test_markdown_has_findings_attempt_rows_and_notes(self) -> None:
+        rows = [HEADER, ev(0, "attempt", quick=False), ev(0.5, "attempt", quick=True),
+                sample(0.6, (0, 0), [zb(1, 2, 0, "CHASE", (0, 0))]), sample(0.7, (0, 0), [zb(1, 2, 0, "CHASE", (0, 0), sees=0)]),
+                ev(1.0, "swing", pid=1, item="chair", zid=1), ev(1.0, "hit", zid=1, dmg=8.8),
+                ev(1.0, "noise", x=0, z=0, r=6.8, src="hit"), ev(1.2, "note", text="zombie mě ztratila"),
+                ev(2.0, "outcome", outcome="CAUGHT")]
+        md = ar.render(ar.parse(rows), "2026-12-16_10-00-00")
+        self.assertIn("# Záznam 2026-12-16_10-00-00", md)
+        self.assertIn("ztráta zblízka", md)
+        self.assertIn("| 1 | Shift+F4 | CAUGHT | 1.5 |", md)
+        self.assertIn("zásah 6.8", md)
+        self.assertIn("zombie mě ztratila", md)
+
+    def test_markdown_stays_short_for_long_session(self) -> None:
+        rows = [HEADER]
+        for k in range(100):
+            t = 10.0 * k
+            rows += [ev(t, "attempt", a=k + 1, quick=False), ev(t + 1, "note", a=k + 1, text=f"poznámka {k}")]
+            rows += [ev(t + 2 + 0.01 * j, "zstate", a=k + 1, zid=1, to="WANDER", x=0, z=0, dist=1.0, **{"from": "SEARCH"})
+                     for j in range(5)]
+        md = ar.render(ar.parse(rows), "dlouhy")
+        self.assertLessEqual(len(md.splitlines()), ar.MAX_LINES)
+        self.assertIn("dalších", md)
+
+
+
+class Files(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._tmp.name)
+        for name in ("2026-12-15_20-00-00", "2026-12-16_09-00-00", "2026-12-16_14-30-00"):
+            (self.dir / f"{name}.jsonl").write_text(json.dumps(HEADER) + "\n", encoding="utf-8")
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_select_latest_and_since(self) -> None:
+        self.assertEqual([p.stem for p in ar.select(self.dir, latest=True)], ["2026-12-16_14-30-00"])
+        self.assertEqual([p.stem for p in ar.select(self.dir, since="2026-12-16")],
+                         ["2026-12-16_09-00-00", "2026-12-16_14-30-00"])
+
+    def test_load_skips_unfinished_last_line(self) -> None:
+        f = self.dir / "2026-12-16_14-30-00.jsonl"
+        f.write_text(json.dumps(HEADER) + "\n" + json.dumps(ev(0, "attempt", quick=False)) + "\n{\"t\":0.1,\"a", encoding="utf-8")
+        run = ar.load(f)
+        self.assertEqual(len(run.attempts), 1)
+
+    def test_write_summary_next_to_out_dir(self) -> None:
+        f = self.dir / "2026-12-16_09-00-00.jsonl"
+        rows = [HEADER, ev(0, "attempt", quick=False), sample(0.1, (0, 0), [zb(1, 3, 0, "CHASE", (0, 0))]),
+                ev(0.2, "hit", zid=1, dmg=8.8, x=2, z=0)]
+        f.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+        out = ar.write_summary(f, self.dir / "md", html_map=True)
+        self.assertEqual(out.name, "2026-12-16_09-00-00.md")
+        self.assertTrue(out.read_text(encoding="utf-8").startswith("# Záznam 2026-12-16_09-00-00"))
+        self.assertIn("<svg", (self.dir / "md" / "2026-12-16_09-00-00.html").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()
