@@ -28,7 +28,7 @@ const MIDLEG_STOP_MAX: float = 1.5
 ## Krok vzorkování pozic pro detekci zaseknutí (kruhový buffer), s.
 const STUCK_SAMPLE: float = 0.25
 ## Pod touto rychlostí se ve statistice počítá „stojí“, m/s.
-const STAND_SPEED: float = 0.2
+const STAND_SPEED: float = Wander.STAND_SPEED
 ## Polovina arény pro statistiku sektorů 3 × 3 (aréna 30 × 30 m).
 const STATS_ARENA_HALF: float = 15.0
 
@@ -39,11 +39,16 @@ const SENSE_HEIGHT: float = 1.0
 ## Rozhlížení v SEARCH je tolikrát pomalejší než běžné otáčení.
 const LOOK_AROUND_FACTOR: float = 0.2
 
+## Pevný domov procházení (BUG-8): úroveň ho nastaví (aréna = střed), jinak je domovem místo startu
+## nebo aktivace. Po SEARCH platí dál pravidlo 10 (domov = aktuální pozice). Nejsou to `tune_*`.
+@export var fixed_wander_home: bool = false
+@export var wander_home: Vector3 = Vector3.ZERO
 @export_range(0.5, 1.5, 0.05) var tune_wander_speed: float = 1.0
 ## Dosah domácí oblasti pro procházení (0.0.3b: 20 m, dřív 8).
 @export_range(5.0, 40.0, 0.5) var tune_wander_radius: float = 20.0
-@export_range(0.0, 6.0, 0.1) var tune_wander_pause_min: float = 1.0
-@export_range(0.0, 6.0, 0.1) var tune_wander_pause_max: float = 3.0
+## Pauza u cíle (0.0.3b po QA, BUG-12: 2,5-4,5 s, dřív 1-3 s; stání ~20-25 % času).
+@export_range(0.0, 6.0, 0.1) var tune_wander_pause_min: float = 2.5
+@export_range(0.0, 6.0, 0.1) var tune_wander_pause_max: float = 4.5
 # Procházení (0.0.3b, docs/design/zombie_prochazeni.md, sekce 4).
 @export_range(0.0, 0.5, 0.01) var tune_pace_variation: float = 0.3
 @export_range(0.5, 6.0, 0.1) var tune_wander_accel: float = 2.0
@@ -53,7 +58,7 @@ const LOOK_AROUND_FACTOR: float = 0.2
 @export_range(1.0, 4.0, 0.1) var tune_poi_gate_bonus: float = 2.0
 @export_range(20.0, 300.0, 5.0) var tune_memory_decay: float = 120.0
 @export_range(0.0, 1.0, 0.05) var tune_memory_floor: float = 0.1
-@export_range(0.0, 1.0, 0.05) var tune_pause_chance: float = 0.75
+@export_range(0.0, 1.0, 0.05) var tune_pause_chance: float = 0.9
 @export_range(0.0, 0.5, 0.01) var tune_midleg_stop_chance: float = 0.15
 @export_range(30.0, 120.0, 1.0) var tune_look_angle: float = 70.0
 @export_range(0.0, 80.0, 1.0) var tune_head_turn_max: float = 50.0
@@ -148,6 +153,8 @@ var _poi_pos: Array[Vector3] = []
 var _poi_type: Array[String] = []
 var _poi_blocked_until: Array[float] = []
 var _memory: Array[Dictionary] = []
+## Cíle posledních 5 úseků (kritérium 4, BUG-12: žádný POI 3× v 6 úsecích).
+var _recent: Array[int] = []
 var _cur_poi: int = -1
 var _prev_poi: int = -1
 var _last_backtrack: bool = false
@@ -203,7 +210,7 @@ func _ready() -> void:
 	add_to_group("zombie")
 	add_to_group("tunable")
 	_rng.randomize()
-	_home = global_position
+	_home = Wander.wander_home(global_position, fixed_wander_home, wander_home)
 	_material = StandardMaterial3D.new()
 	_body.material_override = _material
 	_apply_color()
@@ -382,6 +389,10 @@ func _update_investigate_target(noise: Vector3) -> void:
 func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D) -> void:
 	state = next
 	_apply_color()
+	if previous == Brain.State.WANDER and next != Brain.State.WANDER:
+		# BUG-9: vyrušení čekající na další snímek i zvýhodnění směru k hluku patří jen k procházení.
+		_glance_requested = false
+		_bias_left = 0.0
 	match next:
 		Brain.State.WANDER:
 			# Přerušený úsek se zahodí, paměť POI zůstává (pravidlo 28).
@@ -438,7 +449,7 @@ func _start_wander_pause() -> void:
 	_has_target = false
 	_need_leg = false
 	_enter_pause(_rng.randf_range(tune_wander_pause_min, maxf(tune_wander_pause_min, tune_wander_pause_max)),
-		Wander.look_count(false, _rng), tune_wander_pause_max, false)
+		Wander.look_count(false, _rng), _pause_hard_cap(tune_wander_pause_max), false)
 
 
 # --- Pohyb ---------------------------------------------------------------
@@ -597,7 +608,7 @@ func _tick_walk(delta: float) -> Vector2:
 	if _midleg_at >= 0.0 and _remaining <= _midleg_at:
 		# Zastavení za chůze (pravidlo 15): jednou, s jedním pohledem, pak pokračuje stejným úsekem.
 		_midleg_at = -1.0
-		_enter_pause(_rng.randf_range(MIDLEG_STOP_MIN, MIDLEG_STOP_MAX), 1, MIDLEG_STOP_MAX, true)
+		_enter_pause(_rng.randf_range(MIDLEG_STOP_MIN, MIDLEG_STOP_MAX), 1, _pause_hard_cap(MIDLEG_STOP_MAX), true)
 		return Vector2.ZERO
 	var carrot := Wander.path_carrot(_path, progress, LOOKAHEAD)
 	var wanted := _yaw_to(carrot)
@@ -615,14 +626,20 @@ func _on_leg_arrived() -> void:
 	_last_backtrack = _leg_backtrack
 	if _leg_poi >= 0:
 		_memory = Wander.memory_visit(_memory, _leg_poi, _clock)
+		_recent = Wander.recent_after_visit(_recent, _leg_poi)
 	_has_target = false
 	if _rng.randf() < tune_pause_chance:
 		var is_gate := _leg_poi >= 0 and _poi_type[_leg_poi] == Wander.POI_GATE
 		_enter_pause(_rng.randf_range(tune_wander_pause_min, maxf(tune_wander_pause_min, tune_wander_pause_max)),
-			Wander.look_count(is_gate, _rng), tune_wander_pause_max, false)
+			Wander.look_count(is_gate, _rng), _pause_hard_cap(tune_wander_pause_max), false)
 	else:
 		_enter_pause(0.0, 0, 0.0, false)
 		_need_leg = true
+
+
+## Tvrdý strop pauzy včetně rezervy na otočení a rozjezd (pravidlo 19, BUG-11).
+func _pause_hard_cap(pause_max: float) -> float:
+	return Wander.pause_hard_cap(pause_max, tune_wander_turn_speed, tune_wander_accel)
 
 
 ## Pauza: `count` pohledů střídavě do stran od směru těla (pravidlo 17). `resume` = po pauze
@@ -719,7 +736,7 @@ func _begin_leg() -> bool:
 			"positions": _poi_pos, "types": _poi_type, "path_lengths": lengths, "blocked": blocked,
 			"zombie_pos": global_position, "home": _home, "memory": _memory, "now": _clock,
 			"prev_poi": _prev_poi, "last_backtrack": _last_backtrack,
-			"bias_active": _bias_left > 0.0, "bias_toward": _bias_pos,
+			"bias_active": _bias_left > 0.0, "bias_toward": _bias_pos, "recent": _recent,
 		}, _wander_params(), _rng)
 		idx = leg["index"]
 		backtrack = leg["backtrack"]
@@ -821,6 +838,7 @@ func _tick_wander_stats(delta: float, target: Node3D) -> void:
 ## Vynuluje procházení (nový život zombie po proměně souseda). Body zájmu zůstávají.
 func _reset_wander() -> void:
 	_memory.clear()
+	_recent.clear()
 	_cur_poi = -1
 	_prev_poi = -1
 	_last_backtrack = false
@@ -947,6 +965,8 @@ func _arrived() -> bool:
 
 
 func _apply_color() -> void:
+	if _material == null:
+		return  # mimo scénu (testy)
 	_material.albedo_color = Brain.STATE_COLORS[state]
 
 
@@ -991,7 +1011,7 @@ func activate(at: Vector3, yaw: float, rise_time: float) -> void:
 	global_position = at
 	facing_yaw = yaw
 	rotation.y = yaw
-	_home = at
+	_home = Wander.wander_home(at, fixed_wander_home, wander_home)
 	_reset_brain()
 	active = true
 	visible = true

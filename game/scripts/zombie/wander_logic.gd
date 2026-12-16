@@ -27,9 +27,16 @@ const TURN_IN_PLACE_DEG: float = 60.0
 ## Pauza smí přetáhnout plánovaný konec, aby dokončila pohled, nejvýš o tolik s nad
 ## `tune_wander_pause_max` (pravidlo 19: souvislé stání ≤ max + 2 s).
 const PAUSE_OVERRUN: float = 0.5
-## Nejhorší otočení na místě po pauze (180° při nejnižší `tune_wander_turn_speed` 2,5 rad/s je 1,26 s,
-## plus rozjezd). Spolu s PAUSE_OVERRUN se musí vejít do 2 s rezervy pravidla 19.
-const TURN_IN_PLACE_WORST: float = 1.4
+## Pravidlo 19: souvislé stání smí být nejvýš `pause_max` + tolik s.
+const STAND_RESERVE: float = 2.0
+## Pod touto rychlostí (m/s) zombie „stojí“ (statistika stání, kritérium 2).
+const STAND_SPEED: float = 0.2
+## Rezerva na snímkování a zaokrouhlení otáčení (s).
+const STAND_MARGIN: float = 0.1
+## Kritérium 4 (BUG-12): v libovolných REPEAT_WINDOW po sobě jdoucích úsecích nejvýš REPEAT_MAX
+## návštěv téhož POI. Zombie si proto pamatuje cíle posledních REPEAT_WINDOW - 1 úseků.
+const REPEAT_WINDOW: int = 6
+const REPEAT_MAX: int = 2
 ## Pokusů o náhradní cíl s dostatečnou délkou úseku (pravidlo 9).
 const FALLBACK_TRIES: int = 12
 
@@ -125,7 +132,8 @@ static func in_direction(from: Vector3, poi: Vector3, toward: Vector3, half_angl
 
 ## Výběr dalšího úseku (pravidla 2-7, 23). Vrací {"index": int (-1 = žádný kandidát), "backtrack": bool}.
 ## `ctx`: positions (Array[Vector3]), types (Array[String]), path_lengths (Array[float], < 0 = nedosažitelný),
-## blocked (Array[bool]), zombie_pos, home, memory, now, prev_poi, last_backtrack, bias_active, bias_toward.
+## blocked (Array[bool]), zombie_pos, home, memory, now, prev_poi, last_backtrack, bias_active, bias_toward,
+## volitelně recent (Array[int], cíle posledních úseků, viz `recent_after_visit`).
 ## `params`: leg_min, leg_max, wander_radius, arrive_distance, gate_bonus, memory_decay, memory_floor,
 ## backtrack_chance, noise_bias.
 static func choose_leg(ctx: Dictionary, params: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
@@ -144,6 +152,15 @@ static func choose_leg(ctx: Dictionary, params: Dictionary, rng: RandomNumberGen
 			candidates.append(i)
 	if candidates.is_empty():
 		return {"index": -1, "backtrack": false}
+	# Kritérium 4: bez třetí návštěvy v okně 6 úseků; když by nezbyl nikdo, pravidlo se vynechá.
+	var recent: Array[int] = []
+	recent.assign(ctx.get("recent", []))
+	var fresh: Array[int] = []
+	for i in candidates:
+		if recent.count(i) < REPEAT_MAX:
+			fresh.append(i)
+	if not fresh.is_empty():
+		candidates = fresh
 	# Návrat (pravidlo 7): na předchozí POI, novost se ignoruje, ne dvakrát po sobě.
 	var prev: int = ctx["prev_poi"]
 	if not bool(ctx["last_backtrack"]) and prev in candidates \
@@ -160,6 +177,15 @@ static func choose_leg(ctx: Dictionary, params: Dictionary, rng: RandomNumberGen
 	if picked < 0:
 		return {"index": -1, "backtrack": false}
 	return {"index": candidates[picked], "backtrack": false}
+
+
+## Cíle posledních REPEAT_WINDOW - 1 úseků po návštěvě `poi` (kritérium 4).
+static func recent_after_visit(recent: Array[int], poi: int) -> Array[int]:
+	var out: Array[int] = recent.duplicate()
+	out.append(poi)
+	while out.size() > REPEAT_WINDOW - 1:
+		out.pop_front()
+	return out
 
 
 ## Rychlost úseku (pravidlo 11): base × (1 + náhoda z ±variation), losuje se na začátku úseku.
@@ -220,12 +246,32 @@ static func head_target(body_yaw: float, look_yaw: float, head_max: float) -> fl
 	return clampf(angle_difference(body_yaw, look_yaw), -head_max, head_max)
 
 
+## Domov procházení po startu nebo aktivaci (BUG-8): pevný domov úrovně (střed arény, později zóna
+## města), jinak místo, kde zombie začíná.
+static func wander_home(start: Vector3, fixed: bool, fixed_home: Vector3) -> Vector3:
+	return fixed_home if fixed else start
+
+
 ## Je pauza u cíle hotová (pravidla 16, 17, 19)? Po plánovaném čase skončí, až dokončí rozběhnutý
-## pohled; nejpozději v `pause_max` + PAUSE_OVERRUN s.
-static func pause_done(elapsed: float, planned: float, look_in_progress: bool, pause_max: float) -> bool:
-	if elapsed >= pause_max + PAUSE_OVERRUN:
+## pohled; nejpozději v `hard_cap` s (viz `pause_hard_cap`).
+static func pause_done(elapsed: float, planned: float, look_in_progress: bool, hard_cap: float) -> bool:
+	if elapsed >= hard_cap:
 		return true
 	return elapsed >= planned and not look_in_progress
+
+
+## Nejhorší stání, které po pauze ještě přijde (BUG-11): otočení na místě ze 180° pod práh
+## TURN_IN_PLACE_DEG rychlostí `turn_speed` (rad/s) a rozjezd nad STAND_SPEED se zrychlením `accel`.
+static func stand_overhead(turn_speed: float, accel: float) -> float:
+	var turn := (PI - deg_to_rad(TURN_IN_PLACE_DEG)) / maxf(turn_speed, 0.01)
+	return turn + STAND_SPEED / maxf(accel, 0.01) + STAND_MARGIN
+
+
+## Tvrdý strop pauzy (pravidlo 19): nejvýš `pause_max` + PAUSE_OVERRUN a tak, aby pauza i s otočením
+## a rozjezdem nepřesáhla `pause_max` + STAND_RESERVE. Při pomalém otáčení se pauza zkrátí.
+static func pause_hard_cap(pause_max: float, turn_speed: float, accel: float) -> float:
+	var budget := pause_max + STAND_RESERVE - stand_overhead(turn_speed, accel)
+	return maxf(minf(pause_max + PAUSE_OVERRUN, budget), 0.0)
 
 
 ## Vodorovná délka cesty po navmesh (pravidlo 2); prázdná cesta = -1 (nedosažitelný cíl).

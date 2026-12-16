@@ -134,6 +134,24 @@ func test_choose_leg_backtracks_but_never_twice_in_a_row() -> void:
 	assert_true(not bool(no_back["backtrack"]) and int(no_back["index"]) != 2, "zablokovaný předchozí POI se nevrací")
 
 
+## BUG-12 (kritérium 4): žádný POI třikrát v 6 po sobě jdoucích úsecích, ani návratem.
+func test_choose_leg_never_makes_third_visit_in_six_legs() -> void:
+	var rng := _rng()
+	var recent: Array[int] = [2, 0, 2, 1, 3]
+	var always := _leg_params({"backtrack_chance": 1.0})
+	for i in 300:
+		var leg := Wander.choose_leg(_ctx({"prev_poi": 2, "recent": recent}), always, rng)
+		assert_true(int(leg["index"]) != 2, "třetí návštěva v okně")
+	# Jen 2 (a ne 3) navštívené v okně: návrat smí.
+	var ok_recent: Array[int] = [2, 0, 1, 3, 1]
+	assert_eq(int(Wander.choose_leg(_ctx({"prev_poi": 2, "recent": ok_recent}), always, rng)["index"]), 2)
+	# Když pravidlo vyřadí všechny kandidáty, rozhodne se bez něj (zombie nesmí zůstat stát).
+	var only_three: Array[float] = [-1.0, -1.0, -1.0, 10.0]
+	var three_twice: Array[int] = [3, 0, 3, 1, 2]
+	assert_eq(int(Wander.choose_leg(_ctx({"path_lengths": only_three, "recent": three_twice}), _leg_params(), rng)["index"]), 3)
+	assert_eq(Wander.recent_after_visit(recent, 4), [0, 2, 1, 3, 4] as Array[int], "pamatuje posledních 5 úseků")
+
+
 func test_choose_leg_returns_minus_one_without_candidates() -> void:
 	var lengths: Array[float] = [-1.0, 3.0, 30.0, -1.0]
 	var leg := Wander.choose_leg(_ctx({"path_lengths": lengths}), _leg_params(), _rng())
@@ -181,6 +199,20 @@ func test_default_wander_max_speed_keeps_speed_order() -> void:
 	assert_almost_eq(zombie.tune_wander_radius, 20.0, 0.0001, "nový výchozí dosah domova")
 	zombie.free()
 	player.free()
+
+
+## BUG-9: vyrušení čekající na další snímek se při odchodu z WANDER zahodí, ať se po návratu
+## (SEARCH → WANDER) neotočí ke starému hluku.
+func test_leaving_wander_drops_pending_glance() -> void:
+	var zombie := preload("res://scenes/zombie/zombie.gd").new()
+	zombie.state = Brain.State.WANDER
+	zombie._glance_requested = true
+	zombie._bias_left = 20.0
+	zombie._enter_state(Brain.State.SEARCH, Brain.State.WANDER, null)
+	assert_eq(zombie.state, Brain.State.SEARCH)
+	assert_true(not zombie._glance_requested, "čekající vyrušení zahozeno")
+	assert_almost_eq(zombie._bias_left, 0.0, 0.0001, "zvýhodnění směru ke starému hluku končí")
+	zombie.free()
 
 
 func test_look_sequence_alternates_sides_within_angle() -> void:
@@ -247,12 +279,27 @@ func test_head_target_leads_body_within_limit() -> void:
 		"přes ±180° nejkratší cestou")
 
 
-func test_pause_never_exceeds_max_plus_overrun() -> void:
-	assert_true(not Wander.pause_done(1.0, 2.0, false, 3.0), "plánovaný čas neuplynul")
-	assert_true(Wander.pause_done(2.0, 2.0, false, 3.0), "uplynul a žádný pohled neběží")
-	assert_true(not Wander.pause_done(2.5, 2.0, true, 3.0), "dokončí rozběhnutý pohled")
-	assert_true(Wander.pause_done(3.0 + Wander.PAUSE_OVERRUN, 2.0, true, 3.0), "tvrdý strop")
-	assert_true(Wander.PAUSE_OVERRUN + Wander.TURN_IN_PLACE_WORST <= 2.0, "rezerva pravidla 19 (max + 2 s)")
+func test_pause_ends_at_planned_time_or_hard_cap() -> void:
+	assert_true(not Wander.pause_done(1.0, 2.0, false, 3.5), "plánovaný čas neuplynul")
+	assert_true(Wander.pause_done(2.0, 2.0, false, 3.5), "uplynul a žádný pohled neběží")
+	assert_true(not Wander.pause_done(2.5, 2.0, true, 3.5), "dokončí rozběhnutý pohled")
+	assert_true(Wander.pause_done(3.5, 2.0, true, 3.5), "tvrdý strop")
+
+
+## BUG-11, pravidlo 19: pauza + otočení na místě + rozjezd nad práh stání se vejde do
+## `pause_max` + 2 s v celém rozsahu `tune_wander_turn_speed` (1-6) a `tune_wander_accel` (0,5-6).
+func test_pause_cap_keeps_rule_19_for_whole_turn_and_accel_range() -> void:
+	for pause_max: float in [1.0, 3.0, 4.5, 6.0]:
+		for turn: float in [1.0, 1.5, 2.5, 6.0]:
+			for accel: float in [0.5, 2.0, 6.0]:
+				var cap := Wander.pause_hard_cap(pause_max, turn, accel)
+				var total := cap + Wander.stand_overhead(turn, accel)
+				assert_true(total <= pause_max + 2.0 + 0.0001,
+					"max %.1f, otáčení %.1f, zrychlení %.1f: %.2f s" % [pause_max, turn, accel, total])
+				assert_true(cap <= pause_max + Wander.PAUSE_OVERRUN + 0.0001, "nad max jen o dokončení pohledu")
+	# Otočení o 180° na 60° rychlostí 1 rad/s trvá ~2,1 s, pauza se proto zkrátí pod pause_max.
+	assert_true(Wander.pause_hard_cap(3.0, 1.0, 2.0) < 3.0, "pomalé otáčení zkrátí pauzu")
+	assert_almost_eq(Wander.pause_hard_cap(3.0, 2.5, 2.0), 3.0 + Wander.PAUSE_OVERRUN, 0.0001, "výchozí hodnoty")
 
 
 ## Cesta do L: 4 m na +X, pak 3 m na +Z.
@@ -327,10 +374,70 @@ func test_octant_and_sector_for_stats() -> void:
 	assert_eq(Wander.sector(Vector3(99, 0, -99), 15.0), 2, "mimo arénu se ořízne")
 
 
-## Simulace procházení nad POI arény bez fyziky (spec sekce 8): délka cesty = přímá vzdálenost × 1,15
-## (zdi aproximuje), čas úseku = délka / průměrné tempo + průměrná pauza. Výchozí `tune_*` ze spec.
-## Vrací seznam úseků {"poi", "from", "to", "t_end"}.
-func _simulate(seed_value: int, duration: float, start: Vector3) -> Array[Dictionary]:
+## Délky cest mezi POI arény (index 0..n-1) a z bodu `start` (index n) po mřížce 0,25 m kolem zdí
+## nafouknutých o poloměr navmesh agenta 0,5 m (AStarGrid2D, náhrada navmesh, která v testech bez
+## snímků nejde napéct).
+func _arena_path_lengths(points: Array[Vector3]) -> Array:
+	var arena := preload("res://scenes/level/zombie_arena.gd")
+	var cell := 0.25
+	var half: float = arena.HALF
+	var cells := int(2.0 * half / cell)
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(0, 0, cells + 1, cells + 1)
+	grid.cell_size = Vector2(cell, cell)
+	grid.offset = Vector2(-half, -half)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
+	for gx in cells + 1:
+		for gz in cells + 1:
+			var x := -half + gx * cell
+			var z := -half + gz * cell
+			for w: Array in arena.WALLS:
+				if absf(x - float(w[0])) < float(w[2]) * 0.5 + 0.5 and absf(z - float(w[1])) < float(w[3]) * 0.5 + 0.5:
+					grid.set_point_solid(Vector2i(gx, gz))
+					break
+	var ids: Array[Vector2i] = []
+	for p in points:
+		ids.append(Vector2i(roundi((p.x + half) / cell), roundi((p.z + half) / cell)))
+	var table: Array = []
+	for a in ids.size():
+		var row: Array[float] = []
+		for b in ids.size():
+			var path := grid.get_point_path(ids[a], ids[b])
+			var length := 0.0
+			for k in range(1, path.size()):
+				length += path[k - 1].distance_to(path[k])
+			row.append(length if not path.is_empty() else -1.0)
+		table.append(row)
+	return table
+
+
+## Výchozí nastavení zombie a místo aktivace z reálné arény (zombie_arena.tscn): soused stojí na místě
+## proměny a předá ho do `activate()`, domov procházení určí zombie (BUG-8).
+func _arena_setup() -> Dictionary:
+	var scene: Node = load("res://scenes/level/zombie_arena.tscn").instantiate()
+	var zombie := scene.get_node("Zombie")
+	var at: Vector3 = (scene.get_node("Neighbour") as Node3D).position
+	var setup := {
+		"start": Vector3(at.x, 0.0, at.z),
+		"home": Wander.wander_home(Vector3(at.x, 0.0, at.z), zombie.fixed_wander_home, zombie.wander_home),
+		"pause_chance": zombie.tune_pause_chance, "pause_min": zombie.tune_wander_pause_min,
+		"pause_max": zombie.tune_wander_pause_max, "speed": zombie.tune_wander_speed,
+		"pace": zombie.tune_pace_variation, "params": {
+			"leg_min": zombie.tune_leg_min, "leg_max": zombie.tune_leg_max,
+			"wander_radius": zombie.tune_wander_radius, "arrive_distance": zombie.tune_arrive_distance,
+			"gate_bonus": zombie.tune_poi_gate_bonus, "memory_decay": zombie.tune_memory_decay,
+			"memory_floor": zombie.tune_memory_floor, "backtrack_chance": zombie.tune_backtrack_chance,
+			"noise_bias": zombie.tune_noise_bias,
+		},
+	}
+	scene.free()
+	return setup
+
+
+## Simulace procházení nad POI arény bez fyziky (spec sekce 8): délky cest po mřížce kolem zdí, čas úseku
+## = délka / tempo + pauza podle výchozích `tune_*` zombie. Vrací seznam úseků {"poi", "from", "to", "t_end"}.
+func _simulate(seed_value: int, duration: float, setup: Dictionary, table: Array) -> Array[Dictionary]:
 	var arena := preload("res://scenes/level/zombie_arena.gd")
 	var positions: Array[Vector3] = []
 	var types: Array[String] = []
@@ -339,10 +446,12 @@ func _simulate(seed_value: int, duration: float, start: Vector3) -> Array[Dictio
 		positions.append(Vector3(poi[0], 0.0, poi[1]))
 		types.append(String(poi[2]))
 		blocked.append(false)
-	var params := _leg_params()
+	var params: Dictionary = setup["params"]
 	var rng := _rng(seed_value)
 	var memory: Array[Dictionary] = []
-	var pos := start
+	var recent: Array[int] = []
+	var pos: Vector3 = setup["start"]
+	var at := positions.size()  # řádek tabulky: start
 	var now := 0.0
 	var prev := -1
 	var cur := -1
@@ -350,28 +459,29 @@ func _simulate(seed_value: int, duration: float, start: Vector3) -> Array[Dictio
 	var legs: Array[Dictionary] = []
 	while now < duration:
 		var lengths: Array[float] = []
-		for p in positions:
-			lengths.append(Wander.flat_distance(pos, p) * 1.15)
+		lengths.assign(table[at].slice(0, positions.size()))
 		var ctx := {
 			"positions": positions, "types": types, "path_lengths": lengths, "blocked": blocked,
-			"zombie_pos": pos, "home": start, "memory": memory, "now": now,
+			"zombie_pos": pos, "home": setup["home"], "memory": memory, "now": now,
 			"prev_poi": prev, "last_backtrack": last_back, "bias_active": false, "bias_toward": Vector3.ZERO,
+			"recent": recent,
 		}
 		var leg := Wander.choose_leg(ctx, params, rng)
 		var idx: int = leg["index"]
 		assert_true(idx >= 0, "v aréně se vždy najde kandidát")
 		if idx < 0:
 			break
-		var speed := Wander.leg_speed(1.0, 0.3, rng)
-		now += lengths[idx] / speed
-		if rng.randf() < 0.75:
-			now += rng.randf_range(1.0, 3.0) + 0.5
+		now += lengths[idx] / Wander.leg_speed(setup["speed"], setup["pace"], rng)
+		if rng.randf() < float(setup["pause_chance"]):
+			now += rng.randf_range(setup["pause_min"], setup["pause_max"]) + 0.5
 		legs.append({"poi": idx, "from": pos, "to": positions[idx], "t_end": now})
 		memory = Wander.memory_visit(memory, idx, now)
+		recent = Wander.recent_after_visit(recent, idx)
 		prev = cur
 		cur = idx
 		last_back = bool(leg["backtrack"])
 		pos = positions[idx]
+		at = idx
 	return legs
 
 
@@ -390,7 +500,16 @@ func _sectors(legs: Array[Dictionary], until: float) -> Dictionary:
 
 
 func test_simulated_wander_covers_arena_and_varies_directions() -> void:
-	var start := Vector3(0, 0, -11)  # start zombie v zombie_arena.tscn
+	var arena := preload("res://scenes/level/zombie_arena.gd")
+	var setup := _arena_setup()
+	var points: Array[Vector3] = []
+	for poi: Array in arena.POIS:
+		points.append(Vector3(poi[0], 0.0, poi[1]))
+	points.append(setup["start"])
+	var table := _arena_path_lengths(points)
+	for row: Array in table:
+		for length: float in row:
+			assert_true(length >= 0.0, "každý POI je z místa proměny dosažitelný")
 	var seeds := 20
 	var ok_2min := 0
 	var ok_5min := 0
@@ -399,7 +518,7 @@ func test_simulated_wander_covers_arena_and_varies_directions() -> void:
 	var windows := 0
 	var bad_windows := 0
 	for s in seeds:
-		var legs := _simulate(1000 + s, 300.0, start)
+		var legs := _simulate(1000 + s, 300.0, setup, table)
 		if _sectors(legs, 120.0).size() >= 4:
 			ok_2min += 1
 		if _sectors(legs, 300.0).size() >= 7:
@@ -435,4 +554,4 @@ func test_simulated_wander_covers_arena_and_varies_directions() -> void:
 	assert_true(ok_5min >= seeds * 0.9, "kritérium 1 (5 min): %d/%d" % [ok_5min, seeds])
 	assert_true(ok_room >= seeds * 0.9, "místnost i průchod za 5 min: %d/%d" % [ok_room, seeds])
 	assert_true(ok_octants >= seeds * 0.8, "kritérium 4 (oktanty): %d/%d" % [ok_octants, seeds])
-	assert_true(float(bad_windows) / windows <= 0.05, "kritérium 4 (<=2 návštěvy v 6 úsecích): %d/%d" % [bad_windows, windows])
+	assert_eq(bad_windows, 0, "kritérium 4 (<=2 návštěvy v 6 úsecích): %d/%d" % [bad_windows, windows])
