@@ -117,6 +117,8 @@ const LOOK_AROUND_FACTOR: float = 0.2
 @export_range(40.0, 250.0, 5.0) var tune_health: float = 100.0
 ## Jak dlouho po konci zapotácení zombie další zásah nezastaví (s).
 @export_range(0.0, 2.0, 0.05) var tune_stagger_immunity: float = 0.8
+## Obrana kolo 2 (pravidlo 64): jak dlouho zasažená zombie svítí bíle, s.
+@export_range(0.0, 0.2, 0.01) var tune_hit_flash_time: float = 0.08
 
 var state: Brain.State = Brain.State.WANDER
 ## Poslední známá pozice hráče (viděná nebo slyšená) a zda nějaká je.
@@ -180,6 +182,9 @@ var _lunge_left: float = 0.0
 var _dead_overlay: StandardMaterial3D
 ## Hit-stop (obrana kolo 2, pravidlo 63): zbývající zastavení po zásahu, s.
 var _freeze_left: float = 0.0
+## Záblesk zásahu (pravidlo 64): zbývající čas a bílý materiál přes model i kapsli.
+var _flash_left: float = 0.0
+var _flash_overlay: StandardMaterial3D
 
 ## Natočení hlavy vůči tělu (rad); směr pohledu = `view_yaw()` (pravidlo 18).
 var head_yaw: float = 0.0
@@ -261,6 +266,15 @@ func _ready() -> void:
 	health = tune_health
 	if not start_active:
 		deactivate()
+
+
+## Záblesk běží ve vykreslovacím snímku, ať doběhne i během hit-stopu a po smrti.
+func _process(delta: float) -> void:
+	if _flash_left <= 0.0:
+		return
+	_flash_left = maxf(_flash_left - delta, 0.0)
+	if _flash_left <= 0.0:
+		_set_flash(false)
 
 
 func _physics_process(delta: float) -> void:
@@ -1181,6 +1195,9 @@ func _reset_brain() -> void:
 	_lunge_left = 0.0
 	_freeze_left = 0.0
 	_set_anim_paused(false)
+	if _flash_left > 0.0:
+		_flash_left = 0.0
+		_set_flash(false)
 	_reset_wander()
 	_start_wander_pause()
 
@@ -1203,7 +1220,9 @@ func take_hit(hit: HitInfo) -> float:
 		hit.killed = true
 		Events.zombie_hit.emit(self, attacker, hit)
 		_die(attacker)
+		flash_hit()
 		return 0.0
+	flash_hit()
 	freeze(hit.hitstop)
 	var new_stagger := 0.0
 	if r["staggered"]:
@@ -1233,6 +1252,33 @@ func freeze(duration: float) -> void:
 
 func is_frozen() -> bool:
 	return _freeze_left > 0.0
+
+
+## Záblesk zásahu (pravidlo 64): model i kapsle na `tune_hit_flash_time` s zbělají.
+func flash_hit() -> void:
+	if tune_hit_flash_time <= 0.0 or _visual == null:
+		return
+	_flash_left = tune_hit_flash_time
+	_set_flash(true)
+
+
+func is_flashing() -> bool:
+	return _flash_left > 0.0
+
+
+## Bílý `material_overlay` na všechno pod `Visual`; po záblesku se vrátí vzhled živé / mrtvé.
+func _set_flash(on: bool) -> void:
+	if on and _flash_overlay == null:
+		_flash_overlay = StandardMaterial3D.new()
+		_flash_overlay.albedo_color = Color(1.0, 1.0, 1.0, 0.9)
+		_flash_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_flash_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for node in _visual.find_children("*", "GeometryInstance3D", true, false):
+		var g := node as GeometryInstance3D
+		if on:
+			g.material_overlay = _flash_overlay
+		else:
+			g.material_overlay = _dead_overlay if dead and g != _body else null
 
 
 func _set_anim_paused(on: bool) -> void:
