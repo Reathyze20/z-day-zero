@@ -31,6 +31,8 @@ var outcome: Brain.Outcome = Brain.Outcome.RUNNING
 var _neighbour: NeighbourScript
 var _bitten: bool = false
 var _turned: bool = false
+## Zombie ze souseda dovstávala (`risen`); do té doby může pokus skončit jen chycením (BUG-13).
+var _risen: bool = false
 var _caught: bool = false
 var _was_chase: bool = false
 var _since_turn: float = 0.0
@@ -75,11 +77,9 @@ func _physics_process(delta: float) -> void:
 			all_calm = false
 	if _turned:
 		_since_turn += delta
-	# Před proměnou končí pokus jen chycením (kousač po vyrušení); ESCAPED a UNNOTICED
-	# se hodnotí až po proměně, kdy je na aréně i zombie ze souseda.
-	if not _turned and not _caught:
-		return
-	var result := Brain.evaluate_attempt(_caught, _was_chase, _was_chase and all_calm,
+	# Před proměnou a během vstávání končí pokus jen chycením; ESCAPED a UNNOTICED se hodnotí
+	# až po vstání zombie ze souseda (BUG-13).
+	var result := Brain.evaluate_attempt(_caught, _turned and _risen, _was_chase, _was_chase and all_calm,
 		_since_turn if _turned else -INF, _neighbour.tune_unnoticed_timeout)
 	if result != Brain.Outcome.RUNNING:
 		_finish(result)
@@ -164,6 +164,7 @@ func _begin_attempt() -> void:
 	outcome = Brain.Outcome.RUNNING
 	_bitten = false
 	_turned = false
+	_risen = false
 	_caught = false
 	_was_chase = false
 	_since_turn = 0.0
@@ -206,9 +207,15 @@ func _on_state_changed(neighbour: Node3D, _old_state: int, new_state: int) -> vo
 			FLED_THRESHOLD)
 
 
-func _on_turned(neighbour: Node3D, _zombie: Node3D) -> void:
+func _on_turned(neighbour: Node3D, zombie: Node3D) -> void:
 	if neighbour != _neighbour or outcome != Brain.Outcome.RUNNING:
 		return
+	var z := zombie as ZombieScript
+	if z != null:
+		if not z.risen.is_connected(_on_zombie_risen):
+			z.risen.connect(_on_zombie_risen)
+		# Bez vstávání (`tune_rise_time` 0) zombie vstala už při aktivaci.
+		_risen = z.rise_time_left() <= 0.0
 	var v := _player_view()
 	current["dist_turn"] = v["dist"]
 	current["watched_turn"] = Brain.watched(v["dist"], v["wall"], v["in_view"], _neighbour.tune_watch_radius)
@@ -219,6 +226,11 @@ func _on_turned(neighbour: Node3D, _zombie: Node3D) -> void:
 func _on_player_grabbed(_player: Node3D, zombie: Node3D) -> void:
 	if _bitten and _neighbour != null and (zombie == _neighbour.zombie or zombie == _neighbour.biter):
 		_caught = true
+
+
+func _on_zombie_risen(_zombie: Node3D) -> void:
+	if _turned:
+		_risen = true
 
 
 func _on_biter_disturbed(biter: Node3D, cause: int) -> void:

@@ -171,13 +171,16 @@ static func rise_reaction(player_dist: float, wall_between: bool, aware_radius: 
 
 
 ## Výsledek pokusu po kousnutí (pravidlo 16). `caught` = chycení kteroukoli zombií,
+## `settled` = zombie ze souseda už dovstávala (před proměnou a během vstávání false),
 ## `any_chase_seen` = některá zombie byla aspoň jednou v CHASE, `all_calm_after_chase` =
-## všechny aktivní zombie jsou po CHASE zpátky ve WANDER. `time_since_turn` = s od proměny
-## (před proměnou záporné nebo -INF). Přednost: CAUGHT, ESCAPED (jen po CHASE), UNNOTICED.
-static func evaluate_attempt(caught: bool, any_chase_seen: bool, all_calm_after_chase: bool,
-		time_since_turn: float, timeout: float) -> Outcome:
+## všechny aktivní zombie jsou po CHASE zpátky ve WANDER. `time_since_turn` = s od proměny.
+## Přednost: CAUGHT (kdykoli), pak až po vstání ESCAPED (jen po CHASE) a UNNOTICED (BUG-13).
+static func evaluate_attempt(caught: bool, settled: bool, any_chase_seen: bool,
+		all_calm_after_chase: bool, time_since_turn: float, timeout: float) -> Outcome:
 	if caught:
 		return Outcome.CAUGHT
+	if not settled:
+		return Outcome.RUNNING
 	if any_chase_seen:
 		return Outcome.ESCAPED if all_calm_after_chase else Outcome.RUNNING
 	if time_since_turn >= timeout:

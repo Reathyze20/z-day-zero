@@ -181,21 +181,32 @@ func test_rise_reaction_wander_when_far() -> void:
 
 
 func test_evaluate_attempt() -> void:
-	# Argumenty: chycen kteroukoli zombií, některá byla v CHASE, všechny aktivní zpět ve WANDER,
-	# od proměny, timeout.
-	assert_eq(Brain.evaluate_attempt(false, false, false, 3.0, 45.0), Brain.Outcome.RUNNING, "běží")
-	assert_eq(Brain.evaluate_attempt(true, true, true, 3.0, 45.0), Brain.Outcome.CAUGHT, "chycení má přednost")
-	assert_eq(Brain.evaluate_attempt(true, false, false, 50.0, 45.0), Brain.Outcome.CAUGHT)
-	assert_eq(Brain.evaluate_attempt(false, true, true, 20.0, 45.0), Brain.Outcome.ESCAPED)
-	assert_eq(Brain.evaluate_attempt(false, true, false, 60.0, 45.0), Brain.Outcome.RUNNING,
+	# Argumenty: chycen kteroukoli zombií, zombie z proměny dovstávala, některá byla v CHASE,
+	# všechny aktivní zpět ve WANDER, od proměny, timeout.
+	assert_eq(Brain.evaluate_attempt(false, true, false, false, 3.0, 45.0), Brain.Outcome.RUNNING, "běží")
+	assert_eq(Brain.evaluate_attempt(true, true, true, true, 3.0, 45.0), Brain.Outcome.CAUGHT, "chycení má přednost")
+	assert_eq(Brain.evaluate_attempt(true, true, false, false, 50.0, 45.0), Brain.Outcome.CAUGHT)
+	assert_eq(Brain.evaluate_attempt(false, true, true, true, 20.0, 45.0), Brain.Outcome.ESCAPED)
+	assert_eq(Brain.evaluate_attempt(false, true, true, false, 60.0, 45.0), Brain.Outcome.RUNNING,
 		"některá zombie ještě honí i po timeoutu")
-	assert_eq(Brain.evaluate_attempt(false, false, true, 10.0, 45.0), Brain.Outcome.RUNNING,
+	assert_eq(Brain.evaluate_attempt(false, true, false, true, 10.0, 45.0), Brain.Outcome.RUNNING,
 		"ESCAPED jen po CHASE")
-	assert_eq(Brain.evaluate_attempt(false, false, false, 45.0, 45.0), Brain.Outcome.UNNOTICED)
-	assert_eq(Brain.evaluate_attempt(false, false, false, 44.9, 45.0), Brain.Outcome.RUNNING)
-	# CHASE kousače před proměnou: timeout bez proměny (INF) nikdy neskončí UNNOTICED.
-	assert_eq(Brain.evaluate_attempt(false, true, true, -INF, 45.0), Brain.Outcome.ESCAPED,
-		"vyrušený kousač ztratil stopu ještě před proměnou")
+	assert_eq(Brain.evaluate_attempt(false, true, false, false, 45.0, 45.0), Brain.Outcome.UNNOTICED)
+	assert_eq(Brain.evaluate_attempt(false, true, false, false, 44.9, 45.0), Brain.Outcome.RUNNING)
+
+
+## BUG-13: dokud zombie ze souseda nedovstává, pokus může skončit jen chycením.
+func test_evaluate_attempt_waits_for_rise() -> void:
+	assert_eq(Brain.evaluate_attempt(false, false, true, true, 0.0, 45.0), Brain.Outcome.RUNNING,
+		"vyrušený kousač je klidný, ale zombie ze souseda teprve vstává")
+	assert_eq(Brain.evaluate_attempt(false, false, true, true, -INF, 45.0), Brain.Outcome.RUNNING,
+		"před proměnou ESCAPED nikdy")
+	assert_eq(Brain.evaluate_attempt(false, false, false, false, 60.0, 45.0), Brain.Outcome.RUNNING,
+		"UNNOTICED až po vstání")
+	assert_eq(Brain.evaluate_attempt(true, false, true, true, 0.0, 45.0), Brain.Outcome.CAUGHT,
+		"chycení platí i během vstávání")
+	assert_eq(Brain.evaluate_attempt(true, false, false, false, -INF, 45.0), Brain.Outcome.CAUGHT,
+		"chycení kousačem před proměnou")
 	assert_eq(Brain.Outcome.size(), 4)
 
 
