@@ -9,6 +9,7 @@ const Logic := preload("res://scripts/player/melee_logic.gd")
 const Stamina := preload("res://scripts/player/stamina.gd")
 const PickupItem := preload("res://scenes/items/pickup_item.gd")
 const MeleeDebug := preload("res://scenes/player/melee_debug.gd")
+const ReachArc := preload("res://scenes/player/reach_arc.gd")
 
 enum Action { NONE, SWING, PICKUP }
 
@@ -60,6 +61,8 @@ const SHOVE_PUSH: float = 0.45
 @export_range(0.0, 1.5, 0.05) var tune_pickup_time: float = 0.4
 ## Kolo 2 (pravidlo 37): rána zasáhne i kousek za dosahem předmětu, m.
 @export_range(0.0, 0.4, 0.01) var tune_reach_tolerance: float = 0.2
+## Kolo 2 (pravidlo 38): jak dlouho výseč dosahu po zásahu bliká bíle, s.
+@export_range(0.05, 0.3, 0.01) var tune_ring_flash_time: float = 0.12
 
 
 ## Konstanty vzorců pro `WeaponStats` (klíče = jména `tune_*` bez prefixu).
@@ -83,6 +86,7 @@ var _player: Player
 var _pivot: Node3D
 var _hand: Node3D
 var _fist: MeshInstance3D
+var _reach_arc: ReachArc
 var _action: Action = Action.NONE
 var _t: float = 0.0
 var _profile: Dictionary = {}
@@ -110,6 +114,9 @@ func _ready() -> void:
 		set_process_unhandled_input(false)
 		return
 	_build_hand()
+	_reach_arc = ReachArc.new()
+	_reach_arc.name = "ReachArc"
+	add_child(_reach_arc)
 	if OS.is_debug_build():
 		var debug := MeleeDebug.new()
 		debug.name = "MeleeDebug"
@@ -178,6 +185,16 @@ func _physics_process(delta: float) -> void:
 			drop(p)
 	_clear_presses()
 	_set_candidate(_find_candidate() if _action == Action.NONE else null)
+
+
+## Výseč dosahu (pravidlo 38) se kreslí každý snímek, ať plynule sleduje kurzor.
+func _process(delta: float) -> void:
+	if _reach_arc == null:
+		return
+	var on := held != null
+	var yaw := _locked_yaw if _action == Action.SWING else _player.aim_yaw()
+	var reach := float(current_stats()["reach"]) if on else 0.0
+	_reach_arc.show_arc(on, _player.global_position, yaw, reach, tune_hit_arc, delta)
 
 
 func is_swinging() -> bool:
@@ -268,6 +285,7 @@ func _resolve_hit(p: Dictionary) -> void:
 		Events.melee_swing.emit(_player, held, null, false, 0.0)
 		return
 	var target := zombies[idx]
+	_reach_arc.flash(tune_ring_flash_time)
 	var unaware: bool = target.call("is_unaware")
 	var damage := Logic.hit_damage(float(_profile["damage"]), unaware, tune_unaware_damage)
 	var dir := target.global_position - origin

@@ -162,3 +162,15 @@ func test_resolve_hit_health_stagger_and_death() -> void:
 	r = Melee.resolve_hit(30.0, 0.0, 0.0, 0.0, 0.6)
 	assert_almost_eq(r["health"], 30.0, 0.0001, "odstrčení nezraňuje")
 	assert_true(r["staggered"] and not r["killed"])
+
+
+## Kolo 2, pravidlo 38: výseč dosahu na zemi (trojúhelníky z hráče, yaw 0 = do -Z).
+func test_arc_fan_spans_reach_and_arc() -> void:
+	var v := Melee.arc_fan(1.5, 120.0, 12)
+	assert_eq(v.size(), 36, "3 vrcholy na segment")
+	assert_vec_almost_eq(v[0], Vector3.ZERO, 0.0001, "střed u hráče")
+	var half := deg_to_rad(60.0)
+	assert_vec_almost_eq(v[1], Vector3(sin(half), 0.0, -cos(half)) * 1.5, 0.0001, "kraj výseče")
+	assert_vec_almost_eq(v[v.size() - 1], Vector3(-sin(half), 0.0, -cos(half)) * 1.5, 0.0001, "druhý kraj")
+	for i in range(1, v.size(), 3):
+		assert_almost_eq(v[i].length(), 1.5, 0.0001, "vnější vrchol na dosahu")

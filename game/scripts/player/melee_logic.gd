@@ -163,5 +163,20 @@ static func is_unaware_state(state: int, rising: bool, dazed: bool, staggered: b
 	return state == Brain.State.WANDER or state == Brain.State.INVESTIGATE or state == Brain.State.SEARCH
 
 
+## Plochá výseč dosahu (kolo 2, pravidlo 38) jako seznam trojúhelníků v místních souřadnicích:
+## střed v počátku, poloměr `radius`, úhel `arc_deg` kolem yaw 0 (do -Z), `segments` dílků.
+static func arc_fan(radius: float, arc_deg: float, segments: int) -> PackedVector3Array:
+	var result := PackedVector3Array()
+	var half := deg_to_rad(arc_deg) * 0.5
+	var n := maxi(segments, 1)
+	for i in n:
+		var a0 := -half + 2.0 * half * float(i) / n
+		var a1 := -half + 2.0 * half * float(i + 1) / n
+		result.append(Vector3.ZERO)
+		result.append(Vector3(-sin(a0), 0.0, -cos(a0)) * radius)
+		result.append(Vector3(-sin(a1), 0.0, -cos(a1)) * radius)
+	return result
+
+
 static func _flat(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
