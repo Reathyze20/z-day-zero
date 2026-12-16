@@ -59,12 +59,62 @@ const ITEMS: Array = [
 	[12.0, -7.0, "crowbar"], [-2.0, -11.5, "hammer"],
 ]
 
+## P2 0.0.3d: pevné místo ladicí druhé zombie (F5, jen debug build), ověření „dvě = sebevražda“.
+const DEBUG_ZOMBIE_SPAWN := Vector3(8.0, 0.1, -11.0)
+const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
+
 var _region: NavigationRegion3D
 var _built: bool = false
+var _debug_zombie: Node3D
 
 
 func _ready() -> void:
 	build()
+	set_process_unhandled_input(OS.is_debug_build())
+
+
+## F5 = druhá zombie na `DEBUG_ZOMBIE_SPAWN` (opakovaně ji vrátí na místo), F4 ji odstraní.
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("debug_spawn_zombie"):
+		spawn_debug_zombie()
+	elif event.is_action_pressed("scenario_restart"):
+		remove_debug_zombie()
+
+
+## Druhá zombie převezme ladění (`tune_*` a domov) od první zombie ve scéně, sama v panelu
+## F1 není. Hned jde prověřit místo, kde stojí nejbližší hráč, ať se boj dvou dá zkusit hned.
+func spawn_debug_zombie() -> void:
+	remove_debug_zombie()
+	var zombie := ZombieScene.instantiate() as Node3D
+	zombie.name = "DebugZombie"
+	zombie.set("start_active", false)
+	var source := _first_zombie()
+	if source != null:
+		for prop in source.get_property_list():
+			var prop_name: String = prop["name"]
+			if prop_name.begins_with("tune_") or prop_name in ["fixed_wander_home", "wander_home"]:
+				zombie.set(prop_name, source.get(prop_name))
+	add_child(zombie)
+	zombie.remove_from_group("tunable")
+	zombie.call("activate", DEBUG_ZOMBIE_SPAWN, 0.0, 0.0)
+	var players := get_tree().get_nodes_in_group("player")
+	if not players.is_empty():
+		zombie.call("start_investigate", (players[0] as Node3D).global_position)
+	_debug_zombie = zombie
+
+
+func remove_debug_zombie() -> void:
+	if is_instance_valid(_debug_zombie):
+		remove_child(_debug_zombie)
+		_debug_zombie.queue_free()
+	_debug_zombie = null
+
+
+func _first_zombie() -> Node3D:
+	for node in get_tree().get_nodes_in_group("tunable"):
+		if node != _debug_zombie and node.scene_file_path == ZombieScene.resource_path:
+			return node as Node3D
+	return null
 
 
 ## Postaví geometrii a napeče navmesh (jednou; volá se z _ready, v testech ručně).

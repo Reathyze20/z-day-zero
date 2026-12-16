@@ -10,6 +10,7 @@ extends Node
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieBrain := preload("res://scripts/zombie/zombie_brain.gd")
 const NeighbourScript := preload("res://scenes/neighbour/neighbour.gd")
+const PlaytestNotes := preload("res://scripts/debug/playtest_notes.gd")
 
 ## O kolik metrů se hráč při křečích vzdálí, aby to bylo „utíkal předem“ (pravidlo 15).
 const FLED_THRESHOLD: float = 3.0
@@ -227,6 +228,19 @@ func _finish(result: Brain.Outcome) -> void:
 	print("[pokus %d] boj %s, údery %d, zásahy %d, předměty %s, rozbito %d, max hluk zásahu %s m" % [
 		attempt_index, current["fought"], current["swings"], current["hits"], current["items"],
 		current["broken"], _num(current["max_hit_noise"])])
+	if OS.is_debug_build():
+		_save_machine_line()
+
+
+## P2 0.0.3d: výsledek pokusu jako strojový řádek do F2 poznámek (export do docs/playtests/).
+func _save_machine_line() -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var position := player.global_position if player != null else Vector3.ZERO
+	var version: String = ProjectSettings.get_setting("application/config/version", "?")
+	var note := PlaytestNotes.make_note(Brain.machine_line(attempt_index, current),
+		Time.get_ticks_msec() / 1000.0, position, version)
+	if not PlaytestNotes.save(note):
+		push_warning("Strojový řádek pokusu se nepodařilo uložit do %s" % PlaytestNotes.FILE)
 
 
 # --- F3 --------------------------------------------------------------------------

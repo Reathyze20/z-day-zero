@@ -204,3 +204,16 @@ static func summarize(attempts: Array) -> Dictionary:
 			s["hit_and_run"] += 1
 	s["items_used"] = items.size()
 	return s
+
+
+## P2 0.0.3d: jednořádkový výsledek pokusu, který se zapíše do F2 poznámek (pravidlo 29).
+## Úder a útěk = ESCAPED po aspoň jednom zásahu.
+static func machine_line(index: int, record: Dictionary) -> String:
+	var result: Outcome = record.get("outcome", Outcome.RUNNING)
+	var items: Array = record.get("items", [])
+	var hits: int = record.get("hits", 0)
+	return "[auto] pokus %d: %s za %.1f s | bojoval %s, údery %d, zásahy %d, předměty %s, rozbito %d, max hluk %.1f m, úder a útěk %s" % [
+		index, Outcome.keys()[result], float(record.get("time_to_outcome", 0.0)),
+		"ano" if record.get("fought", false) else "ne", int(record.get("swings", 0)), hits,
+		"+".join(PackedStringArray(items)) if not items.is_empty() else "-", int(record.get("broken", 0)),
+		float(record.get("max_hit_noise", 0.0)), "ano" if result == Outcome.ESCAPED and hits > 0 else "ne"]

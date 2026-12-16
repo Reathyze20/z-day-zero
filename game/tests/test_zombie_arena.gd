@@ -2,6 +2,7 @@ extends "res://tests/test_case.gd"
 ## Smoke test arény: napeče se navmesh a je v ní průchod i do místnosti.
 
 const ArenaScript := preload("res://scenes/level/zombie_arena.gd")
+const InputActionsScript := preload("res://scripts/autoload/input_actions.gd")
 
 
 func test_arena_bakes_walkable_navmesh() -> void:
@@ -71,3 +72,18 @@ func test_arena_build_creates_items_in_group() -> void:
 	for n in nodes:
 		assert_true(n.get("data") != null, "%s má data" % n.name)
 	arena.free()
+
+
+## P2 0.0.3d: ladicí druhá zombie (F5) má pevné místo v aréně, mimo zdi, a akci F5.
+func test_debug_zombie_spawn_is_fixed_and_clear_of_walls() -> void:
+	var at: Vector3 = ArenaScript.DEBUG_ZOMBIE_SPAWN
+	var clearance := 0.6
+	assert_true(absf(at.x) <= ArenaScript.HALF - clearance and absf(at.z) <= ArenaScript.HALF - clearance, "v aréně")
+	for w: Array in ArenaScript.WALLS:
+		var inside: bool = absf(at.x - w[0]) < w[2] * 0.5 + clearance and absf(at.z - w[1]) < w[3] * 0.5 + clearance
+		assert_true(not inside, "moc blízko zdi %s" % [w])
+	InputActionsScript.register()
+	var f5 := InputEventKey.new()
+	f5.physical_keycode = KEY_F5
+	f5.pressed = true
+	assert_true(InputMap.event_is_action(f5, "debug_spawn_zombie"), "F5 = debug_spawn_zombie")

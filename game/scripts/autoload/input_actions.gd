@@ -24,6 +24,8 @@ const ACTIONS: Dictionary = {
 	"debug_overlay": [KEY_F3],
 	# Reset pokusu scénáře proměny (0.0.3c), funguje jen v debug buildu.
 	"scenario_restart": [KEY_F4],
+	# Ladicí druhá zombie (0.0.3d, P2), funguje jen v debug buildu.
+	"debug_spawn_zombie": [KEY_F5],
 	"debug_capture": [KEY_F12],
 }
 
