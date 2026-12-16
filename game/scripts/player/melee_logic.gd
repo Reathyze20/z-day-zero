@@ -20,6 +20,8 @@ enum ReadyStep { SWING_NOW, WAIT, SWING_TIMEOUT }
 enum SwingPhase { IDLE, READY, SWING }
 ## Stav výseče dosahu (pravidlo 89), pozdější má přednost.
 enum ArcState { NORMAL, IN_REACH, READY, FLASH }
+## Zóna zásahu (kolo 2B, pravidla 40–57): pořadí odpovídá pruhu indikátoru odspodu.
+enum Zone { LEGS, TORSO, HEAD }
 
 
 ## Je bod `pos` v kuželu úderu: do `reach` m a nejvýš `arc_deg` / 2 od natočení?

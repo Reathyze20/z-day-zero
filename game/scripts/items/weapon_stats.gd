@@ -28,7 +28,7 @@ static func material_constants(kind: Item.MaterialKind) -> Dictionary:
 ## Statistiky předmětu (sekce 4b). `material` = `material_constants(item.material)` (test může
 ## podstrčit jiný), `params` = konstanty vzorců z uzlu `Melee` (`Melee.params()`).
 ## Vrací: damage, reach, hit_time, cycle, stamina, stagger, knockback, hit_noise, durability (int),
-## drop_noise a mezivýsledky inertia, omega, energy, momentum.
+## drop_noise a mezivýsledky inertia, inertia_total (+ setrvačnost paže), omega, energy, momentum.
 static func compute(item: ItemData, material: Dictionary, params: Dictionary) -> Dictionary:
 	var m := item.mass
 	var length := item.length()
@@ -62,6 +62,7 @@ static func compute(item: ItemData, material: Dictionary, params: Dictionary) ->
 		"durability": maxi(1, floori(float(params["durability_energy"]) * k * k * (1.0 - brittleness) / energy)),
 		"drop_noise": 1.0 + float(params["drop_noise_per_kg"]) * m * resonance,
 		"inertia": inertia,
+		"inertia_total": inertia_total,
 		"omega": omega,
 		"energy": energy,
 		"momentum": momentum,
@@ -157,6 +158,7 @@ static func shove(params: Dictionary) -> Dictionary:
 		"durability": NEVER,
 		"drop_noise": 0.0,
 		"inertia": 0.0,
+		"inertia_total": float(params["arm_inertia"]),
 		"omega": 0.0,
 		"energy": 0.0,
 		"momentum": 0.0,

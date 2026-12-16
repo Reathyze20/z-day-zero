@@ -93,6 +93,33 @@ const DEFAULT_ZOMBIE_HEALTH: float = 100.0
 @export_range(0.15, 0.4, 0.01) var tune_strength_strong: float = 0.2
 @export_range(0.05, 0.2, 0.01) var tune_strength_medium: float = 0.1
 @export_range(0.01, 0.08, 0.005) var tune_strength_weak: float = 0.03
+## Kolo 2B (pravidla 40–47, 11.5): míření výšky rány. Rychlý klik (s), rychlost značky (pruh/s)
+## a její zpomalení setrvačností a zrychlení strachem, třes značky, strach v přesile.
+@export_range(0.08, 0.25, 0.01) var tune_aim_click_time: float = 0.15
+@export_range(1.2, 4.0, 0.05) var tune_aim_speed: float = 2.4
+@export_range(0.0, 0.8, 0.01) var tune_aim_speed_inertia: float = 0.3
+@export_range(0.0, 0.4, 0.01) var tune_aim_speed_fear: float = 0.15
+@export_range(0.0, 0.05, 0.005) var tune_aim_jitter_inertia: float = 0.02
+@export_range(0.0, 0.2, 0.01) var tune_aim_jitter_tired: float = 0.08
+@export_range(0.0, 0.1, 0.005) var tune_aim_jitter_fear: float = 0.04
+@export_range(0.1, 0.4, 0.01) var tune_aim_jitter_max: float = 0.2
+@export_range(3.0, 10.0, 0.5) var tune_fear_radius: float = 5.0
+@export_range(1, 5, 1) var tune_fear_max_count: int = 3
+@export_range(0.5, 1.0, 0.05) var tune_aim_move_slow: float = 0.85
+## Kolo 2B (pravidla 41, 44): velikost zón pruhu a zvětšení odkryté hlavy.
+@export_range(0.1, 0.3, 0.01) var tune_zone_head_size: float = 0.2
+@export_range(0.2, 0.4, 0.01) var tune_zone_legs_size: float = 0.3
+@export_range(1.0, 2.5, 0.05) var tune_head_zone_exposed: float = 2.0
+## Kolo 2B (pravidla 50–57): účinky zón, kulhání a strop jedné rány (× `tune_health` zombie).
+@export_range(0.0, 1.5, 0.05) var tune_head_bonus: float = 1.0
+@export_range(1.0, 2.5, 0.05) var tune_head_stun: float = 1.5
+@export_range(0.0, 1.0, 0.05) var tune_head_knockback: float = 0.5
+@export_range(0.3, 1.0, 0.05) var tune_legs_damage: float = 0.6
+@export_range(0.0, 1.0, 0.05) var tune_legs_stagger: float = 0.5
+@export_range(0.03, 0.2, 0.01) var tune_limp_per_hit: float = 0.1
+@export_range(0.0, 2.0, 0.05) var tune_limp_sharp: float = 1.0
+@export_range(0.3, 0.49, 0.01) var tune_max_hit_aware: float = 0.48
+@export_range(0.5, 0.99, 0.01) var tune_max_hit_unaware: float = 0.95
 
 
 ## Konstanty vzorců pro `WeaponStats` (klíče = jména `tune_*` bez prefixu).
