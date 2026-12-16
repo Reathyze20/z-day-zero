@@ -227,13 +227,15 @@ static func machine_line(index: int, record: Dictionary) -> String:
 	var result: Outcome = record.get("outcome", Outcome.RUNNING)
 	var items: Array = record.get("items", [])
 	var hits: int = record.get("hits", 0)
-	return "[auto] pokus %d%s: %s za %.1f s | bojoval %s, údery %d, zásahy %d (%s), přerušeno %d, předměty %s, rozbito %d, max hluk %.1f m, úder a útěk %s" % [
+	return "[auto] pokus %d%s: %s za %.1f s | bojoval %s, údery %d, zásahy %d (%s), přerušeno %d, předměty %s, rozbito %d, max hluk %.1f m, úder a útěk %s, hledání %d, nalezen při hledání %d, stop %d, chycení ve stopě %d" % [
 		index, " (quick)" if record.get("quick", false) else "", Outcome.keys()[result],
 		float(record.get("time_to_outcome", 0.0)),
 		"ano" if record.get("fought", false) else "ne", int(record.get("swings", 0)), hits,
 		hit_ratio_text(int(record.get("swings", 0)), hits), int(record.get("interrupted", 0)),
 		"+".join(PackedStringArray(items)) if not items.is_empty() else "-", int(record.get("broken", 0)),
-		float(record.get("max_hit_noise", 0.0)), "ano" if result == Outcome.ESCAPED and hits > 0 else "ne"]
+		float(record.get("max_hit_noise", 0.0)), "ano" if result == Outcome.ESCAPED and hits > 0 else "ne",
+		int(record.get("searches", 0)), int(record.get("found_in_search", 0)), int(record.get("tracks", 0)),
+		int(record.get("caught_tracked", 0))]
 
 
 ## Rychlý reset do boje (Shift+F4): kde se objeví proměněná zombie. `distance` m od startu hráče

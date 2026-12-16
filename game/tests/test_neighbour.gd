@@ -236,15 +236,16 @@ func test_summarize_fight_measurements() -> void:
 
 
 ## P2 0.0.3d: strojový řádek výsledku pokusu pro F2 poznámky (export do docs/playtests/).
+## zombie_honicka 28: na konci hledání, nálezy při hledání, stopy a chycení ve stopě.
 func test_machine_line_for_playtest_notes() -> void:
 	var record := {"outcome": Brain.Outcome.ESCAPED, "time_to_outcome": 12.34, "fought": true,
 		"swings": 4, "hits": 2, "interrupted": 1, "items": ["crowbar", "pan"], "broken": 1,
-		"max_hit_noise": 10.74}
+		"max_hit_noise": 10.74, "searches": 2, "found_in_search": 1, "tracks": 3, "caught_tracked": 0}
 	assert_eq(Brain.machine_line(3, record),
-		"[auto] pokus 3: ESCAPED za 12.3 s | bojoval ano, údery 4, zásahy 2 (50 %), přerušeno 1, předměty crowbar+pan, rozbito 1, max hluk 10.7 m, úder a útěk ano")
+		"[auto] pokus 3: ESCAPED za 12.3 s | bojoval ano, údery 4, zásahy 2 (50 %), přerušeno 1, předměty crowbar+pan, rozbito 1, max hluk 10.7 m, úder a útěk ano, hledání 2, nalezen při hledání 1, stop 3, chycení ve stopě 0")
 	var quiet := {"outcome": Brain.Outcome.UNNOTICED, "time_to_outcome": 30.0}
 	assert_eq(Brain.machine_line(1, quiet),
-		"[auto] pokus 1: UNNOTICED za 30.0 s | bojoval ne, údery 0, zásahy 0 (-), přerušeno 0, předměty -, rozbito 0, max hluk 0.0 m, úder a útěk ne")
+		"[auto] pokus 1: UNNOTICED za 30.0 s | bojoval ne, údery 0, zásahy 0 (-), přerušeno 0, předměty -, rozbito 0, max hluk 0.0 m, úder a útěk ne, hledání 0, nalezen při hledání 0, stop 0, chycení ve stopě 0")
 
 
 ## Obrana kolo 2 (pravidlo 73): poměr zásahů k úderům v procentech, bez úderů „-“.

@@ -54,6 +54,8 @@ func _ready() -> void:
 	Events.melee_swing.connect(_on_melee_swing)
 	Events.melee_swing_interrupted.connect(_on_melee_swing_interrupted)
 	Events.item_broken.connect(_on_item_broken)
+	Events.zombie_state_changed.connect(_on_zombie_state_changed)
+	Events.zombie_track_started.connect(_on_zombie_track_started)
 	_begin_attempt()
 	Events.attempt_started.emit(attempt_index, false)
 	if OS.is_debug_build():
@@ -163,7 +165,7 @@ func summary_text() -> String:
 
 func _begin_attempt() -> void:
 	current = {"fought": false, "swings": 0, "hits": 0, "interrupted": 0, "items": [], "broken": 0,
-		"max_hit_noise": 0.0}
+		"max_hit_noise": 0.0, "searches": 0, "found_in_search": 0, "tracks": 0, "caught_tracked": 0}
 	outcome = Brain.Outcome.RUNNING
 	_turned = false
 	_caught = false
@@ -210,7 +212,26 @@ func _on_turned(neighbour: Node3D, _zombie: Node3D) -> void:
 
 func _on_player_grabbed(_player: Node3D, zombie: Node3D) -> void:
 	if _turned and _neighbour != null and zombie == _neighbour.zombie:
+		# zombie_honicka 28: chycení během stopy nebo do 2 s po ní.
+		if not _caught and outcome == Brain.Outcome.RUNNING and zombie.has_method("tracked_recently") \
+				and bool(zombie.call("tracked_recently")):
+			current["caught_tracked"] = int(current["caught_tracked"]) + 1
 		_caught = true
+
+
+## zombie_honicka 28: kolikrát přešla do hledání a kolikrát hráče při hledání našla.
+func _on_zombie_state_changed(zombie: Node3D, old_state: int, new_state: int) -> void:
+	if outcome != Brain.Outcome.RUNNING or _neighbour == null or zombie != _neighbour.zombie:
+		return
+	if new_state == ZombieBrain.State.SEARCH:
+		current["searches"] = int(current["searches"]) + 1
+	elif old_state == ZombieBrain.State.SEARCH and new_state == ZombieBrain.State.CHASE:
+		current["found_in_search"] = int(current["found_in_search"]) + 1
+
+
+func _on_zombie_track_started(zombie: Node3D, _player: Node3D) -> void:
+	if outcome == Brain.Outcome.RUNNING and _neighbour != null and zombie == _neighbour.zombie:
+		current["tracks"] = int(current["tracks"]) + 1
 
 
 func _on_zombie_killed(zombie: Node3D, _attacker: Node3D) -> void:
