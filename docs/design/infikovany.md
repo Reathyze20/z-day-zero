@@ -46,7 +46,7 @@ Stavy: `WANDER`, `INVESTIGATE`, `CHASE`, `SEARCH`, `ATTACK`.
 
 ### Vidění
 
-18. Zombie vidí hráče, když platí všechno: vzdálenost ≤ dosah, úhel mezi směrem pohledu zombie a hráčem ≤ `tune_sight_half_angle` a mezi nimi není zeď (paprsek ve vrstvě zdí).
+18. Zombie vidí hráče, když platí všechno: vzdálenost ≤ dosah, úhel mezi směrem pohledu zombie a hráčem ≤ `tune_sight_half_angle` a mezi nimi není zeď (paprsek ve vrstvě zdí). *(0.0.3d, přepsáno v periferni_videni.md: střední kužel platí beze změny, navíc pásmo ±45° až ±`tune_peripheral_half_angle` (100°) do `tune_peripheral_range` (7 m, plížení 3 m), kde zombie zahlédne jen pohybujícího se hráče po `tune_peripheral_notice_time` (1 s) a místo CHASE se ohlédne a ověří.)*
 19. Dosah vidění je `tune_sight_range`. Hráč v plížení má dosah násobený `tune_sight_sneak_factor`.
 20. Zombie má „blízký smysl“: hráč ve vzdálenosti ≤ `tune_sense_radius` je viděn bez ohledu na úhel (ne však přes zeď). Plížení za zády tak funguje, ale ne dotykem.
 21. Směr pohledu zombie je směr jejího pohybu. Při stání (`WANDER` pauza, `SEARCH`) se zombie pomalu otáčí (`tune_turn_speed`, v `SEARCH` rozhlížení). *(0.0.3d, `zombie_honicka.md` pravidla 1, 2: v `CHASE` a `ATTACK` se otáčí `tune_chase_turn_speed` a v `CHASE` míří na hráče, kterého vidí nebo sleduje stopou.)*
