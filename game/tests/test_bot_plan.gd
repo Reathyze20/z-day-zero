@@ -3,6 +3,7 @@ extends "res://tests/test_case.gd"
 
 const BotPlan := preload("res://scripts/debug/bot_plan.gd")
 const PlayerScript := preload("res://scenes/player/player.gd")
+const Melee := preload("res://scripts/player/melee_logic.gd")
 
 
 ## Vstup pohybu od bota dá přes `Player.camera_relative` přesně směr k cíli (kamera otočená o 45°).
@@ -137,3 +138,14 @@ func test_parse_tune_arg() -> void:
 	assert_eq(BotPlan.parse_tune_arg("speed=3"), {})
 	assert_eq(BotPlan.parse_tune_arg("tune_x=rychle"), {})
 	assert_eq(BotPlan.parse_tune_arg("tune_x"), {})
+
+
+## Obrana kolo 2B (pravidlo 102, O1z a V1z): taktika „zones“ pustí v nohou nebo v hlavě (co přijde
+## dřív), ležící zombii dorazí jen do hlavy. Jiná taktika se při kontrole scénáře hlásí jako chyba.
+func test_aim_target_zones() -> void:
+	assert_eq(BotPlan.aim_target_zones("zones", false), [Melee.Zone.LEGS, Melee.Zone.HEAD])
+	assert_eq(BotPlan.aim_target_zones("zones", true), [Melee.Zone.HEAD], "ležící = dorazit do hlavy")
+	var ok := {"id": "O1z", "name": "fight_zones", "limit": 30.0, "steps": [{"do": "fight", "aim": "zones"}]}
+	assert_eq(BotPlan.validate(ok), PackedStringArray())
+	var bad := {"id": "O1z", "name": "fight_zones", "limit": 30.0, "steps": [{"do": "fight", "aim": "eyes"}]}
+	assert_true(" ".join(BotPlan.validate(bad)).contains("aim"), " ".join(BotPlan.validate(bad)))

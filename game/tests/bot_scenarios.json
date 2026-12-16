@@ -9,7 +9,7 @@
     "repeat_steps (po posledním kroku znovu od prvního; goto pokračuje v cestě, kde přestalo). jitter = náhodný posun startu hráče (m, výchozí 0,3), end_on_outcome (výchozí true),",
     "grab_ends_attempt (výchozí true; false = chycení z 0.0.3, pustí po 2 s a hledá, obrana 12.5).",
     "Kroky (do): goto path [[x,z],…] mode walk|sprint|sneak stop loop; dance center radius [rx,rz] mode (drží překážku mezi sebou a zombií);",
-    "stand time sneak spin (rad/s, otáčení na místě) until search|wander|lost|chase; pickup item (id předmětu); fight swings (max úderů) mode sigma reaction [min,max]",
+    "stand time sneak spin (rad/s, otáčení na místě) until search|wander|lost|chase; pickup item (id předmětu); fight swings (max úderů) mode sigma reaction [min,max] aim zones (míří: nohy nebo hlava, ležící do hlavy; kolo 2B) aim_sigma (chyba načasování puštění, s)",
     "click_dist [min,max] (klikne bez předstihu, když je zombie blíž než vzdálenost z rozmezí, jako člověk);",
     "approach dist mode (k bodu dist m za zády nejbližší zombie);",
     "spawn_second (F5, druhá zombie). Každý krok smí mít time (s, nejdéle). Po posledním kroku bot stojí do limitu nebo výsledku."
@@ -149,6 +149,17 @@
       "id": "V1", "name": "two_zombies_fight", "goal": "téměř vždy chycen", "limit": 40,
       "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
       "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "spawn_second"}, {"do": "fight"}]
+    },
+    {
+      "id": "O1z", "name": "fight_crowbar_zones", "goal": "KILLED 40–60 % (obrana 102)", "limit": 30,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "fight", "aim": "zones"}]
+    },
+    {
+      "id": "V1z", "name": "two_zombies_fight_zones", "goal": "CAUGHT ≥ 90 % (obrana 102)", "limit": 40,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "spawn_second"},
+                {"do": "fight", "aim": "zones"}]
     },
     {
       "id": "V2", "name": "two_zombies_run", "goal": "ESCAPED jen s úkrytem", "limit": 40,

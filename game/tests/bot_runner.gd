@@ -9,6 +9,7 @@ extends SceneTree
 
 const SCENE := "res://scenes/level/zombie_arena.tscn"
 const BotPlan := preload("res://scripts/debug/bot_plan.gd")
+const Aim := preload("res://scripts/player/aim_logic.gd")
 ## Chvíle po startu scény, než bot začne první pokus (navmesh, první snímky), s.
 const BOOT_TIME: float = 0.5
 ## Výchozí chyba míření (σ kurzoru, m) a reakční doba (s) jako u QA přes MCP.
@@ -23,6 +24,15 @@ const APPROACH_WAIT_SPEED: float = 1.0
 ## Sebrání: jak blízko k předmětu dojde a kolikrát zkusí E.
 const PICKUP_STOP: float = 0.6
 const PICKUP_TRIES: int = 3
+## Míření (kolo 2B, `"aim"` v kroku `fight`): bot začne držet útok, když je zombie blíž než dosah
+## plus tolik m. Puštění míří na střed zóny, s chybou načasování σ
+## `aim_sigma` s (normální rozdělení, jako člověk, který značku odhaduje).
+const AIM_START_EXTRA: float = 2.0
+## Míření začne i dřív u zombie, která se blíží: bude v dosahu do tolika s (člověk drží předem).
+const AIM_START_LEAD: float = 1.0
+const DEFAULT_AIM_SIGMA: float = 0.06
+## Nejkratší mezera mezi puštěním a dalším stiskem (s), ať hra vidí obě události zvlášť.
+const AIM_PRESS_GAP: float = 0.1
 
 var _scene: Node
 var _arena: Node
@@ -47,6 +57,8 @@ var _st: Dictionary = {}
 var _path_i: Dictionary = {}
 ## Přepisy `tune_*` zombie z příkazové řádky (`--tune=jméno=hodnota`), přebíjí `start.zombie_tune`.
 var _tune: Dictionary = {}
+## Drží bot útok (míří)? Konec pokusu ho pustí.
+var _attack_held: bool = false
 
 
 func _initialize() -> void:
@@ -345,8 +357,10 @@ func _fight_tick(step: Dictionary, _delta: float) -> bool:
 	if bool(melee.call("is_swinging")) or bool(melee.call("is_ready_waiting")):
 		_release_moves()
 		return false
-	if max_swings >= 0 and done_swings >= max_swings:
+	if max_swings >= 0 and done_swings >= max_swings and not _attack_held:
 		return true
+	if step.has("aim"):
+		return _aim_tick(step, melee, z)
 	var reaction: Array = step.get("reaction", DEFAULT_REACTION)
 	if not _st.has("reaction"):
 		_st["reaction"] = _rng.randf_range(float(reaction[0]), float(reaction[1]))
@@ -390,6 +404,78 @@ func _fight_tick(step: Dictionary, _delta: float) -> bool:
 	return false
 
 
+## Kolo 2B (pravidlo 102, O1z a V1z): boj s mířením výšky rány. Když je zombie blíž než dosah
+## + `AIM_START_EXTRA` (nebo v něm bude do `AIM_START_LEAD` s) a úder neběží, bot stiskne útok a drží.
+## Když značka vjede do zóny z `BotPlan.aim_target_zones` (nohy nebo hlava, ležící zombie jen hlava)
+## směrem k okraji pruhu a zombie bude za dobu do zásahu v dosahu, naplánuje puštění na chvíli, kdy značka dojede do středu zóny, plus chyba
+## N(0, `aim_sigma`) s. Zombie daleko a nepřibližuje se (leží, potácí se): jde k ní i s mířením.
+func _aim_tick(step: Dictionary, melee: Node, z: Node3D) -> bool:
+	var stats: Dictionary = melee.call("current_stats")
+	var reach := float(stats["reach"])
+	var me := _flat(_player.global_position)
+	var to_me := me - _flat(z.global_position)
+	var dist := to_me.length()
+	var zv: Vector3 = z.get("velocity")
+	var closing := Vector2(zv.x, zv.z).dot(to_me.normalized()) if dist > 0.01 else 0.0
+	var down := bool(z.call("is_down"))
+	var mode := String(step.get("mode", "walk"))
+	if not _attack_held:
+		var idle := int((melee.get("_swing") as Dictionary)["phase"]) == 0
+		# Hra čte stisk a puštění až v dalším snímku; dvě události v jednom snímku by byly rychlý klik.
+		idle = idle and _step_t >= float(_st.get("next_press", 0.0))
+		if idle and (dist <= reach + AIM_START_EXTRA or BotPlan.should_swing(dist, closing, AIM_START_LEAD, reach)):
+			_st["aim_start"] = _step_t
+			_release_moves()
+			_attack_event(true)
+		elif closing > APPROACH_WAIT_SPEED:
+			_release_moves()
+		else:
+			_steer(_flat(z.global_position), reach * 0.8, mode)
+		return false
+	if not bool(melee.call("is_aiming")) and _step_t - float(_st.get("aim_start", 0.0)) > 0.1:
+		# Míření zrušilo chycení nebo E/G: pustit a začít znovu.
+		_attack_event(false)
+		_st["next_press"] = _step_t + AIM_PRESS_GAP
+		_st.erase("release_at")
+		_st.erase("last_marker")
+		return false
+	if dist > reach * 0.8 and closing <= APPROACH_WAIT_SPEED:
+		_steer(_flat(z.global_position), reach * 0.8, mode)
+	else:
+		_release_moves()
+	if _st.has("release_at"):
+		if _step_t >= float(_st["release_at"]):
+			var sigma := float(step.get("sigma", _scenario.get("sigma", DEFAULT_SIGMA)))
+			var aim := BotPlan.aim_point(_flat(z.global_position), sigma, _rng)
+			_player.call("face_now", atan2(-(aim.x - me.x), -(aim.y - me.y)))
+			_release_moves()
+			_attack_event(false)
+			_st["next_press"] = _step_t + AIM_PRESS_GAP
+			_st.erase("release_at")
+			_st.erase("last_marker")
+			_st["swings"] = int(_st.get("swings", 0)) + 1
+		return false
+	if not bool(melee.call("aim_bar_visible")):
+		return false
+	var marker := float(melee.call("aim_marker"))
+	if Engine.get_physics_frames() % 6 == 0:
+	var last := float(_st.get("last_marker", marker))
+	_st["last_marker"] = marker
+	var sizes: Vector3 = melee.call("aim_zone_sizes")
+	var zone := Aim.zone_at(marker, sizes)
+	var head := zone == 2
+	var toward_edge := marker > last if head else marker < last
+	# Cíl puštění = střed zóny (hlava 1 − h/2, nohy l/2); značka za středem = pustit hned.
+	var middle := 1.0 - sizes.z * 0.5 if head else sizes.x * 0.5
+	var v := maxf(float(melee.get("_aim_v")), 0.1)
+	var when := maxf(middle - marker if head else marker - middle, 0.0) / v
+	if toward_edge and BotPlan.aim_target_zones(String(step["aim"]), down).has(zone) and (dist <= reach
+			or BotPlan.should_swing(dist, closing, when + float(stats["hit_time"]), reach)):
+		var sigma := float(step.get("aim_sigma", DEFAULT_AIM_SIGMA))
+		_st["release_at"] = _step_t + maxf(when + _rng.randfn(0.0, sigma), 0.0)
+	return false
+
+
 # --- Vstupy ------------------------------------------------------------------
 
 ## Nastaví vstup pohybu k `target` (x, z); vrací true, když je blíž než `stop` (pak stojí).
@@ -429,6 +515,17 @@ func _release_moves() -> void:
 
 func _release_all() -> void:
 	_release_moves()
+	if _attack_held:
+		_attack_event(false)
+
+
+## Stisk nebo puštění útoku zvlášť (míření, kolo 2B): stisk míří, puštění udeří.
+func _attack_event(pressed: bool) -> void:
+	var ev := InputEventAction.new()
+	ev.action = "attack"
+	ev.pressed = pressed
+	Input.parse_input_event(ev)
+	_attack_held = pressed
 
 
 ## Stisk a puštění akce jako událost (`_unhandled_input` ve hře), ne držení.

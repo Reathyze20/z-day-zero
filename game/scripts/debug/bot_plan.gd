@@ -56,6 +56,8 @@ const MODES: Array[String] = ["walk", "sprint", "sneak"]
 const UNTIL: Array[String] = ["search", "wander", "lost", "chase"]
 ## Stav zombie na startu: honí hráče, prochází, nebo stojí ve WANDER (`hold`, periferie P6).
 const ZOMBIE_STATES: Array[String] = ["chase", "wander", "hold"]
+## Taktiky míření v kroku `fight` (`aim`, obrana kolo 2B): „zones“ = nohy nebo hlava, ležící do hlavy.
+const AIM_TACTICS: Array[String] = ["zones"]
 
 
 ## Chyby scénáře (prázdné = v pořádku). Kontroluje jméno, ID, limit a kroky.
@@ -89,6 +91,8 @@ static func validate(scenario: Dictionary) -> PackedStringArray:
 			errors.append("%s krok %d: neznámá podmínka until '%s'" % [label, i + 1, step["until"]])
 		if step.has("spin") and not _is_number(step["spin"]):
 			errors.append("%s krok %d: spin musí být číslo (rad/s)" % [label, i + 1])
+		if step.has("aim") and not AIM_TACTICS.has(String(step["aim"])):
+			errors.append("%s krok %d: neznámá taktika aim '%s'" % [label, i + 1, step["aim"]])
 		if step.has("click_dist"):
 			var cd: Variant = step["click_dist"]
 			if not cd is Array or (cd as Array).size() != 2 or float(cd[0]) > float(cd[1]) or float(cd[0]) < 0.0:
@@ -175,3 +179,12 @@ static func click_distance(step: Dictionary, rng: RandomNumberGenerator) -> floa
 ## `Player.yaw_towards`). Cíl kroku `approach` (připlížení zezadu).
 static func behind_point(pos: Vector2, yaw: float, dist: float) -> Vector2:
 	return pos + Vector2(sin(yaw), cos(yaw)) * dist
+
+
+## Do kterých zón bot pouští úder (obrana kolo 2B, pravidlo 102). Taktika `zones`: nohy nebo hlava,
+## podle toho, kde je značka, když zombie přijde; ležící (sražená nebo podražená) zombie jen hlava.
+## Zóny podle `MeleeLogic.Zone`: 0 nohy, 2 hlava.
+static func aim_target_zones(_tactic: String, zombie_down: bool) -> Array[int]:
+	if zombie_down:
+		return [2]
+	return [0, 2]
