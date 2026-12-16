@@ -258,3 +258,43 @@ func test_circle_tick_counts_only_detours_without_progress() -> void:
 	c = Hunt.circle_tick(2.5, 5.0, 5.0, false, 1.0)
 	assert_almost_eq(float(c["elapsed"]), 0.0, 0.0001, "bez obchůzky se nepočítá")
 	assert_almost_eq(float(c["ref"]), 5.0, 0.0001, "výchozí = aktuální")
+
+
+## Nález z playtestu 2026-12-16 15:55: zombie po chycení stojí u hráče a hluk úderů a kroků ji
+## přepíná SEARCH ↔ INVESTIGATE až 6× za sekundu. Hluk v každém druhém kroku po 0,05 s a „došla“ hned:
+## během 1 s nejvýš 2 přechody (minimální doba ve stavu `tune_state_min_time` 0,5 s).
+func test_search_investigate_do_not_flicker_on_close_noise() -> void:
+	var state: int = Brain.State.SEARCH
+	var in_state := 0.0
+	var changes := 0
+	var dt := 0.05
+	for i in 20:
+		var inputs := Hunt.settle_inputs(state, in_state, 0.5, i % 2 == 0, true)
+		var next: int = Brain.next_state(state, {
+			"sees_target": false, "heard_noise": inputs["heard"], "notice_progress": 0.0, "notice_time": 0.35,
+			"lost_time": 0.0, "lose_sight_time": 2.5, "search_time_left": 10.0, "arrived": inputs["arrived"],
+			"distance_to_target": INF, "attack_distance": 1.0, "attack_time_left": 0.0})["state"]
+		in_state += dt
+		if next != state:
+			changes += 1
+			in_state = 0.0
+			state = next
+	assert_true(changes <= 2, "přechodů za 1 s: %d" % changes)
+	var passed := Hunt.settle_inputs(Brain.State.SEARCH, 0.5, 0.5, true, true)
+	assert_true(bool(passed["heard"]), "po minimální době hluk platí")
+	var chase := Hunt.settle_inputs(Brain.State.CHASE, 0.0, 0.5, true, true)
+	assert_true(bool(chase["heard"]) and bool(chase["arrived"]), "jiné stavy beze změny")
+	var investigating := Hunt.settle_inputs(Brain.State.INVESTIGATE, 0.1, 0.5, true, true)
+	assert_true(bool(investigating["heard"]), "při vyšetřování nový hluk dál přesměruje cíl")
+	assert_true(not bool(investigating["arrived"]), "příchod platí až po minimální době")
+
+
+## Nález z playtestu: zasažená zombie ví, kde je útočník, a přechází do CHASE hned (zapotácení ji
+## dál drží na místě). Výjimky: chycení (ATTACK), vstávání po proměně (obrana 60) a smrt.
+func test_hit_starts_chase_immediately() -> void:
+	assert_true(Hunt.chase_on_hit(Brain.State.SEARCH, false, false), "omámená v SEARCH")
+	assert_true(Hunt.chase_on_hit(Brain.State.INVESTIGATE, false, false), "vyšetřuje")
+	assert_true(Hunt.chase_on_hit(Brain.State.WANDER, false, false), "nic netušící")
+	assert_true(not Hunt.chase_on_hit(Brain.State.ATTACK, false, false), "drží hráče")
+	assert_true(not Hunt.chase_on_hit(Brain.State.SEARCH, true, false), "vstává")
+	assert_true(not Hunt.chase_on_hit(Brain.State.SEARCH, false, true), "mrtvá")

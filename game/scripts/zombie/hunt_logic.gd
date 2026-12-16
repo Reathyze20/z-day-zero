@@ -3,6 +3,8 @@ extends RefCounted
 ## náhoda přes předaný `RandomNumberGenerator`, ať jde testovat bez scény. `ZombieBrain.next_state`
 ## se nemění: stopa, předpověď a body hledání jsou podstavy uvnitř CHASE a SEARCH.
 
+const Brain := preload("res://scripts/zombie/zombie_brain.gd")
+
 ## Úhly kandidátů hledání od směru útěku (stupně): nejdřív ve směru, pak střídavě do stran.
 const SEARCH_OFFSETS: Array[float] = [0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0]
 ## Náhodná odchylka úhlu kandidátů kromě prvního (stupně) a nejmenší vzdálenost (× poloměr).
@@ -252,3 +254,22 @@ static func circle_tick(elapsed: float, ref_dist: float, dist: float, detour: bo
 	if not detour or dist <= ref_dist - CIRCLE_PROGRESS:
 		return {"elapsed": 0.0, "ref": dist}
 	return {"elapsed": elapsed + delta, "ref": ref_dist}
+
+
+## Hystereze SEARCH ↔ INVESTIGATE (nález z playtestu): vstupy pro `ZombieBrain.next_state`. Dokud je
+## zombie ve stavu kratší dobu než `min_time`, hluk ji z hledání nevytrhne a příchod k hluku vyšetřování
+## neukončí. Při vyšetřování nový hluk dál přesměruje cíl. Ostatní stavy beze změny.
+static func settle_inputs(state: int, time_in_state: float, min_time: float, heard: bool,
+		arrived: bool) -> Dictionary:
+	var settling := time_in_state < min_time
+	if settling and state == Brain.State.SEARCH:
+		heard = false
+	elif settling and state == Brain.State.INVESTIGATE:
+		arrived = false
+	return {"heard": heard, "arrived": arrived}
+
+
+## Zásah (nález z playtestu): zasažená zombie ví, kde je útočník, a přejde do CHASE hned, i když je
+## zapotácená (stojí dál). Ne při chycení (ATTACK), při vstávání (obrana 60) a mrtvá.
+static func chase_on_hit(state: int, rising: bool, dead: bool) -> bool:
+	return not dead and not rising and state != Brain.State.ATTACK

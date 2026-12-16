@@ -154,6 +154,9 @@ const TRACK_RECENT: float = 2.0
 @export_range(0.0, 1.0, 0.05) var tune_feint_chance: float = 0.4
 ## Předpověď z kroků (zombie_honicka 10, P2): podíl `tune_lead_time`, o který nadbíhá podle kroků.
 @export_range(0.0, 1.0, 0.05) var tune_noise_lead_factor: float = 0.6
+## Hystereze SEARCH ↔ INVESTIGATE (nález z playtestu): nejkratší doba ve stavu (s), než ho hluk
+## nebo příchod k hluku změní.
+@export_range(0.0, 2.0, 0.05) var tune_state_min_time: float = 0.5
 @export_range(0.5, 2.0, 0.05) var tune_attack_distance: float = 1.0
 @export_range(0.5, 5.0, 0.1) var tune_grab_duration: float = 2.0
 ## Výpad před chycením (BUG-17, 0.0.3d): jak dlouho se zombie v dosahu napřahuje, než chytí (s).
@@ -273,6 +276,8 @@ var _listen_left: float = 0.0
 var _listen_total: float = 0.0
 var _listen_looks: Array[float] = []
 var _linger_left: float = 0.0
+## Doba v aktuálním stavu (s), pro hysterezi SEARCH ↔ INVESTIGATE.
+var _state_time: float = 0.0
 ## Předpověď z kroků (P2): poslední slyšený hluk a odhad rychlosti k čekajícímu hluku.
 var _heard_prev_pos: Vector3 = Vector3.ZERO
 var _heard_prev_t: float = -INF
@@ -392,6 +397,7 @@ func _physics_process(delta: float) -> void:
 	_glance_cooldown_left = maxf(_glance_cooldown_left - delta, 0.0)
 	_bias_left = maxf(_bias_left - delta, 0.0)
 	_since_side_flip += delta
+	_state_time += delta
 
 	var players := _player_nodes()
 	var sight := _sense_players(players)
@@ -426,15 +432,17 @@ func _physics_process(delta: float) -> void:
 	var lunge := Brain.lunge_step(_lunge_left, state == Brain.State.CHASE, distance, tune_attack_distance,
 		tune_grab_lunge_reach, tune_grab_windup, is_staggered(), delta)
 	_lunge_left = lunge["lunge_left"]
+	# Hystereze SEARCH ↔ INVESTIGATE: hluk zblízka ji nepřepíná každý snímek (nález z playtestu).
+	var settled := Hunt.settle_inputs(state, _state_time, tune_state_min_time, heard, _arrived())
 	var inputs := {
 		"sees_target": sees,
-		"heard_noise": heard,
+		"heard_noise": settled["heard"],
 		"notice_progress": _notice_progress,
 		"notice_time": tune_notice_time,
 		"lost_time": _lost_time,
 		"lose_sight_time": tune_lose_sight_time,
 		"search_time_left": _search_time_left if _search_looking else tune_search_time,
-		"arrived": _arrived(),
+		"arrived": settled["arrived"],
 		# Zapotácená zombie nechytá (pravidla 13 a 19 obrany); chytá jen konec výpadu (BUG-17).
 		"distance_to_target": 0.0 if lunge["grab"] else INF,
 		"attack_distance": tune_attack_distance,
@@ -789,6 +797,8 @@ func _update_investigate_target(noise: Vector3) -> void:
 
 func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D) -> void:
 	state = next
+	if next != previous:
+		_state_time = 0.0
 	_apply_color()
 	if next != previous:
 		Events.zombie_state_changed.emit(self, previous, next)
@@ -1758,8 +1768,9 @@ func take_hit(hit: HitInfo) -> float:
 		if _visual != null:
 			_visual.rotation.x = STAGGER_TILT
 			_visual.position.z = 0.0
-	elif not rising and not is_staggered():
-		# Zásah bez zapotácení (odolnost): o útočníkovi ví hned, bez reakční doby.
+	if Hunt.chase_on_hit(state, rising, dead):
+		# Zasažená zombie ví o útočníkovi hned, bez reakční doby; zapotácená stojí dál
+		# (nález z playtestu, dřív až po zapotácení). Konec zapotácení cíl obnoví.
 		_chase_attacker()
 	hit.stagger_applied = new_stagger
 	Events.zombie_hit.emit(self, attacker, hit)
