@@ -458,7 +458,6 @@ func _aim_tick(step: Dictionary, melee: Node, z: Node3D) -> bool:
 	if not bool(melee.call("aim_bar_visible")):
 		return false
 	var marker := float(melee.call("aim_marker"))
-	if Engine.get_physics_frames() % 6 == 0:
 	var last := float(_st.get("last_marker", marker))
 	_st["last_marker"] = marker
 	var sizes: Vector3 = melee.call("aim_zone_sizes")
