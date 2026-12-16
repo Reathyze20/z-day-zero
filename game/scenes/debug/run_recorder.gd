@@ -100,6 +100,7 @@ func _connect_events() -> void:
 	Events.melee_swing.connect(_on_swing)
 	Events.zombie_hit.connect(_on_zombie_hit)
 	Events.zombie_killed.connect(_on_zombie_killed)
+	Events.zombie_lunge_started.connect(_on_zombie_lunge)
 	Events.item_picked.connect(_on_item_picked)
 	Events.item_dropped.connect(_on_item_dropped)
 	Events.item_broken.connect(_on_item_broken)
@@ -262,6 +263,10 @@ func _on_zombie_hit(zombie: Node3D, attacker: Node3D, hit: HitInfo) -> void:
 func _on_zombie_killed(zombie: Node3D, attacker: Node3D) -> void:
 	_write("kill", {"zid": _zombie_id(zombie), "pid": _player_id(attacker),
 		"x": RunRecord.r2(zombie.global_position.x), "z": RunRecord.r2(zombie.global_position.z)})
+
+
+func _on_zombie_lunge(zombie: Node3D) -> void:
+	_write("lunge", {"zid": _zombie_id(zombie)})
 
 
 func _on_item_picked(player: Node3D, item: Node3D) -> void:

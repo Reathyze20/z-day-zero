@@ -52,12 +52,14 @@ func test_validate_reports_bad_scenarios() -> void:
 	var ok := {"id": "H1", "name": "pillar_walk", "limit": 20.0, "start": {"player": [-0.6, -9.0]},
 		"steps": [{"do": "dance", "center": [-2.0, -9.0], "radius": [1.4, 1.4], "mode": "walk"},
 			{"do": "goto", "path": [[0.0, 0.0], [1.0, 1.0]], "mode": "sprint"}, {"do": "stand", "until": "search"},
-			{"do": "pickup", "item": "knife"}, {"do": "fight", "swings": 2}, {"do": "spawn_second"}]}
+			{"do": "pickup", "item": "knife"}, {"do": "fight", "swings": 2, "click_dist": [1.3, 2.9]},
+			{"do": "spawn_second"}]}
 	assert_eq(BotPlan.validate(ok), PackedStringArray())
 	var bad := {"id": "X", "steps": [{"do": "fly"}, {"do": "goto"}, {"do": "goto", "path": [[0, 0]], "mode": "run"},
-		{"do": "stand", "until": "never"}, {"do": "pickup"}]}
+		{"do": "stand", "until": "never"}, {"do": "pickup"}, {"do": "fight", "click_dist": [2.9, 1.3]}]}
 	var errors := BotPlan.validate(bad)
-	assert_eq(errors.size(), 7, "\n".join(errors))
+	assert_eq(errors.size(), 8, "\n".join(errors))
+	assert_true(" ".join(errors).contains("click_dist"))
 	assert_true(" ".join(errors).contains("fly"))
 
 
@@ -88,6 +90,17 @@ func test_swing_leads_an_approaching_zombie() -> void:
 	# Vzdaluje se (odhoz): záporná rychlost nepomáhá, rozhoduje jen vzdálenost.
 	assert_true(not BotPlan.should_swing(1.5, -2.0, 0.3, 1.2))
 	assert_true(BotPlan.should_swing(1.1, -2.0, 0.3, 1.2))
+
+
+## Krok `fight` s `click_dist` (sekce 12.3 obrany): bot klikne, až je zombie blíž než vzdálenost
+## vylosovaná z rozmezí [min, max], jako člověk v playtestu 3. Bez rozmezí se řídí `should_swing`.
+func test_click_distance_from_range() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 20:
+		var d := BotPlan.click_distance({"click_dist": [1.3, 2.9]}, rng)
+		assert_true(d >= 1.3 and d <= 2.9, "z rozmezí: %.2f" % d)
+	assert_almost_eq(BotPlan.click_distance({}, rng), -1.0, 0.0001, "bez rozmezí")
 
 
 ## Bod za zády zombie (konvence Player.yaw_towards: yaw 0 = dívá se k −Z).

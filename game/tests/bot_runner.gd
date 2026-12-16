@@ -287,6 +287,8 @@ func _step_approach(step: Dictionary) -> bool:
 ## Boj jako QA: nechá zombii přijít (když se blíží, stojí), mávne s předstihem, aby byla v dosahu
 ## ve chvíli zásahu (`BotPlan.should_swing`), po reakční době klikne na její tehdejší pozici
 ## s chybou kurzoru σ. Když se nepřibližuje (odhoz, zapotácení), dojde k ní. Během úderu stojí.
+## S `click_dist` [min, max] (sekce 12.3 obrany) klikne bez předstihu, jakmile je zombie blíž než
+## vzdálenost vylosovaná pro každý úder z rozmezí (jako člověk v playtestu 3).
 func _step_fight(step: Dictionary, _delta: float) -> bool:
 	var melee := _player.get("melee") as Node
 	var z := _nearest_zombie()
@@ -302,6 +304,7 @@ func _step_fight(step: Dictionary, _delta: float) -> bool:
 	var reaction: Array = step.get("reaction", DEFAULT_REACTION)
 	if not _st.has("reaction"):
 		_st["reaction"] = _rng.randf_range(float(reaction[0]), float(reaction[1]))
+		_st["click_d"] = BotPlan.click_distance(step, _rng)
 	if _st.has("click_at"):
 		_release_moves()
 		if _step_t >= float(_st["click_at"]):
@@ -312,6 +315,7 @@ func _step_fight(step: Dictionary, _delta: float) -> bool:
 			_press("attack")
 			_st.erase("click_at")
 			_st.erase("reaction")
+			_st.erase("click_d")
 			_st["swings"] = done_swings + 1
 		return false
 	var stats: Dictionary = melee.call("current_stats")
@@ -321,7 +325,16 @@ func _step_fight(step: Dictionary, _delta: float) -> bool:
 	var dist := to_me.length()
 	var zv: Vector3 = z.get("velocity")
 	var closing := Vector2(zv.x, zv.z).dot(to_me.normalized()) if dist > 0.01 else 0.0
-	if BotPlan.should_swing(dist, closing, float(_st["reaction"]) + float(stats["hit_time"]), reach):
+	var click_d := float(_st["click_d"])
+	if click_d >= 0.0:
+		if dist <= click_d:
+			_st["click_at"] = _step_t
+			_release_moves()
+		elif closing > APPROACH_WAIT_SPEED:
+			_release_moves()
+		else:
+			_steer(_flat(z.global_position), minf(click_d, reach * 0.8), String(step.get("mode", "walk")))
+	elif BotPlan.should_swing(dist, closing, float(_st["reaction"]) + float(stats["hit_time"]), reach):
 		_st["click_at"] = _step_t + float(_st["reaction"])
 		_release_moves()
 	elif closing > APPROACH_WAIT_SPEED:

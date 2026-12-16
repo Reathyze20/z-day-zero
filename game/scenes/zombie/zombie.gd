@@ -449,6 +449,8 @@ func _physics_process(delta: float) -> void:
 	# (zásah se vyhodnotí dřív, Melee má vyšší prioritu, pravidlo 13).
 	var lunge := Brain.lunge_step(_lunge_left, state == Brain.State.CHASE, distance, tune_attack_distance,
 		tune_grab_lunge_reach, tune_grab_windup, is_staggered(), delta)
+	if _lunge_left <= 0.0 and float(lunge["lunge_left"]) > 0.0:
+		Events.zombie_lunge_started.emit(self)
 	_lunge_left = lunge["lunge_left"]
 	# Hystereze SEARCH ↔ INVESTIGATE: hluk zblízka ji nepřepíná každý snímek (nález z playtestu).
 	var settled := Hunt.settle_inputs(state, _state_time, tune_state_min_time, heard, _arrived())

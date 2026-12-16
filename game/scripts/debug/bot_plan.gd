@@ -82,6 +82,10 @@ static func validate(scenario: Dictionary) -> PackedStringArray:
 			errors.append("%s krok %d: neznámý mode '%s'" % [label, i + 1, step["mode"]])
 		if step.has("until") and not UNTIL.has(String(step["until"])):
 			errors.append("%s krok %d: neznámá podmínka until '%s'" % [label, i + 1, step["until"]])
+		if step.has("click_dist"):
+			var cd: Variant = step["click_dist"]
+			if not cd is Array or (cd as Array).size() != 2 or float(cd[0]) > float(cd[1]) or float(cd[0]) < 0.0:
+				errors.append("%s krok %d: click_dist musí být [min, max], 0 ≤ min ≤ max" % [label, i + 1])
 	return errors
 
 
@@ -110,6 +114,15 @@ static func find(scenarios: Array, scenario_name: String) -> Dictionary:
 ## nechá zombii přijít a mávne včas.
 static func should_swing(dist: float, closing: float, lead: float, reach: float) -> bool:
 	return dist - maxf(closing, 0.0) * lead <= reach
+
+
+## Vzdálenost, při které bot v kroku `fight` klikne (sekce 12.3 obrany, varianty O1e a O2e): náhodně
+## z rozmezí `click_dist` [min, max], jako člověk v playtestu 3. Bez rozmezí −1 (řídí se `should_swing`).
+static func click_distance(step: Dictionary, rng: RandomNumberGenerator) -> float:
+	if not step.has("click_dist"):
+		return -1.0
+	var cd: Array = step["click_dist"]
+	return rng.randf_range(float(cd[0]), float(cd[1]))
 
 
 ## Bod `dist` m za zády zombie na `pos` s natočením `yaw` (yaw 0 = dívá se k −Z, jako

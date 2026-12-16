@@ -10,7 +10,7 @@ Stav: **B** = baseline (jde už teď), **H** = po `zombie_honicka`, **Z** = po o
 
 Cíle jsou ze specifikací (`docs/design/`). Kde cíl ještě není, je „—“ a doplní ho spec.
 
-**Bot umí (2026-12-16):** H1–H4, S1–S4, S8, S9, P1–P3, O1–O5, O7, V1, V2, R1 (22 scénářů v
+**Bot umí (2026-12-16):** H1–H4, S1–S4, S8, S9, P1–P3, O1–O5, O1e, O2e, O4h, O7, V1, V2, R1 (25 scénářů v
 `game/tests/bot_scenarios.json`). Chybí P6 (potřebuje vlastní geometrii), R1 zatím neměří
 pokrytí oktantů. Baseline před chytřejší honičkou:
 `docs/playtests/runs/bots/2026-12-16_15-26/vysledky.md`. Spuštění: `python tools/bot_runs.py`.
@@ -64,6 +64,9 @@ jsou to pokusy 3a. Rozbor po zombie_honicka P1: `docs/playtests/runs/bots/2026-1
 | O2 | `fight_knife` | nožem | totéž | totéž | B |
 | O3 | `fight_chair` | židlí | totéž + rozbití | rozbije se, slabá | B |
 | O4 | `fight_bare` | holé ruce | odstrčení, útěk | nezabije | B |
+| O1e | `fight_crowbar_early` | páčidlo, klikne už na 1,3–2,9 m (`click_dist`, jako člověk v playtestu 3) | zásahy %, čekání na úder | zásahy ≥ 60 % (playtest 3: 43 %) | B (obrana 12.3) |
+| O2e | `fight_knife_early` | nůž, klikání jako O1e | totéž | totéž | B (obrana 12.3) |
+| O4h | `fight_bare_hold` | holé ruce, pokus nekončí chycením (limit 20 s) | chycení na pokus, pohyb hráče po chycení | 1 chycení, hráč se nehýbe | B (obrana 12.5) |
 | O5 | `hit_and_run` | 1–2 rány, pak útěk | ESCAPED po zásahu | aspoň někdy uspěje | B |
 | O6 | `lunge_counter` | trefuje výpad (13a) | zrušení výpadu zásahem | jen rychlá rána | B |
 | O7 | `sneak_kill` | plíží se a bije zezadu | ×2 poškození, nezabije jednou ranou | pilíř 2 | B |

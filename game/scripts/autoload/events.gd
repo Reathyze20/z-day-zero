@@ -80,6 +80,10 @@ signal melee_swing_started(player: Node3D, item: Node3D)
 @warning_ignore("unused_signal")
 signal melee_swing(player: Node3D, item: Node3D, target: Node3D, aware: bool, noise: float)
 
+## Zombie začala výpad na chycení (BUG-17). Měření pokusu: pojistka pilíře 12.8 (výpad před zabitím).
+@warning_ignore("unused_signal")
+signal zombie_lunge_started(zombie: Node3D)
+
 ## Úder zrušilo chycení dřív, než nastal zásah (BUG-22); `melee_swing` pro něj nepřijde.
 @warning_ignore("unused_signal")
 signal melee_swing_interrupted(player: Node3D, item: Node3D)

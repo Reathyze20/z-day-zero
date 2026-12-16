@@ -6,7 +6,8 @@
     "(wander jen s hráčem dál než Neighbour.tune_turn_aware_radius 12 m od domova souseda [-9, -9], jinak ji vstání pošle honit),",
     "zombie_face player|away. jitter = náhodný posun startu hráče (m, výchozí 0,3), end_on_outcome (výchozí true).",
     "Kroky (do): goto path [[x,z],…] mode walk|sprint|sneak stop loop; dance center radius [rx,rz] mode (drží překážku mezi sebou a zombií);",
-    "stand time sneak until search|wander|lost|chase; pickup item (id předmětu); fight swings (max úderů) mode sigma reaction [min,max];",
+    "stand time sneak until search|wander|lost|chase; pickup item (id předmětu); fight swings (max úderů) mode sigma reaction [min,max]",
+    "click_dist [min,max] (klikne bez předstihu, když je zombie blíž než vzdálenost z rozmezí, jako člověk);",
     "approach dist mode (k bodu dist m za zády nejbližší zombie);",
     "spawn_second (F5, druhá zombie). Každý krok smí mít time (s, nejdéle). Po posledním kroku bot stojí do limitu nebo výsledku."
   ],
@@ -112,6 +113,22 @@
                 {"do": "goto", "mode": "sprint", "stop": 0.4,
                  "path": [[12.0, -4.6], [3.0, -3.0], [3.0, 0.4], [-13.0, 0.4], [-14.1, 1.0], [-14.1, 12.5]]},
                 {"do": "stand"}]
+    },
+    {
+      "id": "O1e", "name": "fight_crowbar_early", "goal": "zásahy ≥ 60 % (playtest 3: 43 %)", "limit": 30,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "fight", "click_dist": [1.3, 2.9]}]
+    },
+    {
+      "id": "O2e", "name": "fight_knife_early", "goal": "zásahy ≥ 60 % (playtest 3: 43 %)", "limit": 30,
+      "start": {"player": [-7.6, 5.2], "zombie": [4.0, 8.0]},
+      "steps": [{"do": "pickup", "item": "knife", "mode": "walk"}, {"do": "fight", "click_dist": [1.3, 2.9]}]
+    },
+    {
+      "id": "O4h", "name": "fight_bare_hold", "goal": "1 chycení na pokus, hráč se nehýbe", "limit": 20,
+      "end_on_outcome": false,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "fight"}]
     },
     {
       "id": "O7", "name": "sneak_kill", "goal": "×2 poškození, nezabije jednou ranou", "limit": 30,
