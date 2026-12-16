@@ -10,6 +10,10 @@ const SEARCH_JITTER_DEG: float = 10.0
 const SEARCH_MIN_FRACTION: float = 0.6
 ## Nejmenší vzdálenost mezi body hledání (pravidlo 14), m.
 const SEARCH_MIN_SPACING: float = 2.0
+## Finta (pravidlo 9): obíhání = cesta o víc než 30 % delší než vzdušná vzdálenost,
+## postup = vzdálenost k hráči klesla aspoň o 1 m.
+const DETOUR_RATIO: float = 1.3
+const CIRCLE_PROGRESS: float = 1.0
 
 
 ## Předpověď cíle (pravidlo 3): bod `P + v × t`, kde `t = min(max_lead, d / own_speed)`.
@@ -211,3 +215,40 @@ static func listen_looks(dir_yaw: float, has_dir: bool, body_yaw: float, offsets
 	for i in range(1, offsets.size()):
 		result.append(dir_yaw + offsets[i])
 	return result
+
+
+## Předpověď z kroků (pravidlo 10, P2): vodorovná rychlost hráče ze dvou posledních slyšených
+## kroků. Kroky s odstupem nad `max_gap` s (nebo se stejným časem) odhad nedávají, rychlost
+## se omezí na `cap` m/s.
+static func noise_velocity(prev_pos: Vector3, prev_t: float, pos: Vector3, t: float, max_gap: float,
+		cap: float) -> Vector3:
+	var dt := t - prev_t
+	if dt <= 0.0 or dt > max_gap:
+		return Vector3.ZERO
+	var v := Vector3(pos.x - prev_pos.x, 0.0, pos.z - prev_pos.z) / dt
+	return v.limit_length(cap)
+
+
+## Finta (pravidlo 9, P2): první zatáčka cesty zrcadlená přes spojnici zombie → hráč (vodorovně,
+## výška zůstane ze zatáčky). Bez spojnice (zombie stojí na hráči) se bod nezmění.
+static func mirror_waypoint(zombie: Vector3, player: Vector3, corner: Vector3) -> Vector3:
+	var line := Vector2(player.x - zombie.x, player.z - zombie.z)
+	if line.length_squared() < 0.000001:
+		return corner
+	var rel := Vector2(corner.x - zombie.x, corner.z - zombie.z)
+	var mirrored := rel.reflect(line.normalized())
+	return Vector3(zombie.x + mirrored.x, corner.y, zombie.z + mirrored.y)
+
+
+## Obíhá zombie překážku? Cesta (po navmesh) delší než `DETOUR_RATIO` × vzdušná vzdálenost.
+static func is_detour(path_len: float, air_dist: float) -> bool:
+	return path_len < INF and path_len > air_dist * DETOUR_RATIO
+
+
+## Časovač obíhání (pravidlo 9): roste, dokud zombie obíhá a vzdálenost k hráči od začátku
+## (`ref_dist`) neklesla o `CIRCLE_PROGRESS`. Jinak se nuluje a výchozí vzdálenost je aktuální.
+## Vrací {elapsed, ref}.
+static func circle_tick(elapsed: float, ref_dist: float, dist: float, detour: bool, delta: float) -> Dictionary:
+	if not detour or dist <= ref_dist - CIRCLE_PROGRESS:
+		return {"elapsed": 0.0, "ref": dist}
+	return {"elapsed": elapsed + delta, "ref": ref_dist}

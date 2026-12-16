@@ -38,6 +38,10 @@ signal attempt_started(index: int, quick: bool)
 @warning_ignore("unused_signal")
 signal zombie_state_changed(zombie: Node3D, old_state: int, new_state: int)
 
+## Zombie začala sledovat ztraceného hráče krátkou stopou (zombie_honicka 4, strojový řádek 28).
+@warning_ignore("unused_signal")
+signal zombie_track_started(zombie: Node3D, player: Node3D)
+
 ## Hráč uložil poznámku z hraní (F2). Záznam pokusů (RunRecorder) ji vloží mezi vzorky.
 @warning_ignore("unused_signal")
 signal playtest_note_added(text: String)

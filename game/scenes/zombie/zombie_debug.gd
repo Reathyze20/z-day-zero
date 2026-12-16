@@ -260,6 +260,8 @@ func _hunt_line(hunt: Dictionary) -> String:
 				line = "STOPA %.1f s  %s" % [float(hunt["track_left"]), line]
 			elif int(hunt["overrun"]) == 1:
 				line = "DOBÍHÁ  %s" % line
+			if float(hunt["feint_left"]) > 0.0:
+				line = "FINTA %.1f s  %s" % [float(hunt["feint_left"]), line]
 			return line
 		Brain.State.SEARCH:
 			var points: Array = hunt["points"]

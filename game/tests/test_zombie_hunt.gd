@@ -219,3 +219,42 @@ func test_listen_looks_start_in_escape_direction() -> void:
 	assert_almost_eq(no_dir[0], 3.8, 0.0001, "bez směru od natočení těla")
 	assert_almost_eq(no_dir[1], 2.0, 0.0001, "bez směru od natočení těla")
 	assert_eq(Hunt.listen_looks(1.0, true, 3.0, [] as Array[float]), [1.0] as Array[float], "aspoň pohled ve směru")
+
+
+func test_noise_velocity_from_two_steps_capped_and_only_close_in_time() -> void:
+	var v := Hunt.noise_velocity(Vector3(0.0, 0.0, 0.0), 1.0, Vector3(3.0, 0.5, 4.0), 2.0, 1.0, 7.0)
+	assert_vec_almost_eq(v, Vector3(3.0, 0.0, 4.0), 0.0001, "rychlost z posunu kroků (vodorovně)")
+	var fast := Hunt.noise_velocity(Vector3.ZERO, 0.0, Vector3(5.0, 0.0, 0.0), 0.5, 1.0, 7.0)
+	assert_vec_almost_eq(fast, Vector3(7.0, 0.0, 0.0), 0.0001, "nejvýš 7 m/s")
+	assert_vec_almost_eq(Hunt.noise_velocity(Vector3.ZERO, 0.0, Vector3(1.0, 0.0, 0.0), 1.5, 1.0, 7.0),
+		Vector3.ZERO, 0.0001, "kroky s odstupem nad 1 s neplatí")
+	assert_vec_almost_eq(Hunt.noise_velocity(Vector3.ZERO, 2.0, Vector3(1.0, 0.0, 0.0), 2.0, 1.0, 7.0),
+		Vector3.ZERO, 0.0001, "stejný čas = bez odhadu")
+
+
+func test_mirror_waypoint_reflects_first_corner_across_zombie_player_line() -> void:
+	var z := Vector3(0.0, 0.0, 0.0)
+	var p := Vector3(10.0, 0.0, 0.0)
+	assert_vec_almost_eq(Hunt.mirror_waypoint(z, p, Vector3(5.0, 0.3, 2.0)), Vector3(5.0, 0.3, -2.0), 0.0001,
+		"zatáčka na druhou stranu spojnice")
+	assert_vec_almost_eq(Hunt.mirror_waypoint(z, Vector3(4.0, 0.0, 4.0), Vector3(0.0, 0.0, 2.0)),
+		Vector3(2.0, 0.0, 0.0), 0.0001, "šikmá spojnice")
+	assert_vec_almost_eq(Hunt.mirror_waypoint(z, p, Vector3(3.0, 0.0, 0.0)), Vector3(3.0, 0.0, 0.0), 0.0001,
+		"bod na spojnici zůstane")
+	assert_vec_almost_eq(Hunt.mirror_waypoint(z, z, Vector3(1.0, 0.0, 2.0)), Vector3(1.0, 0.0, 2.0), 0.0001,
+		"bez spojnice beze změny")
+
+
+func test_circle_tick_counts_only_detours_without_progress() -> void:
+	assert_true(Hunt.is_detour(6.6, 5.0), "cesta o víc než 30 % delší = obíhání")
+	assert_true(not Hunt.is_detour(6.4, 5.0), "do 30 % ne")
+	assert_true(not Hunt.is_detour(INF, 5.0), "bez cesty ne")
+	var c := Hunt.circle_tick(0.0, 5.0, 4.5, true, 1.0)
+	assert_almost_eq(float(c["elapsed"]), 1.0, 0.0001, "vzdálenost klesla o méně než 1 m: počítá")
+	assert_almost_eq(float(c["ref"]), 5.0, 0.0001, "měří se od vzdálenosti na začátku")
+	c = Hunt.circle_tick(2.5, 5.0, 3.9, true, 1.0)
+	assert_almost_eq(float(c["elapsed"]), 0.0, 0.0001, "přiblížila se o 1 m: od začátku")
+	assert_almost_eq(float(c["ref"]), 3.9, 0.0001, "nová výchozí vzdálenost")
+	c = Hunt.circle_tick(2.5, 5.0, 5.0, false, 1.0)
+	assert_almost_eq(float(c["elapsed"]), 0.0, 0.0001, "bez obchůzky se nepočítá")
+	assert_almost_eq(float(c["ref"]), 5.0, 0.0001, "výchozí = aktuální")
