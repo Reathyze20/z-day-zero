@@ -182,3 +182,77 @@ func test_arc_fan_spans_reach_and_arc() -> void:
 	assert_vec_almost_eq(v[v.size() - 1], Vector3(-sin(half), 0.0, -cos(half)) * 1.5, 0.0001, "druhý kraj")
 	for i in range(1, v.size(), 3):
 		assert_almost_eq(v[i].length(), 1.5, 0.0001, "vnější vrchol na dosahu")
+
+
+## Sekce 12 (definice): účinek rány S = clamp(poškození / ref) a tvrdost E = clamp(KE × H / ref).
+func test_hit_effect_and_hardness_are_clamped_ratios() -> void:
+	assert_almost_eq(Melee.hit_effect(20.0, 40.0), 0.5, 0.0001)
+	assert_almost_eq(Melee.hit_effect(47.2, 40.0), 1.0, 0.0001, "silná rána = 1")
+	assert_almost_eq(Melee.hit_effect(0.0, 40.0), 0.0, 0.0001, "odstrčení = 0")
+	assert_almost_eq(Melee.hit_effect(10.0, 0.0), 1.0, 0.0001, "nulový ref nedělí nulou")
+	assert_almost_eq(Melee.hit_hardness(55.0, 110.0), 0.5, 0.0001)
+	assert_almost_eq(Melee.hit_hardness(300.0, 110.0), 1.0, 0.0001)
+	assert_almost_eq(Melee.hit_hardness(-1.0, 110.0), 0.0, 0.0001)
+
+
+## Pravidlo 74: cuk = flinch_min + (flinch_max − flinch_min) × S, roste monotónně; útlum 1 → 0
+## za `tune_flinch_time`.
+func test_flinch_angle_and_envelope() -> void:
+	var p := {"flinch_min": 0.08, "flinch_max": 0.35}
+	assert_almost_eq(Melee.flinch_angle(0.0, p), 0.08, 0.0001, "S = 0")
+	assert_almost_eq(Melee.flinch_angle(1.0, p), 0.35, 0.0001, "S = 1")
+	assert_almost_eq(Melee.flinch_angle(0.03, p), 0.088, 0.001, "kýbl ~0,09 rad")
+	var prev := -1.0
+	for i in 11:
+		var a := Melee.flinch_angle(float(i) / 10.0, p)
+		assert_true(a > prev, "monotónní v S = %.1f" % (float(i) / 10.0))
+		prev = a
+	assert_almost_eq(Melee.flinch_envelope(0.0, 0.18), 1.0, 0.0001, "začátek naplno")
+	assert_almost_eq(Melee.flinch_envelope(0.18, 0.18), 0.0, 0.0001, "konec")
+	assert_almost_eq(Melee.flinch_envelope(0.5, 0.18), 0.0, 0.0001, "po konci")
+	var mid := Melee.flinch_envelope(0.09, 0.18)
+	assert_true(mid > 0.0 and mid < 1.0, "plynulý návrat: %s" % mid)
+	assert_almost_eq(Melee.flinch_envelope(0.0, 0.0), 0.0, 0.0001, "nulová doba = bez cuku")
+
+
+## Pravidla 74 a 77: reakce zásahu pro záznam a obraz. Zabití a vstávající zombie necuknou.
+func test_hit_reaction() -> void:
+	assert_eq(Melee.hit_reaction(false, false, true), &"stagger")
+	assert_eq(Melee.hit_reaction(false, false, false), &"flinch", "při odolnosti aspoň cuk")
+	assert_eq(Melee.hit_reaction(true, false, false), &"none", "zabití")
+	assert_eq(Melee.hit_reaction(false, true, false), &"none", "vstává")
+
+
+## Test pilíře, pravidla 75 a 80: zásah během odolnosti ani zapotácení nezapotácí, nezmění
+## časovače a neodhodí (jen cukne). Odhoz jen se zapotácením.
+func test_pillar_hit_during_immunity_does_not_knock_back() -> void:
+	var r := Melee.resolve_hit(100.0, 0.0, 0.5, 47.2, 0.9, 0.63)
+	assert_true(not r["staggered"], "odolnost nezapotácí")
+	assert_almost_eq(r["immunity_left"], 0.5, 0.0001, "odolnost se nemění")
+	assert_almost_eq(r["stagger_left"], 0.0, 0.0001, "zapotácení se nemění")
+	assert_almost_eq(r["knockback"], 0.0, 0.0001, "bez odhozu")
+	r = Melee.resolve_hit(100.0, 0.4, 0.0, 10.0, 0.9, 0.63)
+	assert_almost_eq(r["stagger_left"], 0.4, 0.0001, "zapotácení neprodlouží")
+	assert_almost_eq(r["knockback"], 0.0, 0.0001, "během zapotácení bez odhozu")
+	r = Melee.resolve_hit(100.0, 0.0, 0.0, 10.0, 0.9, 0.63)
+	assert_true(r["staggered"])
+	assert_almost_eq(r["knockback"], 0.63, 0.0001, "se zapotácením odhodí")
+	r = Melee.resolve_hit(5.0, 0.0, 0.0, 10.0, 0.9, 0.63)
+	assert_almost_eq(r["knockback"], 0.0, 0.0001, "mrtvá neodlétá")
+
+
+## Test pilíře, pravidlo 81: odhoz nekoupí víc času než polovinu odolnosti,
+## max(knockback_max, shove_knockback) / chase_speed ≤ 0,5 × stagger_immunity. Hlídá i ladění (1,9 m).
+func test_pillar_knockback_buys_less_than_half_immunity() -> void:
+	var melee: Node = preload("res://scenes/player/melee.gd").new()
+	var zombie: Node = preload("res://scenes/zombie/zombie.gd").new()
+	var kb_max: float = melee.get("tune_knockback_max")
+	var shove: float = melee.get("tune_shove_knockback")
+	var speed: float = zombie.get("tune_chase_speed")
+	var immunity: float = zombie.get("tune_stagger_immunity")
+	melee.free()
+	zombie.free()
+	assert_true(Melee.knockback_time_ok(kb_max, shove, speed, immunity),
+		"%.2f / %.1f ≤ 0,5 × %.2f" % [maxf(kb_max, shove), speed, immunity])
+	assert_almost_eq(maxf(kb_max, shove) / speed, 0.27, 0.01, "1,2 / 4,5")
+	assert_true(not Melee.knockback_time_ok(1.9, shove, speed, immunity), "knockback_max 1,9 m test poruší")

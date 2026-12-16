@@ -27,9 +27,18 @@ var material: int = MATERIAL_NONE
 var point: Vector3 = Vector3.ZERO
 ## Délka hit-stopu útočníka i zombie (pravidlo 63), s.
 var hitstop: float = 0.0
+## Sekce 12 obrany: účinek rány S = clamp(poškození / `tune_strong_hit_damage`) (cuk, záblesk, nápisy)
+## a tvrdost rány E = clamp(KE × H / `tune_knockback_energy_ref`) (odhoz). `hardness` výše je tvrdost
+## materiálu H, proto se E jmenuje `hit_hardness`.
+var effect: float = 0.0
+var hit_hardness: float = 0.0
 ## Vyplní zombie: skutečné nové zapotácení (0 = nezapotácela) a zda zásah zabil.
 var stagger_applied: float = 0.0
 var killed: bool = false
+## Vyplní zombie: reakce (`&"stagger"`, `&"flinch"`, `&"none"`, pravidla 74–77) a skutečný odhoz v m
+## (0 bez zapotácení, pravidlo 80; `knockback` výše je odhoz, který rána nabízí).
+var reaction: StringName = &"none"
+var knockback_applied: float = 0.0
 
 
 ## KE × H, ze kterého rostou hit-stop, otřes, třísky a hlasitost (pravidla 63–67).

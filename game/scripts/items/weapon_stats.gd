@@ -56,7 +56,7 @@ static func compute(item: ItemData, material: Dictionary, params: Dictionary) ->
 		"stamina": float(params["stamina_base"]) + float(params["stamina_per_inertia"]) * inertia_total,
 		"stagger": minf(float(params["stagger_max"]),
 			float(params["stagger_per_impulse"]) * momentum + float(params["stun_per_joule"]) * impact * f),
-		"knockback": float(params["knockback_per_impulse"]) * momentum * (1.0 - s),
+		"knockback": knockback(energy, hardness, s, params),
 		"hit_noise": float(params["hit_noise_base"])
 			+ float(params["hit_noise_per_joule"]) * impact * resonance * (1.0 - s),
 		"durability": maxi(1, floori(float(params["durability_energy"]) * k * k * (1.0 - brittleness) / energy)),
@@ -66,6 +66,15 @@ static func compute(item: ItemData, material: Dictionary, params: Dictionary) ->
 		"energy": energy,
 		"momentum": momentum,
 	}
+
+
+## Odhoz zásahem do trupu (sekce 12.2, pravidlo 79): `knockback_min` + (`knockback_max` − `knockback_min`)
+## × E × (1 − s), kde E = clamp(KE × H / `knockback_energy_ref`) je tvrdost rány. Ostré věci pronikají
+## a netlačí. Odhoz nastane jen se zapotácením (pravidlo 80, `melee_logic.resolve_hit`).
+static func knockback(energy: float, hardness: float, sharpness: float, params: Dictionary) -> float:
+	var lo := float(params["knockback_min"])
+	var e := clampf(energy * hardness / maxf(float(params["knockback_energy_ref"]), 0.001), 0.0, 1.0)
+	return lo + (float(params["knockback_max"]) - lo) * e * (1.0 - clampf(sharpness, 0.0, 1.0))
 
 
 ## Kolik zásahů zabije zombii s `health` HP (zbytek se zaokrouhluje nahoru).

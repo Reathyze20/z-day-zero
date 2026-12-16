@@ -253,7 +253,10 @@ func _on_zombie_hit(zombie: Node3D, attacker: Node3D, hit: HitInfo) -> void:
 	_write("hit", {"zid": _zombie_id(zombie), "pid": _player_id(attacker), "dmg": RunRecord.r2(hit.damage),
 		"stagger": RunRecord.r2(hit.stagger_applied), "kb": RunRecord.r2(hit.knockback),
 		"energy": RunRecord.r2(hit.energy), "mat": hit.material, "hitstop": RunRecord.r2(hit.hitstop),
-		"killed": hit.killed, "x": RunRecord.r2(hit.point.x), "z": RunRecord.r2(hit.point.z)})
+		"killed": hit.killed, "x": RunRecord.r2(hit.point.x), "z": RunRecord.r2(hit.point.z),
+		# Sekce 12 obrany: reakce zombie, skutečný odhoz (0 bez zapotácení) a účinek rány S.
+		"reaction": String(hit.reaction), "knockback_applied": RunRecord.r2(hit.knockback_applied),
+		"effect": RunRecord.r2(hit.effect)})
 
 
 func _on_zombie_killed(zombie: Node3D, attacker: Node3D) -> void:

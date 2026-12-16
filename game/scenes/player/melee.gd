@@ -53,7 +53,12 @@ const SHOVE_PUSH: float = 0.45
 @export_range(0.01, 0.08, 0.005) var tune_stagger_per_impulse: float = 0.03
 @export_range(0.0, 0.05, 0.005) var tune_stun_per_joule: float = 0.02
 @export_range(1.0, 4.0, 0.1) var tune_stagger_max: float = 2.5
-@export_range(0.0, 0.08, 0.005) var tune_knockback_per_impulse: float = 0.03
+## Sekce 12.2 (pravidlo 79): odhoz podle tvrdosti rány E = KE × H / `tune_knockback_energy_ref`, m.
+@export_range(0.0, 0.5, 0.01) var tune_knockback_min: float = 0.3
+@export_range(0.5, 1.2, 0.01) var tune_knockback_max: float = 0.8
+@export_range(60.0, 200.0, 5.0) var tune_knockback_energy_ref: float = 110.0
+## Sekce 12 (účinek rány S): poškození, od kterého je rána „silná“ (plný cuk, bílý záblesk), HP.
+@export_range(20.0, 60.0, 1.0) var tune_strong_hit_damage: float = 40.0
 @export_range(0.0, 8.0, 0.5) var tune_hit_noise_base: float = 3.0
 @export_range(0.05, 0.3, 0.01) var tune_hit_noise_per_joule: float = 0.15
 @export_range(0.0, 20.0, 0.5) var tune_break_noise: float = 10.0
@@ -351,6 +356,9 @@ func _make_hit(target: Node3D, origin: Vector3, damage: float) -> HitInfo:
 	var front := dir.normalized() * HIT_POINT_FRONT if dir.length() > 0.001 else Vector3.ZERO
 	hit.point = target.global_position + Vector3(0.0, HIT_POINT_HEIGHT, 0.0) - front
 	hit.hitstop = Feel.hitstop_time(hit.energy_h(), tune_hitstop_base, tune_hitstop_per_joule, tune_hitstop_max)
+	# Sekce 12: účinek S (cuk, záblesk) ze skutečného poškození, tvrdost E (odhoz) z KE × H.
+	hit.effect = Logic.hit_effect(damage, tune_strong_hit_damage)
+	hit.hit_hardness = Logic.hit_hardness(hit.energy_h(), tune_knockback_energy_ref)
 	return hit
 
 
