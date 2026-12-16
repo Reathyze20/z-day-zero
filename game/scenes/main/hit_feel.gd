@@ -30,7 +30,8 @@ const WEAK_LABEL_COLOR: Color = Color(0.7, 0.7, 0.7)
 @export_range(-40.0, -10.0, 0.5) var tune_hit_volume_min_db: float = -24.0
 @export_range(-12.0, 0.0, 0.5) var tune_hit_volume_max_db: float = -3.0
 ## Nápis „slabé“ nad zombií u zásahu, který ubere méně HP (obrana 12, pravidlo 94). 0 = vypnuto.
-@export_range(0.0, 15.0, 0.5) var tune_weak_hit_damage: float = 5.0
+## Kolo 2B (pravidlo 101): 5 → 3 spolu s `tune_damage_scale` × 0,6 (stejné předměty „slabé“).
+@export_range(0.0, 15.0, 0.5) var tune_weak_hit_damage: float = 3.0
 @export_range(0.0, 1.5, 0.05) var tune_weak_label_time: float = 0.6
 
 var _players: Array[AudioStreamPlayer3D] = []
