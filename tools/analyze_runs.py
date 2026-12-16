@@ -546,7 +546,8 @@ def write_scenarios(files: list[Path], out: Path, title: str, goals: dict[str, s
                     note: str = "") -> Path:
     """Tabulka po scénářích ze všech `files` do `out` (.md); vrátí `out`."""
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(render_scenarios(by_scenario([load(f) for f in files]), title, goals, note), encoding="utf-8")
+    out.write_text(render_scenarios(by_scenario([load(f) for f in files]), title, goals, note), encoding="utf-8",
+                   newline="\n")
     return out
 
 
