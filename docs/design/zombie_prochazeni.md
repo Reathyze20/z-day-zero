@@ -163,3 +163,11 @@ Pozorovatelné na playtestu:
 - **Hlava:** `ZombieVisual` / `CharacterVisual` musí umět natočit kost `head` vůči tělu. Pokud to rig neumožní bez zásahu do generátoru, P2 pravidlo 18 se v 0.0.3b nedělá (zapsat do logu rozhodnutí) a otáčí se jen tělo. Rychlost chůze animace (`locomotion_anim.gd`) čte skutečnou rychlost, takže proměnné tempo a pomalé rozjezdy se projeví samo; zkontrolovat, že klipy při 0,7 m/s nevypadají klouzavě.
 - **Preset:** `tune_wander_radius` mění výchozí hodnotu z 8 na 20; zkontrolovat `game/presets/` a případně preset přepsat.
 - **Do `docs/decisions/log.md`** po schválení zapsat: zvolenou variantu A/B, rozhodnutí k pravidlu 18 a změnu výchozího `tune_wander_radius`.
+
+## Změny při implementaci (po QA, 2026-12-16)
+
+Laděné hodnoty a jedna úprava pro arénu, záměr spec se nemění:
+- `tune_wander_pause_min` / `_max` 1,0 / 3,0 → **2,5 / 4,5** s a `tune_pause_chance` 0,75 → **0,9**. Důvod: podíl stání byl 13–17 %, pod kritériem 15–40 %; nově 20–26 %.
+- Strop stání z pravidla 19 platí pro celý rozsah `tune_wander_turn_speed` (otáčení a rozjezd se započítají do pauzy).
+- Na aréně je domov procházení **střed arény**, ne místo aktivace (zombie vzniká proměnou souseda v rohu a jinak by východ arény nikdy neprošla; BUG-8). Po `SEARCH` platí dál pravidlo 10. Ve městě (0.0.4) bude domovem zóna.
+- Žádný POI nesmí být 3× v 6 po sobě jdoucích úsecích (tvrdé pravidlo, i pro návraty).

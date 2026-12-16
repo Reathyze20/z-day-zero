@@ -37,6 +37,17 @@ Průzkum → Loot → Návrat domů → Barikády / výroba → Přežít noc �
 - **Domov:** barikádování existujících budov, sklad, spaní.
 - **Noc:** infikovaní jsou aktivnější, slyší víc.
 
+## Začátek hry
+
+Záměr režiséra (2026-12-16):
+
+- Hráč začíná **ve svém bytě**, v paneláku nebo v rodinném domě (podle seedu, na typu nezáleží).
+- Hra začne **výstražnou zprávou z televize** (pilíř 1: běžný den → zprávy → chaos).
+- Byt **není vybavený jako ve skutečnosti** (to by bylo příliš silné), ale má **pár věcí,
+  kterými se dá bránit** (např. kuchyňský nůž, pánev). Lepší věci je potřeba najít venku.
+- Zařazení: byt jako start s interiéry (0.0.5), vybavení bytu s lootem (0.0.6),
+  televizní zpráva jako první událost šíření (0.0.9). Obrana předměty: `design/obrana.md`.
+
 ## Šíření nákazy (core systém)
 
 - Město je rozdělené na **zóny**. V pilotu mřížka 2 × 2 (po ~200 m) nad
