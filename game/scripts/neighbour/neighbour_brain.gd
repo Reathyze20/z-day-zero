@@ -162,12 +162,13 @@ static func fled_early(dist_at_bite: float, dist_at_collapse: float, threshold: 
 
 ## Souhrn dokončených pokusů pro F3. Pokus je Dictionary s klíči `outcome` (Outcome),
 ## `saw_bite`, `watched_turn`, `fled_early` (bool). Chybějící klíč = false.
-## Obrana (0.0.3d, pravidlo 29): navíc `fought` (bool), `swings`, `hits`, `broken` (int),
+## Obrana (0.0.3d, pravidlo 29): navíc `fought` (bool), `swings`, `hits`, `interrupted`, `broken` (int),
 ## `items` (Array id použitých předmětů), `max_hit_noise` (float).
 static func summarize(attempts: Array) -> Dictionary:
 	var s := {"total": 0, "caught": 0, "escaped": 0, "unnoticed": 0, "killed": 0,
 		"saw_bite": 0, "watched_turn": 0, "fled_early": 0,
-		"fought": 0, "avoided": 0, "swings": 0, "hits": 0, "broken": 0, "max_hit_noise": 0.0,
+		"fought": 0, "avoided": 0, "swings": 0, "hits": 0, "interrupted": 0, "broken": 0,
+		"max_hit_noise": 0.0,
 		"hit_and_run": 0, "fought_killed": 0, "fought_caught": 0, "items_used": 0}
 	var items := {}
 	for a: Dictionary in attempts:
@@ -188,6 +189,7 @@ static func summarize(attempts: Array) -> Dictionary:
 				s[flag] += 1
 		s["swings"] += int(a.get("swings", 0))
 		s["hits"] += int(a.get("hits", 0))
+		s["interrupted"] += int(a.get("interrupted", 0))
 		s["broken"] += int(a.get("broken", 0))
 		s["max_hit_noise"] = maxf(s["max_hit_noise"], float(a.get("max_hit_noise", 0.0)))
 		for id: Variant in a.get("items", []):
@@ -206,8 +208,6 @@ static func summarize(attempts: Array) -> Dictionary:
 	return s
 
 
-## P2 0.0.3d: jednořádkový výsledek pokusu, který se zapíše do F2 poznámek (pravidlo 29).
-## Úder a útěk = ESCAPED po aspoň jednom zásahu.
 ## Poměr zásahů k úderům (obrana kolo 2, pravidlo 73): „50 %“, bez úderů „-“.
 static func hit_ratio_text(swings: int, hits: int) -> String:
 	if swings <= 0:
@@ -215,13 +215,16 @@ static func hit_ratio_text(swings: int, hits: int) -> String:
 	return "%d %%" % roundi(100.0 * float(hits) / float(swings))
 
 
+## P2 0.0.3d: jednořádkový výsledek pokusu, který se zapíše do F2 poznámek (pravidlo 29).
+## Úder a útěk = ESCAPED po aspoň jednom zásahu. „Přerušeno“ = zahájené údery, které chycení
+## zrušilo před zásahem (BUG-22); v `údery` jsou započtené.
 static func machine_line(index: int, record: Dictionary) -> String:
 	var result: Outcome = record.get("outcome", Outcome.RUNNING)
 	var items: Array = record.get("items", [])
 	var hits: int = record.get("hits", 0)
-	return "[auto] pokus %d: %s za %.1f s | bojoval %s, údery %d, zásahy %d (%s), předměty %s, rozbito %d, max hluk %.1f m, úder a útěk %s" % [
+	return "[auto] pokus %d: %s za %.1f s | bojoval %s, údery %d, zásahy %d (%s), přerušeno %d, předměty %s, rozbito %d, max hluk %.1f m, úder a útěk %s" % [
 		index, Outcome.keys()[result], float(record.get("time_to_outcome", 0.0)),
 		"ano" if record.get("fought", false) else "ne", int(record.get("swings", 0)), hits,
-		hit_ratio_text(int(record.get("swings", 0)), hits),
+		hit_ratio_text(int(record.get("swings", 0)), hits), int(record.get("interrupted", 0)),
 		"+".join(PackedStringArray(items)) if not items.is_empty() else "-", int(record.get("broken", 0)),
 		float(record.get("max_hit_noise", 0.0)), "ano" if result == Outcome.ESCAPED and hits > 0 else "ne"]

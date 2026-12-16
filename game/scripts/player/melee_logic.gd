@@ -155,6 +155,12 @@ static func accepts_buffered_click(cycle_left: float) -> bool:
 	return cycle_left <= CLICK_BUFFER + 0.000001
 
 
+## Je zrušený úder „přerušený“ (BUG-22)? Jen když běžel a zásah ještě nenastal; po zásahu
+## (i naprázdno) je už vyhodnocený.
+static func swing_interrupted(swinging: bool, hit_done: bool) -> bool:
+	return swinging and not hit_done
+
+
 ## Ví zombie o hráči (pravidlo 18)? Bonus zezadu jen ve WANDER / INVESTIGATE / SEARCH,
 ## a ne když vstává, je omámená po chycení nebo zapotácená.
 static func is_unaware_state(state: int, rising: bool, dazed: bool, staggered: bool) -> bool:

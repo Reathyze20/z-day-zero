@@ -93,8 +93,11 @@ var held: PickupItem = null
 var last_swing: Dictionary = {}
 var _swing_serial: int = 0
 ## Údery a zásahy tohoto hráče od posledního resetu (F3, obrana kolo 2: poměr zásahů).
+## Úder se počítá při zahájení (stamina strhnutá); `interrupted` = z toho zrušené chycením
+## před zásahem (BUG-22).
 var swings: int = 0
 var hits: int = 0
+var interrupted: int = 0
 
 var _player: Player
 var _pivot: Node3D
@@ -169,6 +172,9 @@ func _physics_process(delta: float) -> void:
 	var p := params()
 	if _player.is_grabbed():
 		# Chycený hráč nemůže útočit ani sbírat (pravidlo 16); rozdělaná akce se zruší.
+		if Logic.swing_interrupted(_action == Action.SWING, _hit_done):
+			interrupted += 1
+			Events.melee_swing_interrupted.emit(_player, held)
 		_cancel_action()
 		_clear_presses()
 		_set_candidate(null)
@@ -247,6 +253,7 @@ func reset() -> void:
 	last_swing = {}
 	swings = 0
 	hits = 0
+	interrupted = 0
 
 
 # --- Úder --------------------------------------------------------------------
@@ -259,6 +266,9 @@ func _start_swing(p: Dictionary, yaw: float) -> void:
 	var cost := float(stats["stamina"])
 	var tired := not Stamina.can_afford(_player.stamina_state, cost)
 	_player.stamina_state = Stamina.spend(_player.stamina_state, cost)
+	# Úder se počítá teď, ne až při zásahu: i ten, který chycení přeruší (BUG-22).
+	swings += 1
+	Events.melee_swing_started.emit(_player, held)
 	_profile = Logic.swing_profile(stats, tired, p)
 	_action = Action.SWING
 	_t = 0.0
@@ -297,7 +307,6 @@ func _resolve_hit(p: Dictionary) -> void:
 	# Tolerance je už v `reach` (kvůli kuželu i paprsku výše).
 	var idx := Logic.select_target(origin, yaw, positions, blocked, reach, tune_hit_arc)
 	_swing_serial += 1
-	swings += 1
 	last_swing = {"id": _swing_serial, "origin": origin, "yaw": yaw, "reach": reach, "arc": tune_hit_arc,
 		"hit": idx >= 0}
 	if idx < 0:
@@ -518,4 +527,5 @@ func debug_text() -> String:
 			last = "ZÁSAH  KE×H %.0f J  hit-stop %.2f s" % [last_swing["energy_h"], last_swing["hitstop"]]
 	return "%s: dmg %.1f  dosah %.2f m  cyklus %.2f s  stamina %.1f  hluk %.1f m  výdrž %s%s\n" % [
 		label, st["damage"], st["reach"], st["cycle"], st["stamina"], st["hit_noise"], dur, tired] \
-		+ "poslední úder: %s  |  zásahy %d/%d (%s)" % [last, hits, swings, Brain.hit_ratio_text(swings, hits)]
+		+ "poslední úder: %s  |  zásahy %d/%d (%s), přerušeno %d" % [last, hits, swings,
+			Brain.hit_ratio_text(swings, hits), interrupted]

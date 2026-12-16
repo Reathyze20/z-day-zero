@@ -54,7 +54,16 @@ signal item_dropped(player: Node3D, item: Node3D)
 @warning_ignore("unused_signal")
 signal item_broken(item: Node3D, at: Vector3)
 
-## Hráč dokončil úder (měření pokusu, pravidlo 29): `target` = zasažená zombie nebo null,
-## `aware` = zombie o hráči věděla, `noise` = poloměr hluku zásahu (0 = naprázdno).
+## Hráč zahájil úder a zaplatil za něj staminu (BUG-22: měření pokusu ho počítá jako úder,
+## i když ho chycení přeruší). `item` = předmět v ruce nebo null (odstrčení).
+@warning_ignore("unused_signal")
+signal melee_swing_started(player: Node3D, item: Node3D)
+
+## Úder se vyhodnotil v okamžiku zásahu (měření pokusu, pravidlo 29): `target` = zasažená
+## zombie nebo null, `aware` = zombie o hráči věděla, `noise` = poloměr hluku zásahu (0 = naprázdno).
 @warning_ignore("unused_signal")
 signal melee_swing(player: Node3D, item: Node3D, target: Node3D, aware: bool, noise: float)
+
+## Úder zrušilo chycení dřív, než nastal zásah (BUG-22); `melee_swing` pro něj nepřijde.
+@warning_ignore("unused_signal")
+signal melee_swing_interrupted(player: Node3D, item: Node3D)

@@ -45,7 +45,9 @@ func _ready() -> void:
 	Events.neighbour_turned.connect(_on_turned)
 	Events.player_grabbed.connect(_on_player_grabbed)
 	Events.zombie_killed.connect(_on_zombie_killed)
+	Events.melee_swing_started.connect(_on_melee_swing_started)
 	Events.melee_swing.connect(_on_melee_swing)
+	Events.melee_swing_interrupted.connect(_on_melee_swing_interrupted)
 	Events.item_broken.connect(_on_item_broken)
 	_begin_attempt()
 	if OS.is_debug_build():
@@ -118,17 +120,18 @@ func summary_text() -> String:
 			", sledoval" if current["watched_turn"] else "", _num(_since_turn)])
 	var s := Brain.summarize(attempts)
 	var used: Array = current.get("items", [])
-	lines.append("  boj: %s, údery %d, zásahy %d (%s), předměty %s, rozbito %d, max hluk %s m" % [
+	lines.append("  boj: %s, údery %d, zásahy %d (%s), přerušeno %d, předměty %s, rozbito %d, max hluk %s m" % [
 		"ano" if current.get("fought", false) else "ne", current.get("swings", 0), current.get("hits", 0),
 		Brain.hit_ratio_text(int(current.get("swings", 0)), int(current.get("hits", 0))),
+		current.get("interrupted", 0),
 		", ".join(PackedStringArray(used)) if not used.is_empty() else "-",
 		current.get("broken", 0), _num(current.get("max_hit_noise", 0.0))])
 	lines.append("Souhrn %d: CAUGHT %d / ESCAPED %d / KILLED %d / UNNOTICED %d" % [s["total"], s["caught"],
 		s["escaped"], s["killed"], s["unnoticed"]])
 	lines.append("bojoval %d (zabil %d, chycen %d), vyhnul se %d, úder a útěk %d, předmětů %d" % [
 		s["fought"], s["fought_killed"], s["fought_caught"], s["avoided"], s["hit_and_run"], s["items_used"]])
-	lines.append("údery %d, zásahy %d (%s), rozbito %d, max hluk zásahu %s m" % [s["swings"], s["hits"],
-		Brain.hit_ratio_text(int(s["swings"]), int(s["hits"])),
+	lines.append("údery %d, zásahy %d (%s), přerušeno %d, rozbito %d, max hluk zásahu %s m" % [s["swings"],
+		s["hits"], Brain.hit_ratio_text(int(s["swings"]), int(s["hits"])), s["interrupted"],
 		s["broken"], _num(s["max_hit_noise"])])
 	lines.append("viděl kousnutí %d, sledoval proměnu %d, utíkal předem %d" % [s["saw_bite"],
 		s["watched_turn"], s["fled_early"]])
@@ -138,7 +141,8 @@ func summary_text() -> String:
 # --- Měření ----------------------------------------------------------------------
 
 func _begin_attempt() -> void:
-	current = {"fought": false, "swings": 0, "hits": 0, "items": [], "broken": 0, "max_hit_noise": 0.0}
+	current = {"fought": false, "swings": 0, "hits": 0, "interrupted": 0, "items": [], "broken": 0,
+		"max_hit_noise": 0.0}
 	outcome = Brain.Outcome.RUNNING
 	_turned = false
 	_caught = false
@@ -193,8 +197,8 @@ func _on_zombie_killed(zombie: Node3D, _attacker: Node3D) -> void:
 		_killed = true
 
 
-## Měření boje (pravidlo 29). „Bojoval“ = aspoň jeden zásah zombie, která o hráči věděla.
-func _on_melee_swing(_player: Node3D, item: Node3D, target: Node3D, aware: bool, noise: float) -> void:
+## Měření boje (pravidlo 29). Úder se počítá při zahájení, i když ho chycení přeruší (BUG-22).
+func _on_melee_swing_started(_player: Node3D, item: Node3D) -> void:
 	if outcome != Brain.Outcome.RUNNING:
 		return
 	current["swings"] = int(current["swings"]) + 1
@@ -203,7 +207,16 @@ func _on_melee_swing(_player: Node3D, item: Node3D, target: Node3D, aware: bool,
 		var items: Array = current["items"]
 		if data != null and not items.has(String(data.id)):
 			items.append(String(data.id))
-	if target == null:
+
+
+func _on_melee_swing_interrupted(_player: Node3D, _item: Node3D) -> void:
+	if outcome == Brain.Outcome.RUNNING:
+		current["interrupted"] = int(current["interrupted"]) + 1
+
+
+## Zásah (pravidlo 29). „Bojoval“ = aspoň jeden zásah zombie, která o hráči věděla.
+func _on_melee_swing(_player: Node3D, _item: Node3D, target: Node3D, aware: bool, noise: float) -> void:
+	if outcome != Brain.Outcome.RUNNING or target == null:
 		return
 	current["hits"] = int(current["hits"]) + 1
 	current["max_hit_noise"] = maxf(float(current["max_hit_noise"]), noise)
@@ -227,8 +240,8 @@ func _finish(result: Brain.Outcome) -> void:
 		_num(current.get("dist_bite", INF)), current.get("saw_bite", false),
 		_num(current.get("dist_collapse", INF)), current.get("fled_early", false),
 		_num(current.get("dist_turn", INF)), current.get("watched_turn", false)])
-	print("[pokus %d] boj %s, údery %d, zásahy %d, předměty %s, rozbito %d, max hluk zásahu %s m" % [
-		attempt_index, current["fought"], current["swings"], current["hits"], current["items"],
+	print("[pokus %d] boj %s, údery %d, zásahy %d, přerušeno %d, předměty %s, rozbito %d, max hluk zásahu %s m" % [
+		attempt_index, current["fought"], current["swings"], current["hits"], current["interrupted"], current["items"],
 		current["broken"], _num(current["max_hit_noise"])])
 	if OS.is_debug_build():
 		_save_machine_line()

@@ -131,6 +131,14 @@ func test_buffer_click_only_near_end_of_cycle() -> void:
 	assert_true(not Melee.accepts_buffered_click(0.3), "moc brzy")
 
 
+## BUG-22: úder zrušený chycením je „přerušený“, jen když ještě nenastal zásah; v doběhu po
+## zásahu (i naprázdno) už se vyhodnotil a nepočítá se dvakrát.
+func test_swing_interrupted_only_before_hit() -> void:
+	assert_true(Melee.swing_interrupted(true, false), "chycen v nápřahu")
+	assert_true(not Melee.swing_interrupted(true, true), "chycen v doběhu po zásahu")
+	assert_true(not Melee.swing_interrupted(false, false), "nemáchal")
+
+
 ## Pravidlo 18: bonus jen na zombii ve WANDER / INVESTIGATE / SEARCH, která nevstává,
 ## není omámená ani zapotácená.
 func test_unaware_states() -> void:

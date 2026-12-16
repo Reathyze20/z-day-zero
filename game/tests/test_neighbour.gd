@@ -204,18 +204,19 @@ func test_summarize_empty() -> void:
 	assert_eq(s["total"], 0)
 	assert_eq(s["caught"], 0)
 	assert_eq(s["saw_bite"], 0)
+	assert_eq(s["interrupted"], 0)
 
 
 ## Obrana (0.0.3d, pravidlo 29): boj, údery, zásahy, předměty, rozbití, hluk, úder a útěk.
 func test_summarize_fight_measurements() -> void:
 	var attempts: Array = [
-		{"outcome": Brain.Outcome.KILLED, "fought": true, "swings": 5, "hits": 3,
+		{"outcome": Brain.Outcome.KILLED, "fought": true, "swings": 5, "hits": 3, "interrupted": 1,
 			"items": ["crowbar"], "broken": 0, "max_hit_noise": 10.7},
 		{"outcome": Brain.Outcome.ESCAPED, "fought": true, "swings": 2, "hits": 1,
 			"items": ["pan", "chair"], "broken": 1, "max_hit_noise": 15.6},
 		{"outcome": Brain.Outcome.ESCAPED, "fought": false, "swings": 0, "hits": 0, "items": [], "broken": 0,
 			"max_hit_noise": 0.0},
-		{"outcome": Brain.Outcome.CAUGHT, "fought": true, "swings": 1, "hits": 0, "items": ["pan"],
+		{"outcome": Brain.Outcome.CAUGHT, "fought": true, "swings": 1, "hits": 0, "interrupted": 1, "items": ["pan"],
 			"broken": 0, "max_hit_noise": 0.0},
 	]
 	var s := Brain.summarize(attempts)
@@ -225,6 +226,7 @@ func test_summarize_fight_measurements() -> void:
 	assert_eq(s["avoided"], 1, "uteklo nebo nezpozorováno bez boje")
 	assert_eq(s["swings"], 8)
 	assert_eq(s["hits"], 4)
+	assert_eq(s["interrupted"], 2, "BUG-22: údery zrušené chycením před zásahem")
 	assert_eq(s["broken"], 1)
 	assert_almost_eq(s["max_hit_noise"], 15.6)
 	assert_eq(s["hit_and_run"], 1, "ESCAPED po aspoň jednom zásahu")
@@ -236,12 +238,13 @@ func test_summarize_fight_measurements() -> void:
 ## P2 0.0.3d: strojový řádek výsledku pokusu pro F2 poznámky (export do docs/playtests/).
 func test_machine_line_for_playtest_notes() -> void:
 	var record := {"outcome": Brain.Outcome.ESCAPED, "time_to_outcome": 12.34, "fought": true,
-		"swings": 4, "hits": 2, "items": ["crowbar", "pan"], "broken": 1, "max_hit_noise": 10.74}
+		"swings": 4, "hits": 2, "interrupted": 1, "items": ["crowbar", "pan"], "broken": 1,
+		"max_hit_noise": 10.74}
 	assert_eq(Brain.machine_line(3, record),
-		"[auto] pokus 3: ESCAPED za 12.3 s | bojoval ano, údery 4, zásahy 2 (50 %), předměty crowbar+pan, rozbito 1, max hluk 10.7 m, úder a útěk ano")
+		"[auto] pokus 3: ESCAPED za 12.3 s | bojoval ano, údery 4, zásahy 2 (50 %), přerušeno 1, předměty crowbar+pan, rozbito 1, max hluk 10.7 m, úder a útěk ano")
 	var quiet := {"outcome": Brain.Outcome.UNNOTICED, "time_to_outcome": 30.0}
 	assert_eq(Brain.machine_line(1, quiet),
-		"[auto] pokus 1: UNNOTICED za 30.0 s | bojoval ne, údery 0, zásahy 0 (-), předměty -, rozbito 0, max hluk 0.0 m, úder a útěk ne")
+		"[auto] pokus 1: UNNOTICED za 30.0 s | bojoval ne, údery 0, zásahy 0 (-), přerušeno 0, předměty -, rozbito 0, max hluk 0.0 m, úder a útěk ne")
 
 
 ## Obrana kolo 2 (pravidlo 73): poměr zásahů k úderům v procentech, bez úderů „-“.
