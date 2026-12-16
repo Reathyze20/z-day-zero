@@ -917,3 +917,42 @@ Platí kritéria 11.7. Navíc: Tomáš na hřišti aspoň jednou porazí jednu z
 - `Zombie.tune_down_time` 2,5 → **3,0**, `tune_get_up_time` 0,6 → **1,0** (pravidlo 103: se starými hodnotami bot O1z zabil 0/20, s novými 11/20).
 - Vynechány kostní reakce (11.8 bod 2) a třísky (bod 3), tedy bez `tune_react_tilt_max`, `tune_react_tilt_per_impulse` a `tune_react_head_tilt`.
 - Bot 20 opakování: O1 0/20 zabití, O1z 11/20 (55 %), V1z chycen 20/20, H1, S8 a P6 beze změny. Detail `docs/playtests/runs/bots/2026-12-16_kolo2b/vysledky.md`, záznamy v logu 2026-12-16 `[programátor] Kolo 2B`.
+
+## 14. Zjednodušení míření: nápřah a kopnutí místo pruhu (schváleno režisérem 2026-12-16)
+
+Podklad: hraní kola 2B. Tomáš: „přijde mi to hrozně překombinované, mám z toho nervy jen z playtestu“. Na jednu ránu hráč hlídal směr, vzdálenost, ujíždějící značku, třes a výpad zombie. Ujíždějící pruh tahá oči od zombie k postavě. Hráč se má rozhodovat **co** udělá a **kdy**, ne trefovat značku.
+
+### 14.1 Ovládání
+
+106. *(Přepisuje 40–44 a 47.)* Ukazatel výšky (pruh, značka, třes, strach v míření) se **ruší**.
+107. **Levé kliknutí** (puštění do `tune_aim_click_time`) = rychlá rána do **trupu** jako dnes (pravidla 10–12, 12.3 připravený úder).
+108. **Podržet levé** = **nápřah do hlavy**. Nabíjí se `tune_heavy_charge_time` (výchozí 0,5 s × (1 + `tune_heavy_charge_inertia` × I_tot)). Hráč vidí jen jednoduchý stav nabití (např. výseč dosahu se plní nebo změní barvu), žádnou pohyblivou značku.
+    - Puštění po plném nabití = rána do **hlavy** (účinky pravidla 50 a 100: silná rána srazí).
+    - Puštění před plným nabitím = rána do trupu (jako kliknutí, nic se neztratí).
+    - Během nápřahu jde hráč pomaleji (`tune_aim_move_slow`) a zombie ho může chytit. Chycení, E a G nápřah zruší.
+    - Plně nabitý nápřah jde držet libovolně dlouho (čeká na zombii) a připravený úder z 12.3 platí.
+109. **Pravé kliknutí** = **kopnutí do nohou** (nová akce `kick` v `InputActions`, pravé tlačítko myši). Jde s předmětem v ruce i s prázdnýma rukama.
+    - Nápřah `tune_kick_windup`, zotavení `tune_kick_recovery`, dosah `tune_kick_range`, stojí staminu `tune_kick_stamina` a dělá hluk jako úder.
+    - Účinek jako zásah do nohou (pravidla 52–54): malé poškození `tune_kick_damage`, kulhání a podražení, když hybnost `tune_kick_impulse` ≥ `tune_trip_impulse` a zombie nemá odolnost (pravidlo 60).
+    - Kopnutí do ležící zombie nedělá nic navíc (jen poškození).
+110. **Ležící a vstávající zombie** dostane každou ranou předmětem zásah do **hlavy** bez nápřahu (dorazit shora). Strop pravidla 57 (0,48) platí dál.
+
+### 14.2 Co zůstává
+
+- Zóny a jejich účinky (50–57), sražení ranou do hlavy (100), kulhání, pád, ležení a vstávání (58–62), trup 4 rány / hlava 3 (101).
+- Pilíř 2 a testy 68–70 (min. 3 zásahy, žádná jediná rána nezabije, zabití ≥ 2 s). Do času zabití se počítá nabití nápřahu.
+- F3 a měření (72–73), bez hodnot míření `v`, `J`, `n`. Do F3 nad zombií přibude rozlišení „PODRAŽENA“ / „SRAŽENA“ (BUG-31).
+
+### 14.3 Cíle bota (přepisují 102)
+
+111. 20 opakování, stejná rozestavení:
+    - **O1z** (páčidlo, jedna zombie, kopnout nebo nápřah do hlavy → dorazit ležící): zabití **40–60 %**.
+    - **O1** (jen rychlé rány do trupu): zabití nejvýš 20 %.
+    - **K1** (prázdné ruce, jen kopání): zabití 0 %, útěk po podražení aspoň v 1/4 pokusů (kopnutí je nástroj k útěku).
+    - **V1z** (dvě zombie, taktika O1z): chycen **≥ 90 %**.
+    - H1, S8 a P6 beze změny.
+112. Ladit jen v mezích pilíře: `tune_kick_windup`, `tune_kick_recovery`, `tune_kick_impulse`, `tune_heavy_charge_time`, `tune_down_time`, `tune_get_up_time`.
+
+### 14.4 Jak poznáme, že je to zábavné
+
+Tomáš po hraní neřekne „překombinované“ a nebude mít nervy z ovládání (nervy ze zombie jsou v pořádku). Jednu zombii porazí kopnutím nebo nápřahem a dorazením, dvě ho chytí.
