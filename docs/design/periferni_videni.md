@@ -107,6 +107,35 @@ hledání, ne honičku. Kdo zůstane na očích, je chycen tak jako tak.
 25. `RunRecorder` zapíše událost `glimpse` (čas, zombie, hráč, úhel ve stupních, vzdálenost, rychlost
     hráče, režim). Z ní se počítá čas zpozorování v P6 a invariant „nikdy přes zeď“.
 
+### F. Signál pozornosti (režisér 2026-12-16, otázka 2)
+
+Zombie dá najevo, že něco **zaslechla nebo zahlédla**, stejně pro oba smysly, ať se hráč učí jeden
+signál. Bez nové grafiky a animací (jen procedurálně na existující kostře a zvuk ze `synth.gd`).
+
+26. **Spouštěč:** přechod do INVESTIGATE (hluk i zahlédnutí) a otočení za zvukem ve WANDER (GLANCE).
+    V CHASE, ATTACK, při omámení a u neaktivní zombie se signál nehraje. Mezi dvěma signály téže
+    zombie je aspoň `tune_alert_cooldown`.
+27. **Zaražení:** zombie se na `tune_alert_freeze` zastaví na místě (rychlost 0), i uprostřed kroku.
+    Doba se připočítá na začátek ohlédnutí / cesty k hluku, nezkracuje reakci hráče.
+28. **Škubnutí hlavou:** hlava (`head_yaw`, max `tune_head_turn_max`) se během zaražení otočí ke
+    zdroji rychlostí `tune_alert_head_speed` (rychleji než běžné `HEAD_TURN_SPEED`), tělo se otáčí
+    až po zaražení. Bez kosti hlavy (kapsle) se celá kapsle na zaražení nakloní o 0,1 rad ke zdroji.
+29. **Zvuk:** krátké zachrčení / výdech ze `synth.gd`, 3D, slyšitelné do `tune_alert_sound_range`
+    (zvuk sám **není** hluk pro jiné zombie, `Events.noise_emitted` se nevysílá).
+30. **Žádná ikona** nad hlavou ve hře. F3 vypíše „POZOR“ po dobu zaražení. `RunRecorder` zapíše
+    událost `alert` (zombie, zdroj `noise|glimpse|glance`, x, z).
+
+| Hodnota | Výchozí | Rozmezí | Co změna udělá |
+|---|---|---|---|
+| `tune_alert_freeze` | 0,2 s | 0–0,6 | Delší = čitelnější, víc času na zmrznutí. |
+| `tune_alert_head_speed` | 12 rad/s | 4–25 | Rychlejší škubnutí. |
+| `tune_alert_sound_range` | 8 m | 0–20 | 0 = bez zvuku. |
+| `tune_alert_cooldown` | 2 s | 0–6 | Míň opakovaných zachrčení. |
+
+Testy: zaražení se nehraje v CHASE/ATTACK/omámení; cooldown; signál nevysílá `noise_emitted`;
+zaražení + ohlédnutí ≥ `tune_notice_time` (pilíř: signál nezrychlí CHASE).
+Bot: událost `alert` předchází `glimpse` i INVESTIGATE z hluku v 100 % (P6d, P6f, P6l).
+
 ## 4. Laditelná čísla
 
 Všechno jsou `@export var tune_*` na uzlu `Zombie` (skupina `tunable`, F1). Presety dnes `Zombie.*`
@@ -165,6 +194,8 @@ volbu, aniž by zombie působila vševědoucí?
 7. Pojistka: chycení za 5 minut zůstává 1–6 (kritérium 5 `infikovany.md`).
 
 ## 7. Otevřené otázky pro režiséra
+
+**Rozhodnuto 2026-12-16:** 1 ano, 2 ano – signál pozornosti (sekce 3F), 3 ano.
 
 1. **Kde má „zmrzni“ platit?** Chůze je do 8 m slyšet, takže při chůzi rozhoduje sluch a periferie
    prakticky mění jen plížení kolem zombie (2–3 m) a míjení stojícího hráče. Doporučuji nechat to tak
