@@ -21,6 +21,19 @@ func test_hitstop_grows_with_energy_and_is_capped() -> void:
 		and t["chair"] > t["knife"], "pořadí páčidlo > pánev > kladivo > židle > nůž: %s" % [t])
 
 
+## Pravidlo 65: otřes = min(max, per_joule × KE × H) m, plynule utlumený za `tune_shake_time`.
+func test_shake_amplitude_and_envelope() -> void:
+	assert_almost_eq(Feel.shake_amplitude(0.0, 0.0015, 0.12), 0.0, 0.0001, "odstrčení netřese")
+	assert_almost_eq(Feel.shake_amplitude(40.0, 0.0015, 0.12), 0.06, 0.0001)
+	assert_almost_eq(Feel.shake_amplitude(500.0, 0.0015, 0.12), 0.12, 0.0001, "strop")
+	assert_almost_eq(Feel.shake_envelope(0.0, 0.15), 1.0, 0.0001, "začátek naplno")
+	assert_almost_eq(Feel.shake_envelope(0.15, 0.15), 0.0, 0.0001, "konec utlumený")
+	assert_almost_eq(Feel.shake_envelope(0.3, 0.15), 0.0, 0.0001, "po konci nic")
+	var mid := Feel.shake_envelope(0.075, 0.15)
+	assert_true(mid > 0.0 and mid < 0.5, "útlum je rychlejší než lineární: %s" % mid)
+	assert_almost_eq(Feel.shake_envelope(0.1, 0.0), 0.0, 0.0001, "nulová doba = bez otřesu")
+
+
 static func _item(id: String) -> ItemData:
 	return load("res://data/items/%s.tres" % id) as ItemData
 
