@@ -81,6 +81,8 @@ func _open() -> bool:
 		"seed": null,
 		"started": Time.get_datetime_string_from_system(),
 		"interval": tune_record_interval,
+		# Kvádry zdí z konstanty `WALLS` skriptu úrovně, pro mapu v `analyze_runs.py --html`.
+		"walls": RunRecord.walls(_level_walls(parent)),
 		"player_fields": RunRecord.PLAYER_FIELDS,
 		"zombie_fields": RunRecord.ZOMBIE_FIELDS,
 	})
@@ -284,3 +286,16 @@ func _on_neighbour_state_changed(_neighbour: Node3D, old_state: int, new_state: 
 
 func _on_note(text: String) -> void:
 	_write("note", {"text": text})
+
+
+## Zdi z konstanty `WALLS` skriptu scény nebo jejího přímého potomka (v aréně uzel `Arena`).
+func _level_walls(scene: Node) -> Array:
+	if scene == null:
+		return []
+	var candidates: Array[Node] = [scene]
+	candidates.append_array(scene.get_children())
+	for node in candidates:
+		var script := node.get_script() as Script
+		if script != null and script.get_script_constant_map().has("WALLS"):
+			return script.get_script_constant_map()["WALLS"] as Array
+	return []

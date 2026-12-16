@@ -62,3 +62,10 @@ func test_id_for_assigns_stable_ids_from_one() -> void:
 	assert_eq(RunRecord.id_for(ids, 4242), 2)
 	assert_eq(RunRecord.id_for(ids, 9001), 1)
 	assert_eq(ids.size(), 2)
+
+
+## Zdi úrovně do hlavičky záznamu (pro mapu v `analyze_runs.py --html`): [cx, cz, š, h] bez výšky.
+func test_walls_drop_height_and_round() -> void:
+	var walls: Array = [[0.0, -15.25, 31.0, 0.5, 2.5], [6.0, 4.0, 1.0, 1.0, 2.5]]
+	assert_eq(RunRecord.walls(walls), [[0.0, -15.25, 31.0, 0.5], [6.0, 4.0, 1.0, 1.0]])
+	assert_eq(RunRecord.walls([]), [])

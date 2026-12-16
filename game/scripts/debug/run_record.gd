@@ -81,3 +81,11 @@ static func id_for(ids: Dictionary, instance_id: int) -> int:
 	if not ids.has(instance_id):
 		ids[instance_id] = ids.size() + 1
 	return ids[instance_id]
+
+
+## Zdi úrovně z formátu `[cx, cz, šířka x, hloubka z, výška]` na `[cx, cz, š, h]` (2D mapa).
+static func walls(level_walls: Array) -> Array:
+	var out: Array = []
+	for w: Array in level_walls:
+		out.append([r2(w[0]), r2(w[1]), r2(w[2]), r2(w[3])])
+	return out
