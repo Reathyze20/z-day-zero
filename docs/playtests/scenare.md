@@ -10,6 +10,11 @@ Stav: **B** = baseline (jde už teď), **H** = po `zombie_honicka`, **Z** = po o
 
 Cíle jsou ze specifikací (`docs/design/`). Kde cíl ještě není, je „—“ a doplní ho spec.
 
+**Bot umí (2026-12-16):** H1–H4, S1–S4, P1–P3, O1–O5, O7, V1, V2, R1 (20 scénářů v
+`game/tests/bot_scenarios.json`). Chybí P6 (potřebuje vlastní geometrii), R1 zatím neměří
+pokrytí oktantů. Baseline před chytřejší honičkou:
+`docs/playtests/runs/bots/2026-12-16_15-26/vysledky.md`. Spuštění: `python tools/bot_runs.py`.
+
 ## 1. Honička (pilíř 2: útěk má smysl, ale nejde obehrát triviálně)
 
 | # | Scénář | Bot dělá | Měříme | Cíl | Stav |
