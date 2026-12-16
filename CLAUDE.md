@@ -109,6 +109,7 @@ Detail a pořadí milníků: `docs/roadmap.md`.
 ## Nedělej
 
 - Neměň `game/assets/models/` ručně.
-- Pluginy/addony smíš přidat, když dávají smysl, ale každý zapiš do ADR
-  a do `CHANGELOG.md` (proč, verze, licence). GUT zatím ne, stačí vlastní runner.
+- Pluginy/addony přidávej **jen se schválením Tomáše**, a každý zapiš do ADR
+  a do `CHANGELOG.md` (proč, verze, licence). Godot AI (ADR 0005) je schválený.
+  GUT zatím ne, stačí vlastní runner.
 - Nerozšiřuj scope pilotu (viz „Co NEDĚLÁME“ v GDD) bez domluvy.

@@ -42,3 +42,11 @@ Formát: `- YYYY-MM-DD [kdo] rozhodnutí – důvod`. Kdo = režisér | designé
 
 - 2026-12-16 [režisér] Pravidlo „nejdřív zábava“: do potvrzení zábavnosti v 0.1.0 žádná nová finální grafika ani koncepty, jen greybox. Výjimky jen look-dev scéna a postavy 0.0.3a (jen opravy). Zapsáno v `CLAUDE.md` a `docs/roadmap.md`. Důvod: nejrizikovější je zábava, ne vzhled.
 - 2026-12-16 [producent] Spojení 0.0.2 + 0.0.3 je zbytečné (oba hotové). Roadmapa dostala nový milník 0.0.3c „Proměna a útěk“ (greybox, sousedé na aréně) před město 0.0.4, aby šla co nejdřív otestovat otázka z GDD. Čeká na schválení režiséra; číslo 0.0.3c zvoleno, aby se nepřečíslovávaly odkazy v ostatních dokumentech.
+
+- 2026-12-16 [režisér] Schválen milník 0.0.3c „Proměna a útěk“ (greybox, soused se promění na aréně) před městem 0.0.4.
+- 2026-12-16 [režisér] Inventář je slotový, 8 slotů v pilotu (GDD). Váha se nepoužívá.
+- 2026-12-16 [režisér] OSM: věrnost mapě i hratelnost, hratelnost má přednost; rozpoznatelné orientační body zůstávají věrné. V pilotu jen Dobříš a jedna sada budov.
+- 2026-12-16 [režisér] Bodové věžáky (6–8 pater) dostanou zatím obecnou extruzi, vlastní šablona až po playtestu 0.1.0. (Odpověď „Ao“ čtena jako „ano“.)
+- 2026-12-16 [režisér] Zombie procházení: varianta B. Do roadmapy 0.0.3b (jen P1, 2–3 dny) po 0.0.3c, P2 se spojí s 0.0.4. Specifikace `zombie_prochazeni.md` čeká na schválení.
+- 2026-12-16 [režisér] Pluginy a addony jen se schválením režiséra (+ ADR a CHANGELOG). Změněno v `CLAUDE.md`. (Odpověď „Ano“ bez čísla čtena jako otázka 6.)
+- 2026-12-16 [režisér] Finální postavy a zombie, gamepad a přemapování kláves: NEROZHODNUTO – neimplementovat (roadmapa, sekce Odložená rozhodnutí).

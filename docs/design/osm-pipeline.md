@@ -100,6 +100,7 @@ Rozhoduje čistá `static func classify(building) -> StringName` (testovatelná)
 
 ## Otevřené otázky pro režiséra
 
-- Je pro vizuální dojem důležitější **věrnost mapě** (rozpoznám svůj dům), nebo
-  **čitelnost / hratelnost** (úpravy patchem smí být výraznější)?
-- Stačí v pilotu jen Dobříš a jedna stylová sada budov?
+- ~~Věrnost mapě, nebo hratelnost?~~ **Rozhodnuto 2026-12-16:** obojí, ale **hratelnost má
+  přednost**. Rozpoznatelné orientační body (náměstí, kostel, hlavní ulice) se drží věrně,
+  jinde smí patch úpravy udělat výraznější, aby šlo projít.
+- ~~Stačí v pilotu jen Dobříš a jedna stylová sada budov?~~ **Rozhodnuto 2026-12-16:** ano.

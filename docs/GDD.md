@@ -68,7 +68,7 @@ Průzkum → Loot → Návrat domů → Barikády / výroba → Přežít noc �
   ve stoje 0 m, plížení 2 m (krok každých ~0,8 s), chůze 8 m (~0,55 s),
   sprint 18 m (~0,32 s). V co-opu přibude hlas (viz Co-op).
 - Potřeby (pilot): hlad, žízeň, stamina, zdraví. Později: spánek, zranění, infekce.
-- Inventář: omezený slotový / váhový (rozhodne se v pilotu).
+- Inventář: **slotový**, 8 slotů v pilotu (rozhodnuto 2026-12-16). Váha se nepoužívá.
 
 ## Pohled a styl
 

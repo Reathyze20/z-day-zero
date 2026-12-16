@@ -31,6 +31,7 @@ a [ADR 0004](decisions/0004-generovani-interioru.md)).
 | 0.0.3 | Infikovaný | Jedna zombie na malé ručně postavené scéně: bloudí, slyší hluk, vidí v kuželu, sprintuje, ztrácí stopu. Debug zobrazení stavu. |
 | 0.0.3a | Postavy | Výjimka z greyboxu: stylizované low-poly modely hráče a základního infikovaného (ruční Blender, rig, 7 animací), kapsle ve hře nahrazeny, logika se nemění. Prostředí zůstává greybox. Viz `docs/design/postavy.md`. |
 | 0.0.3c | Proměna a útěk | **Nejrizikovější otázka pilotu:** „Je zábavné utíkat před rychlou zombií a vidět souseda, jak se promění?“ Na aréně z 0.0.3 (greybox, kapsle, bez nového modelu) stojí jeden neutrální soused (NPC, kapsle jiné barvy). Skriptovaná proměna: soused je nakažený, po čase se zhroutí a promění (čitelné varování, pak zombie s `burst`), hráč musí utéct nebo se skrýt a použít hluk a ticho z 0.0.2 a 0.0.3. Žádné město, interiéry ani loot. Hotovo, když: proměna je čitelná, má laditelné časy (`tune_*`), čistá logika stavů souseda je v `static func` s testy, a režisér po zahrání řekne verdikt „zábavné / upravit / zahodit“. Specifikaci napíše `/zadani`, tady je jen záměr. |
+| 0.0.3b | Procházení (jen P1) | Po 0.0.3c. Zombie bez podnětu chodí mezi body zájmu, ne v kruhu kolem domova (priorita P1 z `docs/design/zombie_prochazeni.md`, 2–3 dny). Priorita P2 (vyrušení vzdáleným hlukem, návraty, otáčení hlavy) se spojí s 0.0.4, kde přibudou body zájmu z OSM. Specifikace čeká na schválení. |
 | 0.0.4 | Procedurální město | Nástroj v `tools/` předzpracuje OSM data Dobříše. Seed vybere výřez ~400 × 400 m, hra z polygonů postaví exteriéry a ulice, výřez je rozdělený na zóny 2 × 2. Seed je vidět a jde zadat. Stejný seed = stejná mapa (test). |
 | 0.0.5 | Interiéry | Do každé budovy jde vstoupit. Obecná šablona (patra, pokoje, dveře, schody) generovaná z polygonu v Godotu, interiér vzniká jen v okolí hráče. Výřez zdí kolem hráče a skrytí pater nad ním. 60 FPS na středním HW. |
 | 0.0.6 | Loot a potřeby | Kontejnery s lootem, inventář (pár předmětů), hlad + žízeň, jídlo/pití. |
@@ -54,9 +55,10 @@ a velké mapy z dlaždic.
 
 ## Odložená rozhodnutí
 
-- Finální postavy a zombie (ZBrush / Blender / Tripo) – před finálními postavami,
-  ADR 0002 zatím platí beze změny.
-- Gamepad a přemapování kláves – s menu ve vertical slice.
+- **NEROZHODNUTO – neimplementovat:** finální postavy a zombie (ZBrush / Blender / Tripo).
+  Do 0.1.0 platí pravidlo „nejdřív zábava“, ADR 0002 platí beze změny.
+- **NEROZHODNUTO – neimplementovat:** gamepad a přemapování kláves. Řeší se s menu
+  ve vertical slice.
 
 ## Demo a early access
 
