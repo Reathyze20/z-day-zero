@@ -36,10 +36,11 @@ a [ADR 0004](decisions/0004-generovani-interioru.md)).
 | 0.0.4 | Procedurální město | Nástroj v `tools/` předzpracuje OSM data Dobříše. Seed vybere výřez ~400 × 400 m, hra z polygonů postaví exteriéry a ulice, výřez je rozdělený na zóny 2 × 2. Seed je vidět a jde zadat. Stejný seed = stejná mapa (test). **F3 ukazuje hranice zón** (první vrstva zón v kódu). **Město je parametr** (kód obce / hranice, nic natvrdo pro Dobříš); test: příprava dat projde i na druhém malém městě (jen data); zátěžový test: celé exteriéry Dobříše, změřit FPS a paměť. |
 | 0.0.5 | Interiéry | Do každé budovy jde vstoupit. Obecná šablona (patra, pokoje, dveře, schody) generovaná z polygonu v Godotu, interiér vzniká jen v okolí hráče. Výřez zdí kolem hráče a skrytí pater nad ním. **Pokoje zaplněné nábytkem a drobnostmi** (greybox kvádry, hustota jako cíl), nábytek je levný statický objekt, dokud na něj hráč nesáhne. 60 FPS na středním HW. |
 | 0.0.6 | Loot a potřeby | Kontejnery s lootem, inventář (pár předmětů), hlad + žízeň, jídlo/pití. **Vzít jde, co člověk unese:** malá věc → batoh (sloty), velká → do rukou (jedna, zpomalí), těžká → jen tlačit. |
-| 0.0.7 | Domov | Barikádování oken a dveří, výdrž barikád, zombie do nich bouchají. **Odtlačit nábytek** (skříň před dveře); hodnota barikády z hmotnosti a materiálu, žádná „povolená místa“, víc řešení jedné situace. |
-| 0.0.8 | Den / noc | Cyklus dne a noci, v noci horší výhled a aktivnější zombie. |
-| 0.0.9 | Šíření | Stav zón roste v čase z místa určeného seedem, podle něj spawn zombií. **F3 ukazuje stav (míru nákazy) každé zóny.** |
-| **0.1.0** | Pilot playtest | 15–20 minut hratelné smyčky. Zahrají si to 3–5 lidí, sepíšeme poznámky (`/playtest`). Rozhodnutí: pokračovat / upravit / zahodit. |
+| 0.0.7 | Domov | Barikádování oken a dveří, výdrž barikád, zombie do nich bouchají. **Odtlačit nábytek** (skříň před dveře); hodnota barikády z hmotnosti a materiálu, žádná „povolená místa“, víc řešení jedné situace. Barikády ničí jen zombie přilákané hlukem nebo světlem. |
+| 0.0.8 | Den / noc | Cyklus dne a noci, v noci horší výhled a aktivnější zombie. Rytmus: den venku, noc obrany doma. |
+| 0.0.9 | Šíření | Stav zón roste v čase z místa určeného seedem, podle něj spawn zombií. **F3 ukazuje stav (míru nákazy) každé zóny.** **Fronta nákazy:** zombie z padlé zóny táhnou do sousední (horda, kterou hráč vidí přicházet). **Proud a voda** jako příznaky zón (horní patra bez vody první), agregát vrátí proud za cenu hluku. |
+| 0.0.10 | Start a finále | Hra začne venku za běžného dne pár ulic od domova, cíl „domů“; eskalace během pár minut (sirény, pár greybox civilistů, kteří pak utíkají). Jedna příležitost s časovým oknem. Konec: evakuace po průchodu poslední fronty. |
+| **0.1.0** | Pilot playtest | 15–20 minut hratelného oblouku: ulice → domů → výprava → průchod fronty → evakuace. Zahrají si to 3–5 lidí, sepíšeme poznámky (`/playtest`). Rozhodnutí: pokračovat / upravit / zahodit. |
 
 ## Co-op (0.2.0) – jen když playtest 0.1.0 řekne „pokračovat“
 

@@ -75,20 +75,46 @@ Průzkum → Loot → Návrat domů → Barikády / výroba → Přežít noc �
 
 - **Průzkum:** vybíráš, kam jít. Čím dál od domova a čím později, tím víc
   infikovaných.
-- **Loot:** jídlo, voda, léky, nářadí, materiál na barikády.
+- **Loot:** jídlo, voda, léky, nářadí, materiál na barikády. Důvody jít ven: „Proč jít ven“.
 - **Domov:** barikádování existujících budov, sklad, spaní.
 - **Noc:** infikovaní jsou aktivnější, slyší víc.
 
 ## Začátek hry
 
-Záměr režiséra (2026-12-16):
+Záměr režiséra (2026-12-16, upraveno týž den v diskuzi `/vize` „Proč vůbec jít ven?“):
 
-- Hráč začíná **ve svém bytě**, v paneláku nebo v rodinném domě (podle seedu, na typu nezáleží).
-- Hra začne **výstražnou zprávou z televize** (pilíř 1: běžný den → zprávy → chaos).
-- Byt **není vybavený jako ve skutečnosti** (to by bylo příliš silné), ale má **pár věcí,
-  kterými se dá bránit** (např. kuchyňský nůž, pánev). Lepší věci je potřeba najít venku.
-- Zařazení: byt jako start s interiéry (0.0.5), vybavení bytu s lootem (0.0.6),
-  televizní zpráva jako první událost šíření (0.0.9). Obrana předměty: `design/obrana.md`.
+- Hra začne **venku za běžného dne**, pár ulic od domova (pilot 200–300 m). Hráč ví,
+  kde bydlí, a jediný cíl je **dostat se domů** (v krizi se lidé nejdřív snaží domů).
+  Hra ho tam nenutí: může zalézt do nejbližší budovy a opevnit ji.
+- Svět během pár minut **eskaluje** (pilíř 1): sirény, lidé utíkají, první proměna.
+  Zprávy přicházejí venku (rozhlas, lidé, sirény), ne z televize.
+- Byt (panelák nebo rodinný dům podle seedu) **není vybavený jako ve skutečnosti**, ale má
+  **pár věcí, kterými se dá bránit** (např. kuchyňský nůž, pánev). Lepší věci jsou venku.
+- Zařazení: byt s interiéry (0.0.5), vybavení bytu s lootem (0.0.6), start venku
+  s eskalací 0.0.10. Obrana předměty: `design/obrana.md`.
+
+## Proč jít ven (domov je základna, ne konec)
+
+Sedět za barikádou a čekat musí být špatné rozhodnutí. Hráče ven žene tlak i tah:
+
+- **Domov se opotřebovává**, protože služby přestanou obsluhovat lidé:
+  - **proud** padá čtvrť po čtvrti, jak padají zóny (lednice, světlo, čerpadla, zprávy);
+    **agregát** ho vrátí, ale je hlučný,
+  - **voda** dojde nejdřív v horních patrech paneláku (čerpadla na proud), pak i dole:
+    vysoké patro je bezpečné, ale bez vody,
+  - **barikády** se ničí, ale jen když hluk nebo světlo přiláká zombie.
+  Každé opotřebení má viditelný signál (kape kohoutek, blikají světla, rádio) a vede
+  k rozhodnutí, ne k povinnosti.
+- **Svět nabízí a bere:** příležitosti s časovým oknem (nevyrabovaná lékárna, agregát
+  v garáži, evakuační autobus ve 14:00). Když zóna padne, příležitost zmizí; blízké
+  zásoby docházejí, takže se chodí dál.
+- **Horda je fronta nákazy:** infikovaní z padlé zóny táhnou dál a jednou projdou tvou
+  ulicí, hluk je strhává a horda roste. Hráč ji vidí přicházet a **přečkává a přelstí**
+  (ticho, tma, odlákání, zablokované schodiště, přesun). Boj je až poslední možnost.
+- **Finále:** průchod poslední fronty, pak evakuace nebo útěk z města.
+- **Rytmus:** den venku → večer návrat → noc obrany → ráno, co došlo a co se změnilo.
+- Hlad a žízeň jsou pomalé pozadí, ne hlavní důvod jít ven.
+- Zbraně (i palné, po 0.1.0) jsou vzácné a hlasité: koupí čas, hordu nevyřeší.
 
 ## Šíření nákazy (core systém)
 
