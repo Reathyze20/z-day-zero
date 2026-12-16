@@ -174,14 +174,14 @@
 - Závažnost: kosmetika (měřidlo a dokumentace, hra se chová podle rozhodnutí)
 - Oprava (kolo boje 12): 0 % nic netušících zásahů v O7 nezpůsoboval hlavně sluch. Bot v kroku `fight` při zastavení a úderu pouštěl Ctrl, hráč tak přestal být plížící a blízký smysl (360°) se zvětšil z `tune_close_sense_sneak` 0,8 na `tune_sense_radius` 1,5 m. Zombie ho na 1,22 m hned ucítila (záznam: `stand`, `sees` 1, úhel za zády 150–180°). Bot teď s `"mode": "sneak"` drží Ctrl i ve stoje a při úderu (jako opatrný hráč, pravidlo BUG-16 kolo 2). Poloměr kroku plížení je nově `Player.tune_sneak_step_noise` (výchozí 2,0 m z GDD, `Footsteps.radius`, test). Bot O7 (první zásah nic netušící zombie / pokusy se zásahem): bez úpravy bota 0/8 i při 1,0 m; s úpravou 2,0 m 4/9, 1,8 m 7/18, 1,5 m 8/8, 1,0 m 8/8. Výchozí 2,0 m zůstává: zezadu to vychází zhruba ve 40 % pokusů a krok uvnitř 2 m je dál zamýšlené riziko. Pod ~1,5 m by plížení zezadu vycházelo skoro vždy. Cíl P1 v `docs/playtests/scenare.md` je teď „odhalen nejdál na 2 m“ (starý cíl 1 m odporoval rozhodnutí u BUG-21). O7 má cíl „první zásah nic netušící zombie aspoň v 1/4 pokusů“. P2 (chůze) odhalí na 3,4 m, dřív než plížení (1,4 m). Pilíř 2 se nemění.
 
-## BUG-26: Nové varování GDScriptu `reach_arc.gd:74`: parametr `ready` stíní signál `Node.ready`  [otevřený]
+## BUG-26: Nové varování GDScriptu `reach_arc.gd:74`: parametr `ready` stíní signál `Node.ready`  [opravený, čeká na ověření: 36188a6, parametr přejmenován na `swing_waiting`]
 - Verze / milník: 0.0.3d Obrana, sekce 12 (VERSION 0.0.2, větev exp/obrana, 70b484f; vzniklo v 72a419a „připravený úder“)
 - Kroky: 1. Otevři worktree v editoru a spusť arénu. 2. `logs_read source=editor` nebo panel Debugger, záložka Chyby.
 - Očekávání: Kromě `tuning_panel.gd:122` (BUG-5) žádné varování (cíl opravy BUG-24).
 - Skutečnost: `res://scenes/player/reach_arc.gd:74` `GDScript::reload: The local function parameter "ready" is shadowing an already-declared signal in the base class "Node".` Řádek `func set_state(in_reach: bool, ready: bool) -> void:`. Stejný druh chyby jako BUG-3 a BUG-24. `SCRIPT ERROR` v logu hry ani v botech není.
 - Závažnost: kosmetika
 
-## BUG-27: Chycení zombií z F5 před proměnou souseda pokus neukončí: „CHYCEN“ svítí, pokus dál „běží“  [otevřený]
+## BUG-27: Chycení zombií z F5 před proměnou souseda pokus neukončí: „CHYCEN“ svítí, pokus dál „běží“  [opravený, čeká na ověření: 8501d17, `NeighbourBrain.grab_counts` + test]
 - Verze / milník: 0.0.3d Obrana, sekce 12.5, pravidlo 96 (VERSION 0.0.2, větev exp/obrana, 70b484f)
 - Kroky: 1. Aréna, F3, F4 (nový pokus). 2. Dřív, než se soused promění (do ~75 s), stiskni F5 a nech se zombií z F5 chytit. 3. Sleduj F3 a záznam `user://runs/`.
 - Očekávání: Pravidlo 96: v arénovém scénáři chycení ukončí pokus (výsledek `CAUGHT`), hráč je držený do F4.
