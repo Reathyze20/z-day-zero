@@ -28,6 +28,8 @@ const ACTIONS: Dictionary = {
 	"scenario_quick_restart": [KEY_F4 | KEY_MASK_SHIFT],
 	# Ladicí druhá zombie (0.0.3d, P2), funguje jen v debug buildu.
 	"debug_spawn_zombie": [KEY_F5],
+	# Přepnutí hřiště ↔ scénář proměny (2026-12-16), funguje jen v debug buildu.
+	"debug_switch_mode": [KEY_F6],
 	"debug_capture": [KEY_F12],
 }
 

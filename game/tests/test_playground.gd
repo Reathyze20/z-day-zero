@@ -3,6 +3,7 @@ extends "res://tests/test_case.gd"
 
 const Spawn := preload("res://scripts/level/playground_spawn.gd")
 const ArenaScript := preload("res://scenes/level/zombie_arena.gd")
+const InputActionsScript := preload("res://scripts/autoload/input_actions.gd")
 
 const PLAYER := Vector3(8.0, 0.1, 12.0)
 
@@ -64,3 +65,33 @@ func test_is_spawn_ok_rejects_point_inside_cover() -> void:
 		"střed krytu")
 	assert_true(Spawn.is_spawn_ok(inside, none, Vector3(100, 0, 100), 12.0, 4.0, ArenaScript.WALLS, 0.6),
 		"bez krytů je místo volné")
+
+
+## Hlavní scéna je hřiště: aréna s kryty, 3 zombie od 12 m, bez souseda a scénáře proměny.
+func test_playground_scene_is_main_and_has_no_neighbour() -> void:
+	assert_eq(ProjectSettings.get_setting("application/run/main_scene"), ArenaScript.PLAYGROUND_SCENE)
+	var scene: Node = load(ArenaScript.PLAYGROUND_SCENE).instantiate()
+	assert_true(scene.get_node("Arena").get("with_cover"), "aréna hřiště má kryty")
+	var playground := scene.get_node("Playground")
+	assert_eq(playground.get("tune_zombie_count"), 3)
+	assert_almost_eq(float(playground.get("tune_spawn_min_distance")), 12.0)
+	assert_true(scene.get_node_or_null("Neighbour") == null and scene.get_node_or_null("TurnScenario") == null,
+		"bez proměny souseda")
+	for node_name in ["RunRecorder", "TuningPanel", "PlaytestNotesPanel", "DebugOverlay", "CaptureHotkey", "HitFeel"]:
+		assert_true(scene.get_node_or_null(node_name) != null, "%s na hřišti" % node_name)
+	scene.free()
+	var scenario: Node = load(ArenaScript.SCENARIO_SCENE).instantiate()
+	assert_true(not scenario.get_node("Arena").get("with_cover"), "scénář proměny bez krytů (boti beze změny)")
+	assert_true(scenario.get_node_or_null("Neighbour") != null, "scénář proměny zůstává")
+	scenario.free()
+
+
+## F6 přepíná hřiště ↔ scénář proměny.
+func test_f6_switches_between_playground_and_scenario() -> void:
+	assert_eq(ArenaScript.other_mode_scene(ArenaScript.PLAYGROUND_SCENE), ArenaScript.SCENARIO_SCENE)
+	assert_eq(ArenaScript.other_mode_scene(ArenaScript.SCENARIO_SCENE), ArenaScript.PLAYGROUND_SCENE)
+	InputActionsScript.register()
+	var f6 := InputEventKey.new()
+	f6.physical_keycode = KEY_F6
+	f6.pressed = true
+	assert_true(InputMap.event_is_action(f6, "debug_switch_mode"), "F6 = debug_switch_mode")

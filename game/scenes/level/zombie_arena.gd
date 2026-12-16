@@ -76,6 +76,9 @@ const ITEMS: Array = [
 ## P2 0.0.3d: pevné místo ladicí druhé zombie (F5, jen debug build), ověření „dvě = sebevražda“.
 const DEBUG_ZOMBIE_SPAWN := Vector3(8.0, 0.1, -11.0)
 const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
+## Režimy pro F6 (2026-12-16): hřiště (hlavní scéna) a scénář proměny souseda (boti, F4 / Shift+F4).
+const PLAYGROUND_SCENE := "res://scenes/level/playground.tscn"
+const SCENARIO_SCENE := "res://scenes/level/zombie_arena.tscn"
 
 ## Hřiště: postavit i kryty `COVER` (navmesh se peče i z nich).
 @export var with_cover: bool = false
@@ -91,11 +94,20 @@ func _ready() -> void:
 
 
 ## F5 = druhá zombie na `DEBUG_ZOMBIE_SPAWN` (opakovaně ji vrátí na místo), F4 ji odstraní.
+## F6 = přepnutí hřiště ↔ scénář proměny (`other_mode_scene`).
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("debug_spawn_zombie"):
 		spawn_debug_zombie()
 	elif event.is_action_pressed("scenario_restart"):
 		remove_debug_zombie()
+	elif event.is_action_pressed("debug_switch_mode"):
+		var current := get_tree().current_scene
+		get_tree().change_scene_to_file(other_mode_scene(current.scene_file_path if current != null else ""))
+
+
+## Hřiště ↔ scénář proměny: z hřiště do scénáře, odjinud na hřiště.
+static func other_mode_scene(current_scene: String) -> String:
+	return SCENARIO_SCENE if current_scene == PLAYGROUND_SCENE else PLAYGROUND_SCENE
 
 
 ## Druhá zombie převezme ladění (`tune_*` a domov) od první zombie ve scéně, sama v panelu
