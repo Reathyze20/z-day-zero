@@ -1,0 +1,80 @@
+{
+  "_doc": [
+    "Scénáře bota (tests/bot_runner.gd, spouští tools/bot_runs.py). ID a jména podle docs/playtests/scenare.md.",
+    "Souřadnice [x, z] v metrech jako docs/levels/zombie_arena.json. Scénář: id, name, goal (cíl ze spec), limit (s).",
+    "start: player [x, z] (jinak start arény [8, 12]), zombie [x, z] (jinak kam ji dá Shift+F4), zombie_state chase|wander,",
+    "zombie_face player|away. jitter = náhodný posun startu hráče (m, výchozí 0,3), end_on_outcome (výchozí true).",
+    "Kroky (do): goto path [[x,z],…] mode walk|sprint|sneak stop loop; dance center radius [rx,rz] mode (drží překážku mezi sebou a zombií);",
+    "stand time sneak until search|wander|lost|chase; pickup item (id předmětu); fight swings (max úderů) mode sigma reaction [min,max];",
+    "spawn_second (F5, druhá zombie). Každý krok smí mít time (s, nejdéle). Po posledním kroku bot stojí do limitu nebo výsledku."
+  ],
+  "scenarios": [
+    {
+      "id": "H1", "name": "pillar_walk", "goal": "chycen do 10 s ve 4/5", "limit": 20,
+      "start": {"player": [-0.6, -9.0], "zombie": [5.0, -9.5]},
+      "steps": [{"do": "dance", "center": [-2.0, -9.0], "radius": [1.4, 1.4], "mode": "walk"}]
+    },
+    {
+      "id": "H2", "name": "car_walk", "goal": "chycen do 20 s ve 3/5", "limit": 30,
+      "steps": [{"do": "dance", "center": [9.0, 8.0], "radius": [2.2, 3.4], "mode": "walk"}]
+    },
+    {
+      "id": "H4", "name": "sprint_escape", "goal": "— (útěk jen s úkrytem)", "limit": 30,
+      "start": {"player": [10.0, -8.0], "zombie": [3.0, -6.0]},
+      "steps": [{"do": "goto", "mode": "sprint", "loop": true,
+                 "path": [[10.0, -12.5], [-12.0, -12.5], [-12.0, -6.5], [10.0, -6.5]]}]
+    },
+    {
+      "id": "S1", "name": "break_los_stand", "goal": "únik (ESCAPED) ve 4/5", "limit": 40,
+      "start": {"player": [-8.0, 12.5], "zombie": [3.0, 13.2]},
+      "steps": [{"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-14.1, 12.5], [-14.1, 1.0], [-10.0, 0.3]]},
+                {"do": "stand"}]
+    },
+    {
+      "id": "S2", "name": "break_los_sneak", "goal": "únik (ESCAPED) ve 4/5", "limit": 40,
+      "start": {"player": [-8.0, 12.5], "zombie": [3.0, 13.2]},
+      "steps": [{"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-14.1, 12.5], [-14.1, 1.0], [-10.0, 0.3]]},
+                {"do": "goto", "mode": "sneak", "path": [[-4.0, 0.3], [1.0, -1.0], [3.0, -3.0], [3.0, -6.0], [9.0, -10.0]]},
+                {"do": "stand", "sneak": true}]
+    },
+    {
+      "id": "S3", "name": "hide_quiet", "goal": "najde ≤ 10 % (cíl 0)", "limit": 40,
+      "start": {"player": [-1.5, 6.0], "zombie": [8.5, 2.5]},
+      "steps": [{"do": "goto", "mode": "sprint", "stop": 0.3, "path": [[-4.0, 6.0], [-6.2, 6.0], [-5.65, 8.45]]},
+                {"do": "stand", "sneak": true}]
+    },
+    {
+      "id": "S4", "name": "stand_open", "goal": "najde ≥ 80 %", "limit": 40,
+      "start": {"player": [-8.0, 12.5], "zombie": [3.0, 13.2]},
+      "steps": [{"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-14.1, 12.5], [-14.1, 6.0]]},
+                {"do": "stand"}]
+    },
+    {
+      "id": "O1", "name": "fight_crowbar", "goal": "zásahy ≥ 50 %, min 3 rány", "limit": 30,
+      "start": {"player": [12.0, -8.5], "zombie": [4.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "fight"}]
+    },
+    {
+      "id": "O2", "name": "fight_knife", "goal": "zásahy ≥ 50 %, min 3 rány", "limit": 30,
+      "start": {"player": [-7.6, 5.2], "zombie": [1.0, 6.0]},
+      "steps": [{"do": "pickup", "item": "knife", "mode": "walk"}, {"do": "fight"}]
+    },
+    {
+      "id": "O3", "name": "fight_chair", "goal": "rozbije se, slabá", "limit": 30,
+      "start": {"player": [6.5, 12.8], "zombie": [4.0, 5.5]},
+      "steps": [{"do": "pickup", "item": "chair", "mode": "walk"}, {"do": "fight"}]
+    },
+    {
+      "id": "V1", "name": "two_zombies_fight", "goal": "téměř vždy chycen", "limit": 40,
+      "start": {"player": [12.0, -8.5], "zombie": [3.0, -6.0]},
+      "steps": [{"do": "spawn_second"}, {"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "fight"}]
+    },
+    {
+      "id": "V2", "name": "two_zombies_run", "goal": "ESCAPED jen s úkrytem", "limit": 40,
+      "start": {"player": [-8.0, 12.5], "zombie": [3.0, 13.2]},
+      "steps": [{"do": "spawn_second"},
+                {"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-14.1, 12.5], [-14.1, 1.0], [-10.0, 0.3]]},
+                {"do": "stand"}]
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+extends "res://tests/test_case.gd"
+## Bot scénářů (tools/bot_runs.py): čistá logika plánu, řízení a míření (`BotPlan`).
+
+const BotPlan := preload("res://scripts/debug/bot_plan.gd")
+const PlayerScript := preload("res://scenes/player/player.gd")
+
+
+## Vstup pohybu od bota dá přes `Player.camera_relative` přesně směr k cíli (kamera otočená o 45°).
+func test_move_input_inverts_camera_relative() -> void:
+	var yaw := deg_to_rad(45.0)
+	var input := BotPlan.move_input(Vector2(3.0, -4.0), yaw)
+	var world := PlayerScript.camera_relative(input, yaw)
+	assert_vec_almost_eq(world, Vector3(0.6, 0.0, -0.8), 0.001)
+
+
+## Tanec kolem překážky: bot se drží na elipse naproti zombii; když už naproti je, stojí (null).
+func test_dance_moves_along_ellipse_to_the_far_side() -> void:
+	var c := Vector2(0.0, 0.0)
+	var r := Vector2(2.0, 2.0)
+	assert_eq(BotPlan.dance_target(c, r, Vector2(2.0, 0.0), Vector2(-5.0, 0.1), 0.5, 0.2), null)
+	var p: Variant = BotPlan.dance_target(c, r, Vector2(2.0, 0.0), Vector2(0.0, 5.0), 0.5, 0.2)
+	assert_true(p is Vector2)
+	assert_almost_eq((p as Vector2).x, 2.0 * cos(-0.5), 0.001)
+	assert_almost_eq((p as Vector2).y, 2.0 * sin(-0.5), 0.001)
+	# Na protáhlé elipse (auto 2 × 4,4 m) leží bod na elipse, ne na kružnici.
+	var q: Vector2 = BotPlan.dance_target(Vector2(9.0, 8.0), Vector2(2.2, 3.4), Vector2(11.2, 8.0),
+		Vector2(9.0, 15.0), 0.5, 0.2)
+	assert_almost_eq(pow((q.x - 9.0) / 2.2, 2.0) + pow((q.y - 8.0) / 3.4, 2.0), 1.0, 0.001)
+	assert_true(q.y < 8.0, "utíká od zombie na jihu (z = 15) na sever")
+
+
+## Míření jako QA přes MCP: kurzor kolem cíle s normální chybou σ; stejné semínko = stejné rány.
+func test_aim_point_has_gaussian_error_and_is_repeatable() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	assert_eq(BotPlan.aim_point(Vector2(1.0, 2.0), 0.0, rng), Vector2(1.0, 2.0))
+	var sum_sq := 0.0
+	var n := 4000
+	for i in n:
+		var p := BotPlan.aim_point(Vector2.ZERO, 0.3, rng)
+		sum_sq += p.x * p.x + p.y * p.y
+	assert_almost_eq(sqrt(sum_sq / (2.0 * n)), 0.3, 0.02, "σ na osu")
+	var a := RandomNumberGenerator.new()
+	var b := RandomNumberGenerator.new()
+	a.seed = 42
+	b.seed = 42
+	assert_eq(BotPlan.aim_point(Vector2.ONE, 0.3, a), BotPlan.aim_point(Vector2.ONE, 0.3, b))
+
+
+## Kontrola scénáře: chybějící jméno, limit, neznámý krok nebo krok bez povinného klíče je chyba.
+func test_validate_reports_bad_scenarios() -> void:
+	var ok := {"id": "H1", "name": "pillar_walk", "limit": 20.0, "start": {"player": [-0.6, -9.0]},
+		"steps": [{"do": "dance", "center": [-2.0, -9.0], "radius": [1.4, 1.4], "mode": "walk"},
+			{"do": "goto", "path": [[0.0, 0.0], [1.0, 1.0]], "mode": "sprint"}, {"do": "stand", "until": "search"},
+			{"do": "pickup", "item": "knife"}, {"do": "fight", "swings": 2}, {"do": "spawn_second"}]}
+	assert_eq(BotPlan.validate(ok), PackedStringArray())
+	var bad := {"id": "X", "steps": [{"do": "fly"}, {"do": "goto"}, {"do": "goto", "path": [[0, 0]], "mode": "run"},
+		{"do": "stand", "until": "never"}, {"do": "pickup"}]}
+	var errors := BotPlan.validate(bad)
+	assert_eq(errors.size(), 7, "\n".join(errors))
+	assert_true(" ".join(errors).contains("fly"))
+
+
+## Skutečný katalog scénářů bota: načte se, každý scénář projde kontrolou, jména i ID jsou jedinečná.
+func test_bot_scenarios_file_is_valid() -> void:
+	var scenarios := BotPlan.load_scenarios(FileAccess.get_file_as_string(BotPlan.SCENARIOS_FILE))
+	assert_true(scenarios.size() >= 12, "počet scénářů %d" % scenarios.size())
+	var names := {}
+	var ids := {}
+	for s: Dictionary in scenarios:
+		assert_eq(BotPlan.validate(s), PackedStringArray())
+		names[s["name"]] = true
+		ids[s["id"]] = true
+	assert_eq(names.size(), scenarios.size(), "jedinečná jména")
+	assert_eq(ids.size(), scenarios.size(), "jedinečná ID")
+	assert_eq(String(BotPlan.find(scenarios, "car_walk").get("id", "")), "H2")
+	assert_true(BotPlan.find(scenarios, "nic").is_empty())
+	assert_eq(BotPlan.load_scenarios("{rozbité"), [])

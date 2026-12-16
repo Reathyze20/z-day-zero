@@ -19,6 +19,8 @@ const PickupItem := preload("res://scenes/items/pickup_item.gd")
 
 ## Cesta k souboru tohoto spuštění ("" = nezapisuje se).
 var path: String = ""
+## Pole navíc do každého řádku `attempt` (bot `tests/bot_runner.gd`: `scenario`, `sid`, `seed`, `rep`).
+var attempt_tags: Dictionary = {}
 var _file: FileAccess
 var _attempt: int = 1
 ## Herní čas záznamu (součet kroků fyziky), s.
@@ -188,7 +190,15 @@ static func _item_or_null(item: Node3D) -> Variant:
 func _on_attempt_started(index: int, quick: bool) -> void:
 	_flush_noise()
 	_attempt = index
-	_write("attempt", {"quick": quick})
+	var data := {"quick": quick}
+	data.merge(attempt_tags)
+	_write("attempt", data)
+
+
+## Vlastní událost do záznamu (bot: `bot_end` s důvodem konce pokusu).
+func log_event(kind: String, data: Dictionary) -> void:
+	_flush_noise()
+	_write(kind, data)
 
 
 func _on_attempt_finished(index: int, outcome: int) -> void:

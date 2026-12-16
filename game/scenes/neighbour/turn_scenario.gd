@@ -21,6 +21,9 @@ const FLED_THRESHOLD: float = 3.0
 @export var neighbour_path: NodePath
 ## Kam F4 vrátí hráče (start v docs/levels/zombie_arena.json).
 @export var player_start: Vector3 = Vector3(8.0, 0.1, 12.0)
+## Zapisovat strojový řádek výsledku do F2 poznámek (bot `tests/bot_runner.gd` ho vypne, ať nemíchá
+## své pokusy do poznámek režiséra).
+@export var save_machine_lines: bool = true
 
 ## Dokončené pokusy (Dictionary: outcome, dist_bite, dist_collapse, dist_turn, saw_bite,
 ## watched_turn, fled_early, time_to_outcome).
@@ -261,7 +264,7 @@ func _finish(result: Brain.Outcome) -> void:
 	print("[pokus %d] boj %s, údery %d, zásahy %d, přerušeno %d, předměty %s, rozbito %d, max hluk zásahu %s m" % [
 		attempt_index, current["fought"], current["swings"], current["hits"], current["interrupted"], current["items"],
 		current["broken"], _num(current["max_hit_noise"])])
-	if OS.is_debug_build():
+	if OS.is_debug_build() and save_machine_lines:
 		_save_machine_line()
 
 
