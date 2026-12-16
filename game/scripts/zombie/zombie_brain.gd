@@ -41,6 +41,12 @@ static func sight_range(base: float, sneaking: bool, sneak_factor: float) -> flo
 	return base * sneak_factor if sneaking else base
 
 
+## Poloměr „blízkého smyslu“ (BUG-16, 0.0.3d): plížícího se hráče zombie zblízka cítí jen do
+## `sneak_radius` (pod dosahem nože, aby šlo zaútočit zezadu), jinak do `base`. Plížení ho nikdy nezvětší.
+static func close_sense_radius(base: float, sneaking: bool, sneak_radius: float) -> float:
+	return minf(base, sneak_radius) if sneaking else base
+
+
 ## Vidí zombie cíl? Zeď mezi nimi vylučuje zrak vždy. „Blízký smysl“ (`sense_radius`) vidí
 ## bez ohledu na úhel. Jinak platí dosah a kužel kolem směru pohledu (yaw 0 = do -Z).
 ## Dosah (plížení, tma) se předává parametrem.
@@ -83,6 +89,34 @@ static func speeds_are_ordered(wander: float, investigate: float, player_walk: f
 		chase: float, burst: float, player_sprint: float) -> bool:
 	return wander < investigate and investigate < player_walk and player_walk < chase \
 		and chase < burst and burst < player_sprint
+
+
+## Výpad před chycením (BUG-17, 0.0.3d). Zombie v `CHASE` do `attack_distance` nechytí hned,
+## ale `windup` s se napřahuje (dál běží za hráčem). Na konci chytí, jen když je hráč pořád do
+## `attack_distance + reach_bonus` (a vidí ho, jinak `distance` = INF). Zapotácení nebo odchod
+## z `CHASE` výpad zruší. `windup` 0 = chycení hned jako v 0.0.3.
+## Vrací {lunge_left, grab, cancelled}.
+static func lunge_step(lunge_left: float, in_chase: bool, distance: float, attack_distance: float,
+		reach_bonus: float, windup: float, staggered: bool, delta: float) -> Dictionary:
+	var result := {"lunge_left": 0.0, "grab": false, "cancelled": false}
+	if staggered or not in_chase:
+		result["cancelled"] = lunge_left > 0.0
+		return result
+	if lunge_left > 0.0:
+		var left := lunge_left - delta
+		if left > 0.0:
+			result["lunge_left"] = left
+		elif distance <= attack_distance + reach_bonus:
+			result["grab"] = true
+		else:
+			result["cancelled"] = true
+		return result
+	if distance <= attack_distance:
+		if windup <= 0.0:
+			result["grab"] = true
+		else:
+			result["lunge_left"] = windup
+	return result
 
 
 ## Čistý stavový automat (pravidla 3-13). Vstupy (Dictionary): sees_target, heard_noise,

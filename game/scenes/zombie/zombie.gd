@@ -38,6 +38,9 @@ const KNOCKBACK_TIME: float = 0.15
 const STAGGER_TILT: float = 0.35
 ## Barva mrtvé zombie (pravidlo 22).
 const DEAD_COLOR: Color = Color(0.45, 0.45, 0.45)
+## Výpad před chycením (BUG-17): předklon `Visual` (rad) a natažení dopředu (m) na konci nápřahu.
+const LUNGE_TILT: float = 0.45
+const LUNGE_REACH_OUT: float = 0.25
 
 ## Fyzikální vrstva zdí (bit 2): paprsek zraku a sluchu se ptá jen na ni.
 const WALL_MASK: int = 2
@@ -90,6 +93,8 @@ const LOOK_AROUND_FACTOR: float = 0.2
 @export_range(20.0, 80.0, 1.0) var tune_sight_half_angle: float = 45.0
 @export_range(0.2, 1.0, 0.05) var tune_sight_sneak_factor: float = 0.5
 @export_range(0.0, 4.0, 0.1) var tune_sense_radius: float = 1.5
+## Blízký smysl, když se hráč plíží (BUG-16, 0.0.3d): pod dosahem nože, útok zezadu jde.
+@export_range(0.0, 2.0, 0.05) var tune_close_sense_sneak: float = 0.8
 @export_range(0.5, 2.0, 0.05) var tune_hearing_factor: float = 1.0
 @export_range(0.0, 1.0, 0.05) var tune_wall_muffle: float = 0.5
 @export_range(0.0, 0.5, 0.01) var tune_hearing_error: float = 0.15
@@ -97,6 +102,11 @@ const LOOK_AROUND_FACTOR: float = 0.2
 @export_range(2.0, 15.0, 0.5) var tune_turn_speed: float = 6.0
 @export_range(0.5, 2.0, 0.05) var tune_attack_distance: float = 1.0
 @export_range(0.5, 5.0, 0.1) var tune_grab_duration: float = 2.0
+## Výpad před chycením (BUG-17, 0.0.3d): jak dlouho se zombie v dosahu napřahuje, než chytí (s).
+## Zásah, který ji během výpadu zapotácí, výpad zruší. 0 = chytí hned jako v 0.0.3.
+@export_range(0.0, 1.0, 0.05) var tune_grab_windup: float = 0.4
+## O kolik dál než `tune_attack_distance` může být hráč na konci výpadu, aby ho chytila (m).
+@export_range(0.0, 1.0, 0.05) var tune_grab_lunge_reach: float = 0.3
 ## Po uvolnění hráče je zombie chvíli „omámená“ (nevidí), jinak by ho hned chytila znovu.
 @export_range(0.0, 4.0, 0.1) var tune_post_grab_daze: float = Brain.POST_GRAB_DAZE_DEFAULT
 # Obrana (0.0.3d, docs/design/obrana.md, pravidla 17–22).
@@ -162,6 +172,8 @@ var _knockback_vel: Vector3 = Vector3.ZERO
 var _knockback_left: float = 0.0
 ## Kdo zombii naposledy zasáhl: po zapotácení ho honí bez reakční doby (pravidlo 21).
 var _hit_by: Node3D = null
+## Zbývající nápřah výpadu (s), 0 = žádný výpad (BUG-17).
+var _lunge_left: float = 0.0
 var _dead_overlay: StandardMaterial3D
 
 ## Natočení hlavy vůči tělu (rad); směr pohledu = `view_yaw()` (pravidlo 18).
@@ -283,6 +295,11 @@ func _physics_process(delta: float) -> void:
 	var distance := INF
 	if sees:
 		distance = _flat_distance(global_position, target.global_position)
+	# Výpad (BUG-17): do mozku jde „v dosahu chycení“ až na jeho konci. Zapotácení ho ruší
+	# (zásah se vyhodnotí dřív, Melee má vyšší prioritu, pravidlo 13).
+	var lunge := Brain.lunge_step(_lunge_left, state == Brain.State.CHASE, distance, tune_attack_distance,
+		tune_grab_lunge_reach, tune_grab_windup, is_staggered(), delta)
+	_lunge_left = lunge["lunge_left"]
 	var inputs := {
 		"sees_target": sees,
 		"heard_noise": heard,
@@ -292,8 +309,8 @@ func _physics_process(delta: float) -> void:
 		"lose_sight_time": tune_lose_sight_time,
 		"search_time_left": _search_time_left if _search_looking else tune_search_time,
 		"arrived": _arrived(),
-		# Zapotácená zombie nechytá (pravidla 13 a 19 obrany).
-		"distance_to_target": INF if is_staggered() else distance,
+		# Zapotácená zombie nechytá (pravidla 13 a 19 obrany); chytá jen konec výpadu (BUG-17).
+		"distance_to_target": 0.0 if lunge["grab"] else INF,
 		"attack_distance": tune_attack_distance,
 		"attack_time_left": _attack_time_left,
 	}
@@ -318,6 +335,7 @@ func _physics_process(delta: float) -> void:
 		_knockback_left = maxf(_knockback_left - delta, 0.0)
 	else:
 		_move(delta, target)
+		_apply_lunge_pose()
 	_apply_gravity_and_slide(delta)
 
 
@@ -344,8 +362,9 @@ func _sense_players(players: Array[Node3D]) -> Dictionary:
 			sneaking = pl.current_mode == Stamina.Mode.SNEAK
 		var range_m := Brain.sight_range(tune_sight_range, sneaking, tune_sight_sneak_factor)
 		var target_eye := p.global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
+		var sense_r := Brain.close_sense_radius(tune_sense_radius, sneaking, tune_close_sense_sneak)
 		var in_view := Brain.can_see(eye, view_yaw(), p.global_position, range_m,
-			deg_to_rad(tune_sight_half_angle), tune_sense_radius, false)
+			deg_to_rad(tune_sight_half_angle), sense_r, false)
 		# Paprsek jen pro kandidáty, kteří by jinak byli vidět (šetří fyziku).
 		seen.append(in_view and not _wall_between(eye, target_eye))
 	var idx := Brain.closest_visible(global_position, positions, seen)
@@ -1146,6 +1165,7 @@ func _reset_brain() -> void:
 	_knockback_vel = Vector3.ZERO
 	_knockback_left = 0.0
 	_hit_by = null
+	_lunge_left = 0.0
 	_reset_wander()
 	_start_wander_pause()
 
@@ -1174,13 +1194,31 @@ func take_hit(damage: float, stagger: float, knockback_dir: Vector3, knockback: 
 		if dir.length() > 0.001 and knockback > 0.0:
 			_knockback_vel = dir.normalized() * (knockback / KNOCKBACK_TIME)
 			_knockback_left = KNOCKBACK_TIME
+		_lunge_left = 0.0
 		if _visual != null:
 			_visual.rotation.x = STAGGER_TILT
+			_visual.position.z = 0.0
 	elif not rising and not is_staggered():
 		# Zásah bez zapotácení (odolnost): o útočníkovi ví hned, bez reakční doby.
 		_chase_attacker()
 	Events.zombie_hit.emit(self, attacker, damage, new_stagger)
 	return new_stagger
+
+
+## Probíhá výpad před chycením? (F3 ukazuje „VÝPAD“ a odpočet.)
+func lunge_time_left() -> float:
+	return _lunge_left
+
+
+## Greybox výpadu (BUG-17): s nápřahem se `Visual` předklání a natahuje dopředu, ať je čitelný.
+func _apply_lunge_pose() -> void:
+	if _visual == null:
+		return
+	var k := 0.0
+	if _lunge_left > 0.0 and tune_grab_windup > 0.0:
+		k = clampf(1.0 - _lunge_left / tune_grab_windup, 0.0, 1.0)
+	_visual.rotation.x = -LUNGE_TILT * k
+	_visual.position.z = -LUNGE_REACH_OUT * k
 
 
 ## Ví zombie o hráči? Bonus zezadu (pravidlo 18) jen když ne.
@@ -1237,6 +1275,7 @@ func _die(attacker: Node3D) -> void:
 	_stagger_left = 0.0
 	_immunity_left = 0.0
 	_knockback_left = 0.0
+	_lunge_left = 0.0
 	_rise_left = 0.0
 	velocity = Vector3.ZERO
 	collision_layer = 0

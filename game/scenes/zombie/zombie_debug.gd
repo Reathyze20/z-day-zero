@@ -228,4 +228,7 @@ func _health_line() -> String:
 		line += "  zapotácená %.1f s" % _zombie.stagger_time_left()
 	elif _zombie.immunity_time_left() > 0.0:
 		line += "  odolná %.1f s" % _zombie.immunity_time_left()
+	# BUG-17: výpad před chycením s odpočtem (okno na úder).
+	if _zombie.lunge_time_left() > 0.0:
+		line += "  VÝPAD %.2f s" % _zombie.lunge_time_left()
 	return line
