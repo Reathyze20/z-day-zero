@@ -42,7 +42,8 @@ const DEFAULT_ZOMBIE_HEALTH: float = 100.0
 @export_range(1.0, 2.5, 0.05) var tune_swing_arc: float = 1.6
 @export_range(0.05, 0.5, 0.01) var tune_windup: float = 0.2
 @export_range(0.0, 0.5, 0.01) var tune_recovery_per_inertia: float = 0.2
-@export_range(0.1, 0.6, 0.01) var tune_damage_scale: float = 0.3
+## Kolo 2B (pravidlo 101, log 2026-12-16): 0,3 → 0,18, páčidlo trupem 4 zásahy, hlavou 3.
+@export_range(0.1, 0.6, 0.01) var tune_damage_scale: float = 0.18
 @export_range(0.0, 4.0, 0.1) var tune_sharp_bonus: float = 2.0
 @export_range(0.0, 0.9, 0.05) var tune_face_spread: float = 0.6
 @export_range(0.5, 1.0, 0.01) var tune_reach_base: float = 0.7

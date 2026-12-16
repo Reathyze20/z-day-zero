@@ -190,6 +190,15 @@ const TRACK_RECENT: float = 2.0
 @export_range(0.0, 0.2, 0.01) var tune_flinch_min: float = 0.08
 @export_range(0.15, 0.6, 0.01) var tune_flinch_max: float = 0.35
 @export_range(0.08, 0.4, 0.01) var tune_flinch_time: float = 0.18
+## Obrana kolo 2B (pravidla 53, 54, 58–60, 100): podražení nohou a sražení hlavy od hybnosti p
+## (kg·m/s), nejnižší násobič rychlosti kulhání, pád, ležení a vstávání (s) a odolnost po vstání (s).
+@export_range(8.0, 30.0, 0.5) var tune_trip_impulse: float = 15.0
+@export_range(8.0, 30.0, 0.5) var tune_head_knockdown_impulse: float = 15.0
+@export_range(0.4, 0.9, 0.05) var tune_limp_floor: float = 0.6
+@export_range(0.1, 0.5, 0.05) var tune_fall_time: float = 0.25
+@export_range(2.0, 3.0, 0.1) var tune_down_time: float = 2.5
+@export_range(0.3, 1.2, 0.05) var tune_get_up_time: float = 0.6
+@export_range(0.0, 6.0, 0.5) var tune_down_immunity: float = 3.0
 # Periferní vidění (docs/design/periferni_videni.md, sekce 4). Dosah 0 periferii vypne (A/B).
 ## Poloviční úhel periferie (stupně); pásmo je mezi `tune_sight_half_angle` a tímto úhlem.
 @export_range(60.0, 150.0, 1.0) var tune_peripheral_half_angle: float = 100.0

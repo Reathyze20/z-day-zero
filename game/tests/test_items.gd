@@ -3,6 +3,7 @@ extends "res://tests/test_case.gd"
 
 const Stats := preload("res://scripts/items/weapon_stats.gd")
 const Item := preload("res://scripts/items/item_data.gd")
+const Logic := preload("res://scripts/player/melee_logic.gd")
 
 
 func test_material_constants_match_table() -> void:
@@ -28,9 +29,10 @@ func test_length_is_longest_dimension() -> void:
 
 
 ## Páčidlo s výchozími `tune_*` odpovídá tabulce v sekci 5 (zaokrouhlení na 0,01–0,1).
+## Poškození podle kola 2B (pravidlo 101, `tune_damage_scale` 0,18): 47,2 × 0,6 = 28,3.
 func test_compute_crowbar_matches_spec_table() -> void:
 	var s := _stats(_crowbar())
-	assert_almost_eq(s["damage"], 47.2, 0.05, "poškození")
+	assert_almost_eq(s["damage"], 28.3, 0.05, "poškození")
 	assert_almost_eq(s["reach"], 1.45, 0.005, "dosah")
 	assert_almost_eq(s["hit_time"], 0.37, 0.005, "čas do zásahu")
 	assert_almost_eq(s["cycle"], 1.02, 0.005, "cyklus")
@@ -225,6 +227,81 @@ func test_pillar_two_no_item_kills_fast() -> void:
 		assert_true(t >= 2.0, "pravidlo 32: %s zabije za %.2f s" % [id, t])
 
 
+## Kolo 2B, pravidlo 101: páčidlo zabije vědomou zombii trupem na 4–5 zásahů, hlavou na 3.
+func test_round_2b_crowbar_torso_four_to_five_head_three() -> void:
+	var p := _params()
+	p["health"] = 100.0
+	var s := _stats(_crowbar())
+	var torso: Dictionary = Logic.zone_hit(s, Logic.Zone.TORSO, 0.3, false, false, p)
+	var head: Dictionary = Logic.zone_hit(s, Logic.Zone.HEAD, 0.3, false, false, p)
+	var torso_hits := Stats.hits_to_kill(float(torso["damage"]), 100.0)
+	assert_true(torso_hits >= 4 and torso_hits <= 5, "trup %.1f HP = %d zásahů" % [torso["damage"], torso_hits])
+	assert_eq(Stats.hits_to_kill(float(head["damage"]), 100.0), 3, "hlava %.1f HP" % head["damage"])
+
+
+## Kolo 2B, pravidla 54, 71 a 100: páčidlo, pánev, židle a lať podrazí i srazí, nůž, kladivo, láhev
+## a kýbl ne; hlava nože < 1,2, kladiva > 1,5; tři rány nožem do nohou = kulhání na podlaze 0,6.
+func test_round_2b_zone_order_for_arena_items() -> void:
+	var zombie: Node = preload("res://scenes/zombie/zombie.gd").new()
+	var trip: float = zombie.get("tune_trip_impulse")
+	var knockdown: float = zombie.get("tune_head_knockdown_impulse")
+	var limp_floor: float = zombie.get("tune_limp_floor")
+	zombie.free()
+	var p := _params()
+	p["health"] = 100.0
+	var all := _all_stats()
+	var items := _arena_items()
+	for id: StringName in all:
+		var momentum := float(all[id]["momentum"])
+		var expected := String(id) in ["crowbar", "pan", "chair", "lath"]
+		assert_eq(Logic.knocks_down(Logic.Zone.LEGS, momentum, trip, knockdown, false, 0.0), expected,
+			"podražení %s (p %.1f)" % [id, momentum])
+		assert_eq(Logic.knocks_down(Logic.Zone.HEAD, momentum, trip, knockdown, false, 0.0), expected,
+			"sražení %s (p %.1f)" % [id, momentum])
+	assert_true(Logic.head_multiplier((items["knife"] as ItemData).sharpness, p) < 1.2, "nůž do hlavy")
+	assert_true(Logic.head_multiplier((items["hammer"] as ItemData).sharpness, p) > 1.5, "kladivo do hlavy")
+	var limp := 1.0
+	for i in 3:
+		var hit: Dictionary = Logic.zone_hit(all["knife"], Logic.Zone.LEGS, (items["knife"] as ItemData).sharpness,
+			false, false, p)
+		limp = Logic.limp_after(limp, float(hit["limp_step"]), limp_floor)
+	assert_almost_eq(limp, 0.6, 0.0001, "nůž 3× do nohou")
+
+
+## Pilíř 2 se zónami (kolo 2B, pravidla 68–70) pro všech 8 předmětů s výchozími `tune_*`:
+## vědomou zombii žádná zóna nezabije pod 3 zásahy, jediná rána nezabije ani zezadu do hlavy,
+## ani ležící, a nejkratší čas zabití přes všechny kombinace zón je aspoň 2 s.
+func test_pillar_two_with_zones() -> void:
+	var p := _pillar_params()
+	var health := float(p["health"])
+	var all := _all_stats()
+	var items := _arena_items()
+	for id: StringName in all:
+		var s: Dictionary = all[id]
+		var sharp := (items[id] as ItemData).sharpness
+		for zone: int in [Logic.Zone.LEGS, Logic.Zone.TORSO, Logic.Zone.HEAD]:
+			var aware := float(Logic.zone_hit(s, zone, sharp, false, false, p)["damage"])
+			var unaware := float(Logic.zone_hit(s, zone, sharp, true, false, p)["damage"])
+			assert_true(Stats.hits_to_kill(aware, health) >= 3, "pravidlo 68: %s zóna %d %.1f HP" % [id, zone, aware])
+			assert_true(unaware < health, "pravidlo 69: %s zóna %d zezadu %.1f HP" % [id, zone, unaware])
+		var t := Stats.min_kill_time(items[id], p)
+		assert_true(t >= 2.0, "pravidlo 70: %s zabije za %.2f s" % [id, t])
+	# Páčidlo: nejrychlejší je hlava (odkrytá, 0,73 s příprava) + 2× trup = 3 zásahy za ≈ 3,14 s.
+	assert_almost_eq(Stats.min_kill_time(items["crowbar"], p), 3.14, 0.03, "páčidlo")
+	assert_eq(Stats.min_kill_time(items["bucket"], p) >= 2.0, true, "kýbl skoro nezabije")
+
+
+## Parametry pilíře: `tune_*` Melee a k nim zdraví a prahy sražení výchozí zombie.
+static func _pillar_params() -> Dictionary:
+	var p := _params()
+	var zombie: Node = preload("res://scenes/zombie/zombie.gd").new()
+	p["health"] = zombie.get("tune_health")
+	p["trip_impulse"] = zombie.get("tune_trip_impulse")
+	p["head_knockdown_impulse"] = zombie.get("tune_head_knockdown_impulse")
+	zombie.free()
+	return p
+
+
 ## Holé ruce = odstrčení s pevnými `tune_shove_*` (sekce 4 a tabulka v sekci 5).
 func test_shove_uses_fixed_values() -> void:
 	var s := Stats.shove(_params())
@@ -247,9 +324,10 @@ func test_drop_noise_grows_with_mass_and_resonance() -> void:
 
 
 ## Sekce 12.4, pravidlo 90: slovo síly z podílu poškození do trupu vědomé zombie a `tune_health`.
+## Po kole 2B (pravidlo 101, poškození × 0,6) se slova přepočítala sama, páčidlo zůstalo „velká“.
 func test_strength_word_follows_table() -> void:
-	var expected := {"crowbar": "velká", "hammer": "velká", "knife": "střední", "lath": "střední",
-		"pan": "střední", "chair": "malá", "bottle": "malá", "bucket": "skoro žádná"}
+	var expected := {"crowbar": "velká", "hammer": "střední", "knife": "střední", "lath": "malá",
+		"pan": "malá", "chair": "malá", "bottle": "malá", "bucket": "skoro žádná"}
 	var zombie: Node = preload("res://scenes/zombie/zombie.gd").new()
 	var health: float = zombie.get("tune_health")
 	zombie.free()

@@ -22,6 +22,8 @@ enum SwingPhase { IDLE, READY, SWING }
 enum ArcState { NORMAL, IN_REACH, READY, FLASH }
 ## Zóna zásahu (kolo 2B, pravidla 40–57): pořadí odpovídá pruhu indikátoru odspodu.
 enum Zone { LEGS, TORSO, HEAD }
+## Sražená zombie (kolo 2B, pravidla 58–60): stojí, padá, leží, vstává.
+enum DownPhase { NONE, FALL, LIE, RISE }
 
 
 ## Je bod `pos` v kuželu úderu: do `reach` m a nejvýš `arc_deg` / 2 od natočení?
@@ -109,6 +111,86 @@ static func swing_profile(stats: Dictionary, tired: bool, tune: Dictionary) -> D
 ## Poškození zásahu (pravidlo 18): zombie, která o hráči neví, dostane × `unaware_mult`.
 static func hit_damage(damage: float, unaware: bool, unaware_mult: float) -> float:
 	return damage * unaware_mult if unaware else damage
+
+
+## Násobič poškození do hlavy (pravidlo 50): 1 + `head_bonus` × (1 − s). Tupé věci víc, nůž málo.
+static func head_multiplier(sharpness: float, params: Dictionary) -> float:
+	return 1.0 + float(params["head_bonus"]) * (1.0 - clampf(sharpness, 0.0, 1.0))
+
+
+## Účinek zásahu do zóny (kolo 2B, pravidla 50–57). `stats` = {damage, stagger, knockback} úderu
+## bez únavy, `params` = `tune_*` Melee bez prefixu a `health` zasažené zombie. Poškození se násobí
+## v pořadí zóna × nic netušící × unavený a ořízne stropem jedné rány (0,48 / 0,95 × zdraví).
+## Vrací {damage, stagger, knockback, limp_step}. Podražení a sražení rozhoduje zombie (`knocks_down`).
+static func zone_hit(stats: Dictionary, zone: int, sharpness: float, unaware: bool, tired: bool,
+		params: Dictionary) -> Dictionary:
+	var damage := float(stats["damage"])
+	var stagger := float(stats["stagger"])
+	var knockback := float(stats["knockback"])
+	var limp_step := 0.0
+	match zone:
+		Zone.HEAD:
+			damage *= head_multiplier(sharpness, params)
+			stagger = minf(float(params["stagger_max"]), stagger * float(params["head_stun"]))
+			knockback *= float(params["head_knockback"])
+		Zone.LEGS:
+			damage *= float(params["legs_damage"])
+			stagger *= float(params["legs_stagger"])
+			knockback = 0.0
+			limp_step = float(params["limp_per_hit"]) * (1.0 + float(params["limp_sharp"]) * clampf(sharpness, 0.0, 1.0))
+	if unaware:
+		damage *= float(params["unaware_damage"])
+	if tired:
+		damage *= float(params["tired_damage"])
+	var cap := float(params["max_hit_unaware"] if unaware else params["max_hit_aware"]) * float(params["health"])
+	return {"damage": minf(damage, cap), "stagger": stagger, "knockback": knockback, "limp_step": limp_step}
+
+
+## Násobič rychlosti kulhající zombie po zásahu do nohou (pravidlo 53): klesne o `step`, nejníž `floor`.
+static func limp_after(limp: float, step: float, floor_value: float) -> float:
+	return maxf(minf(floor_value, limp), limp - maxf(step, 0.0))
+
+
+## Srazí zásah zombii na zem (pravidla 54, 59, 60, 100)? Nohy od `trip_impulse`, hlava od
+## `knockdown_impulse` (hybnost p), jen když zombie neleží ani nevstává (`down`) a nemá odolnost
+## po vstání. Trup nikdy.
+static func knocks_down(zone: int, impulse: float, trip_impulse: float, knockdown_impulse: float, down: bool,
+		immunity_left: float) -> bool:
+	if down or immunity_left > 0.0:
+		return false
+	match zone:
+		Zone.LEGS:
+			return impulse >= trip_impulse
+		Zone.HEAD:
+			return impulse >= knockdown_impulse
+	return false
+
+
+## Fáze sražené zombie `t` s po sražení (pravidla 58 a 60): pád `fall`, ležení `lie`, vstávání `rise`,
+## potom NONE (stojí a honí).
+static func down_phase(t: float, fall: float, lie: float, rise: float) -> DownPhase:
+	if t < fall:
+		return DownPhase.FALL
+	if t < fall + lie:
+		return DownPhase.LIE
+	if t < fall + lie + rise:
+		return DownPhase.RISE
+	return DownPhase.NONE
+
+
+## Póza sražené zombie: 0 = stojí, 1 = leží. Pád zrychluje (t²), vstávání se nejdřív prudce zvedne
+## a pak dorovná (jako vstání po proměně, `_apply_rise_pose`).
+static func down_pose(t: float, fall: float, lie: float, rise: float) -> float:
+	match down_phase(t, fall, lie, rise):
+		DownPhase.FALL:
+			var k := clampf(t / fall, 0.0, 1.0) if fall > 0.0 else 1.0
+			return k * k
+		DownPhase.LIE:
+			return 1.0
+		DownPhase.RISE:
+			var left := clampf((fall + lie + rise - t) / rise, 0.0, 1.0) if rise > 0.0 else 0.0
+			return left * left
+	return 0.0
 
 
 ## Zásah se zapotácením `stagger` s (pravidla 19–20). Během zapotácení ani odolnosti se
