@@ -1043,13 +1043,13 @@ func _begin_search_points() -> void:
 		var candidates: Array[Vector3] = []
 		var lengths: Array[float] = []
 		for c in raw:
-			var snapped := NavigationServer3D.map_get_closest_point(map, c)
-			candidates.append(snapped)
+			var on_mesh := NavigationServer3D.map_get_closest_point(map, c)
+			candidates.append(on_mesh)
 			var length := -1.0
-			if _flat_distance(snapped, c) <= SEARCH_SNAP_TOLERANCE \
-					and _flat_distance(snapped, center) <= tune_search_radius + 0.01:
-				var path := NavigationServer3D.map_get_path(map, center, snapped, true)
-				if not path.is_empty() and _flat_distance(path[path.size() - 1], snapped) <= POI_REACH_TOLERANCE:
+			if _flat_distance(on_mesh, c) <= SEARCH_SNAP_TOLERANCE \
+					and _flat_distance(on_mesh, center) <= tune_search_radius + 0.01:
+				var path := NavigationServer3D.map_get_path(map, center, on_mesh, true)
+				if not path.is_empty() and _flat_distance(path[path.size() - 1], on_mesh) <= POI_REACH_TOLERANCE:
 					length = Wander.path_length(path)
 			lengths.append(length)
 		for i in Hunt.pick_search_points(center, candidates, lengths, tune_search_path_max, tune_search_points,
@@ -1282,10 +1282,11 @@ func _begin_leg() -> bool:
 	var here: Array[float] = []
 	var blocked: Array[bool] = []
 	for i in _poi_pos.size():
-		var path := NavigationServer3D.map_get_path(map, global_position, _poi_pos[i], true)
-		var reached := not path.is_empty() and _flat_distance(path[path.size() - 1], _poi_pos[i]) <= POI_REACH_TOLERANCE
-		paths.append(path)
-		lengths.append(Wander.path_length(path) if reached else -1.0)
+		var poi_path := NavigationServer3D.map_get_path(map, global_position, _poi_pos[i], true)
+		var reached := not poi_path.is_empty() \
+			and _flat_distance(poi_path[poi_path.size() - 1], _poi_pos[i]) <= POI_REACH_TOLERANCE
+		paths.append(poi_path)
+		lengths.append(Wander.path_length(poi_path) if reached else -1.0)
 		here.append(_flat_distance(global_position, _poi_pos[i]))
 		blocked.append(_clock < _poi_blocked_until[i])
 	var idx := -1
@@ -1582,7 +1583,9 @@ func search_time_left() -> float:
 
 ## Záznam pokusů: kam právě jde (cíl pohybu), nebo null.
 func move_target() -> Variant:
-	return _target_pos if _has_target else null
+	if _has_target:
+		return _target_pos
+	return null
 
 
 ## Honička a hledání pro F3 (pravidlo 27).

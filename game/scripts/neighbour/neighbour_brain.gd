@@ -45,13 +45,13 @@ static func next_state(state: State, inputs: Dictionary) -> Dictionary:
 
 
 ## Spustí se kousnutí? (a) hráč je do `radius` m, mezi ním a sousedem není zeď a soused
-## je v záběru kamery (`in_view`, BUG-7: kousnutí nikdy mimo obraz), nebo (b) od startu
+## je v záběru kamery (`on_screen`, BUG-7: kousnutí nikdy mimo obraz), nebo (b) od startu
 ## pokusu uplynulo `delay` s (pojistka, hráč u kousnutí být nemusí).
-static func should_trigger_bite(player_dist: float, wall_between: bool, in_view: bool,
+static func should_trigger_bite(player_dist: float, wall_between: bool, on_screen: bool,
 		elapsed: float, radius: float, delay: float) -> bool:
 	if elapsed >= delay:
 		return true
-	return player_dist <= radius and not wall_between and in_view
+	return player_dist <= radius and not wall_between and on_screen
 
 
 ## Je promítnutý bod v záběru kamery s rezervou od okraje (BUG-7, pravidlo 6)?
@@ -150,9 +150,9 @@ static func evaluate_attempt(caught: bool, was_chase: bool, now_wander_after_cha
 
 
 ## Viděl hráč souseda (kousnutí / proměnu)? Do `watch_radius` m, bez zdi mezi nimi
-## a soused v záběru kamery (`in_view`).
-static func watched(player_dist: float, wall_between: bool, in_view: bool, watch_radius: float) -> bool:
-	return player_dist <= watch_radius and not wall_between and in_view
+## a soused v záběru kamery (`on_screen`).
+static func watched(player_dist: float, wall_between: bool, on_screen: bool, watch_radius: float) -> bool:
+	return player_dist <= watch_radius and not wall_between and on_screen
 
 
 ## Utíkal hráč předem? Mezi kousnutím a začátkem ztuhnutí se vzdálil aspoň o `threshold` m.

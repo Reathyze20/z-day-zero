@@ -108,15 +108,15 @@ static func pick_poi(weights: Array[float], rng: RandomNumberGenerator) -> int:
 	return last_positive
 
 
-## Je POI kandidátem úseku (pravidla 2, 3)? `path_length` < 0 = nedosažitelný.
+## Je POI kandidátem úseku (pravidla 2, 3)? `leg_length` (délka cesty) < 0 = nedosažitelný.
 ## `params`: leg_min, leg_max, wander_radius, arrive_distance.
-static func is_candidate(path_length: float, dist_from_home: float, dist_from_zombie: float,
+static func is_candidate(leg_length: float, dist_from_home: float, dist_from_zombie: float,
 		blocked: bool, params: Dictionary) -> bool:
-	if blocked or path_length < 0.0:
+	if blocked or leg_length < 0.0:
 		return false
 	if dist_from_zombie <= float(params["arrive_distance"]):
 		return false
-	if path_length < float(params["leg_min"]) or path_length > float(params["leg_max"]):
+	if leg_length < float(params["leg_min"]) or leg_length > float(params["leg_max"]):
 		return false
 	return dist_from_home <= float(params["wander_radius"])
 

@@ -142,7 +142,7 @@ func _write_sample() -> void:
 		if z == null:
 			continue
 		zrows.append(RunRecord.zombie_row(_zombie_id(z), z.global_position, z.facing_yaw,
-			ZombieBrain.State.keys()[z.state], z.last_known if z.has_last_known else null, z.move_target(),
+			ZombieBrain.State.keys()[z.state], RunRecord.opt(z.has_last_known, z.last_known), z.move_target(),
 			z.health, z.sees_target, z.lost_time(), z.search_time_left(), _nearest_distance(z, players)))
 	var nb: Array = []
 	for node in get_tree().get_nodes_in_group("neighbour"):
@@ -184,7 +184,7 @@ static func _item_id(item: Node3D) -> String:
 
 static func _item_or_null(item: Node3D) -> Variant:
 	var id := _item_id(item)
-	return id if not id.is_empty() else null
+	return RunRecord.opt(not id.is_empty(), id)
 
 
 # --- Události ------------------------------------------------------------------
@@ -300,7 +300,7 @@ func _on_zombie_state_changed(zombie: Node3D, old_state: int, new_state: int) ->
 	var dist := _nearest_distance(zombie, players)
 	_write("zstate", {"zid": _zombie_id(zombie), "from": ZombieBrain.State.keys()[old_state],
 		"to": ZombieBrain.State.keys()[new_state], "x": RunRecord.r2(zombie.global_position.x),
-		"z": RunRecord.r2(zombie.global_position.z), "dist": RunRecord.r2(dist) if is_finite(dist) else null})
+		"z": RunRecord.r2(zombie.global_position.z), "dist": RunRecord.opt(is_finite(dist), RunRecord.r2(dist))})
 
 
 func _on_neighbour_state_changed(_neighbour: Node3D, old_state: int, new_state: int) -> void:
