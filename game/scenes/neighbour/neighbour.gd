@@ -45,9 +45,9 @@ const FLASH_TURN := Color(1.0, 1.0, 1.0)
 @export_range(8.0, 25.0, 0.5) var tune_trigger_radius: float = 15.0
 @export_range(20.0, 180.0, 1.0) var tune_start_delay: float = 60.0
 @export_range(2.0, 8.0, 0.1) var tune_biter_speed: float = 6.0
-@export_range(0.0, 3.0, 0.05) var tune_biter_linger: float = 0.6
-@export_range(1.0, 4.0, 0.1) var tune_shock_time: float = Brain.SHOCK_TIME_DEFAULT
-@export_range(3.0, 20.0, 0.5) var tune_convulsion_time: float = Brain.CONVULSION_TIME_DEFAULT
+@export_range(1.0, 3.0, 0.1) var tune_shock_time: float = Brain.SHOCK_TIME_DEFAULT
+@export_range(3.0, 12.0, 0.5) var tune_feed_time: float = Brain.FEED_TIME_DEFAULT
+@export_range(1.0, 8.0, 0.1) var tune_convulsion_time: float = Brain.CONVULSION_TIME_DEFAULT
 @export_range(2.0, 6.0, 0.1) var tune_collapse_time: float = Brain.COLLAPSE_TIME_DEFAULT
 @export_range(0.3, 3.0, 0.1) var tune_rise_time: float = Brain.RISE_TIME_DEFAULT
 @export_range(4.0, 16.0, 0.5) var tune_convulsion_rate: float = 10.0
@@ -56,6 +56,8 @@ const FLASH_TURN := Color(1.0, 1.0, 1.0)
 @export_range(0.0, 20.0, 0.5) var tune_turn_aware_radius: float = 12.0
 @export_range(15.0, 120.0, 1.0) var tune_unnoticed_timeout: float = 45.0
 @export_range(8.0, 30.0, 0.5) var tune_watch_radius: float = 18.0
+## Jen statistika: hráč blíž než tolik během krmení bez vyrušení = „proplížil se“.
+@export_range(2.0, 8.0, 0.5) var tune_sneak_past_distance: float = 5.0
 
 var state: Brain.State = Brain.State.HEALTHY
 ## Zbytek aktuální fáze proměny (s).
@@ -102,7 +104,7 @@ func _physics_process(delta: float) -> void:
 			_face_player(delta)
 			if not _triggered and _should_trigger():
 				_spawn_biter()
-		Brain.State.BITTEN, Brain.State.CONVULSING, Brain.State.COLLAPSED:
+		Brain.State.BITTEN, Brain.State.DOWN, Brain.State.CONVULSING, Brain.State.COLLAPSED:
 			state_time_left -= delta
 		Brain.State.TURNED:
 			since_turned += delta
@@ -166,9 +168,11 @@ func in_camera_view() -> bool:
 func countdown() -> Dictionary:
 	return {
 		"since_bite": Brain.time_since_bite(state, state_time_left, tune_shock_time,
-			tune_convulsion_time, tune_collapse_time, since_turned),
-		"total": Brain.total_time(tune_shock_time, tune_convulsion_time, tune_collapse_time, tune_rise_time),
-		"to_turn": Brain.time_to_turn(state, state_time_left, tune_convulsion_time, tune_collapse_time),
+			tune_feed_time, tune_convulsion_time, tune_collapse_time, since_turned),
+		"total": Brain.total_time(tune_shock_time, tune_feed_time, tune_convulsion_time,
+			tune_collapse_time, tune_rise_time),
+		"to_turn": Brain.time_to_turn(state, state_time_left, tune_feed_time, tune_convulsion_time,
+			tune_collapse_time),
 	}
 
 
@@ -198,7 +202,7 @@ func _spawn_biter() -> void:
 	get_parent().add_child(_biter)
 	_biter.bit.connect(_on_biter_bit)
 	_biter.run(Vector3(biter_spawn.x, _home.y, biter_spawn.z), _home, tune_biter_speed,
-		tune_biter_linger, BITE_REACH)
+		tune_feed_time, BITE_REACH)
 
 
 func _on_biter_bit(biter: Node3D) -> void:
@@ -218,6 +222,8 @@ func _enter_state(next: Brain.State) -> void:
 		Brain.State.BITTEN:
 			state_time_left = tune_shock_time
 			_flash(FLASH_BITE)
+		Brain.State.DOWN:
+			state_time_left += tune_feed_time
 		Brain.State.CONVULSING:
 			state_time_left += tune_convulsion_time
 		Brain.State.COLLAPSED:

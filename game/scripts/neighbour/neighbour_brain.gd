@@ -3,27 +3,31 @@ extends RefCounted
 ## odpočty, třesení, vyhodnocení a souhrn pokusů. Bez scény, jen `static func`.
 ## Pravidla jsou v docs/design/promena_a_utek.md.
 
-enum State { HEALTHY, BITTEN, CONVULSING, COLLAPSED, TURNED }
+## DOWN = soused leží a kousač ho žere (0.0.3c po úpravě režiséra).
+enum State { HEALTHY, BITTEN, DOWN, CONVULSING, COLLAPSED, TURNED }
 ## Výsledek pokusu; RUNNING = pokus ještě běží.
 enum Outcome { RUNNING, CAUGHT, ESCAPED, UNNOTICED }
 ## Reakce zombie po vstání z proměny (pravidlo 9).
 enum RiseReaction { CHASE, INVESTIGATE, WANDER }
 
-## Barvy stavů (kapsle souseda a text v F3): světle modrá, žlutá, zelenošedá, tmavá, bílá.
+## Barvy stavů (kapsle souseda a text v F3): světle modrá, žlutá (šok i krmení),
+## zelenošedá, tmavá, bílá.
 const STATE_COLORS: Dictionary = {
 	State.HEALTHY: Color(0.55, 0.76, 0.95),
 	State.BITTEN: Color(0.95, 0.85, 0.3),
+	State.DOWN: Color(0.95, 0.85, 0.3),
 	State.CONVULSING: Color(0.5, 0.58, 0.42),
 	State.COLLAPSED: Color(0.22, 0.27, 0.2),
 	State.TURNED: Color(1.0, 1.0, 1.0),
 }
 
 ## Výchozí časy fází (s), sdílí je `tune_*` souseda a test (součet 15 s).
-const SHOCK_TIME_DEFAULT: float = 2.0
-const CONVULSION_TIME_DEFAULT: float = 9.5
+const SHOCK_TIME_DEFAULT: float = 1.5
+const FEED_TIME_DEFAULT: float = 7.5
+const CONVULSION_TIME_DEFAULT: float = 2.5
 const COLLAPSE_TIME_DEFAULT: float = 2.5
 const RISE_TIME_DEFAULT: float = 1.0
-## Nejkratší ztuhnutí a nejkratší celkové varování (šok + křeče + ztuhnutí), s.
+## Nejkratší ztuhnutí a nejkratší celkové varování (šok + krmení + křeče + ztuhnutí), s.
 const MIN_COLLAPSE_TIME: float = 2.0
 const MIN_WARNING_TIME: float = 4.0
 
@@ -37,7 +41,7 @@ static func next_state(state: State, inputs: Dictionary) -> Dictionary:
 		State.HEALTHY:
 			if inputs["bitten"]:
 				next = State.BITTEN
-		State.BITTEN, State.CONVULSING, State.COLLAPSED:
+		State.BITTEN, State.DOWN, State.CONVULSING, State.COLLAPSED:
 			if float(inputs["state_time_left"]) <= 0.0:
 				next = (state + 1) as State
 	return {"state": next, "changed": next != state}
@@ -70,13 +74,30 @@ static func bite_landed(biter_dist: float, reach: float) -> bool:
 	return biter_dist <= reach
 
 
+## Fáze podle času `t` (s) od kousnutí: před kousnutím HEALTHY, pak BITTEN, DOWN,
+## CONVULSING, COLLAPSED a od součtu všech čtyř fází TURNED. Hranice patří další fázi.
+static func phase_for_time(t: float, shock: float, feed: float, convulsion: float,
+		collapse: float) -> State:
+	if t < 0.0:
+		return State.HEALTHY
+	var ends: Array[float] = [shock, shock + feed, shock + feed + convulsion,
+		shock + feed + convulsion + collapse]
+	var phases: Array[State] = [State.BITTEN, State.DOWN, State.CONVULSING, State.COLLAPSED]
+	for i in ends.size():
+		if t < ends[i]:
+			return phases[i]
+	return State.TURNED
+
+
 ## Kolik s zbývá do proměny (`TURNED`). `state_time_left` = zbytek aktuální fáze.
 ## Před kousnutím INF (odpočet neběží), po proměně 0.
-static func time_to_turn(state: State, state_time_left: float, convulsion_time: float,
-		collapse_time: float) -> float:
+static func time_to_turn(state: State, state_time_left: float, feed_time: float,
+		convulsion_time: float, collapse_time: float) -> float:
 	var left := maxf(state_time_left, 0.0)
 	match state:
 		State.BITTEN:
+			return left + feed_time + convulsion_time + collapse_time
+		State.DOWN:
 			return left + convulsion_time + collapse_time
 		State.CONVULSING:
 			return left + collapse_time
@@ -89,28 +110,32 @@ static func time_to_turn(state: State, state_time_left: float, convulsion_time: 
 
 ## Kolik s uplynulo od kousnutí. V `TURNED` se přičítá `since_turned` (zombie vstává).
 static func time_since_bite(state: State, state_time_left: float, shock_time: float,
-		convulsion_time: float, collapse_time: float, since_turned: float) -> float:
+		feed_time: float, convulsion_time: float, collapse_time: float, since_turned: float) -> float:
 	var left := maxf(state_time_left, 0.0)
 	match state:
 		State.BITTEN:
 			return shock_time - left
+		State.DOWN:
+			return shock_time + feed_time - left
 		State.CONVULSING:
-			return shock_time + convulsion_time - left
+			return shock_time + feed_time + convulsion_time - left
 		State.COLLAPSED:
-			return shock_time + convulsion_time + collapse_time - left
+			return shock_time + feed_time + convulsion_time + collapse_time - left
 		State.TURNED:
-			return shock_time + convulsion_time + collapse_time + since_turned
+			return shock_time + feed_time + convulsion_time + collapse_time + since_turned
 	return 0.0
 
 
-## Celá proměna od kousnutí po zombie, která se pohne (šok + křeče + ztuhnutí + vstání).
-static func total_time(shock: float, convulsion: float, collapse: float, rise: float) -> float:
-	return shock + convulsion + collapse + rise
+## Celá proměna od kousnutí po zombie, která se pohne (šok + krmení + křeče + ztuhnutí + vstání).
+static func total_time(shock: float, feed: float, convulsion: float, collapse: float,
+		rise: float) -> float:
+	return shock + feed + convulsion + collapse + rise
 
 
-## Je varování férové? Ztuhnutí aspoň 2 s a celkové varování aspoň 4 s.
-static func warning_is_fair(shock: float, convulsion: float, collapse: float) -> bool:
-	return collapse >= MIN_COLLAPSE_TIME and shock + convulsion + collapse >= MIN_WARNING_TIME
+## Je varování férové? Ztuhnutí aspoň 2 s a celkové varování (šok + krmení + křeče
+## + ztuhnutí) aspoň 4 s.
+static func warning_is_fair(shock: float, feed: float, convulsion: float, collapse: float) -> bool:
+	return collapse >= MIN_COLLAPSE_TIME and shock + feed + convulsion + collapse >= MIN_WARNING_TIME
 
 
 ## Vodorovná výchylka kapsle při křečích v čase `t` (s): dvě nesouměřitelné sinusovky,
@@ -123,6 +148,14 @@ static func convulsion_offset(t: float, amplitude: float, rate: float) -> Vector
 	return raw.limit_length(1.0) * amplitude
 
 
+## Svislá výchylka hlavy kousače při krmení v čase `t` (s): zvedá se a sklání `rate`× za
+## sekundu, nejvýš o `amplitude` m na obě strany. Soused podle ní drobně trhne (pravidlo 7).
+static func feed_bob(t: float, amplitude: float, rate: float) -> float:
+	if amplitude <= 0.0 or rate <= 0.0:
+		return 0.0
+	return sin(TAU * rate * t) * amplitude
+
+
 ## Co udělá zombie po vstání (pravidlo 9, rozhodnutí producenta): hráč do `aware_radius` m
 ## (včetně) bez zdi = CHASE se sprintem, do poloměru za zdí = INVESTIGATE na jeho pozici
 ## (pravidlo 10, žádná všudypřítomnost, úkryt je férový), jinak WANDER.
@@ -132,15 +165,16 @@ static func rise_reaction(player_dist: float, wall_between: bool, aware_radius: 
 	return RiseReaction.INVESTIGATE if wall_between else RiseReaction.CHASE
 
 
-## Výsledek pokusu po proměně. `caught` = první chycení po proměně, `was_chase` = zombie byla
-## aspoň jednou v CHASE, `now_wander_after_chase` = po CHASE je zpátky ve WANDER.
-## Přednost: CAUGHT, pak ESCAPED (jen po CHASE), pak UNNOTICED (timeout bez CHASE).
-static func evaluate_attempt(caught: bool, was_chase: bool, now_wander_after_chase: bool,
+## Výsledek pokusu po kousnutí (pravidlo 16). `caught` = chycení kteroukoli zombií,
+## `any_chase_seen` = některá zombie byla aspoň jednou v CHASE, `all_calm_after_chase` =
+## všechny aktivní zombie jsou po CHASE zpátky ve WANDER. `time_since_turn` = s od proměny
+## (před proměnou záporné nebo -INF). Přednost: CAUGHT, ESCAPED (jen po CHASE), UNNOTICED.
+static func evaluate_attempt(caught: bool, any_chase_seen: bool, all_calm_after_chase: bool,
 		time_since_turn: float, timeout: float) -> Outcome:
 	if caught:
 		return Outcome.CAUGHT
-	if was_chase:
-		return Outcome.ESCAPED if now_wander_after_chase else Outcome.RUNNING
+	if any_chase_seen:
+		return Outcome.ESCAPED if all_calm_after_chase else Outcome.RUNNING
 	if time_since_turn >= timeout:
 		return Outcome.UNNOTICED
 	return Outcome.RUNNING
@@ -152,16 +186,22 @@ static func watched(player_dist: float, wall_between: bool, in_view: bool, watch
 	return player_dist <= watch_radius and not wall_between and in_view
 
 
-## Utíkal hráč předem? Mezi kousnutím a začátkem ztuhnutí se vzdálil aspoň o `threshold` m.
+## Utíkal hráč předem? Během krmení a křečí (od kousnutí do začátku ztuhnutí) se vzdálil aspoň o `threshold` m.
 static func fled_early(dist_at_bite: float, dist_at_collapse: float, threshold: float) -> bool:
 	return dist_at_collapse - dist_at_bite >= threshold
 
 
+## Proplížil se hráč kolem žeroucího kousače? Během krmení byl blíž než `distance` m
+## (`tune_sneak_past_distance`, jen statistika) a kousače nevyrušil.
+static func sneaked_past(min_dist: float, disturbed: bool, distance: float) -> bool:
+	return min_dist < distance and not disturbed
+
+
 ## Souhrn dokončených pokusů pro F3. Pokus je Dictionary s klíči `outcome` (Outcome),
-## `saw_bite`, `watched_turn`, `fled_early` (bool). Chybějící klíč = false.
+## `saw_bite`, `watched_turn`, `fled_early`, `disturbed`, `sneaked` (bool). Chybějící klíč = false.
 static func summarize(attempts: Array) -> Dictionary:
 	var s := {"total": 0, "caught": 0, "escaped": 0, "unnoticed": 0,
-		"saw_bite": 0, "watched_turn": 0, "fled_early": 0}
+		"saw_bite": 0, "watched_turn": 0, "fled_early": 0, "disturbed": 0, "sneaked": 0}
 	for a: Dictionary in attempts:
 		s["total"] += 1
 		match int(a.get("outcome", Outcome.RUNNING)):
@@ -171,7 +211,7 @@ static func summarize(attempts: Array) -> Dictionary:
 				s["escaped"] += 1
 			Outcome.UNNOTICED:
 				s["unnoticed"] += 1
-		for flag: String in ["saw_bite", "watched_turn", "fled_early"]:
+		for flag: String in ["saw_bite", "watched_turn", "fled_early", "disturbed", "sneaked"]:
 			if a.get(flag, false):
 				s[flag] += 1
 	return s
