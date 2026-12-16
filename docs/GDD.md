@@ -83,7 +83,8 @@ Záměr režiséra (2026-12-16):
 
 ## Hráč
 
-- Pohyb: chůze, sprint (stamina), plížení (tišší). Sprint i plížení se drží
+- Pohyb: chůze, sprint (stamina), plížení (tišší). Od 0.0.3e navíc vytrvalý běh
+  (viz Pohyb a útěk). Sprint i plížení se drží
   (Shift, Ctrl), plížení má přednost.
 - **Stamina** 100: sprint ubírá 25/s, obnova 15/s s prodlevou 1 s, po vyčerpání
   se sprint zamkne, dokud stamina nevystoupá na 30. Plížení je náročné: ubírá
@@ -94,6 +95,28 @@ Záměr režiséra (2026-12-16):
   sprint 18 m (~0,32 s). V co-opu přibude hlas (viz Co-op).
 - Potřeby (pilot): hlad, žízeň, stamina, zdraví. Později: spánek, zranění, infekce.
 - Inventář: **slotový**, 8 slotů v pilotu (rozhodnuto 2026-12-16). Váha se nepoužívá.
+
+## Pohyb a útěk
+
+Záměr režiséra (2026-12-16, diskuze `/vize` o přirozeném pohybu):
+
+- **Novinka hry: útěk je souboj prostředí s tělem zombie.** Neutíká se rychlostí, ale
+  rytmem a místem: ploty, auta, dveře, úzké průchody. Zombie je rychlá na rovině, ale
+  její tělo má setrvačnost a na překážkách platí.
+- **Zombie, která hráče vidí, je agresivní, ne chytrá.** Jde nejkratší cestou, překážku
+  přeleze (neobchází ji), nefintuje. Předbíhání ve směru hráčova běhu zůstává (instinkt).
+  Když hráče ztratí, hledá vytrvale.
+- **Tělo zombie je čitelné:** setrvačnost a přeběhnutí v zatáčce, ohlášený výpad, po přelezení
+  riziko pádu (asi 1 s), buší do zavřených dveří, kulhá po zásahu do nohou.
+- **Hráč reaguje okamžitě** (rozjezd i zastavení zhruba za 0,1 s). Realismus a únava se
+  projeví na akcích (míření, přeskok, odstrčení), ne na ovládání.
+- **Tři rychlosti:** chůze (3,5 m/s, hluk 8 m), běh (~4,5 m/s, ~12 m, vytrvalý),
+  sprint (6,5 m/s, 18 m, krátký a drahý). Honička má trvat 20–60 s.
+- **Kontextové akce:** přeskok nízké překážky (zvýrazněná hrana, jen v pohybu k ní, stojí hluk,
+  staminu a chvilku zranitelnosti), zabouchnutí dveří, odstrčení ramenem v běhu a sprintu.
+- **Filtr na nápady k pohybu:** akce musí být reálná a zároveň pomáhat útěku nebo schovávání.
+- Animace, motion matching, IK a ragdoll se v pilotu nedělají. Z izometrie se čte hlavně dráha
+  těla a do 0.1.0 platí greybox.
 
 ## Pohled a styl
 
