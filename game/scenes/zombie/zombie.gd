@@ -226,6 +226,8 @@ var _attack_time_left: float = 0.0
 var _burst_elapsed: float = INF
 var _since_last_burst: float = INF
 var _daze_left: float = 0.0
+## Obrana 12.5: arénový scénář chtěl, ať chycení drží až do resetu (`hold_grab`).
+var _grab_hold: bool = false
 var _material: StandardMaterial3D
 
 # --- Obrana (0.0.3d) ---
@@ -467,6 +469,7 @@ func _physics_process(delta: float) -> void:
 		"distance_to_target": 0.0 if lunge["grab"] else INF,
 		"attack_distance": tune_attack_distance,
 		"attack_time_left": _attack_time_left,
+		"grab_hold": _grab_hold,
 	}
 	var previous := state
 	var result := Brain.next_state(state, inputs)
@@ -889,6 +892,9 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D) -> v
 func _grab(target: Node3D) -> void:
 	var player := target as Player
 	if player != null:
+		if player.is_held():
+			# Obrana 12.5, pravidlo 98: druhé chycení drženého hráče se nepočítá.
+			return
 		player.grab(tune_grab_duration)
 	last_known = target.global_position
 	has_last_known = true
@@ -1658,6 +1664,13 @@ func activate(at: Vector3, yaw: float, rise_time: float) -> void:
 		_finish_rise()
 
 
+## Obrana 12.5 (pravidlo 96): drží chyceného hráče až do resetu. Volá arénový scénář po
+## `Events.player_grabbed`; bez něj zombie pustí po `tune_grab_duration` jako v 0.0.3.
+func hold_grab() -> void:
+	if state == Brain.State.ATTACK:
+		_grab_hold = true
+
+
 ## Okamžitá honička bez reakční doby, s úvodním sprintem (proměněný soused vidí hráče blízko).
 func start_chase(target: Node3D) -> void:
 	if not active or target == null:
@@ -1713,6 +1726,7 @@ func _finish_rise() -> void:
 ## Čistý start mozku po probuzení: WANDER kolem `_home`, žádné staré stopy, hluky ani časovače.
 func _reset_brain() -> void:
 	var previous := state
+	_grab_hold = false
 	state = Brain.State.WANDER
 	sees_target = false
 	_apply_color()

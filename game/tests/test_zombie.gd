@@ -147,6 +147,17 @@ func test_chase_to_attack_emits_caught() -> void:
 	assert_true(near["emit_caught"])
 
 
+## Obrana 12.5 (pravidla 96 a 99): v aréně zombie drží do resetu, jinde pustí po `tune_grab_duration`.
+func test_grab_released_only_without_hold() -> void:
+	assert_true(not Brain.grab_released(0.0, true), "drží: nepustí ani po vypršení")
+	assert_true(not Brain.grab_released(-1.0, true), "drží: nepustí ani pod nulou")
+	assert_true(not Brain.grab_released(1.5, true), "drží: nepustí")
+	assert_true(Brain.grab_released(0.0, false), "0.0.3: pustí po vypršení")
+	assert_true(not Brain.grab_released(0.5, false), "0.0.3: ještě drží")
+	var held: Dictionary = Brain.next_state(Brain.State.ATTACK, _inputs({"attack_time_left": 0.0, "grab_hold": true}))
+	assert_eq(held["state"], Brain.State.ATTACK, "s hold zůstává v ATTACK")
+
+
 func test_attack_cannot_be_interrupted_and_ends_in_search() -> void:
 	assert_eq(_next(Brain.State.ATTACK, {"sees_target": true, "notice_progress": 1.0, "heard_noise": true, "attack_time_left": 1.0}), Brain.State.ATTACK)
 	var done: Dictionary = Brain.next_state(Brain.State.ATTACK, _inputs({"attack_time_left": 0.0}))

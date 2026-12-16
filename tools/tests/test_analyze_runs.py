@@ -296,7 +296,8 @@ class FightStats(unittest.TestCase):
                            ev(0.8, "outcome", outcome="KILLED"), ev(0.9, "lunge", zid=1)]
         # Pokus pokračuje i po výsledku (end_on_outcome false): chycení se počítají do `bot_end`.
         held = [ev(1.0, "grab", pid=1, zid=1), ev(1.0, "outcome", outcome="CAUGHT"), ev(4.0, "grab", pid=1, zid=1),
-                ev(20.0, "bot_end", reason="timeout"), ev(20.1, "grab", pid=1, zid=1)]
+                sample(1.05, (5.0, 5.0), []), sample(3.0, (5.04, 5.03), []), sample(19.0, (5.0, 5.01), []),
+                ev(20.0, "bot_end", reason="timeout"), ev(20.1, "grab", pid=1, zid=1), sample(20.5, (9.0, 9.0), [])]
         return [ar.parse([HEADER, *bot_attempt(1, "fight_crowbar", "O1", 1.0, killed),
                           *bot_attempt(2, "fight_crowbar", "O1", 10.0, killed_no_lunge),
                           *bot_attempt(3, "fight_crowbar", "O1", 20.0, held)])]
@@ -307,6 +308,8 @@ class FightStats(unittest.TestCase):
         self.assertAlmostEqual(s["knockback_median"], 0.65)
         self.assertEqual(s["killed_with_lunge"], 1)
         self.assertEqual(s["grabs_max"], 2)
+        # 12.5: posun hráče od prvního chycení do `bot_end` (vzorek po bot_end se nepočítá).
+        self.assertAlmostEqual(s["held_drift_max"], 0.05)
 
     def test_old_records_without_reaction_use_stagger(self) -> None:
         old = [ev(0.3, "hit", zid=1, dmg=47, killed=False, stagger=0.9, kb=0.5),
@@ -318,7 +321,7 @@ class FightStats(unittest.TestCase):
 
     def test_fight_table(self) -> None:
         md = ar.render_scenarios(ar.by_scenario(self.runs()), "x")
-        self.assertIn("| O1 | fight_crowbar | 3/4 (75 %) | 0.65 | 1/2 | 2 |", md)
+        self.assertIn("| O1 | fight_crowbar | 3/4 (75 %) | 0.65 | 1/2 | 2 | 0.05 |", md)
 
 
 class Files(unittest.TestCase):

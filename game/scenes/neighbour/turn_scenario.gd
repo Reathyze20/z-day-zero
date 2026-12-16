@@ -8,6 +8,8 @@ extends Node
 ## měří boj (údery, zásahy, předměty, rozbití, největší hluk zásahu, úder a útěk).
 ## Shift+F4 = rychlý reset do boje: vše jako F4, ale zombie je hned proměněná a honí hráče;
 ## pokus má příznak `quick` (v [auto] řádku „(quick)“), kousnutí a proměnu neměří.
+## Obrana 12.5: chycení ukončí pokus, zombie drží hráče až do F4 / Shift+F4 a HUD ukáže
+## „CHYCEN – F4 / Shift+F4“ (i mimo debug build). Vypíná to `grab_ends_attempt`.
 
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieBrain := preload("res://scripts/zombie/zombie_brain.gd")
@@ -21,6 +23,9 @@ const FLED_THRESHOLD: float = 3.0
 @export var neighbour_path: NodePath
 ## Kam F4 vrátí hráče (start v docs/levels/zombie_arena.json).
 @export var player_start: Vector3 = Vector3(8.0, 0.1, 12.0)
+## Obrana 12.5 (pravidla 96–99): chycení drží až do resetu. Vypnuté = chycení z 0.0.3
+## (pustí po `tune_grab_duration`, omámení a hledání). Přepínač scénáře, ne `tune_*`.
+@export var grab_ends_attempt: bool = true
 ## Zapisovat strojový řádek výsledku do F2 poznámek (bot `tests/bot_runner.gd` ho vypne, ať nemíchá
 ## své pokusy do poznámek režiséra).
 @export var save_machine_lines: bool = true
@@ -41,6 +46,7 @@ var _since_turn: float = 0.0
 var _enabled: bool = false
 var _layer: CanvasLayer
 var _label: Label
+var _caught_label: Label
 
 
 func _ready() -> void:
@@ -56,6 +62,7 @@ func _ready() -> void:
 	Events.item_broken.connect(_on_item_broken)
 	Events.zombie_state_changed.connect(_on_zombie_state_changed)
 	Events.zombie_track_started.connect(_on_zombie_track_started)
+	_build_caught_label()
 	_begin_attempt()
 	Events.attempt_started.emit(attempt_index, false)
 	if OS.is_debug_build():
@@ -172,6 +179,8 @@ func _begin_attempt() -> void:
 	_killed = false
 	_was_chase = false
 	_since_turn = 0.0
+	if _caught_label != null:
+		_caught_label.visible = false
 
 
 ## Vzdálenost nejbližšího hráče od souseda, zda je mezi nimi zeď a zda je soused v záběru.
@@ -210,8 +219,14 @@ func _on_turned(neighbour: Node3D, _zombie: Node3D) -> void:
 	_since_turn = 0.0
 
 
-func _on_player_grabbed(_player: Node3D, zombie: Node3D) -> void:
-	if _turned and _neighbour != null and zombie == _neighbour.zombie:
+func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
+	if grab_ends_attempt:
+		# 12.5: drží kterákoli zombie (i F5), pokus končí; další chycení už zombie nevyšle (98).
+		zombie.call("hold_grab")
+		player.call("hold_grab")
+		_caught_label.visible = true
+	var counts := zombie == _neighbour.zombie if _neighbour != null else false
+	if _turned and (counts or grab_ends_attempt):
 		# zombie_honicka 28: chycení během stopy nebo do 2 s po ní.
 		if not _caught and outcome == Brain.Outcome.RUNNING and zombie.has_method("tracked_recently") \
 				and bool(zombie.call("tracked_recently")):
@@ -315,6 +330,26 @@ func _build_ui() -> void:
 	_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	_label.add_theme_constant_override("outline_size", 6)
 	_layer.add_child(_label)
+
+
+## Obrana 12.5 (pravidlo 97): nápis uprostřed obrazovky, i mimo debug build, nezávislý na F3.
+func _build_caught_label() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "CaughtLayer"
+	add_child(layer)
+	_caught_label = Label.new()
+	_caught_label.name = "CaughtLabel"
+	_caught_label.text = "CHYCEN – F4 / Shift+F4"
+	_caught_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_caught_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_caught_label.add_theme_font_size_override("font_size", 48)
+	_caught_label.add_theme_color_override("font_color", Color(1.0, 0.25, 0.2))
+	_caught_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_caught_label.add_theme_constant_override("outline_size", 10)
+	_caught_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_caught_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_caught_label.visible = false
+	layer.add_child(_caught_label)
 
 
 static func _num(value: float) -> String:

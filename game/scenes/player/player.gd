@@ -25,6 +25,8 @@ var sneak_held: bool = false
 var facing_yaw: float = 0.0
 ## Zbývající doba chycení zombií (s). Dokud je > 0, hráč se nemůže hýbat (zástupná rvačka).
 var grab_time_left: float = 0.0
+## Obrana 12.5: chycení v aréně drží až do resetu (`hold_grab`).
+var _held: bool = false
 ## Kolikrát byl hráč chycen od startu scény. Čte ho debug overlay.
 var grab_count: int = 0
 
@@ -130,7 +132,16 @@ func grab(duration: float) -> void:
 
 
 func is_grabbed() -> bool:
-	return grab_time_left > 0.0
+	return grab_time_left > 0.0 or _held
+
+
+## Obrana 12.5 (pravidlo 96): chycení drží do `reset_to` (F4 / Shift+F4), ne `duration`.
+func hold_grab() -> void:
+	_held = true
+
+
+func is_held() -> bool:
+	return _held
 
 
 ## Hit-stop po zásahu (pravidlo 63): hráč na `duration` s ztuhne, zbytek světa běží dál.
@@ -155,6 +166,7 @@ func reset_to(pos: Vector3) -> void:
 	velocity = Vector3.ZERO
 	stamina_state = Stamina.initial()
 	grab_time_left = 0.0
+	_held = false
 	_step_timer = 0.0
 	_freeze_left = 0.0
 	_set_anim_paused(false)

@@ -119,14 +119,20 @@ static func lunge_step(lunge_left: float, in_chase: bool, distance: float, attac
 	return result
 
 
+## Pustí zombie chyceného hráče? Obrana 12.5: `hold` (arénový scénář) drží až do resetu,
+## jinak pustí po vypršení `tune_grab_duration` (0.0.3, pravidlo 99).
+static func grab_released(time_left: float, hold: bool) -> bool:
+	return not hold and time_left <= 0.0
+
+
 ## Čistý stavový automat (pravidla 3-13). Vstupy (Dictionary): sees_target, heard_noise,
 ## notice_progress, notice_time, lost_time, lose_sight_time, search_time_left, arrived,
-## distance_to_target, attack_distance, attack_time_left.
+## distance_to_target, attack_distance, attack_time_left, grab_hold (volitelný, obrana 12.5).
 ## Výstup: {"state": State, "emit_caught": bool} (emit_caught = právě začal ATTACK).
 static func next_state(state: State, inputs: Dictionary) -> Dictionary:
 	var result := {"state": state, "emit_caught": false}
 	if state == State.ATTACK:
-		if float(inputs["attack_time_left"]) <= 0.0:
+		if grab_released(float(inputs["attack_time_left"]), bool(inputs.get("grab_hold", false))):
 			result["state"] = State.SEARCH
 		return result
 	var noticed: bool = inputs["sees_target"] and float(inputs["notice_progress"]) >= float(inputs["notice_time"])
