@@ -457,6 +457,17 @@ def _median(values: list[float]) -> float | None:
     return v[mid] if len(v) % 2 else (v[mid - 1] + v[mid]) / 2
 
 
+def _until_end(a: Attempt) -> list[dict]:
+    """Události pokusu do jeho konce (`outcome` nebo `bot_end`, ten řádek včetně). Co následuje, už je reset
+    pro další pokus (přesun zombie, nová honička) a zapíše se před řádek `attempt` dalšího pokusu."""
+    out: list[dict] = []
+    for e in a.events:
+        out.append(e)
+        if e["k"] in ("outcome", "bot_end"):
+            break
+    return out
+
+
 def scenario_stats(attempts: list[Attempt]) -> dict:
     """Souhrn opakování jednoho scénáře: výsledky (bez výsledku = TIMEOUT, bot pokus ukončil limitem),
     medián času do chycení od startu pokusu, údery (zahájené, jako F3) a zásahy, ztráty zraku zblízka,
@@ -472,16 +483,17 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
          "close_loss": 0, "searched": 0, "found_in_search": 0, "grabbed": 0, "noticed": 0}
     for a in attempts:
         outcome = a.outcome if a.outcome in outcomes else "TIMEOUT"
+        events = _until_end(a)
         outcomes[outcome] += 1
         if outcome == "CAUGHT":
-            t = next((e["t"] for e in a.events if e["k"] == "outcome"), a.end)
+            t = next((e["t"] for e in events if e["k"] == "outcome"), a.end)
             caught_t.append(round(t - a.start, 2))
-        s["swings"] += sum(1 for e in a.events if e["k"] == "swing_start")
-        s["hits"] += sum(1 for e in a.events if e["k"] == "hit")
-        zstates = [e for e in a.events if e["k"] == "zstate"]
+        s["swings"] += sum(1 for e in events if e["k"] == "swing_start")
+        s["hits"] += sum(1 for e in events if e["k"] == "hit")
+        zstates = [e for e in events if e["k"] == "zstate"]
         s["searched"] += any(e.get("to") == "SEARCH" for e in zstates)
         s["found_in_search"] += any(e.get("from") == "SEARCH" and e.get("to") == "CHASE" for e in zstates)
-        s["grabbed"] += any(e["k"] == "grab" for e in a.events)
+        s["grabbed"] += any(e["k"] == "grab" for e in events)
         notice = next((e for e in zstates if e["t"] > a.start + NOTICE_SETUP_WINDOW and e.get("from") == "WANDER"
                        and e.get("to") in ("INVESTIGATE", "CHASE")), None)
         if notice is not None:

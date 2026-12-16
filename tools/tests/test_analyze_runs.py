@@ -269,7 +269,11 @@ class ByScenario(unittest.TestCase):
                            ev(2.1, "zstate", zid=1, to="CHASE", x=0, z=0, dist=5.2, **{"from": "INVESTIGATE"})]
         run = ar.parse([HEADER, *bot_attempt(1, "sneak_behind", "P1", 1.0, noticed),
                         *bot_attempt(1, "sneak_behind", "P1", 20.0, [ev(0.0, "zstate", zid=1, to="WANDER", x=0, z=0,
-                                                                        dist=9.0, **{"from": "CHASE"})])])
+                                                                        dist=9.0, **{"from": "CHASE"}),
+                                                                     # Konec pokusu, pak už reset pro další pokus.
+                                                                     ev(5.0, "bot_end", reason="timeout"),
+                                                                     ev(5.0, "zstate", zid=1, to="CHASE", x=0, z=0,
+                                                                        dist=7.0, **{"from": "WANDER"})])])
         s = ar.scenario_stats(ar.by_scenario([run])["sneak_behind"])
         self.assertEqual(s["noticed"], 1)
         self.assertAlmostEqual(s["notice_median"], 5.5)
