@@ -17,6 +17,9 @@
   "loot": [],
   "player_start": {"at": [8, 12]},
   "first_turn": [
-    {"id": "t_soused", "at": [-9, -9], "note": "soused se promění (0.0.3c)"}
+    {"id": "t_soused", "at": [-9, -9], "note": "soused: kousnutí → proměna do ~15 s (0.0.3c)"}
+  ],
+  "markers": [
+    {"id": "m_kousac", "at": [-14, -14], "note": "kousač vybíhá a mizí (0.0.3c)"}
   ]
 }

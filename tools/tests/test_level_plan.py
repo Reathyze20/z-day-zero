@@ -61,6 +61,16 @@ class Validate(unittest.TestCase):
         p["buildings"][0]["access"] = "asi"
         self.assertTrue(any("access" in e for e in lp.validate(p)))
 
+    def test_bod_scenare_se_kontroluje_a_kresli(self):
+        p = copy.deepcopy(PLAN)
+        p["markers"] = [{"id": "m1", "at": [-45, -25], "note": "kousač vybíhá"}]
+        self.assertEqual(lp.validate(p), [])
+        self.assertIn("kousač vybíhá", lp.render_svg(p))
+        p["markers"].append({"id": "t1", "at": [60, 0]})
+        errs = lp.validate(p)
+        self.assertTrue(any("duplicitní id 't1'" in e for e in errs))
+        self.assertTrue(any("mimo plochu" in e for e in errs))
+
 
 class Render(unittest.TestCase):
     def test_svg_obsahuje_vsechny_vrstvy(self):

@@ -9,6 +9,7 @@ Formát (všechny seznamy jsou volitelné, kromě `size`, `player_start`, `first
   size [š, v]; zones [{id, name, rect [x,y,š,v], spread_order}]; passages [{id, name, from, to, width}]
   buildings [{id, name, rect, access: open|locked|barricaded|inaccessible, loot}]
   loot [{id, at, kind}]; player_start {at}; first_turn [{id, at, note}];
+  markers [{id, at, note}] – ostatní body scénáře (např. odkud vybíhá kousač);
   base_map {file, offset [x,y]} – volitelný podklad z `prepare_city.py` (budovy z RÚIAN).
 """
 from __future__ import annotations
@@ -43,7 +44,7 @@ def validate(plan: dict) -> list[str]:
         return abs(p[0]) <= half[0] and abs(p[1]) <= half[1]
 
     ids: set[str] = set()
-    for kind in ("zones", "passages", "buildings", "loot", "first_turn"):
+    for kind in ("zones", "passages", "buildings", "loot", "first_turn", "markers"):
         for item in plan.get(kind, []):
             iid = item.get("id")
             if not iid:
@@ -62,7 +63,7 @@ def validate(plan: dict) -> list[str]:
     for item in plan.get("passages", []):
         if not (inside(item["from"]) and inside(item["to"])):
             errors.append(f"průchod '{item['id']}' leží mimo plochu úrovně")
-    for item in plan.get("loot", []) + plan.get("first_turn", []):
+    for item in plan.get("loot", []) + plan.get("first_turn", []) + plan.get("markers", []):
         if not inside(item["at"]):
             errors.append(f"'{item['id']}' leží mimo plochu úrovně")
     orders = [z["spread_order"] for z in plan.get("zones", []) if "spread_order" in z]
@@ -136,6 +137,11 @@ def render_svg(plan: dict, base: list | None = None, px_per_m: float | None = No
         o.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="11" fill="#c0392b" fill-opacity="0.85" stroke="#fff" stroke-width="2"/>'
                  f'<text x="{x:.1f}" y="{y + 4:.1f}" font-size="11" text-anchor="middle" fill="#fff">Z</text>')
         o.append(T(t["at"][0] + 0.9, t["at"][1] + 0.3, t.get("note", "první proměna"), 11, fill="#900"))
+    for m in plan.get("markers", []):
+        x, y = X(m["at"][0]), Y(m["at"][1])
+        o.append(f'<polygon points="{x:.1f},{y - 8:.1f} {x + 8:.1f},{y:.1f} {x:.1f},{y + 8:.1f} {x - 8:.1f},{y:.1f}" '
+                 f'fill="#6b1020" stroke="#fff" stroke-width="1.5"/>')
+        o.append(T(m["at"][0] - 0.3, m["at"][1] + 1.4, m.get("note", m["id"]), 11, fill="#6b1020"))  # pod značku, ať se nepere s popiskem zóny
     s = plan["player_start"]["at"]
     o.append(f'<polygon points="{X(s[0]):.1f},{Y(s[1]) - 12:.1f} {X(s[0]) + 10:.1f},{Y(s[1]) + 8:.1f} {X(s[0]) - 10:.1f},{Y(s[1]) + 8:.1f}" '
              f'fill="#2060d0" stroke="#fff" stroke-width="2"/>')
@@ -153,7 +159,7 @@ def render_html(plan: dict, base: list | None = None) -> str:
 <style>body{{font-family:Segoe UI,Arial,sans-serif;margin:20px;color:#222}}ul{{list-style:none;padding:0;display:flex;gap:18px}}
 li span{{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:middle;border:1px solid #333}}</style>
 <h1>{html.escape(plan.get('title', plan['name']))}</h1><p>{html.escape(plan.get('note', ''))}</p>
-<ul>{legend}<li><span style="background:#e6b800"></span>loot</li><li><span style="background:#c0392b"></span>první proměna</li><li><span style="background:#2060d0"></span>start hráče</li></ul>
+<ul>{legend}<li><span style="background:#e6b800"></span>loot</li><li><span style="background:#c0392b"></span>první proměna</li><li><span style="background:#6b1020"></span>bod scénáře</li><li><span style="background:#2060d0"></span>start hráče</li></ul>
 {render_svg(plan, base)}
 <p><small>Generováno z docs/levels/{html.escape(plan['name'])}.json (tools/level_plan.py). Připomínky piš tomu, kdo plán vede, nebo přímo do JSON.</small></p></html>"""
 
