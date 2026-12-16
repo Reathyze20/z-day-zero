@@ -79,6 +79,68 @@ func test_fear_count_in_radius_capped() -> void:
 	assert_eq(Aim.fear_count(Vector3.ZERO, [] as Array[Vector3], 5.0, 3), 0, "nikdo")
 
 
+## Pravidla 40 a 49: s předmětem stisk míří a puštění udeří (do 0,15 s rychlá rána do trupu,
+## potom zóna pod značkou). Prázdné ruce odstrčí hned při stisku. Značka ujíždí až po rychlém kliku.
+func test_aim_step_press_aims_release_fires() -> void:
+	var idle := Logic.SwingPhase.IDLE
+	var s := Aim.aim_state()
+	s = Aim.aim_step(s, 0.016, true, false, true, idle, 0.0, 2.0, 0.15)
+	assert_true(s["aiming"], "stisk začne mířit")
+	assert_eq(int(s["fire"]), Aim.Fire.NONE, "stisk ještě neudeří")
+	s = Aim.aim_step(s, 0.1, false, true, true, idle, 0.0, 2.0, 0.15)
+	assert_eq(int(s["fire"]), Aim.Fire.QUICK, "puštění do 0,15 s = trup")
+	assert_true(not s["aiming"], "po puštění nemíří")
+	s = Aim.aim_step(Aim.aim_state(), 0.016, true, true, true, idle, 0.0, 2.0, 0.15)
+	assert_eq(int(s["fire"]), Aim.Fire.QUICK, "stisk i puštění v jednom snímku = trup")
+	s = Aim.aim_step(Aim.aim_state(), 0.0, true, false, true, idle, 0.0, 2.0, 0.15)
+	s = Aim.aim_step(s, 0.1, false, false, true, idle, 0.0, 2.0, 0.15)
+	assert_almost_eq(float(s["travel"]), 0.0, 0.0001, "do kliku značka stojí")
+	s = Aim.aim_step(s, 0.1, false, false, true, idle, 0.0, 2.0, 0.15)
+	assert_almost_eq(float(s["travel"]), 0.1, 0.0001, "po kliku jede v × čas za klikem")
+	s = Aim.aim_step(s, 0.1, false, true, true, idle, 0.0, 2.0, 0.15)
+	assert_eq(int(s["fire"]), Aim.Fire.AIMED, "puštění po kliku = zóna pod značkou")
+	assert_almost_eq(float(s["travel"]), 0.3, 0.0001, "dráha zůstane pro výběr zóny")
+	s = Aim.aim_step(Aim.aim_state(), 0.016, true, false, false, idle, 0.0, 2.0, 0.15)
+	assert_eq(int(s["fire"]), Aim.Fire.QUICK, "prázdné ruce odstrčí hned při stisku")
+	assert_true(not s["aiming"], "odstrčení nemíří")
+
+
+## Pravidlo 47: krátké kliknutí v posledních 0,15 s cyklu je zapamatovaný trup, dřív se zahodí,
+## držení přes konec cyklu začne mířit až po něm. Stisk během čekání (READY) se zahodí.
+func test_aim_step_during_swing_and_ready() -> void:
+	var swing := Logic.SwingPhase.SWING
+	var idle := Logic.SwingPhase.IDLE
+	var s := Aim.aim_step(Aim.aim_state(), 0.016, true, false, true, swing, 0.1, 2.0, 0.15)
+	assert_true(not s["aiming"], "během cyklu nemíří")
+	s = Aim.aim_step(s, 0.016, false, true, true, swing, 0.08, 2.0, 0.15)
+	assert_eq(int(s["fire"]), Aim.Fire.QUICK, "kliknutí na konci cyklu = zapamatovaný trup")
+	s = Aim.aim_step(Aim.aim_state(), 0.016, true, false, true, swing, 0.5, 2.0, 0.15)
+	s = Aim.aim_step(s, 0.016, false, true, true, swing, 0.48, 2.0, 0.15)
+	assert_eq(int(s["fire"]), Aim.Fire.NONE, "kliknutí dřív se zahodí")
+	s = Aim.aim_step(Aim.aim_state(), 0.016, true, false, true, swing, 0.5, 2.0, 0.15)
+	s = Aim.aim_step(s, 0.5, false, false, true, swing, 0.0, 2.0, 0.15)
+	assert_true(not s["aiming"], "drží, cyklus ještě běží")
+	s = Aim.aim_step(s, 0.016, false, false, true, idle, 0.0, 2.0, 0.15)
+	assert_true(s["aiming"], "drží přes konec cyklu = míří od konce")
+	assert_almost_eq(float(s["t"]), 0.0, 0.0001, "čas míření od konce cyklu")
+	var ready := Logic.SwingPhase.READY
+	s = Aim.aim_step(Aim.aim_state(), 0.016, true, false, true, ready, 0.0, 2.0, 0.15)
+	s = Aim.aim_step(s, 0.016, false, false, true, idle, 0.0, 2.0, 0.15)
+	assert_true(not s["aiming"], "stisk při čekání se zahodí i po něm")
+	s = Aim.aim_step(s, 0.016, false, true, true, idle, 0.0, 2.0, 0.15)
+	assert_eq(int(s["fire"]), Aim.Fire.NONE, "ani jeho puštění neudeří")
+
+
+## Pravidlo 43: šum třesu je plynulý a nejvýš ±1 (× amplituda J).
+func test_jitter_noise_bounded_and_smooth() -> void:
+	var prev := Aim.jitter_noise(0.0, 1.3)
+	for i in range(1, 400):
+		var n := Aim.jitter_noise(i * 0.005, 1.3)
+		assert_true(absf(n) <= 1.0, "nejvýš 1")
+		assert_true(absf(n - prev) < 0.5, "plynulý")
+		prev = n
+
+
 ## Statistiky předmětu arény `id` s parametry `p`.
 func _stats(id: String, p: Dictionary) -> Dictionary:
 	var item := load("res://data/items/%s.tres" % id) as ItemData

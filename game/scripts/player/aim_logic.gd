@@ -5,6 +5,10 @@ extends RefCounted
 
 const Logic := preload("res://scripts/player/melee_logic.gd")
 
+## Co krok míření vystřelí: nic, rychlou ránu do trupu (klik, zapamatovaný klik, odstrčení),
+## nebo ránu do zóny pod značkou.
+enum Fire { NONE, QUICK, AIMED }
+
 
 ## Poloha značky po `t` s při rychlosti `v` pruhů/s (pravidlo 41): start 0,5, nejdřív dolů,
 ## na koncích se odráží (trojúhelníková vlna s periodou 2 pruhy). Při proměnné rychlosti
@@ -66,3 +70,74 @@ static func fear_count(player_pos: Vector3, aware_positions: Array[Vector3], rad
 		if Vector2(pos.x - player_pos.x, pos.z - player_pos.z).length() <= radius:
 			n += 1
 	return mini(n, max_count)
+
+
+## Výchozí stav míření pro `aim_step`: míří, čas míření (s), ujetá dráha značky (pruhy), drží LMB,
+## stisk padl do okna zapamatovaného kliknutí, co tento krok vystřelil.
+static func aim_state() -> Dictionary:
+	return {"aiming": false, "t": 0.0, "travel": 0.0, "held": false, "late_press": false, "fire": Fire.NONE}
+
+
+## Jeden krok míření (pravidla 40, 46, 47, 49). `phase` je fáze úderu před tímto krokem
+## (`Logic.SwingPhase`), `cycle_left` čas do konce cyklu (jen ve SWING), `v` rychlost značky.
+## Výsledek `fire` se předá jako stisk do `Logic.swing_step`; zónu AIMED vybere scéna z `travel`
+## a třesu. Zrušení (E, G, chycení) = `aim_state()`.
+static func aim_step(state: Dictionary, delta: float, pressed: bool, released: bool, has_item: bool,
+		phase: int, cycle_left: float, v: float, click_time: float) -> Dictionary:
+	var s := state.duplicate()
+	s["fire"] = Fire.NONE
+	if not has_item:
+		# Odstrčení hned při stisku, bez míření (pravidlo 49); zapamatování řeší `swing_step`.
+		s["aiming"] = false
+		s["held"] = false
+		if pressed:
+			s["fire"] = Fire.QUICK
+		return s
+	if s["aiming"]:
+		var before := float(s["t"])
+		s["t"] = before + delta
+		var moving := float(s["t"]) - maxf(before, click_time)
+		if moving > 0.0:
+			s["travel"] = float(s["travel"]) + v * moving
+		if released:
+			s["fire"] = Fire.QUICK if float(s["t"]) < click_time else Fire.AIMED
+			s["aiming"] = false
+			s["held"] = false
+		return s
+	match phase:
+		Logic.SwingPhase.SWING:
+			if pressed:
+				s["held"] = true
+				s["late_press"] = Logic.accepts_buffered_click(cycle_left)
+			if released and s["held"]:
+				s["held"] = false
+				if s["late_press"]:
+					s["fire"] = Fire.QUICK
+				s["late_press"] = false
+		Logic.SwingPhase.READY:
+			# Stisk během čekání se zahodí (pravidlo 86 a 104), jeho puštění nic neudělá.
+			s["held"] = false
+		_:
+			if pressed:
+				s["held"] = true
+			if s["held"]:
+				s["aiming"] = true
+				s["t"] = 0.0
+				s["travel"] = 0.0
+				s["late_press"] = false
+				if released:
+					s["fire"] = Fire.QUICK
+					s["aiming"] = false
+					s["held"] = false
+	return s
+
+
+## Plynulý šum třesu značky v rozsahu ±1 (pravidlo 43): dvě sinusovky kolem 6 Hz s fází
+## `phase` náhodnou pro každé míření. Krát amplituda J z `aim_jitter`.
+static func jitter_noise(t: float, phase: float) -> float:
+	return 0.6 * sin(TAU * 6.0 * t + phase) + 0.4 * sin(TAU * 9.7 * t + 1.7 * phase)
+
+
+## Poloha značky včetně třesu, oříznutá do pruhu (co hráč vidí, to dostane).
+static func marker_with_jitter(travel: float, jitter: float, t: float, phase: float) -> float:
+	return clampf(marker_position(travel, 1.0) + jitter * jitter_noise(t, phase), 0.0, 1.0)
