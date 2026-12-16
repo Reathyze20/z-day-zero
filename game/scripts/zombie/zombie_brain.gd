@@ -201,3 +201,9 @@ static func closest_visible(zombie_pos: Vector3, player_positions: Array[Vector3
 			best_d = d
 			best = i
 	return best
+
+
+## Kolizní vrstva a maska zombie (x, y): ve skriptovaném režimu kousače (0.0.3c) žádné, aby ho
+## hráč ani nic jiného nezastavilo (cestu vede navigace kolem zdí, BUG-14); jinak `layer_on`, `mask_on`.
+static func scripted_collision(scripted: bool, layer_on: int, mask_on: int) -> Vector2i:
+	return Vector2i(0, 0) if scripted else Vector2i(layer_on, mask_on)

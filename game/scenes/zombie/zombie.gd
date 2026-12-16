@@ -1184,7 +1184,6 @@ func appear_scripted(at: Vector3, yaw: float) -> void:
 	_reset_brain()
 	active = true
 	visible = true
-	collision_mask = _collision_mask_on
 	add_to_group("zombie")
 	set_physics_process(true)
 	_rise_left = 0.0
@@ -1214,7 +1213,7 @@ func start_feeding(victim: Vector3) -> void:
 	if not active:
 		return
 	scripted = false
-	collision_layer = _collision_layer_on
+	_apply_collision()
 	velocity = Vector3.ZERO
 	_has_target = false
 	_pending_noise_valid = false
@@ -1242,7 +1241,7 @@ func current_sight_range() -> float:
 
 func _set_scripted() -> void:
 	scripted = true
-	collision_layer = 0
+	_apply_collision()
 	state = Brain.State.WANDER
 	_apply_color()
 	_pending_noise_valid = false
@@ -1252,7 +1251,7 @@ func _set_scripted() -> void:
 	_visual.position = Vector3.ZERO
 
 
-func _tick_scripted(delta: float) -> void:
+func _tick_scripted(_delta: float) -> void:
 	var speed := 0.0
 	var move_dir := Vector3.ZERO
 	if _flat_distance(global_position, _scripted_goal) <= _scripted_reach:
@@ -1277,7 +1276,16 @@ func _tick_scripted(delta: float) -> void:
 		facing_yaw = atan2(-move_dir.x, -move_dir.z)
 	_wander_speed = Vector2(velocity.x, velocity.z).length()
 	rotation.y = facing_yaw
-	_apply_gravity_and_slide(delta)
+	# Bez kolize by gravitace propadla podlahou: výška se drží, navigace vede po rovině (BUG-14).
+	velocity.y = 0.0
+	move_and_slide()
+
+
+## Vrstva a maska podle režimu: skriptovaný kousač nekoliduje s ničím, jinak normální (BUG-14).
+func _apply_collision() -> void:
+	var c := Brain.scripted_collision(scripted, _collision_layer_on, _collision_mask_on)
+	collision_layer = c.x
+	collision_mask = c.y
 
 
 ## Krmení čte hráč z kapsle: nakloněná nad oběť a rytmicky se zvedá a sklání (pravidlo 7).

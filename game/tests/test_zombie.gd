@@ -278,3 +278,9 @@ func test_feeding_is_appended_after_existing_states() -> void:
 	assert_true(Brain.STATE_COLORS.has(Brain.State.FEEDING), "barva pro kapsli a F3")
 	# Ostatní stavy vrací `disturbed` = 0.
 	assert_eq(Brain.next_state(Brain.State.WANDER, _inputs({"heard_noise": true}))["disturbed"], 0)
+
+
+## BUG-14: skriptovaný kousač nekoliduje s ničím (hráč ho nezastaví), jinak normální vrstvy.
+func test_scripted_collision() -> void:
+	assert_eq(Brain.scripted_collision(true, 4, 1), Vector2i(0, 0), "skriptovaný: bez vrstvy i masky")
+	assert_eq(Brain.scripted_collision(false, 4, 1), Vector2i(4, 1), "po vyrušení / krmení normálně")

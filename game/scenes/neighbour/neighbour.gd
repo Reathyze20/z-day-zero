@@ -216,7 +216,8 @@ func _spawn_biter() -> void:
 	_triggered = true
 	if biter == null:
 		return
-	var at := Vector3(biter_spawn.x, _home.y + 0.1, biter_spawn.z)
+	# Skriptovaný kousač nemá kolizi ani gravitaci (BUG-14): běží ve výšce podlahy u souseda.
+	var at := Vector3(biter_spawn.x, _home.y, biter_spawn.z)
 	var to := _home - at
 	biter.appear_scripted(at, atan2(-to.x, -to.z))
 	_biter_leaving = false
