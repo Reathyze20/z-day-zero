@@ -202,7 +202,7 @@
 - Skutečnost: `WARNING: The variable "me" is declared below in the parent block.` `at: GDScript::reload (res://tests/bot_runner.gd:359)`. V kroku `fight` je `var me` uvnitř `if _st.has("click_at")` a znovu na ř. 369 v těle funkce. Stejný druh jako `zombie.gd:1255` v BUG-24. Editor ho nehlásí, protože hra `bot_runner.gd` nenačítá. Proto ho kontrola BUG-24 v editoru nenašla.
 - Závažnost: kosmetika (jen nástroj pro boty, hra se nemění)
 
-## BUG-30: Nové varování GDScriptu `playground_spawn.gd:12`: parametr `seed` stíní vestavěnou funkci  [otevřený]
+## BUG-30: Nové varování GDScriptu `playground_spawn.gd:12`: parametr `seed` stíní vestavěnou funkci  [opravený, čeká na ověření: parametr `layout_seed` místo `seed` v `playground_spawn.gd` i v `test_playground.gd`]
 - Verze / milník: 0.0.3d Obrana, kolo 2B (VERSION 0.0.2, větev exp/obrana, 2305448 / bc794b7; vzniklo v 7b1eae8)
 - Kroky: 1. Ve worktree s otevřeným editorem spusť hru (hlavní scéna i aréna přes F6). 2. `logs_read source=editor` nebo panel Debugger, záložka Chyby.
 - Očekávání: Kromě `tuning_panel.gd:122` (BUG-5) žádné varování (cíl BUG-24).

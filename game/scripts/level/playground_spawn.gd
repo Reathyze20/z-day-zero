@@ -8,11 +8,11 @@ const MAX_TRIES: int = 4000
 ## `count` náhodných bodů (y = 0) uvnitř čtverce ±(`half` - `clearance`), mimo kvádry `walls`
 ## ([střed X, střed Z, šířka X, hloubka Z, výška], jako `WALLS` arény) zvětšené o `clearance`,
 ## aspoň `min_player_dist` od `player_pos` a `min_spacing` od sebe (vše vodorovně).
-## Stejné `seed` = stejné body. Když se dost míst nenajde, vrátí méně.
-static func pick_spawn_points(seed: int, count: int, player_pos: Vector3, min_player_dist: float,
+## Stejné `layout_seed` = stejné body. Když se dost míst nenajde, vrátí méně.
+static func pick_spawn_points(layout_seed: int, count: int, player_pos: Vector3, min_player_dist: float,
 		min_spacing: float, walls: Array, half: float, clearance: float) -> Array[Vector3]:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
+	rng.seed = layout_seed
 	var points: Array[Vector3] = []
 	var limit := half - clearance
 	var tries := 0
