@@ -98,6 +98,14 @@ Navíc `/status` (stav na max 15 řádků), `/asset` (model), `/release` (vydán
    změna generátoru používaného víc assety, úprava pipeline, pokusy, které mohou
    rozbít hru. Hotové se mergne do `main`, nepovedené se zahodí.
 
+## Nejdřív zábava, grafika až potom
+
+Dokud milník **0.1.0** nepotvrdí, že je hra zábavná, **nevzniká žádná nová finální grafika
+ani koncepty**. Nové věci jsou jen greybox (kvádry, kapsle, barevné plochy). Výjimky platí
+jen pro to, co už existuje: look-dev scéna a postavy z 0.0.3a (jen opravy, žádné rozšiřování).
+Další výjimku smí udělat jen režisér a zapíše se do `docs/decisions/log.md`.
+Detail a pořadí milníků: `docs/roadmap.md`.
+
 ## Nedělej
 
 - Neměň `game/assets/models/` ručně.

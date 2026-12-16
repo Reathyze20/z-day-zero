@@ -7,6 +7,18 @@ Po každém milníku: `python tools/bump_version.py patch`, doplnit CHANGELOG, t
 
 Všechno greybox (kvádry, kapsle). Žádná finální grafika.
 
+> **Pravidlo „nejdřív zábava“:** dokud milník **0.1.0** nepotvrdí, že je hra zábavná,
+> nevzniká **žádná nová finální grafika ani koncepty** (modely, textury, turnaroundy,
+> reference k novým assetům). Nové věci jsou jen greybox: kvádry, kapsle, barevné
+> plochy. Výjimky, které už existují a platí jen pro ně: **look-dev scéna**
+> (`game/scenes/lookdev/`) a **postavy z 0.0.3a** (schváleno 2026-12-15). Na ně se smějí
+> dělat jen opravy chyb, ne rozšiřování. Cokoli dalšího vyžaduje výslovné rozhodnutí
+> režiséra zapsané v `docs/decisions/log.md`.
+
+Spojení 0.0.2 (hráč) a 0.0.3 (infikovaný) do jednoho prototypu už nedává smysl:
+oba milníky jsou hotové. Místo toho je před městem vložen krátký milník
+**0.0.3c Proměna a útěk**, který ověří jádro hry dřív, než se investuje do generátoru.
+
 Pořadí je záměrně „zábava dřív než generátor“: zombie a hráč se ověří na malé
 ručně postavené scéně a teprve potom se investuje do procedurálního města
 a interiérů (viz [ADR 0003](decisions/0003-proceduralni-mesto-z-osm.md)
@@ -18,6 +30,7 @@ a [ADR 0004](decisions/0004-generovani-interioru.md)).
 | 0.0.2 | Hráč | Stamina (sprint i plížení, zámky po vyčerpání), hluk po krocích (0 / 2 / 8 / 18 m), otáčení kamery po 90° (Q / R), F3 debug (prstenec hluku + pruh staminy). Testy `static func`: stamina, zámky, poloměr a interval hluku, krok kamery. Ručně: chůze / sprint / plížení jsou znatelně odlišné, žádné zaseknutí ani procházení zdí. Kód co-op friendly. ✅ |
 | 0.0.3 | Infikovaný | Jedna zombie na malé ručně postavené scéně: bloudí, slyší hluk, vidí v kuželu, sprintuje, ztrácí stopu. Debug zobrazení stavu. |
 | 0.0.3a | Postavy | Výjimka z greyboxu: stylizované low-poly modely hráče a základního infikovaného (ruční Blender, rig, 7 animací), kapsle ve hře nahrazeny, logika se nemění. Prostředí zůstává greybox. Viz `docs/design/postavy.md`. |
+| 0.0.3c | Proměna a útěk | **Nejrizikovější otázka pilotu:** „Je zábavné utíkat před rychlou zombií a vidět souseda, jak se promění?“ Na aréně z 0.0.3 (greybox, kapsle, bez nového modelu) stojí jeden neutrální soused (NPC, kapsle jiné barvy). Skriptovaná proměna: soused je nakažený, po čase se zhroutí a promění (čitelné varování, pak zombie s `burst`), hráč musí utéct nebo se skrýt a použít hluk a ticho z 0.0.2 a 0.0.3. Žádné město, interiéry ani loot. Hotovo, když: proměna je čitelná, má laditelné časy (`tune_*`), čistá logika stavů souseda je v `static func` s testy, a režisér po zahrání řekne verdikt „zábavné / upravit / zahodit“. Specifikaci napíše `/zadani`, tady je jen záměr. |
 | 0.0.4 | Procedurální město | Nástroj v `tools/` předzpracuje OSM data Dobříše. Seed vybere výřez ~400 × 400 m, hra z polygonů postaví exteriéry a ulice, výřez je rozdělený na zóny 2 × 2. Seed je vidět a jde zadat. Stejný seed = stejná mapa (test). |
 | 0.0.5 | Interiéry | Do každé budovy jde vstoupit. Obecná šablona (patra, pokoje, dveře, schody) generovaná z polygonu v Godotu, interiér vzniká jen v okolí hráče. Výřez zdí kolem hráče a skrytí pater nad ním. 60 FPS na středním HW. |
 | 0.0.6 | Loot a potřeby | Kontejnery s lootem, inventář (pár předmětů), hlad + žízeň, jídlo/pití. |
