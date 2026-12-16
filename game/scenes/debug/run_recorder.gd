@@ -102,6 +102,7 @@ func _connect_events() -> void:
 	Events.zombie_killed.connect(_on_zombie_killed)
 	Events.zombie_lunge_started.connect(_on_zombie_lunge)
 	Events.item_picked.connect(_on_item_picked)
+	Events.item_label_shown.connect(_on_item_label)
 	Events.item_dropped.connect(_on_item_dropped)
 	Events.item_broken.connect(_on_item_broken)
 	Events.player_grabbed.connect(_on_player_grabbed)
@@ -271,6 +272,10 @@ func _on_zombie_lunge(zombie: Node3D) -> void:
 
 func _on_item_picked(player: Node3D, item: Node3D) -> void:
 	_write("pick", {"pid": _player_id(player), "item": _item_or_null(item)})
+
+
+func _on_item_label(player: Node3D, text: String) -> void:
+	_write("item_label", {"pid": _player_id(player), "text": text})
 
 
 func _on_item_dropped(player: Node3D, item: Node3D) -> void:

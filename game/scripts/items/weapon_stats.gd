@@ -68,6 +68,27 @@ static func compute(item: ItemData, material: Dictionary, params: Dictionary) ->
 	}
 
 
+## Sekce 12.4 (pravidlo 90): podíl poškození do trupu vědomé zombie a jejího zdraví.
+static func strength_fraction(damage: float, health: float) -> float:
+	return damage / health if health > 0.0 else 0.0
+
+
+## Slovo síly předmětu podle podílu `frac` (prahy `strength_strong`, `_medium`, `_weak` z Melee).
+static func strength_word(frac: float, params: Dictionary) -> String:
+	if frac >= float(params["strength_strong"]):
+		return "velká"
+	if frac >= float(params["strength_medium"]):
+		return "střední"
+	if frac >= float(params["strength_weak"]):
+		return "malá"
+	return "skoro žádná"
+
+
+## Nápis po sebrání: „PÁČIDLO · síla: velká“.
+static func pickup_label(display_name: String, word: String) -> String:
+	return "%s · síla: %s" % [display_name.to_upper(), word]
+
+
 ## Odhoz zásahem do trupu (sekce 12.2, pravidlo 79): `knockback_min` + (`knockback_max` − `knockback_min`)
 ## × E × (1 − s), kde E = clamp(KE × H / `knockback_energy_ref`) je tvrdost rány. Ostré věci pronikají
 ## a netlačí. Odhoz nastane jen se zapotácením (pravidlo 80, `melee_logic.resolve_hit`).

@@ -31,6 +31,9 @@ const HAND_POSITION: Vector3 = Vector3(0.3, 1.1, -0.2)
 const DROP_AHEAD: float = 0.5
 ## Odstrčení: o kolik se pěst vysune dopředu (greybox), m.
 const SHOVE_PUSH: float = 0.45
+## Nápis síly po sebrání (12.4): výška nad hráčem (m) a zdraví zombie, když žádná ve scéně není.
+const LABEL_HEIGHT: float = 2.4
+const DEFAULT_ZOMBIE_HEALTH: float = 100.0
 
 @export_range(60.0, 250.0, 1.0) var tune_swing_energy: float = 120.0
 @export_range(12.0, 30.0, 0.5) var tune_max_angular_speed: float = 20.0
@@ -84,6 +87,12 @@ const SHOVE_PUSH: float = 0.45
 ## nejdéle `tune_ready_max` s.
 @export_range(0.5, 2.5, 0.05) var tune_ready_range: float = 1.8
 @export_range(0.2, 0.6, 0.01) var tune_ready_max: float = 0.4
+## Sekce 12.4 (pravidlo 90): nápis „PŘEDMĚT · síla: slovo“ po sebrání (s, 0 = vypnuto) a prahy slova
+## jako podíl poškození do trupu vědomé zombie a jejího `tune_health`.
+@export_range(0.0, 4.0, 0.1) var tune_pickup_label_time: float = 2.0
+@export_range(0.15, 0.4, 0.01) var tune_strength_strong: float = 0.2
+@export_range(0.05, 0.2, 0.01) var tune_strength_medium: float = 0.1
+@export_range(0.01, 0.08, 0.005) var tune_strength_weak: float = 0.03
 
 
 ## Konstanty vzorců pro `WeaponStats` (klíče = jména `tune_*` bez prefixu).
@@ -132,6 +141,8 @@ var _interact_pressed: bool = false
 var _drop_pressed: bool = false
 var _candidate: PickupItem = null
 var _pickup_target: PickupItem = null
+var _label: Label3D
+var _label_left: float = 0.0
 
 
 func _ready() -> void:
@@ -147,6 +158,7 @@ func _ready() -> void:
 	_reach_arc = ReachArc.new()
 	_reach_arc.name = "ReachArc"
 	add_child(_reach_arc)
+	_build_label()
 	if OS.is_debug_build():
 		var debug := MeleeDebug.new()
 		debug.name = "MeleeDebug"
@@ -168,6 +180,20 @@ func _build_hand() -> void:
 	_fist.mesh = box
 	_fist.visible = false
 	_hand.add_child(_fist)
+
+
+## Nápis síly po sebrání (sekce 12.4): greybox `Label3D` nad hráčem, vidět i mimo debug build.
+## Rodič `Melee` není Node3D, takže se pozice nastavuje ve světě každý snímek.
+func _build_label() -> void:
+	_label = Label3D.new()
+	_label.name = "PickupLabel"
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.no_depth_test = true
+	_label.font_size = 48
+	_label.outline_size = 12
+	_label.pixel_size = 0.004
+	_label.visible = false
+	add_child(_label)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -292,6 +318,10 @@ func _update_in_reach(p: Dictionary) -> void:
 func _process(delta: float) -> void:
 	if _reach_arc == null:
 		return
+	_label_left = maxf(_label_left - delta, 0.0)
+	_label.visible = _label_left > 0.0
+	if _label.visible:
+		_label.global_position = _player.global_position + Vector3(0.0, LABEL_HEIGHT, 0.0)
 	var on := held != null
 	var yaw := _locked_yaw if _action in [Action.SWING, Action.READY] else _player.aim_yaw()
 	var reach := float(current_stats()["reach"]) if on else 0.0
@@ -335,6 +365,7 @@ func reset() -> void:
 	if held != null:
 		held.reset()
 	held = null
+	_label_left = 0.0
 	last_swing = {}
 	swings = 0
 	hits = 0
@@ -556,6 +587,27 @@ func _finish_pickup(p: Dictionary) -> void:
 	held = item
 	item.attach_to(_hand, _player)
 	Events.item_picked.emit(_player, item)
+	_show_pickup_label(p)
+
+
+## Nápis „PŘEDMĚT · síla: slovo“ na `tune_pickup_label_time` s (pravidlo 90). Slovo podle poškození
+## do trupu vědomé zombie (bez únavy) a zdraví zombie ve scéně.
+func _show_pickup_label(p: Dictionary) -> void:
+	if held == null or held.data == null or tune_pickup_label_time <= 0.0 or _label == null:
+		return
+	var frac := Stats.strength_fraction(float(current_stats(p)["damage"]), _zombie_health())
+	_label.text = Stats.pickup_label(held.data.display_name, Stats.strength_word(frac, p))
+	_label_left = tune_pickup_label_time
+	Events.item_label_shown.emit(_player, _label.text)
+
+
+## `tune_health` první zombie ve scéně (všechny mají stejné), jinak `DEFAULT_ZOMBIE_HEALTH`.
+func _zombie_health() -> float:
+	for node in get_tree().get_nodes_in_group("zombie"):
+		var health: Variant = node.get("tune_health")
+		if health != null:
+			return float(health)
+	return DEFAULT_ZOMBIE_HEALTH
 
 
 ## Položí držený předmět k nohám (G, pravidlo 7) s hlukem podle hmotnosti a materiálu.

@@ -244,3 +244,21 @@ func test_drop_noise_grows_with_mass_and_resonance() -> void:
 	assert_true(all["chair"]["drop_noise"] > all["knife"]["drop_noise"], "židle > nůž")
 	assert_true(all["pan"]["drop_noise"] > all["bucket"]["drop_noise"], "pánev > kýbl")
 	assert_true(all["bucket"]["drop_noise"] >= 1.0, "aspoň 1 m")
+
+
+## Sekce 12.4, pravidlo 90: slovo síly z podílu poškození do trupu vědomé zombie a `tune_health`.
+func test_strength_word_follows_table() -> void:
+	var expected := {"crowbar": "velká", "hammer": "velká", "knife": "střední", "lath": "střední",
+		"pan": "střední", "chair": "malá", "bottle": "malá", "bucket": "skoro žádná"}
+	var zombie: Node = preload("res://scenes/zombie/zombie.gd").new()
+	var health: float = zombie.get("tune_health")
+	zombie.free()
+	var p := _params()
+	var all := _all_stats()
+	for id: StringName in all:
+		var frac := Stats.strength_fraction(float(all[id]["damage"]), health)
+		assert_eq(Stats.strength_word(frac, p), expected[String(id)], "%s (%.3f)" % [id, frac])
+	assert_eq(Stats.strength_word(0.2, p), "velká", "hranice")
+	assert_eq(Stats.strength_word(0.0, p), "skoro žádná")
+	assert_almost_eq(Stats.strength_fraction(10.0, 0.0), 0.0, 0.0001, "bez zdraví")
+	assert_eq(Stats.pickup_label("Kuchyňský nůž", "střední"), "KUCHYŇSKÝ NŮŽ · síla: střední")
