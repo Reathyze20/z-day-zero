@@ -124,6 +124,10 @@ func _start_rep() -> void:
 			zombie.call("activate", Vector3(zp.x, 0.1, zp.y), face, 0.0)
 			if String(start.get("zombie_state", "chase")) == "chase":
 				zombie.call("start_chase", _player)
+			elif _state_name(zombie) != "WANDER":
+				# Vstání po `activate` pošle sousedovu zombii honit, když je hráč blízko jeho domova.
+				printerr("[bot] %s: zombie po startu není ve WANDER, ale %s (hráč blízko domova souseda?)" % [
+					_scenario["name"], _state_name(zombie)])
 		_seed_zombie(zombie, seed_value)
 	_running = true
 	_t = 0.0
@@ -181,6 +185,8 @@ func _run_steps(delta: float) -> void:
 			done = _step_pickup(step)
 		"fight":
 			done = _step_fight(step, delta)
+		"approach":
+			done = _step_approach(step)
 		"spawn_second":
 			_arena.call("spawn_debug_zombie")
 			var second := _arena.get("_debug_zombie") as Node
@@ -262,6 +268,20 @@ func _step_pickup(step: Dictionary) -> bool:
 		_st["tries"] = int(_st.get("tries", 0)) + 1
 		_st["next_try"] = _step_t + 0.8
 	return false
+
+
+## Připlížení k nejbližší zombii: míří na bod `dist` m (výchozí 1) za jejími zády; hotovo, když je
+## u něj, nebo když je od zombie blíž než `dist` (otočila se).
+func _step_approach(step: Dictionary) -> bool:
+	var z := _nearest_zombie()
+	if z == null:
+		return true
+	var dist := float(step.get("dist", 1.0))
+	var zpos := _flat(z.global_position)
+	if zpos.distance_to(_flat(_player.global_position)) <= dist:
+		return true
+	var target := BotPlan.behind_point(zpos, float(z.get("facing_yaw")), dist)
+	return _steer(target, 0.3, String(step.get("mode", "walk")))
 
 
 ## Boj jako QA: nechá zombii přijít (když se blíží, stojí), mávne s předstihem, aby byla v dosahu

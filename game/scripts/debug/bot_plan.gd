@@ -49,7 +49,7 @@ static func aim_point(target: Vector2, sigma: float, rng: RandomNumberGenerator)
 ## Kroky scénáře a jejich povinné klíče (popis v hlavičce `res://tests/bot_scenarios.json`).
 const STEPS: Dictionary = {
 	"goto": ["path"], "dance": ["center", "radius"], "stand": [], "pickup": ["item"], "fight": [],
-	"spawn_second": [],
+	"spawn_second": [], "approach": [],
 }
 const MODES: Array[String] = ["walk", "sprint", "sneak"]
 ## Podmínky kroku `stand` (`until`): zombie hledá, je zpět v procházení, nikdo hráče nevidí, honí.
@@ -110,3 +110,9 @@ static func find(scenarios: Array, scenario_name: String) -> Dictionary:
 ## nechá zombii přijít a mávne včas.
 static func should_swing(dist: float, closing: float, lead: float, reach: float) -> bool:
 	return dist - maxf(closing, 0.0) * lead <= reach
+
+
+## Bod `dist` m za zády zombie na `pos` s natočením `yaw` (yaw 0 = dívá se k −Z, jako
+## `Player.yaw_towards`). Cíl kroku `approach` (připlížení zezadu).
+static func behind_point(pos: Vector2, yaw: float, dist: float) -> Vector2:
+	return pos + Vector2(sin(yaw), cos(yaw)) * dist

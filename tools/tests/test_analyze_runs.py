@@ -260,6 +260,22 @@ class ByScenario(unittest.TestCase):
         self.assertIn("zásahy ≥ 50 %", md)
         self.assertIn("| S3 | hide_quiet | 1 | 0/1/0/0/0 | - | - |", md)
 
+    def test_notice_distance_ignores_setup_at_attempt_start(self) -> None:
+        # Časy relativně ke startu pokusu. Start: přesun zombie (CHASE → WANDER) a případný start honičky ve stejném čase se nepočítá.
+        setup = [ev(0.0, "zstate", zid=1, to="WANDER", x=0, z=0, dist=11.0, **{"from": "CHASE"}),
+                 ev(0.0, "zstate", zid=1, to="CHASE", x=0, z=0, dist=11.0, **{"from": "WANDER"}),
+                 ev(0.0, "zstate", zid=1, to="WANDER", x=0, z=0, dist=11.0, **{"from": "CHASE"})]
+        noticed = setup + [ev(2.0, "zstate", zid=1, to="INVESTIGATE", x=0, z=0, dist=5.5, **{"from": "WANDER"}),
+                           ev(2.1, "zstate", zid=1, to="CHASE", x=0, z=0, dist=5.2, **{"from": "INVESTIGATE"})]
+        run = ar.parse([HEADER, *bot_attempt(1, "sneak_behind", "P1", 1.0, noticed),
+                        *bot_attempt(1, "sneak_behind", "P1", 20.0, [ev(0.0, "zstate", zid=1, to="WANDER", x=0, z=0,
+                                                                        dist=9.0, **{"from": "CHASE"})])])
+        s = ar.scenario_stats(ar.by_scenario([run])["sneak_behind"])
+        self.assertEqual(s["noticed"], 1)
+        self.assertAlmostEqual(s["notice_median"], 5.5)
+        md = ar.render_scenarios(ar.by_scenario([run]), "x")
+        self.assertIn("| 1/2 (5.5 m) |", md)
+
 
 class Files(unittest.TestCase):
     def setUp(self) -> None:

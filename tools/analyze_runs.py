@@ -433,6 +433,8 @@ def render(run: Run, name: str) -> str:
 
 
 # --- Souhrn po scénářích bota (tools/bot_runs.py) ---
+# Bot přesouvá zombie v čase startu pokusu; změny stavu do té doby nejsou „všimla si hráče“.
+NOTICE_SETUP_WINDOW = 0.05
 OUTCOMES = ("CAUGHT", "ESCAPED", "KILLED", "UNNOTICED", "TIMEOUT")
 
 
@@ -459,12 +461,15 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
     """Souhrn opakování jednoho scénáře: výsledky (bez výsledku = TIMEOUT, bot pokus ukončil limitem),
     medián času do chycení od startu pokusu, údery (zahájené, jako F3) a zásahy, ztráty zraku zblízka,
     v kolika pokusech zombie hledala (SEARCH) a v kolika hráče při hledání našla (SEARCH → CHASE),
-    v kolika pokusech byl hráč chycen kteroukoli zombií (`grab`, i druhou z F5) a počty nálezů."""
+    v kolika pokusech byl hráč chycen kteroukoli zombií (`grab`, i druhou z F5), v kolika si ho zombie
+    všimla (WANDER → INVESTIGATE/CHASE po startu pokusu; přesun zombie botem při startu se nepočítá)
+    a medián vzdálenosti v tu chvíli, a počty nálezů."""
     outcomes = {k: 0 for k in OUTCOMES}
     caught_t: list[float] = []
+    notice_d: list[float] = []
     findings: dict[str, int] = {}
     s = {"sid": next((a.sid for a in attempts if a.sid), None), "n": len(attempts), "swings": 0, "hits": 0,
-         "close_loss": 0, "searched": 0, "found_in_search": 0, "grabbed": 0}
+         "close_loss": 0, "searched": 0, "found_in_search": 0, "grabbed": 0, "noticed": 0}
     for a in attempts:
         outcome = a.outcome if a.outcome in outcomes else "TIMEOUT"
         outcomes[outcome] += 1
@@ -477,10 +482,16 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
         s["searched"] += any(e.get("to") == "SEARCH" for e in zstates)
         s["found_in_search"] += any(e.get("from") == "SEARCH" and e.get("to") == "CHASE" for e in zstates)
         s["grabbed"] += any(e["k"] == "grab" for e in a.events)
+        notice = next((e for e in zstates if e["t"] > a.start + NOTICE_SETUP_WINDOW and e.get("from") == "WANDER"
+                       and e.get("to") in ("INVESTIGATE", "CHASE")), None)
+        if notice is not None:
+            s["noticed"] += 1
+            if notice.get("dist") is not None:
+                notice_d.append(float(notice["dist"]))
         for f in all_findings(a):
             findings[f["kind"]] = findings.get(f["kind"], 0) + 1
     s["close_loss"] = findings.get("close_loss", 0)
-    s.update(outcomes=outcomes, caught_median=_median(caught_t), findings=findings)
+    s.update(outcomes=outcomes, caught_median=_median(caught_t), notice_median=_median(notice_d), findings=findings)
     return s
 
 
@@ -493,19 +504,21 @@ def render_scenarios(groups: dict[str, list[Attempt]], title: str, goals: dict[s
         lines += [note, ""]
     lines += ["Výsledky C/E/K/U/T = CAUGHT / ESCAPED / KILLED / UNNOTICED / TIMEOUT (bot pokus ukončil limitem). "
               "Čas do chycení od startu pokusu. Údery = zahájené (jako F3). SEARCH = pokusy, kdy zombie hledala; "
-              "nalezen = SEARCH → CHASE. Chycen = `grab` kteroukoli zombií. Prahy nálezů: tools/analyze_runs.py.", "",
+              "nalezen = SEARCH → CHASE. Chycen = `grab` kteroukoli zombií. Všimla si = WANDER → INVESTIGATE/CHASE "
+              "po startu (vzdálenost = medián v tu chvíli). Prahy nálezů: tools/analyze_runs.py.", "",
               "| ID | scénář | n | C/E/K/U/T | medián do chycení s | zásahy/údery | ztráty zblízka | SEARCH | "
-              "nalezen v SEARCH | chycen | nálezy | cíl |",
-              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+              "nalezen v SEARCH | chycen | všimla si (vzdál.) | nálezy | cíl |",
+              "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for name, attempts in groups.items():
         s = scenario_stats(attempts)
         o = s["outcomes"]
         med = f"{s['caught_median']:.1f}" if s["caught_median"] is not None else "-"
         hits = f"{s['hits']}/{s['swings']} ({round(100 * s['hits'] / s['swings'])} %)" if s["swings"] else "-"
+        noticed = f"{s['noticed']}/{s['n']}" + (f" ({s['notice_median']:.1f} m)" if s["notice_median"] is not None else "")
         found = ", ".join(f"{KIND_LABEL[k]} {v}" for k, v in s["findings"].items()) or "-"
         lines.append(f"| {s['sid'] or '-'} | {name} | {s['n']} | {'/'.join(str(o[k]) for k in OUTCOMES)} | {med} | "
                      f"{hits} | {s['close_loss']} | {s['searched']} | {s['found_in_search']} | {s['grabbed']} | "
-                     f"{found} | {goals.get(name, '-')} |")
+                     f"{noticed} | {found} | {goals.get(name, '-')} |")
     return "\n".join(lines) + "\n"
 
 

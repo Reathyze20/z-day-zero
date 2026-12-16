@@ -64,7 +64,7 @@ func test_validate_reports_bad_scenarios() -> void:
 ## Skutečný katalog scénářů bota: načte se, každý scénář projde kontrolou, jména i ID jsou jedinečná.
 func test_bot_scenarios_file_is_valid() -> void:
 	var scenarios := BotPlan.load_scenarios(FileAccess.get_file_as_string(BotPlan.SCENARIOS_FILE))
-	assert_true(scenarios.size() >= 12, "počet scénářů %d" % scenarios.size())
+	assert_true(scenarios.size() >= 20, "počet scénářů %d" % scenarios.size())
 	var names := {}
 	var ids := {}
 	for s: Dictionary in scenarios:
@@ -88,3 +88,12 @@ func test_swing_leads_an_approaching_zombie() -> void:
 	# Vzdaluje se (odhoz): záporná rychlost nepomáhá, rozhoduje jen vzdálenost.
 	assert_true(not BotPlan.should_swing(1.5, -2.0, 0.3, 1.2))
 	assert_true(BotPlan.should_swing(1.1, -2.0, 0.3, 1.2))
+
+
+## Bod za zády zombie (konvence Player.yaw_towards: yaw 0 = dívá se k −Z).
+func test_behind_point_is_opposite_to_facing() -> void:
+	var a := BotPlan.behind_point(Vector2(2.0, 3.0), 0.0, 1.5)
+	assert_vec_almost_eq(Vector3(a.x, 0.0, a.y), Vector3(2.0, 0.0, 4.5))
+	# yaw π/2 = dívá se k −X, záda k +X.
+	var b := BotPlan.behind_point(Vector2.ZERO, PI / 2.0, 2.0)
+	assert_vec_almost_eq(Vector3(b.x, 0.0, b.y), Vector3(2.0, 0.0, 0.0))
