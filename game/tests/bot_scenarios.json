@@ -11,7 +11,7 @@
   "scenarios": [
     {
       "id": "H1", "name": "pillar_walk", "goal": "chycen do 10 s ve 4/5", "limit": 20,
-      "start": {"player": [-0.6, -9.0], "zombie": [5.0, -9.5]},
+      "start": {"player": [-3.4, -9.0], "zombie": [4.0, -9.0]},
       "steps": [{"do": "dance", "center": [-2.0, -9.0], "radius": [1.4, 1.4], "mode": "walk"}]
     },
     {
@@ -27,7 +27,7 @@
     {
       "id": "S1", "name": "break_los_stand", "goal": "únik (ESCAPED) ve 4/5", "limit": 40,
       "start": {"player": [-8.0, 12.5], "zombie": [3.0, 13.2]},
-      "steps": [{"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-14.1, 12.5], [-14.1, 1.0], [-10.0, 0.3]]},
+      "steps": [{"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-14.1, 12.5], [-14.1, 1.0], [-13.0, 0.4], [-4.0, 0.4]]},
                 {"do": "stand"}]
     },
     {
@@ -46,28 +46,28 @@
     {
       "id": "S4", "name": "stand_open", "goal": "najde ≥ 80 %", "limit": 40,
       "start": {"player": [-8.0, 12.5], "zombie": [3.0, 13.2]},
-      "steps": [{"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-14.1, 12.5], [-14.1, 6.0]]},
+      "steps": [{"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-14.1, 12.5], [-14.1, 1.0], [-13.0, 0.4], [-10.0, 0.4]]},
                 {"do": "stand"}]
     },
     {
       "id": "O1", "name": "fight_crowbar", "goal": "zásahy ≥ 50 %, min 3 rány", "limit": 30,
-      "start": {"player": [12.0, -8.5], "zombie": [4.0, -8.0]},
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
       "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "fight"}]
     },
     {
       "id": "O2", "name": "fight_knife", "goal": "zásahy ≥ 50 %, min 3 rány", "limit": 30,
-      "start": {"player": [-7.6, 5.2], "zombie": [1.0, 6.0]},
+      "start": {"player": [-7.6, 5.2], "zombie": [4.0, 8.0]},
       "steps": [{"do": "pickup", "item": "knife", "mode": "walk"}, {"do": "fight"}]
     },
     {
       "id": "O3", "name": "fight_chair", "goal": "rozbije se, slabá", "limit": 30,
-      "start": {"player": [6.5, 12.8], "zombie": [4.0, 5.5]},
+      "start": {"player": [6.5, 12.8], "zombie": [-3.5, 6.0]},
       "steps": [{"do": "pickup", "item": "chair", "mode": "walk"}, {"do": "fight"}]
     },
     {
       "id": "V1", "name": "two_zombies_fight", "goal": "téměř vždy chycen", "limit": 40,
-      "start": {"player": [12.0, -8.5], "zombie": [3.0, -6.0]},
-      "steps": [{"do": "spawn_second"}, {"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "fight"}]
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "spawn_second"}, {"do": "fight"}]
     },
     {
       "id": "V2", "name": "two_zombies_run", "goal": "ESCAPED jen s úkrytem", "limit": 40,

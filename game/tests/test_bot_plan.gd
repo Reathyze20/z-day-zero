@@ -76,3 +76,15 @@ func test_bot_scenarios_file_is_valid() -> void:
 	assert_eq(String(BotPlan.find(scenarios, "car_walk").get("id", "")), "H2")
 	assert_true(BotPlan.find(scenarios, "nic").is_empty())
 	assert_eq(BotPlan.load_scenarios("{rozbité"), [])
+
+
+## Úder s předstihem: zombie, která se blíží, musí být v dosahu až ve chvíli zásahu
+## (reakce + čas do zásahu), ne v okamžiku rozhodnutí.
+func test_swing_leads_an_approaching_zombie() -> void:
+	# Stojí 2 m daleko, dosah 1,2: bez pohybu ještě ne.
+	assert_true(not BotPlan.should_swing(2.0, 0.0, 0.3, 1.2))
+	# Blíží se 4,5 m/s, do zásahu 0,3 s → za tu dobu ujde 1,35 m, v dosahu bude.
+	assert_true(BotPlan.should_swing(2.0, 4.5, 0.3, 1.2))
+	# Vzdaluje se (odhoz): záporná rychlost nepomáhá, rozhoduje jen vzdálenost.
+	assert_true(not BotPlan.should_swing(1.5, -2.0, 0.3, 1.2))
+	assert_true(BotPlan.should_swing(1.1, -2.0, 0.3, 1.2))

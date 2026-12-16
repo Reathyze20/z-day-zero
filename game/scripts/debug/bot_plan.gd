@@ -103,3 +103,10 @@ static func find(scenarios: Array, scenario_name: String) -> Dictionary:
 		if String(s.get("name", "")) == scenario_name:
 			return s
 	return {}
+
+
+## Začít úder teď? Zombie ve vzdálenosti `dist` se blíží rychlostí `closing` (m/s, záporná = vzdaluje
+## se); za `lead` s (reakce + čas do zásahu) musí být v dosahu `reach`. Tak to dělá hráč, který
+## nechá zombii přijít a mávne včas.
+static func should_swing(dist: float, closing: float, lead: float, reach: float) -> bool:
+	return dist - maxf(closing, 0.0) * lead <= reach

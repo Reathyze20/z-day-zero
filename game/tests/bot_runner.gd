@@ -1,0 +1,412 @@
+extends SceneTree
+## Bot scénářů (není to unit test, runner ho nespouští: nezačíná `test_`). Spouští `tools/bot_runs.py`:
+##   godot --headless --fixed-fps 60 --path game -s res://tests/bot_runner.gd -- \
+##     --scenario=<jméno> --repeat=5 --seed=1000 --out=<složka>
+## Pustí arénu, odehraje scénář `--repeat`krát (každé opakování = jeden pokus v záznamu `RunRecorder`,
+## řádek `attempt` nese `scenario`, `sid`, `seed`, `rep`) a skončí. Hraje jen přes vstupy hráče
+## (`Input.action_press`, `parse_input_event`) a ladicí příkazy arény (Shift+F4 = `restart(true)`, F5).
+## Scénáře popisuje `res://tests/bot_scenarios.json` (kroky viz `_doc` tam a `BotPlan`).
+
+const SCENE := "res://scenes/level/zombie_arena.tscn"
+const BotPlan := preload("res://scripts/debug/bot_plan.gd")
+## Chvíle po startu scény, než bot začne první pokus (navmesh, první snímky), s.
+const BOOT_TIME: float = 0.5
+## Výchozí chyba míření (σ kurzoru, m) a reakční doba (s) jako u QA přes MCP.
+const DEFAULT_SIGMA: float = 0.3
+const DEFAULT_REACTION: Array = [0.0, 0.2]
+const DEFAULT_JITTER: float = 0.3
+## Tanec: krok po elipse (rad) a mrtvá zóna naproti zombii (rad).
+const DANCE_STEP: float = 0.6
+const DANCE_DEADZONE: float = 0.25
+## Boj: když se zombie blíží aspoň takhle rychle (m/s), bot stojí a čeká na ni.
+const APPROACH_WAIT_SPEED: float = 1.0
+## Sebrání: jak blízko k předmětu dojde a kolikrát zkusí E.
+const PICKUP_STOP: float = 0.6
+const PICKUP_TRIES: int = 3
+
+var _scene: Node
+var _arena: Node
+## Bez typu `Player`: skript SceneTree se kompiluje dřív, než existují autoloady (`Events`).
+var _player: Node3D
+var _scenario_node: Node
+var _recorder: Node
+var _scenario: Dictionary = {}
+var _repeat: int = 5
+var _base_seed: int = 1000
+var _rep: int = 0
+var _rng := RandomNumberGenerator.new()
+var _clock: float = 0.0
+var _running: bool = false
+var _t: float = 0.0
+var _step_i: int = 0
+var _step_t: float = 0.0
+## Stav rozdělaného kroku (index bodu cesty, pokusy o sebrání, naplánovaný úder…).
+var _st: Dictionary = {}
+
+
+func _initialize() -> void:
+	var out := "user://runs_bots"
+	var scenario_name := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--out="):
+			out = arg.trim_prefix("--out=")
+		elif arg.begins_with("--scenario="):
+			scenario_name = arg.trim_prefix("--scenario=")
+		elif arg.begins_with("--repeat="):
+			_repeat = maxi(1, arg.trim_prefix("--repeat=").to_int())
+		elif arg.begins_with("--seed="):
+			_base_seed = arg.trim_prefix("--seed=").to_int()
+	var scenarios := BotPlan.load_scenarios(FileAccess.get_file_as_string(BotPlan.SCENARIOS_FILE))
+	_scenario = BotPlan.find(scenarios, scenario_name)
+	var errors := BotPlan.validate(_scenario) if not _scenario.is_empty() else PackedStringArray(
+		["neznámý scénář '%s'" % scenario_name])
+	if not errors.is_empty():
+		printerr("[bot] %s" % "\n".join(errors))
+		quit(2)
+		return
+	_scene = (load(SCENE) as PackedScene).instantiate()
+	_recorder = _scene.get_node("RunRecorder")
+	_recorder.set("output_dir", out)
+	_scenario_node = _scene.get_node("TurnScenario")
+	_scenario_node.set("save_machine_lines", false)
+	root.add_child(_scene)
+	current_scene = _scene
+	_arena = _scene.get_node("Arena")
+	_player = _scene.get_node("Player") as Node3D
+	print("[bot] %s (%s) × %d, záznam do %s" % [_scenario["name"], _scenario["id"], _repeat,
+		ProjectSettings.globalize_path(out)])
+
+
+func _physics_process(delta: float) -> bool:
+	if _scene == null:
+		return false
+	_clock += delta
+	if not _running:
+		if _clock >= BOOT_TIME:
+			_start_rep()
+		return false
+	_t += delta
+	_step_t += delta
+	var outcome := int(_scenario_node.get("outcome"))
+	if outcome != 0 and bool(_scenario.get("end_on_outcome", true)):
+		_end_rep("outcome")
+	elif _t >= float(_scenario["limit"]):
+		_end_rep("timeout")
+	else:
+		_run_steps(delta)
+	return false
+
+
+# --- Opakování ---------------------------------------------------------------
+
+func _start_rep() -> void:
+	_rep += 1
+	var seed_value := _base_seed + _rep
+	_rng.seed = seed_value * 7919 + 17
+	_release_all()
+	_recorder.set("attempt_tags", {"scenario": _scenario["name"], "sid": _scenario["id"], "seed": seed_value,
+		"rep": _rep})
+	_arena.call("remove_debug_zombie")
+	var start: Dictionary = _scenario.get("start", {})
+	var default_start: Vector3 = Vector3(8.0, 0.1, 12.0)
+	var p := _xz(start.get("player", [default_start.x, default_start.z]))
+	var j := float(_scenario.get("jitter", DEFAULT_JITTER))
+	p += Vector2(_rng.randf_range(-j, j), _rng.randf_range(-j, j))
+	_scenario_node.set("player_start", Vector3(p.x, 0.1, p.y))
+	_scenario_node.call("restart", true)
+	var zombie := _main_zombie()
+	if zombie != null:
+		if start.has("zombie"):
+			var zp := _xz(start["zombie"])
+			var face := atan2(-(p.x - zp.x), -(p.y - zp.y))
+			if String(start.get("zombie_face", "player")) == "away":
+				face += PI
+			zombie.call("activate", Vector3(zp.x, 0.1, zp.y), face, 0.0)
+			if String(start.get("zombie_state", "chase")) == "chase":
+				zombie.call("start_chase", _player)
+		_seed_zombie(zombie, seed_value)
+	_running = true
+	_t = 0.0
+	_step_i = 0
+	_step_t = 0.0
+	_st = {}
+
+
+func _end_rep(reason: String) -> void:
+	_release_all()
+	_recorder.call("log_event", "bot_end", {"reason": reason, "rep": _rep, "dur": snappedf(_t, 0.01)})
+	print("[bot] %s %d/%d: %s za %.1f s" % [_scenario["name"], _rep, _repeat,
+		reason if reason != "outcome" else String(["RUNNING", "CAUGHT", "ESCAPED", "UNNOTICED", "KILLED"][
+			int(_scenario_node.get("outcome"))]), _t])
+	_running = false
+	if _rep >= _repeat:
+		_arena.call("remove_debug_zombie")
+		_scene.queue_free()
+		_scene = null
+		quit(0)
+		return
+	_start_rep()
+
+
+## Semínko náhody zombie (procházení, rozhlížení, chyba sluchu). Zombie ho bere v `_ready`
+## z `randomize()`; bot ho přepíše, ať jde pokus zopakovat. Bez `_rng` (jiná verze zombie) nic.
+func _seed_zombie(zombie: Node, seed_value: int) -> void:
+	var zrng: Variant = zombie.get("_rng")
+	if zrng is RandomNumberGenerator:
+		(zrng as RandomNumberGenerator).seed = seed_value
+
+
+func _main_zombie() -> Node3D:
+	var neighbour := _scene.get_node_or_null("Neighbour")
+	return neighbour.get("zombie") as Node3D if neighbour != null else null
+
+
+# --- Kroky -------------------------------------------------------------------
+
+func _run_steps(delta: float) -> void:
+	var steps: Array = _scenario["steps"]
+	if _step_i >= steps.size():
+		_release_moves()
+		return
+	var step: Dictionary = steps[_step_i]
+	var done := false
+	match String(step["do"]):
+		"goto":
+			done = _step_goto(step)
+		"dance":
+			_step_dance(step)
+		"stand":
+			done = _step_stand(step)
+		"pickup":
+			done = _step_pickup(step)
+		"fight":
+			done = _step_fight(step, delta)
+		"spawn_second":
+			_arena.call("spawn_debug_zombie")
+			var second := _arena.get("_debug_zombie") as Node
+			if second != null:
+				_seed_zombie(second, _base_seed + _rep + 500)
+			done = true
+	if step.has("time") and _step_t >= float(step["time"]):
+		done = true
+	if done:
+		_release_moves()
+		_step_i += 1
+		_step_t = 0.0
+		_st = {}
+
+
+func _step_goto(step: Dictionary) -> bool:
+	var path: Array = step["path"]
+	var i: int = _st.get("i", 0)
+	if _steer(_xz(path[i]), float(step.get("stop", 0.5)), String(step.get("mode", "walk"))):
+		i += 1
+		if i >= path.size():
+			if not bool(step.get("loop", false)):
+				return true
+			i = 0
+		_st["i"] = i
+	return false
+
+
+func _step_dance(step: Dictionary) -> void:
+	var z := _nearest_zombie()
+	if z == null:
+		_release_moves()
+		return
+	var radius: Variant = step["radius"]
+	var radii := _xz(radius) if radius is Array else Vector2(float(radius), float(radius))
+	var target: Variant = BotPlan.dance_target(_xz(step["center"]), radii, _flat(_player.global_position),
+		_flat(z.global_position), DANCE_STEP, DANCE_DEADZONE)
+	if target == null:
+		_release_moves()
+	else:
+		_steer(target as Vector2, 0.05, String(step.get("mode", "walk")))
+
+
+func _step_stand(step: Dictionary) -> bool:
+	_release_moves()
+	if bool(step.get("sneak", false)):
+		Input.action_press("sneak")
+	if not step.has("until"):
+		return false
+	var zombies := _zombies()
+	match String(step["until"]):
+		"search":
+			return zombies.any(func(z: Node) -> bool: return _state_name(z) == "SEARCH")
+		"wander":
+			return zombies.all(func(z: Node) -> bool: return _state_name(z) == "WANDER")
+		"chase":
+			return zombies.any(func(z: Node) -> bool: return _state_name(z) == "CHASE")
+		"lost":
+			return zombies.all(func(z: Node) -> bool: return not bool(z.get("sees_target")))
+	return false
+
+
+func _step_pickup(step: Dictionary) -> bool:
+	var melee := _player.get("melee") as Node
+	if melee == null:
+		return true
+	var wanted := String(step["item"])
+	if _held_id(melee) == wanted:
+		return true
+	var item := _find_item(wanted)
+	if item == null or int(_st.get("tries", 0)) >= PICKUP_TRIES:
+		return true
+	if not _steer(_flat(item.global_position), PICKUP_STOP, String(step.get("mode", "walk"))):
+		return false
+	if bool(melee.call("is_picking_up")):
+		return false
+	if float(_st.get("next_try", 0.0)) <= _step_t:
+		_press("interact")
+		_st["tries"] = int(_st.get("tries", 0)) + 1
+		_st["next_try"] = _step_t + 0.8
+	return false
+
+
+## Boj jako QA: nechá zombii přijít (když se blíží, stojí), mávne s předstihem, aby byla v dosahu
+## ve chvíli zásahu (`BotPlan.should_swing`), po reakční době klikne na její tehdejší pozici
+## s chybou kurzoru σ. Když se nepřibližuje (odhoz, zapotácení), dojde k ní. Během úderu stojí.
+func _step_fight(step: Dictionary, _delta: float) -> bool:
+	var melee := _player.get("melee") as Node
+	var z := _nearest_zombie()
+	var max_swings := int(step.get("swings", -1))
+	var done_swings: int = _st.get("swings", 0)
+	if melee == null or z == null:
+		return true
+	if bool(melee.call("is_swinging")):
+		_release_moves()
+		return false
+	if max_swings >= 0 and done_swings >= max_swings:
+		return true
+	var reaction: Array = step.get("reaction", DEFAULT_REACTION)
+	if not _st.has("reaction"):
+		_st["reaction"] = _rng.randf_range(float(reaction[0]), float(reaction[1]))
+	if _st.has("click_at"):
+		_release_moves()
+		if _step_t >= float(_st["click_at"]):
+			var sigma := float(step.get("sigma", _scenario.get("sigma", DEFAULT_SIGMA)))
+			var aim := BotPlan.aim_point(_flat(z.global_position), sigma, _rng)
+			var me := _flat(_player.global_position)
+			_player.call("face_now", atan2(-(aim.x - me.x), -(aim.y - me.y)))
+			_press("attack")
+			_st.erase("click_at")
+			_st.erase("reaction")
+			_st["swings"] = done_swings + 1
+		return false
+	var stats: Dictionary = melee.call("current_stats")
+	var reach := float(stats["reach"])
+	var me := _flat(_player.global_position)
+	var to_me := me - _flat(z.global_position)
+	var dist := to_me.length()
+	var zv: Vector3 = z.get("velocity")
+	var closing := Vector2(zv.x, zv.z).dot(to_me.normalized()) if dist > 0.01 else 0.0
+	if BotPlan.should_swing(dist, closing, float(_st["reaction"]) + float(stats["hit_time"]), reach):
+		_st["click_at"] = _step_t + float(_st["reaction"])
+		_release_moves()
+	elif closing > APPROACH_WAIT_SPEED:
+		_release_moves()
+	else:
+		_steer(_flat(z.global_position), reach * 0.8, String(step.get("mode", "walk")))
+	return false
+
+
+# --- Vstupy ------------------------------------------------------------------
+
+## Nastaví vstup pohybu k `target` (x, z); vrací true, když je blíž než `stop` (pak stojí).
+func _steer(target: Vector2, stop: float, mode: String) -> bool:
+	var d := target - _flat(_player.global_position)
+	if d.length() <= stop:
+		_release_moves()
+		return true
+	var input := BotPlan.move_input(d, float(_player.get("camera_yaw")))
+	_set_axis("move_right", "move_left", input.x)
+	_set_axis("move_back", "move_forward", input.y)
+	_hold("sprint", mode == "sprint")
+	_hold("sneak", mode == "sneak")
+	return false
+
+
+func _set_axis(positive: String, negative: String, value: float) -> void:
+	if value > 0.0:
+		Input.action_press(positive, value)
+		Input.action_release(negative)
+	else:
+		Input.action_press(negative, -value)
+		Input.action_release(positive)
+
+
+func _hold(action: String, on: bool) -> void:
+	if on:
+		Input.action_press(action)
+	else:
+		Input.action_release(action)
+
+
+func _release_moves() -> void:
+	for a in ["move_left", "move_right", "move_forward", "move_back", "sprint", "sneak"]:
+		Input.action_release(a)
+
+
+func _release_all() -> void:
+	_release_moves()
+
+
+## Stisk a puštění akce jako událost (`_unhandled_input` ve hře), ne držení.
+func _press(action: String) -> void:
+	var ev := InputEventAction.new()
+	ev.action = action
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	var up := InputEventAction.new()
+	up.action = action
+	up.pressed = false
+	Input.parse_input_event(up)
+
+
+# --- Pomocné -----------------------------------------------------------------
+
+func _zombies() -> Array[Node]:
+	return get_nodes_in_group("zombie")
+
+
+func _nearest_zombie() -> Node3D:
+	var best: Node3D = null
+	var me := _flat(_player.global_position)
+	for node in _zombies():
+		var z := node as Node3D
+		if z == null or bool(z.get("dead")):
+			continue
+		if best == null or _flat(z.global_position).distance_to(me) < _flat(best.global_position).distance_to(me):
+			best = z
+	return best
+
+
+func _state_name(zombie: Node) -> String:
+	var brain: Script = load("res://scripts/zombie/zombie_brain.gd")
+	return String(brain.get_script_constant_map()["State"].find_key(int(zombie.get("state"))))
+
+
+func _find_item(item_id: String) -> Node3D:
+	for node in get_nodes_in_group("item"):
+		var data: Variant = node.get("data")
+		if data != null and String((data as Resource).get("id")) == item_id:
+			return node as Node3D
+	return null
+
+
+func _held_id(melee: Node) -> String:
+	var held: Variant = melee.get("held")
+	if held == null:
+		return ""
+	var data: Variant = (held as Node).get("data")
+	return String((data as Resource).get("id")) if data != null else ""
+
+
+static func _xz(a: Variant) -> Vector2:
+	var arr: Array = a
+	return Vector2(float(arr[0]), float(arr[1]))
+
+
+static func _flat(v: Vector3) -> Vector2:
+	return Vector2(v.x, v.z)
