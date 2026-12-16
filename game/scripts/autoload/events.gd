@@ -50,9 +50,9 @@ signal item_picked(player: Node3D, item: Node3D)
 @warning_ignore("unused_signal")
 signal item_dropped(player: Node3D, item: Node3D)
 
-## Předmět se rozbil (výdrž 0) a zmizel z ruky.
+## Předmět se rozbil (výdrž 0) a zmizel z ruky; `at` = kde byl v ruce (kolo 2: třísky a zvuk).
 @warning_ignore("unused_signal")
-signal item_broken(item: Node3D)
+signal item_broken(item: Node3D, at: Vector3)
 
 ## Hráč dokončil úder (měření pokusu, pravidlo 29): `target` = zasažená zombie nebo null,
 ## `aware` = zombie o hráči věděla, `noise` = poloměr hluku zásahu (0 = naprázdno).

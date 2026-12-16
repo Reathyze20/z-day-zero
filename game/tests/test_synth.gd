@@ -1,0 +1,54 @@
+extends "res://tests/test_case.gd"
+## Syntéza zvuku zásahu (obrana kolo 2, pravidlo 67): délka, začátek u špičky, doznívání.
+
+const Synth := preload("res://scripts/audio/synth.gd")
+const Item := preload("res://scripts/items/item_data.gd")
+
+const RATE: int = 22050
+
+
+## Doznívání trvá 0,05 + 0,4 × R s: litina (R 1,0) nejdéle, plast (R 0,15) nejkratší.
+func test_length_follows_resonance() -> void:
+	var iron := Synth.hit_samples(Item.MaterialKind.CAST_IRON, 1.0, 0.0, RATE)
+	var plastic := Synth.hit_samples(Item.MaterialKind.PLASTIC, 1.0, 0.0, RATE)
+	assert_almost_eq(float(iron.size()), 0.45 * RATE, 1.0, "litina 0,45 s")
+	assert_almost_eq(float(plastic.size()), 0.11 * RATE, 1.0, "plast 0,11 s")
+	var steel := Synth.hit_samples(Item.MaterialKind.STEEL, 0.5, 0.5, RATE)
+	assert_almost_eq(float(steel.size()), 0.33 * RATE, 1.0, "ocel 0,33 s")
+
+
+## Zvuk začíná u špičky (náraz) a dozní: konec je mnohem tišší než začátek.
+func test_starts_at_peak_and_decays() -> void:
+	for material in [Item.MaterialKind.WOOD, Item.MaterialKind.STEEL, Item.MaterialKind.GLASS, -1]:
+		var s := Synth.hit_samples(material, 0.6, 0.3, RATE)
+		var head := _peak(s, 0, roundi(0.005 * RATE))
+		var all := _peak(s, 0, s.size())
+		assert_almost_eq(head, all, 0.0001, "špička v prvních 5 ms (%s)" % material)
+		assert_true(all > 0.5 and all <= 1.0, "rozumná špička (%s): %s" % [material, all])
+		var tenth := s.size() / 10
+		var start := _rms(s, 0, tenth)
+		var end := _rms(s, s.size() - tenth, s.size())
+		assert_true(end < start * 0.1, "doznívá (%s): %s → %s" % [material, start, end])
+
+
+## Podíl šumu roste s ostrostí, rozbití (noise_scale 2) ho zdvojí.
+func test_noise_share_grows_with_sharpness() -> void:
+	assert_true(Synth.noise_share(0.8) > Synth.noise_share(0.1), "ostřejší = víc šumu")
+	assert_almost_eq(Synth.noise_share(0.1, 2.0), 2.0 * Synth.noise_share(0.1), 0.0001, "rozbití 2×")
+	assert_true(Synth.noise_share(1.0, 2.0) <= 1.0, "oříznuto na 1")
+	assert_almost_eq(Synth.tone_hz(Item.MaterialKind.STEEL), 1100.0, 0.001)
+	assert_almost_eq(Synth.tone_hz(-1), Synth.NONE_TONE, 0.001, "odstrčení")
+
+
+static func _peak(s: PackedFloat32Array, from: int, to: int) -> float:
+	var p := 0.0
+	for i in range(from, to):
+		p = maxf(p, absf(s[i]))
+	return p
+
+
+static func _rms(s: PackedFloat32Array, from: int, to: int) -> float:
+	var sum := 0.0
+	for i in range(from, to):
+		sum += s[i] * s[i]
+	return sqrt(sum / maxf(float(to - from), 1.0))

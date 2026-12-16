@@ -348,7 +348,7 @@ func _break_held() -> void:
 	item.break_apart()
 	if tune_break_noise > 0.0:
 		Events.noise_emitted.emit(at, tune_break_noise)
-	Events.item_broken.emit(item)
+	Events.item_broken.emit(item, at)
 
 
 ## Greybox švih: nápřah do strany, švih přes celý oblouk do zásahu, pak návrat do konce cyklu.

@@ -34,6 +34,29 @@ func test_shake_amplitude_and_envelope() -> void:
 	assert_almost_eq(Feel.shake_envelope(0.1, 0.0), 0.0, 0.0001, "nulová doba = bez otřesu")
 
 
+## Pravidlo 66: třísek = min(max, round(per_joule × KE × H)); páčidlo víc než nůž, odstrčení žádné.
+func test_chip_count_rounds_and_caps() -> void:
+	assert_eq(Feel.chip_count(0.0, 0.08, 12), 0, "odstrčení")
+	assert_eq(Feel.chip_count(31.0, 0.08, 12), 2, "2,48 → 2")
+	assert_eq(Feel.chip_count(32.0, 0.08, 12), 3, "2,56 → 3")
+	assert_eq(Feel.chip_count(1000.0, 0.08, 12), 12, "strop")
+	assert_true(Feel.chip_count(_energy_h("crowbar"), 0.08, 12) > Feel.chip_count(_energy_h("knife"), 0.08, 12),
+		"páčidlo víc třísek než nůž")
+
+
+## Pravidlo 67: hlasitost lineárně s clamp(KE × H / 110, 0, 1) mezi min a max dB; koš energie 0–4.
+func test_volume_and_energy_bin() -> void:
+	assert_almost_eq(Feel.energy_frac(55.0), 0.5, 0.0001)
+	assert_almost_eq(Feel.energy_frac(300.0), 1.0, 0.0001, "oříznuto")
+	assert_almost_eq(Feel.volume_db(0.0, -24.0, -3.0), -24.0, 0.0001, "nejslabší")
+	assert_almost_eq(Feel.volume_db(55.0, -24.0, -3.0), -13.5, 0.0001, "půlka")
+	assert_almost_eq(Feel.volume_db(500.0, -24.0, -3.0), -3.0, 0.0001, "strop")
+	assert_eq(Feel.bin(0.0, 5), 0)
+	assert_eq(Feel.bin(0.5, 5), 2)
+	assert_eq(Feel.bin(1.0, 5), 4, "1,0 patří do posledního koše")
+	assert_eq(Feel.bin(0.99, 3), 2)
+
+
 static func _item(id: String) -> ItemData:
 	return load("res://data/items/%s.tres" % id) as ItemData
 

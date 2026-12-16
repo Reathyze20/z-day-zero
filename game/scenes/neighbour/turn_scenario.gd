@@ -209,7 +209,7 @@ func _on_melee_swing(_player: Node3D, item: Node3D, target: Node3D, aware: bool,
 		current["fought"] = true
 
 
-func _on_item_broken(_item: Node3D) -> void:
+func _on_item_broken(_item: Node3D, _at: Vector3) -> void:
 	if outcome == Brain.Outcome.RUNNING:
 		current["broken"] = int(current["broken"]) + 1
 
