@@ -60,3 +60,9 @@ static func flash_color(s: float) -> Color:
 ## Délka záblesku: `base` × (0,5 + 0,5 × S) s. Slabá rána blikne krátce.
 static func flash_time(s: float, base: float) -> float:
 	return base * (0.5 + 0.5 * clampf(s, 0.0, 1.0))
+
+
+## Nápis „slabé“ (sekce 12, pravidlo 94): zásah ubral méně než `threshold` HP. Práh nebo čas 0
+## nápis vypne, smrtící rána slabá není.
+static func weak_label(damage: float, killed: bool, threshold: float, label_time: float) -> bool:
+	return not killed and threshold > 0.0 and label_time > 0.0 and damage < threshold

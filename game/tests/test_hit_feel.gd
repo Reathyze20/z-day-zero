@@ -103,3 +103,12 @@ static func _energy_h(id: String) -> float:
 	var material := Stats.material_constants(item.material)
 	var s := Stats.compute(item, material, _melee_params())
 	return float(s["energy"]) * float(material["hardness"])
+
+
+## Obrana 12, pravidlo 94 (P2): nápis „slabé“ u zásahu pod prahem, 0 vypne, smrtící rána ho nemá.
+func test_weak_label_below_threshold() -> void:
+	assert_true(Feel.weak_label(3.0, false, 5.0, 0.6), "slabá rána")
+	assert_true(not Feel.weak_label(5.0, false, 5.0, 0.6), "na prahu už ne")
+	assert_true(not Feel.weak_label(3.0, false, 0.0, 0.6), "práh 0 vypne")
+	assert_true(not Feel.weak_label(3.0, false, 5.0, 0.0), "čas 0 vypne")
+	assert_true(not Feel.weak_label(3.0, true, 5.0, 0.6), "smrtící rána není slabá")
