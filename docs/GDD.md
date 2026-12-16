@@ -7,6 +7,30 @@
 Zažij první dny zombie apokalypsy v malém českém městě a přežij, zatímco
 se nákaza šíří ulici po ulici kolem tebe.
 
+### Tón: survival, zábavný, ale uvěřitelný
+
+Realismus znamená, že pravidla světa dávají smysl a činy mají důsledky. Neznamená to
+realistickou grafiku (ta zůstává low-poly podle `art-style.md`) ani simulaci kvůli simulaci.
+
+- **Důsledky:** zranění, hlad, žízeň a únava omezují schopnosti, nejsou jen čísla.
+  Smrt je konec (podrobnosti rozhodne specifikace smrti hráče).
+- **Nedostatek:** jídlo, léky a materiál docházejí, každý výlet ven je riziko a rozhodnutí.
+- **Uvěřitelný svět:** lidé i zombie se chovají věrohodně, jejich pravidla jsou pevná
+  a čitelná. Hráč chápe, proč ho něco chytilo.
+- **Žádné herní berličky:** žádné šipky k cíli, ukazatele zombie přes zdi ani magické
+  léčení. Hráč ví jen to, co vidí a slyší. (F1–F4 jsou ladicí nástroje, ne hra.)
+- **Když se realismus bije se zábavou, vyhrává zábava.** Zábava ale vzniká z napětí
+  a rozhodování, ne z odpouštění chyb.
+
+### Tvoje město, tvůj dům
+
+Cíl po pilotu: hru jde postavit pro **jakékoli české město, i větší**. Hráč si vybere
+město a začne u své adresy, takže pozná svůj dům, ulici a hospodu za rohem. Proto musí
+budovy sedět (půdorys, počet pater, typ podle RÚIAN). Pilot zůstává v Dobříši, ale
+pipeline se od začátku staví tak, aby město bylo jen parametr. Velká města umožní
+dlaždice, streaming, slučování budov a zjednodušená simulace daleko od hráče
+(kamera shora ukazuje jen okolí). Low-poly k tomu dává výkonovou rezervu.
+
 ## Design pilíře
 
 Každá funkce musí podporovat aspoň jeden pilíř. Když nepodporuje žádný, nedělá se.
