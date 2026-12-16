@@ -1,6 +1,27 @@
 extends Node
-## Boj zblízka hráče (0.0.3d Obrana, docs/design/obrana.md): drží konstanty vzorců (`tune_*`,
-## panel F1). Uzel `Melee` je dítě hráče, každý hráč má svůj (co-op).
+## Boj zblízka hráče (0.0.3d Obrana, docs/design/obrana.md): sebrání, výměna a upuštění
+## předmětu, úder / odstrčení, zásah, opotřebení. Drží konstanty vzorců (`tune_*`, panel F1).
+## Uzel `Melee` je dítě hráče, každý hráč má svůj předmět (co-op). Rozhodování je v čistých
+## funkcích (`WeaponStats`, `melee_logic.gd`), tady je jen scéna: vstup, paprsky, greybox švih.
+
+const Stats := preload("res://scripts/items/weapon_stats.gd")
+const Logic := preload("res://scripts/player/melee_logic.gd")
+const Stamina := preload("res://scripts/player/stamina.gd")
+const PickupItem := preload("res://scenes/items/pickup_item.gd")
+const MeleeDebug := preload("res://scenes/player/melee_debug.gd")
+
+enum Action { NONE, SWING, PICKUP }
+
+## Fyzikální vrstva zdí (bit 2), stejná jako u zombie.
+const WALL_MASK: int = 2
+## Výška paprsku „bez zdi mezi“ (pravidlo 12), m.
+const RAY_HEIGHT: float = 1.0
+## Ruka vůči `Visual` hráče: vpravo, ve výšce pasu, kousek před tělem.
+const HAND_POSITION: Vector3 = Vector3(0.3, 1.1, -0.2)
+## Upuštěný předmět leží tolik před hráčem (k nohám, ne v kapsli), m.
+const DROP_AHEAD: float = 0.5
+## Odstrčení: o kolik se pěst vysune dopředu (greybox), m.
+const SHOVE_PUSH: float = 0.45
 
 @export_range(60.0, 250.0, 1.0) var tune_swing_energy: float = 120.0
 @export_range(12.0, 30.0, 0.5) var tune_max_angular_speed: float = 20.0
@@ -42,7 +63,342 @@ extends Node
 func params() -> Dictionary:
 	var result := {}
 	for prop: Dictionary in get_property_list():
-		var name: String = prop["name"]
-		if name.begins_with("tune_"):
-			result[name.trim_prefix("tune_")] = get(name)
+		var prop_name: String = prop["name"]
+		if prop_name.begins_with("tune_"):
+			result[prop_name.trim_prefix("tune_")] = get(prop_name)
 	return result
+
+
+## Předmět v ruce (null = prázdné ruce, úder je odstrčení).
+var held: PickupItem = null
+## Poslední úder pro F3: {origin, yaw, reach, arc, hit, age}.
+var last_swing: Dictionary = {}
+
+var _player: Player
+var _pivot: Node3D
+var _hand: Node3D
+var _fist: MeshInstance3D
+var _action: Action = Action.NONE
+var _t: float = 0.0
+var _profile: Dictionary = {}
+var _hit_done: bool = false
+var _buffered: bool = false
+var _attack_pressed: bool = false
+var _interact_pressed: bool = false
+var _drop_pressed: bool = false
+var _candidate: PickupItem = null
+var _pickup_target: PickupItem = null
+
+
+func _ready() -> void:
+	add_to_group("tunable")
+	# Zásahy hráčů se vyhodnotí dřív než rozhodování zombie (pravidlo 13).
+	process_physics_priority = -10
+	_player = get_parent() as Player
+	if _player == null:
+		set_physics_process(false)
+		set_process_unhandled_input(false)
+		return
+	_build_hand()
+	if OS.is_debug_build():
+		var debug := MeleeDebug.new()
+		debug.name = "MeleeDebug"
+		add_child(debug)
+
+
+func _build_hand() -> void:
+	_pivot = Node3D.new()
+	_pivot.name = "HandPivot"
+	_pivot.position = Vector3(0.0, HAND_POSITION.y, 0.0)
+	_player.visual_root().add_child(_pivot)
+	_hand = Node3D.new()
+	_hand.name = "Hand"
+	_hand.position = Vector3(HAND_POSITION.x, 0.0, HAND_POSITION.z)
+	_pivot.add_child(_hand)
+	_fist = MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.12, 0.12, 0.12)
+	_fist.mesh = box
+	_fist.visible = false
+	_hand.add_child(_fist)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("attack"):
+		_attack_pressed = true
+	elif event.is_action_pressed("interact"):
+		_interact_pressed = true
+	elif event.is_action_pressed("drop"):
+		_drop_pressed = true
+
+
+func _physics_process(delta: float) -> void:
+	var p := params()
+	if _player.is_grabbed():
+		# Chycený hráč nemůže útočit ani sbírat (pravidlo 16); rozdělaná akce se zruší.
+		_cancel_action()
+		_clear_presses()
+		_set_candidate(null)
+		return
+	match _action:
+		Action.SWING:
+			_t += delta
+			if not _hit_done and _t >= float(_profile["hit_time"]):
+				_resolve_hit(p)
+			_update_swing_pose()
+			if _attack_pressed and Logic.accepts_buffered_click(float(_profile["cycle"]) - _t):
+				_buffered = true
+			if _t >= float(_profile["cycle"]):
+				_end_swing()
+				if _buffered:
+					_start_swing(p)
+		Action.PICKUP:
+			_t += delta
+			if _t >= tune_pickup_time:
+				_finish_pickup(p)
+	if _action == Action.NONE:
+		if _attack_pressed:
+			_start_swing(p)
+		elif _interact_pressed:
+			_start_pickup()
+		elif _drop_pressed:
+			drop(p)
+	_clear_presses()
+	_set_candidate(_find_candidate() if _action == Action.NONE else null)
+
+
+func is_swinging() -> bool:
+	return _action == Action.SWING
+
+
+func is_picking_up() -> bool:
+	return _action == Action.PICKUP
+
+
+## Statistiky aktuálního úderu (předmět v ruce, nebo odstrčení).
+func current_stats(p: Dictionary = {}) -> Dictionary:
+	if p.is_empty():
+		p = params()
+	if held == null:
+		return Stats.shove(p)
+	return Stats.compute(held.data, Stats.material_constants(held.data.material), p)
+
+
+## Reset pokusu (F4): prázdné ruce, nic rozdělaného. Předměty vrací `reset` ve skupině `item`.
+func reset() -> void:
+	_cancel_action()
+	_clear_presses()
+	_set_candidate(null)
+	if held != null:
+		held.reset()
+	held = null
+	last_swing = {}
+
+
+# --- Úder --------------------------------------------------------------------
+
+func _start_swing(p: Dictionary) -> void:
+	var stats := current_stats(p)
+	var cost := float(stats["stamina"])
+	var tired := not Stamina.can_afford(_player.stamina_state, cost)
+	_player.stamina_state = Stamina.spend(_player.stamina_state, cost)
+	_profile = Logic.swing_profile(stats, tired, p)
+	_action = Action.SWING
+	_t = 0.0
+	_hit_done = false
+	_buffered = false
+	_fist.visible = held == null
+
+
+func _end_swing() -> void:
+	_action = Action.NONE
+	_t = 0.0
+	_pivot.rotation = Vector3.ZERO
+	_hand.position = Vector3(HAND_POSITION.x, 0.0, HAND_POSITION.z)
+	_fist.visible = false
+
+
+## Zásah v okamžiku `hit_time` (pravidlo 12): nejbližší aktivní zombie v kuželu, bez zdi mezi.
+func _resolve_hit(p: Dictionary) -> void:
+	_hit_done = true
+	var origin := _player.global_position
+	var yaw := _player.facing_yaw
+	var reach := float(_profile["reach"])
+	var zombies: Array[Node3D] = []
+	var positions: Array[Vector3] = []
+	var blocked: Array = []
+	for node in get_tree().get_nodes_in_group("zombie"):
+		var z := node as Node3D
+		if z == null or not z.has_method("take_hit"):
+			continue
+		zombies.append(z)
+		positions.append(z.global_position)
+		# Paprsek jen pro zombie v kuželu (šetří fyziku).
+		var candidate := Logic.in_arc(origin, yaw, z.global_position, reach, tune_hit_arc)
+		blocked.append(candidate and _wall_between(origin, z.global_position))
+	var idx := Logic.select_target(origin, yaw, positions, blocked, reach, tune_hit_arc)
+	last_swing = {"origin": origin, "yaw": yaw, "reach": reach, "arc": tune_hit_arc, "hit": idx >= 0, "age": 0.0}
+	if idx < 0:
+		# Máchnutí naprázdno: stamina už je pryč, ticho, předmět se neopotřebí.
+		Events.melee_swing.emit(_player, held, null, false, 0.0)
+		return
+	var target := zombies[idx]
+	var unaware: bool = target.call("is_unaware")
+	var damage := Logic.hit_damage(float(_profile["damage"]), unaware, tune_unaware_damage)
+	var dir := target.global_position - origin
+	target.call("take_hit", damage, float(_profile["stagger"]), dir, float(_profile["knockback"]), _player)
+	var noise := float(_profile["hit_noise"])
+	Events.noise_emitted.emit(target.global_position, noise)
+	Events.melee_swing.emit(_player, held, target, not unaware, noise)
+	if held != null:
+		var full := int(current_stats(p)["durability"])
+		if held.register_hit(full):
+			_break_held()
+
+
+func _wall_between(from: Vector3, to: Vector3) -> bool:
+	var up := Vector3(0.0, RAY_HEIGHT, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(from + up, Vector3(to.x, from.y, to.z) + up, WALL_MASK)
+	return not _player.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## Rozbití (pravidlo 25): zmizí z ruky, hluk `tune_break_noise`, prázdné ruce.
+func _break_held() -> void:
+	var item := held
+	held = null
+	var at := item.global_position
+	item.break_apart()
+	if tune_break_noise > 0.0:
+		Events.noise_emitted.emit(at, tune_break_noise)
+	Events.item_broken.emit(item)
+
+
+## Greybox švih: nápřah do strany, švih přes celý oblouk do zásahu, pak návrat do konce cyklu.
+func _update_swing_pose() -> void:
+	var half := tune_swing_arc * 0.5
+	var windup := minf(tune_windup, float(_profile["hit_time"]))
+	var hit_time := float(_profile["hit_time"])
+	var cycle := maxf(float(_profile["cycle"]), hit_time + 0.001)
+	var angle := 0.0
+	var push := 0.0
+	if _t < windup:
+		var k := _t / maxf(windup, 0.001)
+		angle = half * k
+		push = -0.1 * k
+	elif _t < hit_time:
+		var k := (_t - windup) / maxf(hit_time - windup, 0.001)
+		angle = lerpf(half, -half, k)
+		push = lerpf(-0.1, SHOVE_PUSH, k)
+	else:
+		var k := clampf((_t - hit_time) / (cycle - hit_time), 0.0, 1.0)
+		angle = lerpf(-half, 0.0, k)
+		push = lerpf(SHOVE_PUSH, 0.0, k)
+	if held == null:
+		# Odstrčení: pěst jde rovně dopředu, bez oblouku.
+		_pivot.rotation.y = 0.0
+		_hand.position = Vector3(HAND_POSITION.x * 0.5, 0.0, HAND_POSITION.z - push)
+	else:
+		_pivot.rotation.y = angle
+
+
+func _cancel_action() -> void:
+	if _action == Action.SWING:
+		_end_swing()
+	_action = Action.NONE
+	_t = 0.0
+	_pickup_target = null
+	_buffered = false
+
+
+func _clear_presses() -> void:
+	_attack_pressed = false
+	_interact_pressed = false
+	_drop_pressed = false
+
+
+# --- Sebrání, výměna, upuštění ------------------------------------------------
+
+## Nejbližší ležící předmět do `tune_pickup_radius`, přednost má směr natočení (pravidlo 5).
+func _find_candidate() -> PickupItem:
+	var items: Array[PickupItem] = []
+	var positions: Array[Vector3] = []
+	for node in get_tree().get_nodes_in_group("item"):
+		var item := node as PickupItem
+		if item == null or not item.is_available():
+			continue
+		items.append(item)
+		positions.append(item.global_position)
+	var idx := Logic.choose_pickup(_player.global_position, _player.facing_yaw, positions, tune_pickup_radius)
+	return items[idx] if idx >= 0 else null
+
+
+func _set_candidate(item: PickupItem) -> void:
+	if item == _candidate:
+		return
+	if is_instance_valid(_candidate):
+		_candidate.set_prompt(self, false)
+	_candidate = item
+	if _candidate != null:
+		_candidate.set_prompt(self, true)
+
+
+func _start_pickup() -> void:
+	var item := _find_candidate()
+	if item == null:
+		return
+	_pickup_target = item
+	_action = Action.PICKUP
+	_t = 0.0
+	if tune_pickup_time <= 0.0:
+		_finish_pickup(params())
+
+
+## Dokončí sebrání; když hráč už něco drží, položí to k nohám (výměna, pravidlo 6).
+func _finish_pickup(p: Dictionary) -> void:
+	var item := _pickup_target
+	_action = Action.NONE
+	_t = 0.0
+	_pickup_target = null
+	if item == null or not item.is_available():
+		return
+	if held != null:
+		drop(p)
+	held = item
+	item.attach_to(_hand, _player)
+	Events.item_picked.emit(_player, item)
+
+
+## Položí držený předmět k nohám (G, pravidlo 7) s hlukem podle hmotnosti a materiálu.
+func drop(p: Dictionary = {}) -> void:
+	if held == null:
+		return
+	if p.is_empty():
+		p = params()
+	var item := held
+	var noise := float(current_stats(p)["drop_noise"])
+	held = null
+	var forward := Vector3(-sin(_player.facing_yaw), 0.0, -cos(_player.facing_yaw))
+	var at := _player.global_position + forward * DROP_AHEAD
+	item.drop_at(at)
+	if noise > 0.0:
+		Events.noise_emitted.emit(at, noise)
+	Events.item_dropped.emit(_player, item)
+
+
+# --- Debug (F3) ----------------------------------------------------------------
+
+## Řádek pro F3: držený předmět a jeho vypočtené statistiky (pravidlo 33).
+func debug_text() -> String:
+	var p := params()
+	var st := current_stats(p)
+	var label := "holé ruce (odstrčení)"
+	var dur := "–"
+	if held != null:
+		label = held.data.display_name
+		var full := int(st["durability"])
+		dur = "%d/%d" % [held.durability_left(full), full]
+	var tired := ""
+	if _action == Action.SWING and bool(_profile.get("tired", false)):
+		tired = "  UNAVENÝ ÚDER"
+	return "%s: dmg %.1f  dosah %.2f m  cyklus %.2f s  stamina %.1f  hluk %.1f m  výdrž %s%s" % [
+		label, st["damage"], st["reach"], st["cycle"], st["stamina"], st["hit_noise"], dur, tired]

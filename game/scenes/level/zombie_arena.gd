@@ -10,6 +10,8 @@ const WALL_HEIGHT: float = 3.0
 const HALF: float = 15.0
 const T: float = 0.4
 
+const PickupItemScene := preload("res://scenes/items/pickup_item.tscn")
+
 ## [střed X, střed Z, šířka X, hloubka Z, výška]
 const WALLS: Array = [
 	# Obvod.
@@ -48,6 +50,15 @@ const POIS: Array = [
 	[-10.0, -10.0, "open"], [0.0, -12.0, "open"], [10.0, -10.0, "open"],  # sever za příčkou
 ]
 
+## Předměty na zemi (0.0.3d Obrana, sekce 5): [X, Z, id záznamu v game/data/items].
+## „Nejlepší věci daleko“: u startu hráče haraburdí, nůž a pánev v místnosti, páčidlo a kladivo
+## za příčkou. Stejná místa jsou v plánu docs/levels/zombie_arena.json (`loot`).
+const ITEMS: Array = [
+	[5.0, 12.0, "chair"], [12.0, 11.0, "bucket"], [6.0, 6.0, "bottle"], [12.0, 3.0, "lath"],
+	[-11.0, 7.0, "pan"], [-7.0, 4.0, "knife"],
+	[12.0, -7.0, "crowbar"], [-2.0, -11.5, "hammer"],
+]
+
 var _region: NavigationRegion3D
 var _built: bool = false
 
@@ -78,6 +89,7 @@ func build() -> void:
 	NavigationServer3D.bake_from_source_geometry_data(nav, source)
 	_region.navigation_mesh = nav
 	_add_pois()
+	_add_items()
 
 
 ## Uzly bodů zájmu ve skupině `wander_poi` s metadatem `poi_type` (zombie je najde přes skupinu).
@@ -90,6 +102,16 @@ func _add_pois() -> void:
 		marker.set_meta("poi_type", String(poi[2]))
 		marker.add_to_group("wander_poi")
 		add_child(marker)
+
+
+## Předměty ve skupině `item` (přidá je `pickup_item.gd` v `_ready`). Mimo navmesh, nepřekážejí.
+func _add_items() -> void:
+	for it: Array in ITEMS:
+		var item := PickupItemScene.instantiate()
+		item.name = "Item_%s" % it[2]
+		item.set("data", load("res://data/items/%s.tres" % it[2]))
+		item.position = Vector3(it[0], 0.0, it[1])
+		add_child(item)
 
 
 func _add_box(node_name: String, pos: Vector3, size: Vector3, color: Color, layers: int,

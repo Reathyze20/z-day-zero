@@ -66,6 +66,7 @@ func _process(_delta: float) -> void:
 	_label.text = "%s\nzasek %d  sekt %d/9  stání max %.1f s (%.0f %%)\ntempo %.2f-%.2f" % [
 		head, st["stuck"], st["sectors"], st["longest_stand"], float(st["stand_fraction"]) * 100.0,
 		st["speed_min"], st["speed_max"]]
+	_label.text = "%s\n%s" % [_health_line(), _label.text]
 
 	_update_cone(color)
 	_update_last_known(color)
@@ -213,3 +214,18 @@ func _update_wander() -> void:
 			var fresh := 1.0 - clampf(float(poi["age"]) / _zombie.tune_memory_decay, 0.0, 1.0)
 			var v := lerpf(0.95, 0.15, fresh)
 			material.albedo_color = Color(v, v, v, 0.9)
+
+
+## Obrana (0.0.3d, pravidlo 33): pruh zdraví a odpočet zapotácení / odolnosti.
+func _health_line() -> String:
+	if _zombie.dead:
+		return "MRTVÁ"
+	const BAR: int = 10
+	var full := maxf(_zombie.tune_health, 1.0)
+	var filled := clampi(roundi(_zombie.health / full * BAR), 0, BAR)
+	var line := "[%s%s] %d HP" % ["#".repeat(filled), "-".repeat(BAR - filled), roundi(_zombie.health)]
+	if _zombie.is_staggered():
+		line += "  zapotácená %.1f s" % _zombie.stagger_time_left()
+	elif _zombie.immunity_time_left() > 0.0:
+		line += "  odolná %.1f s" % _zombie.immunity_time_left()
+	return line

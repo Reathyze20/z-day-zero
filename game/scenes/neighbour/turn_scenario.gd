@@ -4,6 +4,8 @@ extends Node
 ## CAUGHT / ESCAPED / UNNOTICED; hra ho sama nerestartuje. Měří vzdálenosti hráče od souseda
 ## při kousnutí, na začátku ztuhnutí a při proměně, „viděl kousnutí“, „sledoval proměnu“,
 ## „utíkal předem“ a čas od proměny do výsledku. Souhrn ukazuje F3.
+## Obrana (0.0.3d, pravidla 27–29): výsledek KILLED, F4 vrací předměty (skupina `item`),
+## měří boj (údery, zásahy, předměty, rozbití, největší hluk zásahu, úder a útěk).
 
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieBrain := preload("res://scripts/zombie/zombie_brain.gd")
@@ -27,6 +29,7 @@ var outcome: Brain.Outcome = Brain.Outcome.RUNNING
 var _neighbour: NeighbourScript
 var _turned: bool = false
 var _caught: bool = false
+var _killed: bool = false
 var _was_chase: bool = false
 var _since_turn: float = 0.0
 var _enabled: bool = false
@@ -40,6 +43,9 @@ func _ready() -> void:
 	Events.neighbour_state_changed.connect(_on_state_changed)
 	Events.neighbour_turned.connect(_on_turned)
 	Events.player_grabbed.connect(_on_player_grabbed)
+	Events.zombie_killed.connect(_on_zombie_killed)
+	Events.melee_swing.connect(_on_melee_swing)
+	Events.item_broken.connect(_on_item_broken)
 	_begin_attempt()
 	if OS.is_debug_build():
 		_build_ui()
@@ -65,7 +71,7 @@ func _physics_process(delta: float) -> void:
 		_was_chase = true
 	var back_to_wander := _was_chase and zombie_state == ZombieBrain.State.WANDER
 	var result := Brain.evaluate_attempt(_caught, _was_chase, back_to_wander, _since_turn,
-		_neighbour.tune_unnoticed_timeout)
+		_neighbour.tune_unnoticed_timeout, _killed)
 	if result != Brain.Outcome.RUNNING:
 		_finish(result)
 
@@ -82,6 +88,10 @@ func restart() -> void:
 	else:
 		print("[pokus %d] přerušen resetem, nepočítá se" % attempt_index)
 	for node in get_tree().get_nodes_in_group("neighbour"):
+		if node.has_method("reset"):
+			node.call("reset")
+	# Předměty zpět na místa s plnou výdrží (pravidlo 27), i ty v rukou a rozbité.
+	for node in get_tree().get_nodes_in_group("item"):
 		if node.has_method("reset"):
 			node.call("reset")
 	var offset := 0.0
@@ -106,8 +116,17 @@ func summary_text() -> String:
 		lines.append("  proměna %s m%s, od proměny %s s" % [_num(current["dist_turn"]),
 			", sledoval" if current["watched_turn"] else "", _num(_since_turn)])
 	var s := Brain.summarize(attempts)
-	lines.append("Souhrn %d: CAUGHT %d / ESCAPED %d / UNNOTICED %d" % [s["total"], s["caught"],
-		s["escaped"], s["unnoticed"]])
+	var used: Array = current.get("items", [])
+	lines.append("  boj: %s, údery %d, zásahy %d, předměty %s, rozbito %d, max hluk %s m" % [
+		"ano" if current.get("fought", false) else "ne", current.get("swings", 0), current.get("hits", 0),
+		", ".join(PackedStringArray(used)) if not used.is_empty() else "-",
+		current.get("broken", 0), _num(current.get("max_hit_noise", 0.0))])
+	lines.append("Souhrn %d: CAUGHT %d / ESCAPED %d / KILLED %d / UNNOTICED %d" % [s["total"], s["caught"],
+		s["escaped"], s["killed"], s["unnoticed"]])
+	lines.append("bojoval %d (zabil %d, chycen %d), vyhnul se %d, úder a útěk %d, předmětů %d" % [
+		s["fought"], s["fought_killed"], s["fought_caught"], s["avoided"], s["hit_and_run"], s["items_used"]])
+	lines.append("údery %d, zásahy %d, rozbito %d, max hluk zásahu %s m" % [s["swings"], s["hits"],
+		s["broken"], _num(s["max_hit_noise"])])
 	lines.append("viděl kousnutí %d, sledoval proměnu %d, utíkal předem %d" % [s["saw_bite"],
 		s["watched_turn"], s["fled_early"]])
 	return "\n".join(lines)
@@ -116,10 +135,11 @@ func summary_text() -> String:
 # --- Měření ----------------------------------------------------------------------
 
 func _begin_attempt() -> void:
-	current = {}
+	current = {"fought": false, "swings": 0, "hits": 0, "items": [], "broken": 0, "max_hit_noise": 0.0}
 	outcome = Brain.Outcome.RUNNING
 	_turned = false
 	_caught = false
+	_killed = false
 	_was_chase = false
 	_since_turn = 0.0
 
@@ -165,6 +185,34 @@ func _on_player_grabbed(_player: Node3D, zombie: Node3D) -> void:
 		_caught = true
 
 
+func _on_zombie_killed(zombie: Node3D, _attacker: Node3D) -> void:
+	if _turned and _neighbour != null and zombie == _neighbour.zombie:
+		_killed = true
+
+
+## Měření boje (pravidlo 29). „Bojoval“ = aspoň jeden zásah zombie, která o hráči věděla.
+func _on_melee_swing(_player: Node3D, item: Node3D, target: Node3D, aware: bool, noise: float) -> void:
+	if outcome != Brain.Outcome.RUNNING:
+		return
+	current["swings"] = int(current["swings"]) + 1
+	if item != null:
+		var data := item.get("data") as ItemData
+		var items: Array = current["items"]
+		if data != null and not items.has(String(data.id)):
+			items.append(String(data.id))
+	if target == null:
+		return
+	current["hits"] = int(current["hits"]) + 1
+	current["max_hit_noise"] = maxf(float(current["max_hit_noise"]), noise)
+	if aware:
+		current["fought"] = true
+
+
+func _on_item_broken(_item: Node3D) -> void:
+	if outcome == Brain.Outcome.RUNNING:
+		current["broken"] = int(current["broken"]) + 1
+
+
 func _finish(result: Brain.Outcome) -> void:
 	outcome = result
 	current["outcome"] = result
@@ -176,6 +224,9 @@ func _finish(result: Brain.Outcome) -> void:
 		_num(current.get("dist_bite", INF)), current.get("saw_bite", false),
 		_num(current.get("dist_collapse", INF)), current.get("fled_early", false),
 		_num(current.get("dist_turn", INF)), current.get("watched_turn", false)])
+	print("[pokus %d] boj %s, údery %d, zásahy %d, předměty %s, rozbito %d, max hluk zásahu %s m" % [
+		attempt_index, current["fought"], current["swings"], current["hits"], current["items"],
+		current["broken"], _num(current["max_hit_noise"])])
 
 
 # --- F3 --------------------------------------------------------------------------

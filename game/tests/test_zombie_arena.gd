@@ -39,3 +39,35 @@ func test_arena_build_creates_poi_markers() -> void:
 		assert_true(m.is_in_group("wander_poi"), "skupina wander_poi")
 		assert_true(m.has_meta("poi_type"), "metadata poi_type")
 	arena.free()
+
+
+## Obrana (0.0.3d, sekce 5): 8 předmětů na pevných místech, ≥ 0,6 m od zdí, v aréně.
+func test_arena_items_match_spec_and_clear_walls() -> void:
+	var expected := {
+		"chair": Vector2(5, 12), "bucket": Vector2(12, 11), "bottle": Vector2(6, 6), "lath": Vector2(12, 3),
+		"pan": Vector2(-11, 7), "knife": Vector2(-7, 4), "crowbar": Vector2(12, -7), "hammer": Vector2(-2, -11.5),
+	}
+	var items: Array = ArenaScript.ITEMS
+	assert_eq(items.size(), 8)
+	var clearance := 0.6
+	for it: Array in items:
+		var pos := Vector2(it[0], it[1])
+		var id: String = it[2]
+		assert_true(expected.has(id), "neznámý předmět %s" % id)
+		assert_vec_almost_eq(Vector3(pos.x, 0, pos.y), Vector3(expected[id].x, 0, expected[id].y), 0.001, id)
+		assert_true(ResourceLoader.exists("res://data/items/%s.tres" % id), "záznam %s" % id)
+		assert_true(absf(pos.x) <= ArenaScript.HALF - clearance and absf(pos.y) <= ArenaScript.HALF - clearance,
+			"%s v aréně" % id)
+		for w: Array in ArenaScript.WALLS:
+			var inside: bool = absf(pos.x - w[0]) < w[2] * 0.5 + clearance and absf(pos.y - w[1]) < w[3] * 0.5 + clearance
+			assert_true(not inside, "%s je moc blízko zdi %s" % [id, w])
+
+
+func test_arena_build_creates_items_in_group() -> void:
+	var arena: Node3D = ArenaScript.new()
+	arena.call("build")
+	var nodes := arena.find_children("Item*", "Node3D", false, false)
+	assert_eq(nodes.size(), ArenaScript.ITEMS.size())
+	for n in nodes:
+		assert_true(n.get("data") != null, "%s má data" % n.name)
+	arena.free()

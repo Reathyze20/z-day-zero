@@ -1,6 +1,7 @@
 extends Node
 ## Ladicí overlay, přepíná se F3 (akce `debug_overlay`): prstenec hluku při
 ## každém kroku a pruh staminy. Ve vydané hře je vypnutý.
+## Obrana (0.0.3d): řádek s drženým předmětem a jeho statistikami.
 
 const Stamina := preload("res://scripts/player/stamina.gd")
 
@@ -32,6 +33,9 @@ func _process(_delta: float) -> void:
 	_bar.value = player.stamina_state["value"]
 	var flag := " (vyčerpaný)" if player.stamina_state["exhausted"] else ""
 	_label.text = "%s%s  chycení: %d" % [Stamina.Mode.keys()[player.current_mode], flag, player.grab_count]
+	# Obrana (0.0.3d, pravidlo 33): držený předmět a jeho vypočtené statistiky.
+	if player.melee != null:
+		_label.text += "\n" + String(player.melee.call("debug_text"))
 
 
 func _set_enabled(value: bool) -> void:
@@ -43,7 +47,7 @@ func _build_ui() -> void:
 	_layer = CanvasLayer.new()
 	add_child(_layer)
 	var box := VBoxContainer.new()
-	box.position = Vector2(16, 820)
+	box.position = Vector2(16, 800)
 	box.custom_minimum_size = Vector2(240, 0)
 	_layer.add_child(box)
 	_label = Label.new()

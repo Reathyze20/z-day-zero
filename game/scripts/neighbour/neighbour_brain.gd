@@ -5,7 +5,8 @@ extends RefCounted
 
 enum State { HEALTHY, BITTEN, CONVULSING, COLLAPSED, TURNED }
 ## Výsledek pokusu; RUNNING = pokus ještě běží.
-enum Outcome { RUNNING, CAUGHT, ESCAPED, UNNOTICED }
+## KILLED (0.0.3d Obrana) = hráč zombii zabil; přidáno na konec, ať se nemění čísla starších.
+enum Outcome { RUNNING, CAUGHT, ESCAPED, UNNOTICED, KILLED }
 ## Reakce zombie po vstání z proměny (pravidlo 9).
 enum RiseReaction { CHASE, INVESTIGATE, WANDER }
 
@@ -136,9 +137,11 @@ static func rise_reaction(player_dist: float, wall_between: bool, aware_radius: 
 ## aspoň jednou v CHASE, `now_wander_after_chase` = po CHASE je zpátky ve WANDER.
 ## Přednost: CAUGHT, pak ESCAPED (jen po CHASE), pak UNNOTICED (timeout bez CHASE).
 static func evaluate_attempt(caught: bool, was_chase: bool, now_wander_after_chase: bool,
-		time_since_turn: float, timeout: float) -> Outcome:
+		time_since_turn: float, timeout: float, killed: bool = false) -> Outcome:
 	if caught:
 		return Outcome.CAUGHT
+	if killed:
+		return Outcome.KILLED
 	if was_chase:
 		return Outcome.ESCAPED if now_wander_after_chase else Outcome.RUNNING
 	if time_since_turn >= timeout:
@@ -159,19 +162,45 @@ static func fled_early(dist_at_bite: float, dist_at_collapse: float, threshold: 
 
 ## Souhrn dokončených pokusů pro F3. Pokus je Dictionary s klíči `outcome` (Outcome),
 ## `saw_bite`, `watched_turn`, `fled_early` (bool). Chybějící klíč = false.
+## Obrana (0.0.3d, pravidlo 29): navíc `fought` (bool), `swings`, `hits`, `broken` (int),
+## `items` (Array id použitých předmětů), `max_hit_noise` (float).
 static func summarize(attempts: Array) -> Dictionary:
-	var s := {"total": 0, "caught": 0, "escaped": 0, "unnoticed": 0,
-		"saw_bite": 0, "watched_turn": 0, "fled_early": 0}
+	var s := {"total": 0, "caught": 0, "escaped": 0, "unnoticed": 0, "killed": 0,
+		"saw_bite": 0, "watched_turn": 0, "fled_early": 0,
+		"fought": 0, "avoided": 0, "swings": 0, "hits": 0, "broken": 0, "max_hit_noise": 0.0,
+		"hit_and_run": 0, "fought_killed": 0, "fought_caught": 0, "items_used": 0}
+	var items := {}
 	for a: Dictionary in attempts:
 		s["total"] += 1
-		match int(a.get("outcome", Outcome.RUNNING)):
+		var outcome := int(a.get("outcome", Outcome.RUNNING))
+		var fought: bool = a.get("fought", false)
+		match outcome:
 			Outcome.CAUGHT:
 				s["caught"] += 1
 			Outcome.ESCAPED:
 				s["escaped"] += 1
 			Outcome.UNNOTICED:
 				s["unnoticed"] += 1
+			Outcome.KILLED:
+				s["killed"] += 1
 		for flag: String in ["saw_bite", "watched_turn", "fled_early"]:
 			if a.get(flag, false):
 				s[flag] += 1
+		s["swings"] += int(a.get("swings", 0))
+		s["hits"] += int(a.get("hits", 0))
+		s["broken"] += int(a.get("broken", 0))
+		s["max_hit_noise"] = maxf(s["max_hit_noise"], float(a.get("max_hit_noise", 0.0)))
+		for id: Variant in a.get("items", []):
+			items[id] = true
+		if fought:
+			s["fought"] += 1
+			if outcome == Outcome.KILLED:
+				s["fought_killed"] += 1
+			elif outcome == Outcome.CAUGHT:
+				s["fought_caught"] += 1
+		elif outcome == Outcome.ESCAPED or outcome == Outcome.UNNOTICED:
+			s["avoided"] += 1
+		if outcome == Outcome.ESCAPED and int(a.get("hits", 0)) > 0:
+			s["hit_and_run"] += 1
+	s["items_used"] = items.size()
 	return s

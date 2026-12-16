@@ -105,3 +105,22 @@ func test_unaware_states() -> void:
 	assert_true(not Melee.is_unaware_state(S.WANDER, true, false, false), "vstává")
 	assert_true(not Melee.is_unaware_state(S.WANDER, false, true, false), "omámená")
 	assert_true(not Melee.is_unaware_state(S.SEARCH, false, false, true), "zapotácená")
+
+
+## Pravidla 17, 20, 22: zásah ubere zdraví i během zapotácení; při 0 zombie umře.
+func test_resolve_hit_health_stagger_and_death() -> void:
+	var r := Melee.resolve_hit(100.0, 0.0, 0.0, 47.2, 0.9)
+	assert_almost_eq(r["health"], 52.8, 0.0001)
+	assert_true(r["staggered"] and not r["killed"])
+	assert_almost_eq(r["stagger_left"], 0.9)
+	r = Melee.resolve_hit(52.8, 0.5, 0.0, 47.2, 0.9)
+	assert_almost_eq(r["health"], 5.6, 0.0001, "během zapotácení ubírá")
+	assert_true(not r["staggered"], "ale neprodlouží")
+	assert_almost_eq(r["stagger_left"], 0.5)
+	r = Melee.resolve_hit(5.6, 0.0, 0.3, 47.2, 0.9)
+	assert_almost_eq(r["health"], 0.0)
+	assert_true(r["killed"], "zdraví 0 = smrt")
+	assert_true(not r["staggered"], "mrtvá se nepotácí")
+	r = Melee.resolve_hit(30.0, 0.0, 0.0, 0.0, 0.6)
+	assert_almost_eq(r["health"], 30.0, 0.0001, "odstrčení nezraňuje")
+	assert_true(r["staggered"] and not r["killed"])

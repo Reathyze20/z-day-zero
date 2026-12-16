@@ -98,6 +98,18 @@ static func tick_stagger(stagger_left: float, immunity_left: float, delta: float
 	return {"stagger_left": 0.0, "immunity_left": maxf(0.0, immunity_left - delta), "ended": false}
 
 
+## Zásah zombie (pravidla 17, 20, 22): ubere zdraví (i během zapotácení), zapotácí podle
+## `apply_stagger`; při zdraví 0 je zombie mrtvá a už se nepotácí.
+## Vrací {health, stagger_left, staggered, killed}.
+static func resolve_hit(health: float, stagger_left: float, immunity_left: float, damage: float,
+		stagger: float) -> Dictionary:
+	var left := maxf(0.0, health - damage)
+	if left <= 0.0:
+		return {"health": 0.0, "stagger_left": 0.0, "staggered": false, "killed": true}
+	var s := apply_stagger(stagger_left, immunity_left, stagger)
+	return {"health": left, "stagger_left": s["stagger_left"], "staggered": s["staggered"], "killed": false}
+
+
 ## Výdrž po jednom zásahu (pravidlo 25).
 static func wear(left: int) -> int:
 	return maxi(0, left - 1)

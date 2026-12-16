@@ -12,9 +12,18 @@
     {"id": "p_mistnost", "name": "otvor do místnosti", "from": [-6, 6], "to": [-4, 6], "width": 2}
   ],
   "buildings": [
-    {"id": "b_mistnost", "name": "Místnost", "rect": [-13, 2, 8, 7], "access": "open", "loot": 0}
+    {"id": "b_mistnost", "name": "Místnost", "rect": [-13, 2, 8, 7], "access": "open", "loot": 2}
   ],
-  "loot": [],
+  "loot": [
+    {"id": "i_chair", "at": [5, 12], "kind": "židle"},
+    {"id": "i_bucket", "at": [12, 11], "kind": "kbelík"},
+    {"id": "i_bottle", "at": [6, 6], "kind": "láhev"},
+    {"id": "i_lath", "at": [12, 3], "kind": "lať"},
+    {"id": "i_pan", "at": [-11, 7], "kind": "pánev"},
+    {"id": "i_knife", "at": [-7, 4], "kind": "nůž"},
+    {"id": "i_crowbar", "at": [12, -7], "kind": "páčidlo"},
+    {"id": "i_hammer", "at": [-2, -11.5], "kind": "kladivo"}
+  ],
   "player_start": {"at": [8, 12]},
   "first_turn": [
     {"id": "t_soused", "at": [-9, -9], "note": "soused: kousnutí → proměna do ~15 s (0.0.3c)"}

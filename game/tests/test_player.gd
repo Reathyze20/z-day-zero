@@ -55,3 +55,11 @@ func test_grab_step_counts_down_and_stops_at_zero() -> void:
 	assert_almost_eq(PlayerScript.grab_step(2.0, 0.5), 1.5)
 	assert_almost_eq(PlayerScript.grab_step(0.3, 0.5), 0.0)
 	assert_almost_eq(PlayerScript.grab_step(0.0, 0.5), 0.0)
+
+
+## Obrana (0.0.3d): při sebrání jde hráč nejvýš plížením, při úderu × `tune_swing_move_slow`.
+func test_melee_speed_limits() -> void:
+	assert_almost_eq(PlayerScript.melee_speed(6.5, 1.6, false, false, 0.5), 6.5, 0.0001, "bez boje beze změny")
+	assert_almost_eq(PlayerScript.melee_speed(6.5, 1.6, true, false, 0.5), 1.6, 0.0001, "sebrání = plížení")
+	assert_almost_eq(PlayerScript.melee_speed(1.0, 1.6, true, false, 0.5), 1.0, 0.0001, "pomalejší zůstane")
+	assert_almost_eq(PlayerScript.melee_speed(3.5, 1.6, false, true, 0.5), 1.75, 0.0001, "úder zpomalí")

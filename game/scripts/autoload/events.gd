@@ -29,3 +29,31 @@ signal neighbour_turned(neighbour: Node3D, zombie: Node3D)
 ## Pokus scénáře proměny skončil (NeighbourBrain.Outcome: chycen / utekl / nezpozorován).
 @warning_ignore("unused_signal")
 signal attempt_finished(index: int, outcome: int)
+
+# --- Obrana (0.0.3d, docs/design/obrana.md) ---
+
+## Hráč zasáhl zombii úderem nebo odstrčením (`damage` už s bonusem zezadu a únavou,
+## `stagger` = nově zapotácení v s, 0 = nezapotácela).
+@warning_ignore("unused_signal")
+signal zombie_hit(zombie: Node3D, attacker: Node3D, damage: float, stagger: float)
+
+## Zombie umřela (zdraví 0). Tělo leží do resetu F4.
+@warning_ignore("unused_signal")
+signal zombie_killed(zombie: Node3D, attacker: Node3D)
+
+## Hráč sebral předmět do ruky.
+@warning_ignore("unused_signal")
+signal item_picked(player: Node3D, item: Node3D)
+
+## Hráč položil předmět k nohám (G nebo výměna E).
+@warning_ignore("unused_signal")
+signal item_dropped(player: Node3D, item: Node3D)
+
+## Předmět se rozbil (výdrž 0) a zmizel z ruky.
+@warning_ignore("unused_signal")
+signal item_broken(item: Node3D)
+
+## Hráč dokončil úder (měření pokusu, pravidlo 29): `target` = zasažená zombie nebo null,
+## `aware` = zombie o hráči věděla, `noise` = poloměr hluku zásahu (0 = naprázdno).
+@warning_ignore("unused_signal")
+signal melee_swing(player: Node3D, item: Node3D, target: Node3D, aware: bool, noise: float)

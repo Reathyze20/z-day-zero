@@ -26,6 +26,8 @@ var grab_time_left: float = 0.0
 var grab_count: int = 0
 
 @onready var _visual: Node3D = $Visual
+## Boj zblízka (0.0.3d): dítě `Melee`, když ho scéna má (bez něj hráč jen chodí).
+@onready var melee: Node = get_node_or_null("Melee")
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _step_timer: float = 0.0
@@ -52,7 +54,7 @@ func _physics_process(delta: float) -> void:
 	stamina_state = Stamina.step(stamina_state, requested, delta)
 
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
-	horizontal = horizontal.move_toward(direction * speed_for(current_mode), tune_acceleration * delta)
+	horizontal = horizontal.move_toward(direction * _move_speed(), tune_acceleration * delta)
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 
@@ -104,6 +106,22 @@ func reset_to(pos: Vector3) -> void:
 	stamina_state = Stamina.initial()
 	grab_time_left = 0.0
 	_step_timer = 0.0
+	if melee != null:
+		melee.call("reset")
+
+
+## Kořen vzhledu (otáčí se k myši). Melee na něj věší ruku s předmětem. Bez `@onready`,
+## protože děti (Melee) ho chtějí už ve svém `_ready`, dřív než hráč.
+func visual_root() -> Node3D:
+	return $Visual as Node3D
+
+
+func _move_speed() -> float:
+	var speed := speed_for(current_mode)
+	if melee == null:
+		return speed
+	return melee_speed(speed, tune_sneak_speed, melee.call("is_picking_up"), melee.call("is_swinging"),
+		melee.get("tune_swing_move_slow"))
 
 
 func speed_for(mode: Stamina.Mode) -> float:
@@ -156,3 +174,13 @@ static func yaw_towards(from: Vector3, to: Vector3) -> float:
 ## Zbývající doba chycení po `delta` sekundách (neklesne pod 0). Statická kvůli testům.
 static func grab_step(time_left: float, delta: float) -> float:
 	return maxf(time_left - delta, 0.0)
+
+
+## Rychlost během boje (0.0.3d, pravidla 5 a 11 obrany): při sebrání nejvýš plížení,
+## během cyklu úderu × `swing_slow`. Statická kvůli testům.
+static func melee_speed(base: float, sneak_speed: float, picking_up: bool, swinging: bool, swing_slow: float) -> float:
+	if picking_up:
+		return minf(base, sneak_speed)
+	if swinging:
+		return base * swing_slow
+	return base

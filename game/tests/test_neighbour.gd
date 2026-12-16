@@ -152,7 +152,19 @@ func test_evaluate_attempt() -> void:
 		"ESCAPED jen po CHASE")
 	assert_eq(Brain.evaluate_attempt(false, false, false, 45.0, 45.0), Brain.Outcome.UNNOTICED)
 	assert_eq(Brain.evaluate_attempt(false, false, false, 44.9, 45.0), Brain.Outcome.RUNNING)
-	assert_eq(Brain.Outcome.size(), 4)
+	assert_eq(Brain.Outcome.size(), 5, "obrana (0.0.3d) přidala KILLED")
+
+
+## Obrana (0.0.3d, pravidlo 28): zabití zombie je výsledek; platí ten, který nastal první
+## (o pořadí rozhoduje volající: vyhodnotí každý snímek a první ne-RUNNING zamkne).
+func test_evaluate_attempt_killed() -> void:
+	assert_eq(Brain.evaluate_attempt(false, true, false, 10.0, 45.0, true), Brain.Outcome.KILLED)
+	assert_eq(Brain.evaluate_attempt(false, false, false, 50.0, 45.0, true), Brain.Outcome.KILLED,
+		"zabití před timeoutem nezpozorování")
+	assert_eq(Brain.evaluate_attempt(false, true, true, 10.0, 45.0, true), Brain.Outcome.KILLED,
+		"mrtvá zombie se nevrací do WANDER, zabití vyhrává")
+	assert_eq(Brain.evaluate_attempt(true, true, false, 10.0, 45.0, true), Brain.Outcome.CAUGHT,
+		"chycení ve stejném snímku má přednost")
 
 
 func test_watched() -> void:
@@ -192,3 +204,30 @@ func test_summarize_empty() -> void:
 	assert_eq(s["total"], 0)
 	assert_eq(s["caught"], 0)
 	assert_eq(s["saw_bite"], 0)
+
+
+## Obrana (0.0.3d, pravidlo 29): boj, údery, zásahy, předměty, rozbití, hluk, úder a útěk.
+func test_summarize_fight_measurements() -> void:
+	var attempts: Array = [
+		{"outcome": Brain.Outcome.KILLED, "fought": true, "swings": 5, "hits": 3,
+			"items": ["crowbar"], "broken": 0, "max_hit_noise": 10.7},
+		{"outcome": Brain.Outcome.ESCAPED, "fought": true, "swings": 2, "hits": 1,
+			"items": ["pan", "chair"], "broken": 1, "max_hit_noise": 15.6},
+		{"outcome": Brain.Outcome.ESCAPED, "fought": false, "swings": 0, "hits": 0, "items": [], "broken": 0,
+			"max_hit_noise": 0.0},
+		{"outcome": Brain.Outcome.CAUGHT, "fought": true, "swings": 1, "hits": 0, "items": ["pan"],
+			"broken": 0, "max_hit_noise": 0.0},
+	]
+	var s := Brain.summarize(attempts)
+	assert_eq(s["killed"], 1)
+	assert_eq(s["escaped"], 2)
+	assert_eq(s["fought"], 3)
+	assert_eq(s["avoided"], 1, "uteklo nebo nezpozorováno bez boje")
+	assert_eq(s["swings"], 8)
+	assert_eq(s["hits"], 4)
+	assert_eq(s["broken"], 1)
+	assert_almost_eq(s["max_hit_noise"], 15.6)
+	assert_eq(s["hit_and_run"], 1, "ESCAPED po aspoň jednom zásahu")
+	assert_eq(s["fought_killed"], 1)
+	assert_eq(s["fought_caught"], 1)
+	assert_eq(s["items_used"], 3, "různé předměty: páčidlo, pánev, židle")
