@@ -910,3 +910,10 @@ Staví se část B ze sekce 11 (pravidla 40–62, 68–73, čísla 11.4 a 11.5, 
 ### 13.5 Jak poznáme, že je to zábavné
 
 Platí kritéria 11.7. Navíc: Tomáš na hřišti aspoň jednou porazí jednu zombii tak, že ji srazí nebo podrazí a dorazí, a aspoň jednou ho při pokusu o totéž chytí druhá zombie.
+
+### 13.6 Čísla po stavbě (přepisují tabulky 11.4 a 11.5)
+
+- `Melee.tune_damage_scale` 0,3 → **0,18** (páčidlo do trupu vědomé zombie 28,3 = 4 zásahy, hlava se stropem 48 = 3). `tune_strong_hit_damage` 40 → **24**, `HitFeel.tune_weak_hit_damage` 5 → **3** ve stejném poměru (pravidlo 101).
+- `Zombie.tune_down_time` 2,5 → **3,0**, `tune_get_up_time` 0,6 → **1,0** (pravidlo 103: se starými hodnotami bot O1z zabil 0/20, s novými 11/20).
+- Vynechány kostní reakce (11.8 bod 2) a třísky (bod 3), tedy bez `tune_react_tilt_max`, `tune_react_tilt_per_impulse` a `tune_react_head_tilt`.
+- Bot 20 opakování: O1 0/20 zabití, O1z 11/20 (55 %), V1z chycen 20/20, H1, S8 a P6 beze změny. Detail `docs/playtests/runs/bots/2026-12-16_kolo2b/vysledky.md`, záznamy v logu 2026-12-16 `[programátor] Kolo 2B`.
