@@ -36,3 +36,19 @@ func test_attack_is_left_mouse_and_drop_is_g() -> void:
 	g.physical_keycode = KEY_G
 	g.pressed = true
 	assert_true(InputMap.event_is_action(g, "drop"), "G = drop")
+
+
+## Rychlý reset do boje (0.0.3d): Shift+F4. Holé F4 ho nespustí, Shift+F4 je zároveň i F4
+## (neprázdná shoda modifikátorů), proto ho scéna testuje jako první.
+func test_quick_restart_is_shift_f4() -> void:
+	InputActionsScript.register()
+	var f4 := InputEventKey.new()
+	f4.physical_keycode = KEY_F4
+	f4.pressed = true
+	assert_true(InputMap.event_is_action(f4, "scenario_restart"), "F4 = reset")
+	assert_true(not InputMap.event_is_action(f4, "scenario_quick_restart"), "holé F4 není rychlý reset")
+	var shift_f4 := InputEventKey.new()
+	shift_f4.physical_keycode = KEY_F4
+	shift_f4.shift_pressed = true
+	shift_f4.pressed = true
+	assert_true(InputMap.event_is_action(shift_f4, "scenario_quick_restart"), "Shift+F4 = rychlý reset")

@@ -56,6 +56,8 @@ const FLASH_TURN := Color(1.0, 1.0, 1.0)
 @export_range(0.0, 20.0, 0.5) var tune_turn_aware_radius: float = 12.0
 @export_range(15.0, 120.0, 1.0) var tune_unnoticed_timeout: float = 45.0
 @export_range(8.0, 30.0, 0.5) var tune_watch_radius: float = 18.0
+## Rychlý reset do boje (Shift+F4): jak daleko od startu hráče stojí proměněná zombie (m).
+@export_range(3.0, 15.0, 0.5) var tune_quick_reset_distance: float = 7.0
 
 var state: Brain.State = Brain.State.HEALTHY
 ## Zbytek aktuální fáze proměny (s).
@@ -121,6 +123,29 @@ func reset() -> void:
 	if zombie != null:
 		zombie.deactivate()
 	_reset_self()
+
+
+## Rychlý reset do boje (Shift+F4, jen debug build): jako `reset`, ale soused je rovnou
+## proměněný. Kapsle zmizí, zombie stojí `tune_quick_reset_distance` m od `player_pos` směrem
+## k domu souseda, čelem k hráči, s plným zdravím, bez vstávání, a hned ho honí (CHASE se
+## sprintem jako po proměně blízko hráče). `neighbour_turned` se nevysílá: pokus nemá kousnutí
+## ani proměnu, kterou by šlo měřit. Hráči už musí stát na startu (volá se po `reset_to`).
+func quick_reset(player_pos: Vector3) -> void:
+	reset()
+	if zombie == null:
+		return
+	var at := Brain.quick_spawn_point(player_pos, _home, tune_quick_reset_distance)
+	var to := player_pos - at
+	# Ve stavu HEALTHY: `risen` z okamžitého vstání `_on_zombie_risen` ignoruje.
+	zombie.activate(at, atan2(-to.x, -to.z), 0.0)
+	var old := state
+	state = Brain.State.TURNED
+	since_turned = 0.0
+	_flash_left = 0.0
+	_visual.visible = false
+	_shape.set_deferred("disabled", true)
+	Events.neighbour_state_changed.emit(self, old, state)
+	zombie.start_chase(nearest_player())
 
 
 ## Nejbližší hráč ze skupiny `player` (co-op), nebo null.

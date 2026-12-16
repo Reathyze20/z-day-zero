@@ -6,6 +6,8 @@ extends Node
 ## „utíkal předem“ a čas od proměny do výsledku. Souhrn ukazuje F3.
 ## Obrana (0.0.3d, pravidla 27–29): výsledek KILLED, F4 vrací předměty (skupina `item`),
 ## měří boj (údery, zásahy, předměty, rozbití, největší hluk zásahu, úder a útěk).
+## Shift+F4 = rychlý reset do boje: vše jako F4, ale zombie je hned proměněná a honí hráče;
+## pokus má příznak `quick` (v [auto] řádku „(quick)“), kousnutí a proměnu neměří.
 
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieBrain := preload("res://scripts/zombie/zombie_brain.gd")
@@ -58,7 +60,10 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("scenario_restart"):
+	# Shift+F4 odpovídá i akci F4 (modifikátory navíc nevadí), proto se ptá jako první.
+	if event.is_action_pressed("scenario_quick_restart"):
+		restart(true)
+	elif event.is_action_pressed("scenario_restart"):
 		restart()
 	elif event.is_action_pressed("debug_overlay"):
 		_set_enabled(not _enabled)
@@ -85,14 +90,16 @@ func _process(_delta: float) -> void:
 
 
 ## Reset pokusu (F4): rozběhnutý pokus se nepočítá, soused zdravý, zombie spí, hráči na startu.
-func restart() -> void:
+## `quick` (Shift+F4): soused rovnou proměněný, zombie u startu hráče hned honí (`quick_reset`).
+func restart(quick: bool = false) -> void:
 	if outcome != Brain.Outcome.RUNNING:
 		attempt_index += 1
 	else:
 		print("[pokus %d] přerušen resetem, nepočítá se" % attempt_index)
-	for node in get_tree().get_nodes_in_group("neighbour"):
-		if node.has_method("reset"):
-			node.call("reset")
+	if not quick:
+		for node in get_tree().get_nodes_in_group("neighbour"):
+			if node.has_method("reset"):
+				node.call("reset")
 	# Předměty zpět na místa s plnou výdrží (pravidlo 27), i ty v rukou a rozbité.
 	for node in get_tree().get_nodes_in_group("item"):
 		if node.has_method("reset"):
@@ -104,12 +111,21 @@ func restart() -> void:
 			node.call("reset_to", player_start + Vector3(offset, 0.0, 0.0))
 			offset += 1.0
 	_begin_attempt()
+	if quick:
+		# Až po hráčích: zombie se staví k jejich startu a honí nejbližšího.
+		for node in get_tree().get_nodes_in_group("neighbour"):
+			if node.has_method("quick_reset"):
+				node.call("quick_reset", player_start)
+		current["quick"] = true
+		_turned = true
+		print("[pokus %d] rychlý reset do boje" % attempt_index)
 
 
 func summary_text() -> String:
 	var lines: PackedStringArray = []
 	var status: String = "běží" if outcome == Brain.Outcome.RUNNING else Brain.Outcome.keys()[outcome]
-	lines.append("Pokus %d: %s   (F4 = nový pokus)" % [attempt_index, status])
+	lines.append("Pokus %d%s: %s   (F4 = nový pokus, Shift+F4 = rovnou boj)" % [attempt_index,
+		" (quick)" if current.get("quick", false) else "", status])
 	if current.has("dist_bite"):
 		lines.append("  kousnutí %s m%s" % [_num(current["dist_bite"]), ", viděl" if current["saw_bite"] else ""])
 	if current.has("dist_collapse"):
@@ -126,8 +142,8 @@ func summary_text() -> String:
 		current.get("interrupted", 0),
 		", ".join(PackedStringArray(used)) if not used.is_empty() else "-",
 		current.get("broken", 0), _num(current.get("max_hit_noise", 0.0))])
-	lines.append("Souhrn %d: CAUGHT %d / ESCAPED %d / KILLED %d / UNNOTICED %d" % [s["total"], s["caught"],
-		s["escaped"], s["killed"], s["unnoticed"]])
+	lines.append("Souhrn %d (rychlý reset %d): CAUGHT %d / ESCAPED %d / KILLED %d / UNNOTICED %d" % [
+		s["total"], s["quick"], s["caught"], s["escaped"], s["killed"], s["unnoticed"]])
 	lines.append("bojoval %d (zabil %d, chycen %d), vyhnul se %d, úder a útěk %d, předmětů %d" % [
 		s["fought"], s["fought_killed"], s["fought_caught"], s["avoided"], s["hit_and_run"], s["items_used"]])
 	lines.append("údery %d, zásahy %d (%s), přerušeno %d, rozbito %d, max hluk zásahu %s m" % [s["swings"],

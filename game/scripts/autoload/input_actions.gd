@@ -24,6 +24,8 @@ const ACTIONS: Dictionary = {
 	"debug_overlay": [KEY_F3],
 	# Reset pokusu scénáře proměny (0.0.3c), funguje jen v debug buildu.
 	"scenario_restart": [KEY_F4],
+	# Rychlý reset do boje (0.0.3d): jako F4, ale zombie je hned proměněná a honí. Jen debug build.
+	"scenario_quick_restart": [KEY_F4 | KEY_MASK_SHIFT],
 	# Ladicí druhá zombie (0.0.3d, P2), funguje jen v debug buildu.
 	"debug_spawn_zombie": [KEY_F5],
 	"debug_capture": [KEY_F12],
@@ -45,12 +47,16 @@ static func register() -> void:
 				InputMap.action_add_event(action, ev)
 
 
-## Položka ACTIONS → událost: klávesa (fyzický kód), nebo tlačítko myši se značkou MOUSE.
+## Položka ACTIONS → událost: klávesa (fyzický kód, s modifikátorem `KEY_MASK_SHIFT` /
+## `KEY_MASK_CTRL` / `KEY_MASK_ALT`), nebo tlačítko myši se značkou MOUSE.
 static func event_for(code: int) -> InputEvent:
 	if code & MOUSE:
 		var mouse := InputEventMouseButton.new()
 		mouse.button_index = (code & ~MOUSE) as MouseButton
 		return mouse
 	var key := InputEventKey.new()
-	key.physical_keycode = code as Key
+	key.physical_keycode = (code & KEY_CODE_MASK) as Key
+	key.shift_pressed = (code & KEY_MASK_SHIFT) != 0
+	key.ctrl_pressed = (code & KEY_MASK_CTRL) != 0
+	key.alt_pressed = (code & KEY_MASK_ALT) != 0
 	return key

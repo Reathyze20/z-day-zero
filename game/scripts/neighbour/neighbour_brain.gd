@@ -164,8 +164,10 @@ static func fled_early(dist_at_bite: float, dist_at_collapse: float, threshold: 
 ## `saw_bite`, `watched_turn`, `fled_early` (bool). Chybějící klíč = false.
 ## Obrana (0.0.3d, pravidlo 29): navíc `fought` (bool), `swings`, `hits`, `interrupted`, `broken` (int),
 ## `items` (Array id použitých předmětů), `max_hit_noise` (float).
+## Rychlý reset (Shift+F4): `quick` (bool) = pokus začal rovnou proměněnou zombie, bez kousnutí
+## a fází proměny; `quick` v souhrnu je jejich počet (ve výsledcích a boji jsou započtené).
 static func summarize(attempts: Array) -> Dictionary:
-	var s := {"total": 0, "caught": 0, "escaped": 0, "unnoticed": 0, "killed": 0,
+	var s := {"total": 0, "quick": 0, "caught": 0, "escaped": 0, "unnoticed": 0, "killed": 0,
 		"saw_bite": 0, "watched_turn": 0, "fled_early": 0,
 		"fought": 0, "avoided": 0, "swings": 0, "hits": 0, "interrupted": 0, "broken": 0,
 		"max_hit_noise": 0.0,
@@ -173,6 +175,8 @@ static func summarize(attempts: Array) -> Dictionary:
 	var items := {}
 	for a: Dictionary in attempts:
 		s["total"] += 1
+		if a.get("quick", false):
+			s["quick"] += 1
 		var outcome := int(a.get("outcome", Outcome.RUNNING))
 		var fought: bool = a.get("fought", false)
 		match outcome:
@@ -217,14 +221,24 @@ static func hit_ratio_text(swings: int, hits: int) -> String:
 
 ## P2 0.0.3d: jednořádkový výsledek pokusu, který se zapíše do F2 poznámek (pravidlo 29).
 ## Úder a útěk = ESCAPED po aspoň jednom zásahu. „Přerušeno“ = zahájené údery, které chycení
-## zrušilo před zásahem (BUG-22); v `údery` jsou započtené.
+## zrušilo před zásahem (BUG-22); v `údery` jsou započtené. Pokus po rychlém resetu (Shift+F4)
+## má za číslem „(quick)“, ať se dá ze statistik proměny vyřadit.
 static func machine_line(index: int, record: Dictionary) -> String:
 	var result: Outcome = record.get("outcome", Outcome.RUNNING)
 	var items: Array = record.get("items", [])
 	var hits: int = record.get("hits", 0)
-	return "[auto] pokus %d: %s za %.1f s | bojoval %s, údery %d, zásahy %d (%s), přerušeno %d, předměty %s, rozbito %d, max hluk %.1f m, úder a útěk %s" % [
-		index, Outcome.keys()[result], float(record.get("time_to_outcome", 0.0)),
+	return "[auto] pokus %d%s: %s za %.1f s | bojoval %s, údery %d, zásahy %d (%s), přerušeno %d, předměty %s, rozbito %d, max hluk %.1f m, úder a útěk %s" % [
+		index, " (quick)" if record.get("quick", false) else "", Outcome.keys()[result],
+		float(record.get("time_to_outcome", 0.0)),
 		"ano" if record.get("fought", false) else "ne", int(record.get("swings", 0)), hits,
 		hit_ratio_text(int(record.get("swings", 0)), hits), int(record.get("interrupted", 0)),
 		"+".join(PackedStringArray(items)) if not items.is_empty() else "-", int(record.get("broken", 0)),
 		float(record.get("max_hit_noise", 0.0)), "ano" if result == Outcome.ESCAPED and hits > 0 else "ne"]
+
+
+## Rychlý reset do boje (Shift+F4): kde se objeví proměněná zombie. `distance` m od startu hráče
+## `from` vodorovně směrem k domu souseda `toward`, nejdál na jeho místě; výška z `from`.
+static func quick_spawn_point(from: Vector3, toward: Vector3, distance: float) -> Vector3:
+	var flat := Vector2(toward.x - from.x, toward.z - from.z)
+	var step := flat.limit_length(maxf(distance, 0.0))
+	return Vector3(from.x + step.x, from.y, from.z + step.y)

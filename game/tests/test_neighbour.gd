@@ -252,3 +252,42 @@ func test_hit_ratio_text() -> void:
 	assert_eq(Brain.hit_ratio_text(16, 2), "13 %", "playtest v0.0.2: 16 úderů, 2 zásahy")
 	assert_eq(Brain.hit_ratio_text(4, 4), "100 %")
 	assert_eq(Brain.hit_ratio_text(0, 0), "-", "bez úderů")
+
+
+## Rychlý reset do boje (Shift+F4): zombie stojí `distance` m od startu hráče směrem k domu
+## souseda, nejdál na jeho místě. Výška zůstává ze startu hráče.
+func test_quick_spawn_point_towards_home() -> void:
+	var start := Vector3(8.0, 0.1, 12.0)
+	var home := Vector3(-9.0, 0.0, -9.0)
+	var p := Brain.quick_spawn_point(start, home, 7.0)
+	assert_almost_eq(Vector2(p.x - start.x, p.z - start.z).length(), 7.0)
+	assert_almost_eq(p.y, 0.1)
+	assert_true(p.x < start.x and p.z < start.z, "směrem k domu souseda")
+	var near := Brain.quick_spawn_point(start, Vector3(10.0, 0.0, 12.0), 7.0)
+	assert_vec_almost_eq(near, Vector3(10.0, 0.1, 12.0), 0.0001, "dům blíž než distance = na jeho místě")
+
+
+## Pokus po rychlém resetu je v [auto] řádku označený a souhrn je spočítá zvlášť.
+func test_quick_attempt_is_flagged() -> void:
+	var record := {"outcome": Brain.Outcome.KILLED, "time_to_outcome": 4.0, "quick": true}
+	assert_true(Brain.machine_line(2, record).begins_with("[auto] pokus 2 (quick): KILLED za 4.0 s |"),
+		Brain.machine_line(2, record))
+	var s := Brain.summarize([record, {"outcome": Brain.Outcome.CAUGHT}])
+	assert_eq(s["quick"], 1)
+	assert_eq(s["total"], 2)
+
+
+## Rychlý reset v reálné aréně: zombie stojí na volné zemi (aspoň 0,6 m od zdí, sloupů a aut)
+## a mezi ní a startem hráče nic není, takže ho hned vidí a honí přímou čarou.
+func test_quick_spawn_in_arena_is_clear_of_walls() -> void:
+	var scene: Node = load("res://scenes/level/zombie_arena.tscn").instantiate()
+	var start: Vector3 = scene.get_node("TurnScenario").get("player_start")
+	var neighbour := scene.get_node("Neighbour") as Node3D
+	var p := Brain.quick_spawn_point(start, neighbour.position, neighbour.get("tune_quick_reset_distance"))
+	scene.free()
+	var arena := preload("res://scenes/level/zombie_arena.gd")
+	for i in 101:
+		var q := start.lerp(p, i / 100.0)
+		for w: Array in arena.WALLS:
+			var inside: bool = absf(q.x - w[0]) < w[2] * 0.5 + 0.6 and absf(q.z - w[1]) < w[3] * 0.5 + 0.6
+			assert_true(not inside, "zeď %s mezi startem a zombie (%s)" % [w, q])
