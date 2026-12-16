@@ -296,7 +296,7 @@ func _step_fight(step: Dictionary, _delta: float) -> bool:
 	var done_swings: int = _st.get("swings", 0)
 	if melee == null or z == null:
 		return true
-	if bool(melee.call("is_swinging")):
+	if bool(melee.call("is_swinging")) or bool(melee.call("is_ready_waiting")):
 		_release_moves()
 		return false
 	if max_swings >= 0 and done_swings >= max_swings:

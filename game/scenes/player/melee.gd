@@ -14,7 +14,8 @@ const Feel := preload("res://scripts/player/hit_feel_logic.gd")
 ## Měření pokusu (poměr zásahů pro F3).
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 
-enum Action { NONE, SWING, PICKUP }
+## READY = připravený úder čeká na zombii (sekce 12.3), cyklus ještě neběží.
+enum Action { NONE, READY, SWING, PICKUP }
 
 ## Fyzikální vrstva zdí (bit 2), stejná jako u zombie.
 const WALL_MASK: int = 2
@@ -79,6 +80,10 @@ const SHOVE_PUSH: float = 0.45
 @export_range(0.0, 0.06, 0.005) var tune_hitstop_base: float = 0.03
 @export_range(0.0, 0.0015, 0.0001) var tune_hitstop_per_joule: float = 0.0006
 @export_range(0.05, 0.2, 0.01) var tune_hitstop_max: float = 0.1
+## Sekce 12.3 (pravidla 82–84): připravený úder počká na zombii do dosahu + tolerance + tolik m,
+## nejdéle `tune_ready_max` s.
+@export_range(0.5, 2.5, 0.05) var tune_ready_range: float = 1.8
+@export_range(0.2, 0.6, 0.01) var tune_ready_max: float = 0.4
 
 
 ## Konstanty vzorců pro `WeaponStats` (klíče = jména `tune_*` bez prefixu).
@@ -113,7 +118,10 @@ var _action: Action = Action.NONE
 var _t: float = 0.0
 var _profile: Dictionary = {}
 var _hit_done: bool = false
-var _buffered: bool = false
+## Fáze úderu pro `Logic.swing_step` (čekání, cyklus, zapamatované kliknutí, pravidla 10 a 82–87).
+var _swing: Dictionary = Logic.swing_state()
+## Živá zombie v kuželu do dosahu + tolerance (stav výseče, pravidlo 89).
+var _in_reach: bool = false
 ## Směr úderu zamčený od začátku úderu do zásahu (kolo 2, pravidla 35–36).
 var _locked_yaw: float = 0.0
 ## Směr ke kurzoru v okamžiku kliknutí (a zapamatovaného kliknutí).
@@ -187,32 +195,97 @@ func _physics_process(delta: float) -> void:
 	if _player.is_frozen():
 		# Hit-stop (pravidlo 63): časovače úderu stojí, stisky počkají na konec zastavení.
 		return
-	match _action:
-		Action.SWING:
-			_t += delta
-			if not _hit_done and _t >= float(_profile["hit_time"]):
-				_resolve_hit(p)
-			_update_swing_pose()
-			if _attack_pressed and Logic.accepts_buffered_click(float(_profile["cycle"]) - _t):
-				_buffered = true
-				_buffered_yaw = _press_yaw
-			if _t >= float(_profile["cycle"]):
-				_end_swing()
-				if _buffered:
-					_start_swing(p, _buffered_yaw)
-		Action.PICKUP:
-			_t += delta
-			if _t >= tune_pickup_time:
-				_finish_pickup(p)
+	if _action == Action.PICKUP:
+		_t += delta
+		if _t >= tune_pickup_time:
+			_finish_pickup(p)
+	elif _action == Action.READY and (_interact_pressed or _drop_pressed):
+		# Sebrání a upuštění čekání zruší bez úderu, nic se nezapočítá (pravidlo 86).
+		_cancel_action()
+		_attack_pressed = false
+	if _action != Action.PICKUP:
+		_step_swing(p, delta)
 	if _action == Action.NONE:
-		if _attack_pressed:
-			_start_swing(p, _press_yaw)
-		elif _interact_pressed:
+		if _interact_pressed:
 			_start_pickup()
 		elif _drop_pressed:
 			drop(p)
 	_clear_presses()
 	_set_candidate(_find_candidate() if _action == Action.NONE else null)
+	_update_in_reach(p)
+
+
+## Fáze úderu (`Logic.swing_step`): kliknutí úder zahájí, připravený úder počká na zombii (12.3),
+## švih běží cyklus, kliknutí na konci cyklu se zapamatuje. Tady jsou jen vedlejší účinky.
+func _step_swing(p: Dictionary, delta: float) -> void:
+	var before := int(_swing["phase"])
+	if before == Logic.SwingPhase.SWING and _attack_pressed and not _swing["buffered"]:
+		_buffered_yaw = _press_yaw
+	var begin_yaw := _press_yaw
+	if before == Logic.SwingPhase.READY:
+		begin_yaw = _locked_yaw
+	elif before == Logic.SwingPhase.SWING:
+		begin_yaw = _buffered_yaw
+	var stats := current_stats(p)
+	var cycle := float(_profile.get("cycle", 0.0)) if before == Logic.SwingPhase.SWING else 0.0
+	var decide := func(waited: float) -> int: return _ready_decision(stats, begin_yaw, waited)
+	_swing = Logic.swing_step(_swing, delta, _attack_pressed, cycle, decide)
+	if before == Logic.SwingPhase.SWING:
+		_t = float(_profile["cycle"]) if _swing["ended"] else float(_swing["t"])
+		if not _hit_done and _t >= float(_profile["hit_time"]):
+			_resolve_hit(p)
+		if _swing["ended"]:
+			_end_swing()
+		else:
+			_update_swing_pose()
+	if _swing["began"] and int(_swing["phase"]) == Logic.SwingPhase.READY:
+		# Připravený úder (pravidlo 85): směr zamčený od kliknutí, tělo se natočí, cyklus neběží.
+		_action = Action.READY
+		_locked_yaw = begin_yaw
+		_player.face_now(begin_yaw)
+	if _swing["started"]:
+		_start_swing(p, begin_yaw)
+
+
+## Rozhodnutí připraveného úderu (pravidla 82–84) pro směr `yaw`: nejbližší živá zombie v kuželu.
+func _ready_decision(stats: Dictionary, yaw: float, waited: float) -> int:
+	var reach := float(stats["reach"])
+	var target := _nearest_in_arc(yaw, reach + tune_reach_tolerance + tune_ready_range)
+	return Logic.ready_decision(float(target["d"]), float(target["v_c"]), float(stats["hit_time"]), reach,
+		tune_reach_tolerance, tune_ready_range, waited, tune_ready_max)
+
+
+## Nejbližší živá zombie v kuželu úderu od `yaw` do `max_dist` m, bez zdi mezi: {d (INF = žádná),
+## v_c = rychlost přibližování k hráči z její rychlosti, m/s}.
+func _nearest_in_arc(yaw: float, max_dist: float) -> Dictionary:
+	var origin := _player.global_position
+	var best := {"d": INF, "v_c": 0.0}
+	for node in get_tree().get_nodes_in_group("zombie"):
+		var z := node as Node3D
+		if z == null or not z.has_method("take_hit") or z.get("dead") == true or z.get("active") == false:
+			continue
+		if not Logic.in_arc(origin, yaw, z.global_position, max_dist, tune_hit_arc):
+			continue
+		var d := Logic._flat(origin, z.global_position)
+		if d >= float(best["d"]) or _wall_between(origin, z.global_position):
+			continue
+		var to_me := Vector3(origin.x - z.global_position.x, 0.0, origin.z - z.global_position.z)
+		var v_c := 0.0
+		var body := z as CharacterBody3D
+		if body != null and to_me.length() > 0.001:
+			v_c = Vector3(body.velocity.x, 0.0, body.velocity.z).dot(to_me.normalized())
+		best = {"d": d, "v_c": v_c}
+	return best
+
+
+## Stav výseče „zombie v dosahu“ (pravidlo 89), jen když je výseč vidět (předmět v ruce).
+func _update_in_reach(p: Dictionary) -> void:
+	_in_reach = false
+	if held == null or _reach_arc == null:
+		return
+	var reach := float(current_stats(p)["reach"]) + tune_reach_tolerance
+	var yaw := _locked_yaw if _action in [Action.SWING, Action.READY] else _player.aim_yaw()
+	_in_reach = float(_nearest_in_arc(yaw, reach)["d"]) <= reach
 
 
 ## Výseč dosahu (pravidlo 38) se kreslí každý snímek, ať plynule sleduje kurzor.
@@ -220,8 +293,9 @@ func _process(delta: float) -> void:
 	if _reach_arc == null:
 		return
 	var on := held != null
-	var yaw := _locked_yaw if _action == Action.SWING else _player.aim_yaw()
+	var yaw := _locked_yaw if _action in [Action.SWING, Action.READY] else _player.aim_yaw()
 	var reach := float(current_stats()["reach"]) if on else 0.0
+	_reach_arc.set_state(_in_reach, _action == Action.READY)
 	_reach_arc.show_arc(on, _player.global_position, yaw, reach, tune_hit_arc, delta)
 
 
@@ -233,9 +307,15 @@ func is_picking_up() -> bool:
 	return _action == Action.PICKUP
 
 
-## Je směr úderu zamčený (od začátku úderu do zásahu, kolo 2 pravidlo 36)? Hráč se pak neotáčí.
+## Čeká připravený úder na zombii (sekce 12.3)? Cyklus ještě neběží, hráč je zpomalený.
+func is_ready_waiting() -> bool:
+	return _action == Action.READY
+
+
+## Je směr úderu zamčený (od kliknutí do zásahu, kolo 2 pravidlo 36, i během čekání 12.3)?
+## Hráč se pak neotáčí.
 func is_aim_locked() -> bool:
-	return _action == Action.SWING and not _hit_done
+	return _action == Action.READY or (_action == Action.SWING and not _hit_done)
 
 
 ## Statistiky aktuálního úderu (předmět v ruce, nebo odstrčení).
@@ -278,7 +358,6 @@ func _start_swing(p: Dictionary, yaw: float) -> void:
 	_action = Action.SWING
 	_t = 0.0
 	_hit_done = false
-	_buffered = false
 	_fist.visible = held == null
 
 
@@ -413,7 +492,7 @@ func _cancel_action() -> void:
 	_action = Action.NONE
 	_t = 0.0
 	_pickup_target = null
-	_buffered = false
+	_swing = Logic.swing_state()
 
 
 func _clear_presses() -> void:
@@ -528,6 +607,8 @@ func debug_text() -> String:
 	var tired := ""
 	if _action == Action.SWING and bool(_profile.get("tired", false)):
 		tired = "  UNAVENÝ ÚDER"
+	elif _action == Action.READY:
+		tired = "  ČEKÁ %.2f s" % float(_swing["waited"])
 	var last := "–"
 	if not last_swing.is_empty():
 		last = "naprázdno"

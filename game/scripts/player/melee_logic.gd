@@ -14,6 +14,13 @@ const CRACK_FRACTION: float = 0.25
 
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 
+## Připravený úder (sekce 12.3, pravidla 82–84): švihnout hned, počkat, nebo švihnout po čekání.
+enum ReadyStep { SWING_NOW, WAIT, SWING_TIMEOUT }
+## Fáze úderu: nic, připravený úder čeká (12.3), běží cyklus švihu.
+enum SwingPhase { IDLE, READY, SWING }
+## Stav výseče dosahu (pravidlo 89), pozdější má přednost.
+enum ArcState { NORMAL, IN_REACH, READY, FLASH }
+
 
 ## Je bod `pos` v kuželu úderu: do `reach` m a nejvýš `arc_deg` / 2 od natočení?
 static func in_arc(origin: Vector3, facing_yaw: float, pos: Vector3, reach: float, arc_deg: float) -> bool:
@@ -198,6 +205,91 @@ static func is_cracking(left: int, full: int) -> bool:
 
 static func is_broken(left: int) -> bool:
 	return left <= 0
+
+
+## Připravený úder (sekce 12.3, pravidla 82–84). `d` = vzdálenost nejbližší živé zombie v kuželu
+## (INF = žádná), `v_c` = jak rychle se k hráči přibližuje (záporná se bere jako 0), `time_to_hit`
+## = čas od začátku švihu do zásahu, `waited` = jak dlouho už úder čeká.
+## Švihne hned, když je zombie v dosahu + tolerance, nebo mimo rozšířený dosah (+ `ready_range`),
+## nebo když v okamžiku zásahu bude v dosahu. Jinak čeká, nejdéle `ready_max` s.
+static func ready_decision(d: float, v_c: float, time_to_hit: float, reach: float, tol: float,
+		ready_range: float, waited: float, ready_max: float) -> ReadyStep:
+	var hit_reach := reach + tol
+	if d <= hit_reach or d > hit_reach + ready_range:
+		return ReadyStep.SWING_NOW
+	if d - maxf(v_c, 0.0) * time_to_hit <= hit_reach:
+		return ReadyStep.SWING_NOW
+	if waited >= ready_max:
+		return ReadyStep.SWING_TIMEOUT
+	return ReadyStep.WAIT
+
+
+## Stav výseče dosahu (pravidlo 89): zásah > připravený úder čeká > zombie v dosahu > normální.
+static func arc_state(in_reach: bool, ready: bool, flashing: bool) -> ArcState:
+	if flashing:
+		return ArcState.FLASH
+	if ready:
+		return ArcState.READY
+	if in_reach:
+		return ArcState.IN_REACH
+	return ArcState.NORMAL
+
+
+## Výchozí stav pro `swing_step`.
+static func swing_state() -> Dictionary:
+	return {"phase": SwingPhase.IDLE, "t": 0.0, "waited": 0.0, "buffered": false,
+		"began": false, "started": false, "ended": false, "buffered_now": false}
+
+
+## Jeden krok fáze úderu (pravidla 10, 82–87). `pressed` = stisk útoku v tomto kroku, `cycle` = cyklus
+## běžícího švihu, `decide(waited) -> ReadyStep` = rozhodnutí připraveného úderu (`ready_decision`).
+## Stisk v IDLE nebo zapamatované kliknutí na konci cyklu úder „zahájí“ (`began`): buď švihne hned,
+## nebo čeká (READY). Švih (`started`) teprve začne cyklus, čekání se do něj nepočítá (87).
+## Stisky během čekání se zahodí (86). Vrací nový stav s příznaky `began`, `started`, `ended`
+## (skončil cyklus) a `buffered_now` (právě se zapamatovalo kliknutí).
+static func swing_step(state: Dictionary, delta: float, pressed: bool, cycle: float, decide: Callable) -> Dictionary:
+	var s := state.duplicate()
+	s["began"] = false
+	s["started"] = false
+	s["ended"] = false
+	s["buffered_now"] = false
+	match int(s["phase"]):
+		SwingPhase.SWING:
+			s["t"] = float(s["t"]) + delta
+			if pressed and not s["buffered"] and accepts_buffered_click(cycle - float(s["t"])):
+				s["buffered"] = true
+				s["buffered_now"] = true
+			if float(s["t"]) >= cycle:
+				s["ended"] = true
+				s["phase"] = SwingPhase.IDLE
+				s["t"] = 0.0
+				if s["buffered"]:
+					s["buffered"] = false
+					_begin_swing(s, decide)
+		SwingPhase.READY:
+			s["waited"] = float(s["waited"]) + delta
+			if int(decide.call(float(s["waited"]))) != ReadyStep.WAIT:
+				_start_swing(s)
+		_:
+			if pressed:
+				_begin_swing(s, decide)
+	return s
+
+
+static func _begin_swing(s: Dictionary, decide: Callable) -> void:
+	s["began"] = true
+	s["waited"] = 0.0
+	if int(decide.call(0.0)) == ReadyStep.WAIT:
+		s["phase"] = SwingPhase.READY
+	else:
+		_start_swing(s)
+
+
+static func _start_swing(s: Dictionary) -> void:
+	s["phase"] = SwingPhase.SWING
+	s["t"] = 0.0
+	s["started"] = true
+	s["buffered"] = false
 
 
 ## Zapamatuje se kliknutí, když do konce cyklu zbývá `cycle_left` s (pravidlo 10)?

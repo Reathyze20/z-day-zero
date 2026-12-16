@@ -172,7 +172,9 @@ func _move_speed() -> float:
 	var speed := speed_for(current_mode)
 	if melee == null:
 		return speed
-	return melee_speed(speed, tune_sneak_speed, melee.call("is_picking_up"), melee.call("is_swinging"),
+	# Připravený úder zpomalí jako švih (sekce 12.3, pravidlo 85).
+	var swinging: bool = melee.call("is_swinging") or melee.call("is_ready_waiting")
+	return melee_speed(speed, tune_sneak_speed, melee.call("is_picking_up"), swinging,
 		melee.get("tune_swing_move_slow"))
 
 
