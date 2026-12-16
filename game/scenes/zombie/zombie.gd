@@ -203,8 +203,10 @@ const TRACK_RECENT: float = 2.0
 @export_range(8.0, 30.0, 0.5) var tune_head_knockdown_impulse: float = 15.0
 @export_range(0.4, 0.9, 0.05) var tune_limp_floor: float = 0.6
 @export_range(0.1, 0.5, 0.05) var tune_fall_time: float = 0.25
-@export_range(2.0, 3.0, 0.1) var tune_down_time: float = 2.5
-@export_range(0.3, 1.2, 0.05) var tune_get_up_time: float = 0.6
+## Ležení 3,0 a vstávání 1,0 s (specifikace 2,5 a 0,6): naladěno botem O1z podle pravidla 103
+## (log 2026-12-16), s 2,5 + 0,6 bot ležící zombii dorazil jen jednou a nezabil nikdy.
+@export_range(2.0, 3.0, 0.1) var tune_down_time: float = 3.0
+@export_range(0.3, 1.2, 0.05) var tune_get_up_time: float = 1.0
 @export_range(0.0, 6.0, 0.5) var tune_down_immunity: float = 3.0
 # Periferní vidění (docs/design/periferni_videni.md, sekce 4). Dosah 0 periferii vypne (A/B).
 ## Poloviční úhel periferie (stupně); pásmo je mezi `tune_sight_half_angle` a tímto úhlem.
