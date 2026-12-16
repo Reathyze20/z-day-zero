@@ -54,7 +54,7 @@ Priorita: **P1** = základ pro týden na aréně, **P2** = doplněk (jde odloži
 
 ### Vyrušení
 
-20. (P2) **Vzdálený hluk:** hluk vyslaný ve `WANDER`, který zombie *neslyší* podle pravidel 14–15 z 0.0.3, ale jehož vodorovná vzdálenost je ≤ efektivní poloměr (po tlumení zdí) × `tune_distant_noise_factor`, zombii vyruší. Hodnota 1,0 funkci vypne.
+20. (P2) **Vzdálený hluk:** hluk vyslaný ve `WANDER`, který zombie *neslyší* podle pravidel 14–15 z 0.0.3, ale jehož vodorovná vzdálenost je ≤ efektivní poloměr (po tlumení zdí) × `tune_distant_noise_factor`, zombii vyruší. Hodnota 1,0 funkci vypne. *(0.0.3d, BUG-16: vyruší jen hluk s poloměrem ≥ `tune_glance_min_radius` 3,0 m, krok plížení 2 m ne.)*
 21. (P2) Reakce na vyrušení: zombie plynule zastaví, otočí hlavu i tělo ke zdroji (s odchylkou podle `tune_hearing_error`), stojí `tune_glance_time` s a pak pokračuje. **Nepřejde do `INVESTIGATE`**; slyšený hluk se řídí beze změny pravidly 3 a 14–17 z 0.0.3.
 22. (P2) Další vyrušení je možné nejdřív po `tune_glance_cooldown` s od předchozího.
 23. (P2) Po vyrušení mají POI ve směru ±45° od zdroje hluku po dobu `tune_noise_bias_time` s váhu × `tune_noise_bias`. Zombie tak „zamíří tím směrem“, ale ne přímo ke zdroji.

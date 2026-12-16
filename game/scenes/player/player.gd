@@ -18,6 +18,8 @@ var camera_yaw: float = deg_to_rad(45.0)
 var stamina_state: Dictionary = Stamina.initial()
 ## Režim pohybu v posledním kroku (Stamina.Mode). Čte ho debug overlay.
 var current_mode: Stamina.Mode = Stamina.Mode.IDLE
+## Drží hráč plížení (Ctrl)? I ve stoje (BUG-16 kolo 2): pro blízký smysl zombie se počítá jako plížení.
+var sneak_held: bool = false
 ## Kam postava hledí (yaw ve světě, 0 = do -Z). Čte ho budoucí kužel výhledu / světlo / zbraň.
 var facing_yaw: float = 0.0
 ## Zbývající doba chycení zombií (s). Dokud je > 0, hráč se nemůže hýbat (zástupná rvačka).
@@ -45,9 +47,10 @@ func _physics_process(delta: float) -> void:
 		input = Vector2.ZERO
 	var direction := camera_relative(input, camera_yaw)
 
+	sneak_held = Input.is_action_pressed("sneak")
 	var requested := requested_mode(
 		direction.length_squared() > 0.001,
-		Input.is_action_pressed("sneak"),
+		sneak_held,
 		Input.is_action_pressed("sprint"),
 	)
 	current_mode = Stamina.effective_mode(stamina_state, requested)
@@ -137,6 +140,16 @@ func speed_for(mode: Stamina.Mode) -> float:
 
 ## Jaký režim chce hráč podle vstupu: bez pohybu je to ticho (IDLE),
 ## plížení má přednost před sprintem. Statická kvůli testům.
+## Plíží se hráč pro blízký smysl zombie (BUG-16 kolo 2)? Plížení, nebo stání s drženým plížením.
+## Hluk ani rychlost to nemění (stání je dál tiché, režim zůstává IDLE).
+static func sneak_stance(mode: Stamina.Mode, held: bool) -> bool:
+	return mode == Stamina.Mode.SNEAK or (mode == Stamina.Mode.IDLE and held)
+
+
+func is_sneaking() -> bool:
+	return sneak_stance(current_mode, sneak_held)
+
+
 static func requested_mode(moving: bool, sneak: bool, sprint: bool) -> Stamina.Mode:
 	if not moving:
 		return Stamina.Mode.IDLE

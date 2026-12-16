@@ -74,6 +74,9 @@ const LOOK_AROUND_FACTOR: float = 0.2
 @export_range(0.0, 80.0, 1.0) var tune_head_turn_max: float = 50.0
 @export_range(0.0, 0.4, 0.01) var tune_backtrack_chance: float = 0.12
 @export_range(1.0, 3.0, 0.05) var tune_distant_noise_factor: float = 1.6
+## Nejslabší hluk (jeho poloměr, m), za kterým se zombie vzdáleně otočí (BUG-16 kolo 2, 0.0.3d).
+## Krok plížení (2 m) pod ním je, chůze (8 m) a sprint nad ním. 0 = každý hluk jako v 0.0.3b.
+@export_range(0.0, 10.0, 0.5) var tune_glance_min_radius: float = 3.0
 @export_range(0.5, 5.0, 0.1) var tune_glance_time: float = 2.0
 @export_range(1.0, 15.0, 0.5) var tune_glance_cooldown: float = 4.0
 @export_range(1.0, 6.0, 0.1) var tune_noise_bias: float = 3.0
@@ -362,7 +365,9 @@ func _sense_players(players: Array[Node3D]) -> Dictionary:
 			sneaking = pl.current_mode == Stamina.Mode.SNEAK
 		var range_m := Brain.sight_range(tune_sight_range, sneaking, tune_sight_sneak_factor)
 		var target_eye := p.global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
-		var sense_r := Brain.close_sense_radius(tune_sense_radius, sneaking, tune_close_sense_sneak)
+		# Blízký smysl: plížení počítá i stání s drženým plížením (BUG-16 kolo 2); dosah zraku ne.
+		var close_sneak := pl.is_sneaking() if pl != null else false
+		var sense_r := Brain.close_sense_radius(tune_sense_radius, close_sneak, tune_close_sense_sneak)
 		var in_view := Brain.can_see(eye, view_yaw(), p.global_position, range_m,
 			deg_to_rad(tune_sight_half_angle), sense_r, false)
 		# Paprsek jen pro kandidáty, kteří by jinak byli vidět (šetří fyziku).
@@ -384,7 +389,8 @@ func _on_noise(noise_pos: Vector3, radius: float) -> void:
 	var effective := radius * tune_hearing_factor * (tune_wall_muffle if wall else 1.0)
 	if not Brain.can_hear(global_position, noise_pos, radius, tune_hearing_factor, wall, tune_wall_muffle):
 		# Pásmo „tuší“ (pravidlo 20) se vyhodnotí před návratem a `_pending_noise` nemění.
-		_maybe_glance(noise_pos, effective)
+		if Wander.glance_noise(radius, tune_glance_min_radius):
+			_maybe_glance(noise_pos, effective)
 		return
 	last_noise_pos = noise_pos
 	last_noise_radius = effective

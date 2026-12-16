@@ -221,6 +221,13 @@ static func is_stuck(window_displacement: float, min_move: float) -> bool:
 	return window_displacement < min_move
 
 
+## Je hluk dost silný na vzdálené otočení (BUG-16 kolo 2, 0.0.3d)? Rozhoduje původní poloměr
+## hluku, ne vzdálenost: krok plížení (2 m) zombii mimo slyšení neotočí, chůze a sprint ano.
+## `min_radius` 0 = každý hluk jako v 0.0.3b.
+static func glance_noise(noise_radius: float, min_radius: float) -> bool:
+	return noise_radius >= min_radius
+
+
 ## Vzdálený hluk (pravidlo 20): zombie ho neslyší (vzdálenost > efektivní poloměr po tlumení),
 ## ale je do efektivní poloměr × `factor`. Faktor 1 funkci vypne.
 static func distant_noise(distance: float, effective_radius: float, factor: float) -> bool:
