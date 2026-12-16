@@ -278,3 +278,13 @@ func test_item_traits_priority_and_limit() -> void:
 		"PÁNEV · síla: střední\nhlučné, omráčí")
 	assert_eq(Stats.pickup_label("Pánev", "střední", PackedStringArray()), "PÁNEV · síla: střední")
 
+
+
+## Obrana 12.4, tabulka „Síla podle předmětu“: vlastnosti (P2) pro 8 předmětů při výchozích `tune_*`.
+func test_item_traits_follow_table() -> void:
+	var expected := {"crowbar": ["hlučné", "odhodí"], "hammer": [], "knife": ["tiché"], "lath": ["dlouhé"],
+		"pan": ["omráčí", "hlučné"], "chair": ["křehké", "omráčí"], "bottle": ["křehké"], "bucket": ["tiché"]}
+	var all := _all_stats()
+	for id: StringName in all:
+		var want := PackedStringArray(expected[String(id)])
+		assert_eq(Stats.item_traits(all[id]), want, String(id))
