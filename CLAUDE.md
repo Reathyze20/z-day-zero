@@ -98,6 +98,15 @@ Navíc `/status` (stav na max 15 řádků), `/asset` (model), `/release` (vydán
    změna generátoru používaného víc assety, úprava pipeline, pokusy, které mohou
    rozbít hru. Hotové se mergne do `main`, nepovedené se zahodí.
 
+## Review board (kontrola obrázky)
+
+`python tools/review_board.py` (VS Code task „ZDZ: Review board“) vyrobí `docs/review/index.html`:
+náhledy assetů z `art/previews/`, screenshoty ze hry (`docs/review/screenshots/`, `docs/devlog/media/`)
+a reference z `docs/references/` vedle sebe. Tomáš u každé položky dá Schválit / Přepracovat
+a poznámku, ukládá se do `docs/review/verdicts.json`. **Tým si verdikty přečte**
+(`python tools/review_board.py --summary`) před další prací na assetu a nepracuje proti nim.
+Nejdřív `python tools/build_assets.py --preview`, ať jsou náhledy aktuální.
+
 ## Úrovně nejdřív ve 2D
 
 Úroveň se nestaví rovnou ve 3D. `/level <jméno a záměr>`: AI napíše `docs/levels/<jméno>.json`

@@ -5,6 +5,9 @@ argument-hint: <volné poznámky z hraní>
 
 Poznámky z playtestu: $ARGUMENTS
 
+0. Spusť `python tools/review_board.py --summary`: verdikty Tomáše z review boardu
+   (Schválit / Přepracovat + poznámky k assetům a screenshotům). „Přepracovat“ zahrň do
+   návrhu úprav, schválené neměň.
 1. Když existuje `user://playtest_notes.json` (Windows: `%APPDATA%\Godot\app_userdata\Z Day Zero\`),
    spusť `python tools/export_playtest_notes.py`, který poznámky z F2 převede do
    `docs/playtests/`. Přečti výsledek.

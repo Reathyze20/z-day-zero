@@ -46,6 +46,13 @@
       "problemMatcher": []
     },
     {
+      "label": "ZDZ: Review board",
+      "type": "shell",
+      "command": "python tools/review_board.py",
+      "problemMatcher": [],
+      "isBackground": true
+    },
+    {
       "label": "ZDZ: Bump version",
       "type": "shell",
       "command": "python tools/bump_version.py ${input:versionPart}",
