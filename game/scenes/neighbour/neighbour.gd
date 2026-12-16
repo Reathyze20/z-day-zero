@@ -15,6 +15,11 @@ const BiterScene := preload("res://scenes/neighbour/biter.tscn")
 const WALL_MASK: int = 2
 ## Výška očí pro paprsek mezi hráčem a sousedem (sloupy a auta jsou vyšší).
 const SENSE_HEIGHT: float = 1.0
+## Rezerva od okraje obrazu pro „soused je v záběru“ (podíl šířky i výšky viewportu, BUG-7).
+## 0,08 je při výchozí kameře zhruba 1 m na zemi, takže je vidět celá kapsle.
+const VIEW_MARGIN: float = 0.08
+## Bod souseda, který musí být v záběru (střed kapsle, m nad zemí).
+const VIEW_POINT_HEIGHT: float = 0.9
 ## Kousač kousne, když je od souseda nejvýš takhle daleko (m).
 const BITE_REACH: float = 1.0
 ## Jak rychle se zdravý soused otáčí k hráči (rad/s, schválně pomalu).
@@ -145,6 +150,18 @@ func view_blocked(target: Node3D) -> bool:
 	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
+## Je soused v záběru aktivní kamery s rezervou `VIEW_MARGIN` od okraje (pravidlo 6, BUG-7)?
+## Bez kamery false: kousnutí pak spustí jen pojistka. Co-op na jedné obrazovce sdílí kameru.
+func in_camera_view() -> bool:
+	var viewport := get_viewport()
+	var camera := viewport.get_camera_3d() if viewport != null else null
+	if camera == null:
+		return false
+	var point := _home + Vector3(0.0, VIEW_POINT_HEIGHT, 0.0)
+	return Brain.in_view(camera.unproject_position(point), camera.is_position_behind(point),
+		viewport.get_visible_rect().size, VIEW_MARGIN)
+
+
 ## Odpočet pro F3: uplynulo od kousnutí, celková doba a zbývá do proměny (s).
 func countdown() -> Dictionary:
 	return {
@@ -160,15 +177,16 @@ func countdown() -> Dictionary:
 func _should_trigger() -> bool:
 	var players := get_tree().get_nodes_in_group("player")
 	if players.is_empty():
-		return Brain.should_trigger_bite(INF, true, elapsed, tune_trigger_radius, tune_start_delay)
+		return Brain.should_trigger_bite(INF, true, false, elapsed, tune_trigger_radius, tune_start_delay)
+	var in_view := in_camera_view()
 	for node in players:
 		var p := node as Node3D
 		if p == null:
 			continue
 		var d := flat_distance_to(p)
-		# Paprsek jen pro hráče v poloměru (mimo poloměr by nic nezměnil).
-		var wall := d > tune_trigger_radius or view_blocked(p)
-		if Brain.should_trigger_bite(d, wall, elapsed, tune_trigger_radius, tune_start_delay):
+		# Paprsek jen pro hráče v poloměru a se sousedem v záběru (jinak by nic nezměnil).
+		var wall := d > tune_trigger_radius or not in_view or view_blocked(p)
+		if Brain.should_trigger_bite(d, wall, in_view, elapsed, tune_trigger_radius, tune_start_delay):
 			return true
 	return false
 
@@ -219,13 +237,21 @@ func _enter_state(next: Brain.State) -> void:
 		Events.neighbour_turned.emit(self, zombie)
 
 
-## Zombie dovstávala: je-li hráč do `tune_turn_aware_radius`, jde rovnou do CHASE se sprintem.
+## Zombie dovstávala (pravidlo 9): hráč do `tune_turn_aware_radius` bez zdi = CHASE se sprintem,
+## za zdí = INVESTIGATE na jeho pozici, jinak zůstává ve WANDER.
 func _on_zombie_risen(_z: Node3D) -> void:
 	if state != Brain.State.TURNED:
 		return
 	var target := nearest_player()
-	if target != null and Brain.turn_awareness(flat_distance_to(target), tune_turn_aware_radius):
-		zombie.start_chase(target)
+	if target == null:
+		return
+	var dist := flat_distance_to(target)
+	var wall := dist <= tune_turn_aware_radius and view_blocked(target)
+	match Brain.rise_reaction(dist, wall, tune_turn_aware_radius):
+		Brain.RiseReaction.CHASE:
+			zombie.start_chase(target)
+		Brain.RiseReaction.INVESTIGATE:
+			zombie.start_investigate(target.global_position)
 
 
 func _reset_self() -> void:

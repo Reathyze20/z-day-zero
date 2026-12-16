@@ -516,6 +516,15 @@ func start_chase(target: Node3D) -> void:
 	_enter_state(Brain.State.CHASE, state, target)
 
 
+## Šetření na `pos` bez slyšeného hluku (proměněný soused tuší hráče za zdí, pravidlo 9 z 0.0.3c).
+func start_investigate(pos: Vector3) -> void:
+	if not active:
+		return
+	_daze_left = 0.0
+	_update_investigate_target(pos)
+	_enter_state(Brain.State.INVESTIGATE, state, null)
+
+
 ## Vstává? (F3 souseda ukazuje zbývající čas.)
 func rise_time_left() -> float:
 	return _rise_left

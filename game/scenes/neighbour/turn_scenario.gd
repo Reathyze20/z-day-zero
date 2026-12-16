@@ -124,12 +124,13 @@ func _begin_attempt() -> void:
 	_since_turn = 0.0
 
 
-## Vzdálenost nejbližšího hráče od souseda a zda je mezi nimi zeď.
+## Vzdálenost nejbližšího hráče od souseda, zda je mezi nimi zeď a zda je soused v záběru.
 func _player_view() -> Dictionary:
 	var p := _neighbour.nearest_player() if _neighbour != null else null
 	if p == null:
-		return {"dist": INF, "wall": true}
-	return {"dist": _neighbour.flat_distance_to(p), "wall": _neighbour.view_blocked(p)}
+		return {"dist": INF, "wall": true, "in_view": false}
+	return {"dist": _neighbour.flat_distance_to(p), "wall": _neighbour.view_blocked(p),
+		"in_view": _neighbour.in_camera_view()}
 
 
 func _on_bitten(neighbour: Node3D, _biter: Node3D) -> void:
@@ -137,7 +138,7 @@ func _on_bitten(neighbour: Node3D, _biter: Node3D) -> void:
 		return
 	var v := _player_view()
 	current["dist_bite"] = v["dist"]
-	current["saw_bite"] = Brain.watched(v["dist"], v["wall"], _neighbour.tune_watch_radius)
+	current["saw_bite"] = Brain.watched(v["dist"], v["wall"], v["in_view"], _neighbour.tune_watch_radius)
 
 
 func _on_state_changed(neighbour: Node3D, _old_state: int, new_state: int) -> void:
@@ -154,7 +155,7 @@ func _on_turned(neighbour: Node3D, _zombie: Node3D) -> void:
 		return
 	var v := _player_view()
 	current["dist_turn"] = v["dist"]
-	current["watched_turn"] = Brain.watched(v["dist"], v["wall"], _neighbour.tune_watch_radius)
+	current["watched_turn"] = Brain.watched(v["dist"], v["wall"], v["in_view"], _neighbour.tune_watch_radius)
 	_turned = true
 	_since_turn = 0.0
 

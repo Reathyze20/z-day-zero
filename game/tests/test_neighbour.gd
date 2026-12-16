@@ -36,12 +36,28 @@ func test_next_state_never_skips_and_turned_is_final() -> void:
 
 
 func test_should_trigger_bite() -> void:
-	assert_true(Brain.should_trigger_bite(10.0, false, 0.0, 15.0, 60.0), "uvnitř bez zdi")
-	assert_true(Brain.should_trigger_bite(15.0, false, 0.0, 15.0, 60.0), "hranice včetně")
-	assert_true(not Brain.should_trigger_bite(10.0, true, 0.0, 15.0, 60.0), "za zdí ne")
-	assert_true(not Brain.should_trigger_bite(16.0, false, 0.0, 15.0, 60.0), "mimo poloměr ne")
-	assert_true(Brain.should_trigger_bite(40.0, true, 60.0, 15.0, 60.0), "po pojistce vždy")
-	assert_true(not Brain.should_trigger_bite(40.0, true, 59.9, 15.0, 60.0), "před pojistkou ne")
+	# Argumenty: vzdálenost, zeď, soused v záběru kamery, uplynulo, poloměr, pojistka.
+	assert_true(Brain.should_trigger_bite(10.0, false, true, 0.0, 15.0, 60.0), "uvnitř bez zdi v záběru")
+	assert_true(Brain.should_trigger_bite(15.0, false, true, 0.0, 15.0, 60.0), "hranice včetně")
+	assert_true(not Brain.should_trigger_bite(10.0, true, true, 0.0, 15.0, 60.0), "za zdí ne")
+	assert_true(not Brain.should_trigger_bite(16.0, false, true, 0.0, 15.0, 60.0), "mimo poloměr ne")
+	assert_true(not Brain.should_trigger_bite(12.0, false, false, 0.0, 15.0, 60.0),
+		"blízko a bez zdi, ale mimo obraz ne (BUG-7)")
+	assert_true(Brain.should_trigger_bite(40.0, true, false, 60.0, 15.0, 60.0), "po pojistce vždy")
+	assert_true(not Brain.should_trigger_bite(40.0, true, false, 59.9, 15.0, 60.0), "před pojistkou ne")
+
+
+func test_in_view_respects_margin_and_camera_side() -> void:
+	var size := Vector2(1600, 900)
+	# Rezerva 0,08: povolený obdélník je x 128-1472, y 72-828.
+	assert_true(Brain.in_view(Vector2(800, 450), false, size, 0.08), "střed obrazu")
+	assert_true(Brain.in_view(Vector2(128, 72), false, size, 0.08), "roh rezervy včetně")
+	assert_true(not Brain.in_view(Vector2(800, 60), false, size, 0.08), "v obraze, ale u horního okraje")
+	assert_true(not Brain.in_view(Vector2(800, -40), false, size, 0.08), "nad horním okrajem (BUG-7)")
+	assert_true(not Brain.in_view(Vector2(1500, 450), false, size, 0.08), "u pravého okraje")
+	assert_true(not Brain.in_view(Vector2(800, 450), true, size, 0.08), "za kamerou se promítne doprostřed")
+	assert_true(Brain.in_view(Vector2(800, 10), false, size, 0.0), "bez rezervy stačí být v obraze")
+	assert_true(not Brain.in_view(Vector2(800, 450), false, Vector2.ZERO, 0.08), "žádný viewport")
 
 
 func test_bite_lands_only_within_reach() -> void:
@@ -106,11 +122,23 @@ func test_convulsion_offset_zero_without_amplitude_or_rate() -> void:
 		assert_eq(Brain.convulsion_offset(t, 0.25, 0.0), Vector2.ZERO, "nulová frekvence")
 
 
-func test_turn_awareness_inside_radius_inclusive() -> void:
-	assert_true(Brain.turn_awareness(5.0, 12.0))
-	assert_true(Brain.turn_awareness(12.0, 12.0), "hranice včetně")
-	assert_true(not Brain.turn_awareness(12.01, 12.0))
-	assert_true(not Brain.turn_awareness(1.0, 0.0), "nulový poloměr = nikdy rovnou honička")
+func test_rise_reaction_chase_only_without_wall() -> void:
+	# Pravidlo 9: do poloměru bez zdi = CHASE se sprintem.
+	assert_eq(Brain.rise_reaction(5.0, false, 12.0), Brain.RiseReaction.CHASE)
+	assert_eq(Brain.rise_reaction(12.0, false, 12.0), Brain.RiseReaction.CHASE, "hranice včetně")
+
+
+func test_rise_reaction_investigate_behind_wall() -> void:
+	# Do poloměru, ale za zdí = INVESTIGATE na pozici hráče (žádná všudypřítomnost).
+	assert_eq(Brain.rise_reaction(5.0, true, 12.0), Brain.RiseReaction.INVESTIGATE)
+	assert_eq(Brain.rise_reaction(12.0, true, 12.0), Brain.RiseReaction.INVESTIGATE, "hranice včetně")
+
+
+func test_rise_reaction_wander_when_far() -> void:
+	assert_eq(Brain.rise_reaction(12.01, false, 12.0), Brain.RiseReaction.WANDER)
+	assert_eq(Brain.rise_reaction(20.0, true, 12.0), Brain.RiseReaction.WANDER)
+	assert_eq(Brain.rise_reaction(1.0, false, 0.0), Brain.RiseReaction.WANDER, "nulový poloměr = vždy WANDER")
+	assert_eq(Brain.rise_reaction(INF, true, 12.0), Brain.RiseReaction.WANDER, "žádný hráč")
 
 
 func test_evaluate_attempt() -> void:
@@ -128,10 +156,12 @@ func test_evaluate_attempt() -> void:
 
 
 func test_watched() -> void:
-	assert_true(Brain.watched(10.0, false, 18.0))
-	assert_true(Brain.watched(18.0, false, 18.0), "hranice včetně")
-	assert_true(not Brain.watched(10.0, true, 18.0), "za zdí neviděl")
-	assert_true(not Brain.watched(19.0, false, 18.0), "moc daleko")
+	# Argumenty: vzdálenost, zeď, soused v záběru kamery, poloměr.
+	assert_true(Brain.watched(10.0, false, true, 18.0))
+	assert_true(Brain.watched(18.0, false, true, 18.0), "hranice včetně")
+	assert_true(not Brain.watched(10.0, true, true, 18.0), "za zdí neviděl")
+	assert_true(not Brain.watched(19.0, false, true, 18.0), "moc daleko")
+	assert_true(not Brain.watched(12.0, false, false, 18.0), "mimo obraz neviděl (BUG-7)")
 
 
 func test_fled_early() -> void:

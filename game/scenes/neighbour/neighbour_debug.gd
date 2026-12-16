@@ -62,7 +62,8 @@ func _process(_delta: float) -> void:
 		lines.append("%s / %s s" % [_num(c["since_bite"]), _num(c["total"])])
 		lines.append("vstane za %s s" % _num(rise_left) if rise_left > 0.0 else "vstal")
 	if player != null:
-		lines.append("hráč %s m%s" % [_num(dist), " (za zdí)" if blocked else ""])
+		lines.append("hráč %s m%s%s" % [_num(dist), " (za zdí)" if blocked else "",
+			"" if n.in_camera_view() else " (mimo záběr)"])
 	_label.global_position = base + Vector3(0.0, 2.6, 0.0)
 	_label.modulate = color.lightened(0.3)
 	_label.text = "\n".join(lines)

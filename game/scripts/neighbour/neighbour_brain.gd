@@ -6,6 +6,8 @@ extends RefCounted
 enum State { HEALTHY, BITTEN, CONVULSING, COLLAPSED, TURNED }
 ## Výsledek pokusu; RUNNING = pokus ještě běží.
 enum Outcome { RUNNING, CAUGHT, ESCAPED, UNNOTICED }
+## Reakce zombie po vstání z proměny (pravidlo 9).
+enum RiseReaction { CHASE, INVESTIGATE, WANDER }
 
 ## Barvy stavů (kapsle souseda a text v F3): světle modrá, žlutá, zelenošedá, tmavá, bílá.
 const STATE_COLORS: Dictionary = {
@@ -41,13 +43,26 @@ static func next_state(state: State, inputs: Dictionary) -> Dictionary:
 	return {"state": next, "changed": next != state}
 
 
-## Spustí se kousnutí? (a) hráč je do `radius` m a mezi ním a sousedem není zeď,
-## nebo (b) od startu pokusu uplynulo `delay` s (pojistka).
-static func should_trigger_bite(player_dist: float, wall_between: bool, elapsed: float,
-		radius: float, delay: float) -> bool:
+## Spustí se kousnutí? (a) hráč je do `radius` m, mezi ním a sousedem není zeď a soused
+## je v záběru kamery (`in_view`, BUG-7: kousnutí nikdy mimo obraz), nebo (b) od startu
+## pokusu uplynulo `delay` s (pojistka, hráč u kousnutí být nemusí).
+static func should_trigger_bite(player_dist: float, wall_between: bool, in_view: bool,
+		elapsed: float, radius: float, delay: float) -> bool:
 	if elapsed >= delay:
 		return true
-	return player_dist <= radius and not wall_between
+	return player_dist <= radius and not wall_between and in_view
+
+
+## Je promítnutý bod v záběru kamery s rezervou od okraje (BUG-7, pravidlo 6)?
+## `screen_pos` = `Camera3D.unproject_position`, `behind` = `Camera3D.is_position_behind`
+## (bod za kamerou se promítne nesmyslně, proto se vylučuje). `margin` je podíl šířky
+## a výšky viewportu, o který musí bod ležet dál od každého okraje.
+static func in_view(screen_pos: Vector2, behind: bool, viewport_size: Vector2, margin: float) -> bool:
+	if behind or viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+		return false
+	var m := viewport_size * margin
+	return screen_pos.x >= m.x and screen_pos.x <= viewport_size.x - m.x \
+		and screen_pos.y >= m.y and screen_pos.y <= viewport_size.y - m.y
 
 
 ## Kousnutí nastane, až kousač doběhne do dosahu `reach` m od souseda.
@@ -108,9 +123,13 @@ static func convulsion_offset(t: float, amplitude: float, rate: float) -> Vector
 	return raw.limit_length(1.0) * amplitude
 
 
-## Jde zombie po vstání rovnou do `CHASE`? Jen když je hráč do `aware_radius` m (včetně).
-static func turn_awareness(player_dist: float, aware_radius: float) -> bool:
-	return player_dist <= aware_radius
+## Co udělá zombie po vstání (pravidlo 9, rozhodnutí producenta): hráč do `aware_radius` m
+## (včetně) bez zdi = CHASE se sprintem, do poloměru za zdí = INVESTIGATE na jeho pozici
+## (pravidlo 10, žádná všudypřítomnost, úkryt je férový), jinak WANDER.
+static func rise_reaction(player_dist: float, wall_between: bool, aware_radius: float) -> RiseReaction:
+	if player_dist > aware_radius:
+		return RiseReaction.WANDER
+	return RiseReaction.INVESTIGATE if wall_between else RiseReaction.CHASE
 
 
 ## Výsledek pokusu po proměně. `caught` = první chycení po proměně, `was_chase` = zombie byla
@@ -127,9 +146,10 @@ static func evaluate_attempt(caught: bool, was_chase: bool, now_wander_after_cha
 	return Outcome.RUNNING
 
 
-## Viděl hráč souseda (kousnutí / proměnu)? Do `watch_radius` m a bez zdi mezi nimi.
-static func watched(player_dist: float, wall_between: bool, watch_radius: float) -> bool:
-	return player_dist <= watch_radius and not wall_between
+## Viděl hráč souseda (kousnutí / proměnu)? Do `watch_radius` m, bez zdi mezi nimi
+## a soused v záběru kamery (`in_view`).
+static func watched(player_dist: float, wall_between: bool, in_view: bool, watch_radius: float) -> bool:
+	return player_dist <= watch_radius and not wall_between and in_view
 
 
 ## Utíkal hráč předem? Mezi kousnutím a začátkem ztuhnutí se vzdálil aspoň o `threshold` m.
