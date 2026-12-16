@@ -188,14 +188,14 @@
 - Skutečnost: Nápis „CHYCEN – F4 / Shift+F4“ se ukáže a hráč je držený, ale `outcome` se nezapíše a F3 ukazuje „Pokus N: běží“. Ve hře 2× (záznam `2026-12-16_17-06-19.jsonl`: pokus 2 `grab` v 202,1 s bez `outcome`, pak F4 = „přerušen resetem, nepočítá se“; pokus 4 `grab` v 584,6 s bez `outcome`). `TurnScenario._on_player_grabbed` nastaví `_caught` jen při `_turned`. Když hráč zůstane držený, soused se později promění a pokus nejspíš skončí jiným výsledkem (např. `UNNOTICED`), i když hráč celou dobu visel v zombii. Do záznamu pokusů se pak dostane nepravdivý výsledek. Týká se jen ladicí zombie z F5 před proměnou.
 - Závažnost: kosmetika (jen při ladění přes F5)
 
-## BUG-28: Škubnutí hlavou při signálu pozornosti zrychlí CHASE, zaražení hráči čas nepřidá  [otevřený]
+## BUG-28: Škubnutí hlavou při signálu pozornosti zrychlí CHASE, zaražení hráči čas nepřidá  [opravený, čeká na ověření ve hře: 52fb0d1, signál → CHASE 0,38 → 0,55 s, P6a beze změny 0,35 s]
 - Verze / milník: 0.0.3d Obrana, periferní vidění sekce 3F, pravidla 27 a 28 (VERSION 0.0.2, větev exp/obrana, 32d03ac)
 - Kroky: 1. `python tools/bot_runs.py --scenario P6d,P6l --repeat 3 --out <složka>`. 2. Totéž s `--tune tune_alert_freeze=0`, `--tune tune_alert_head_speed=4` a `=25`. 3. V záznamech změř čas od prvního `glimpse` / `alert` k přechodu do CHASE.
 - Očekávání: Pravidlo 27: „Doba [zaražení] se připočítá na začátek ohlédnutí / cesty k hluku, nezkracuje reakci hráče.“ Testy 3F: „signál nezrychlí CHASE“ (pilíř). Odhad v sekci B: od prvního pohybu v pásmu do CHASE ≈ 1 + 0,3 + 0,35 ≈ 1,65 s.
 - Skutečnost: Doba od signálu do CHASE (3 semínka, deterministické): hluk P6l: se signálem 0,39–0,40 s, se zaražením vypnutým 0,45–0,46 s, hlava 4 rad/s 0,52 s, 25 rad/s 0,37 s. Zahlédnutí P6d: se signálem 0,38 s, bez zaražení 0,38–0,40 s, hlava 4 rad/s 0,45–0,47 s, 25 rad/s 0,36–0,37 s. U hluku tedy signál CHASE zrychlí o ~0,06 s. U zahlédnutí zaražení 0,2 s hráči nepřidá nic. Příčina: během zaražení se hlava otočí ke zdroji rychlostí `tune_alert_head_speed` (12 rad/s), `view_yaw` (tělo + hlava) dostane zdroj do středního kužele za méně než 0,1 s a `tune_notice_time` 0,35 s běží už během zaražení. Tělo zůstane stát (yaw 0,0 v 1,72 a 1,82 s, záznam P6d pokus 1), takže ohlédnutí je v časovači opravdu posunuté, ale na okno hráče to vliv nemá. Od startu P6d je CHASE za 1,5 s, ne 1,65 s. Kritérium „CHASE do 2,2 s“ splněné je, pilíř „signál nezrychlí CHASE“ ne. Jednotkový test `test_alert_freeze_only_adds_to_look_back` hlídá jen součet časovačů, ne střední kužel během zaražení.
 - Závažnost: vadí (rozdíl je malý, ale porušuje výslovné pravidlo 27 a pilíř v sekci 3F). Rozhodne designér: buď hlava během zaražení nesmí dostat zdroj do středu dřív než bez signálu, nebo `notice` během zaražení neběží, nebo se pravidlo 27 a odhad v sekci B upraví podle naměřeného stavu.
 
-## BUG-29: Varování GDScriptu `bot_runner.gd:359`: proměnná `me` je deklarovaná níž v nadřazeném bloku  [otevřený]
+## BUG-29: Varování GDScriptu `bot_runner.gd:359`: proměnná `me` je deklarovaná níž v nadřazeném bloku  [opravený: 9b5db9b, `--check-only` bez varování]
 - Verze / milník: 0.0.3d Obrana (VERSION 0.0.2, větev exp/obrana, 32d03ac; vzniklo v 92b8eb0)
 - Kroky: 1. `godot --headless -d --path game --check-only -s res://tests/bot_runner.gd < /dev/null`.
 - Očekávání: Bez varování (cíl BUG-24).
