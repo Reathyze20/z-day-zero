@@ -8,10 +8,14 @@ const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 const Stamina := preload("res://scripts/player/stamina.gd")
 const Wander := preload("res://scripts/zombie/wander_logic.gd")
 const Melee := preload("res://scripts/player/melee_logic.gd")
+const Hunt := preload("res://scripts/zombie/hunt_logic.gd")
 
 ## Podstavy procházení (0.0.3b) uvnitř WANDER; automat `next_state` je nezná.
 ## BACK není samostatný podstav: je to WALK na úseku zpět na předchozí POI.
 enum WanderSub { WALK, PAUSE, LOOK, GLANCE }
+## Podstavy hledání (zombie_honicka, pravidla 13–18) uvnitř SEARCH: cesta do středu, chůze
+## k bodu, naslouchání na bodu, rozhlížení po posledním bodu.
+enum SearchSub { TO_CENTER, GO, LISTEN, LOOK }
 
 ## Jak dlouho je POI po zaseknutí zablokovaný (pravidlo 25), s.
 const POI_BLOCK_TIME: float = 30.0
@@ -46,8 +50,19 @@ const LUNGE_REACH_OUT: float = 0.25
 const WALL_MASK: int = 2
 ## Výška „očí“ a uší pro paprsky (zdi a překážky jsou vyšší).
 const SENSE_HEIGHT: float = 1.0
-## Rozhlížení v SEARCH je tolikrát pomalejší než běžné otáčení.
-const LOOK_AROUND_FACTOR: float = 0.2
+# Honička a hledání (0.0.3d, docs/design/zombie_honicka.md, sekce 10).
+## Jak často se měří délka cesty k hráči pro krátkou stopu, s.
+const TRACK_SAMPLE: float = 0.1
+## Konec cesty k hráči smí ležet nejvýš tolik od něj, jinak cesta „neexistuje“ (stopa končí), m.
+const TRACK_REACH_TOLERANCE: float = 1.0
+## Předpověď za zdí se zkrátí na tolik před zeď, m.
+const PREDICT_WALL_MARGIN: float = 0.3
+## Bod hledání se přichytí na navmesh; když se posune víc, neplatí (navmesh tam není), m.
+const SEARCH_SNAP_TOLERANCE: float = 1.0
+## Směr od zombie ke středu hledání je nulový, když stála blíž než tolik (pravidlo 13), m.
+const SEARCH_DIR_MIN: float = 0.5
+## Délka jednoho rozhlédnutí po posledním bodu hledání (pravidlo 18), s.
+const SEARCH_LOOK_ROUND: float = 1.5
 
 ## Pevný domov procházení (BUG-8): úroveň ho nastaví (aréna = střed), jinak je domovem místo startu
 ## nebo aktivace. Po SEARCH platí dál pravidlo 10 (domov = aktuální pozice). Nejsou to `tune_*`.
@@ -90,7 +105,8 @@ const LOOK_AROUND_FACTOR: float = 0.2
 @export_range(2.0, 15.0, 0.5) var tune_burst_cooldown: float = 6.0
 @export_range(0.0, 1.0, 0.05) var tune_notice_time: float = 0.35
 @export_range(0.5, 6.0, 0.1) var tune_lose_sight_time: float = 2.5
-@export_range(2.0, 15.0, 0.5) var tune_search_time: float = 6.0
+## Hledání od příchodu do středu (zombie_honicka: 18 s, dřív 6).
+@export_range(6.0, 30.0, 0.5) var tune_search_time: float = 18.0
 @export_range(0.5, 2.0, 0.05) var tune_arrive_distance: float = 1.0
 @export_range(6.0, 30.0, 0.5) var tune_sight_range: float = 14.0
 @export_range(20.0, 80.0, 1.0) var tune_sight_half_angle: float = 45.0
@@ -101,8 +117,32 @@ const LOOK_AROUND_FACTOR: float = 0.2
 @export_range(0.5, 2.0, 0.05) var tune_hearing_factor: float = 1.0
 @export_range(0.0, 1.0, 0.05) var tune_wall_muffle: float = 0.5
 @export_range(0.0, 0.5, 0.01) var tune_hearing_error: float = 0.15
-@export_range(0.0, 8.0, 0.5) var tune_search_extrapolate: float = 3.0
+## První bod hledání ve směru útěku (zombie_honicka: 4 m, dřív 3).
+@export_range(0.0, 8.0, 0.5) var tune_search_extrapolate: float = 4.0
 @export_range(2.0, 15.0, 0.5) var tune_turn_speed: float = 6.0
+# Honička a hledání (0.0.3d, docs/design/zombie_honicka.md, sekce 4).
+## Otáčení v CHASE a ATTACK (jinde `tune_turn_speed`), rad/s.
+@export_range(6.0, 25.0, 0.5) var tune_chase_turn_speed: float = 14.0
+## Předstih předpovědi cíle, s.
+@export_range(0.0, 1.0, 0.05) var tune_lead_time: float = 0.5
+## Krátká stopa po ztrátě zraku: jak dlouho (s) a do jaké vzdálenosti po navmesh (m). 0 s = vypnuto.
+@export_range(0.0, 3.0, 0.05) var tune_track_time: float = 1.5
+@export_range(2.0, 10.0, 0.5) var tune_track_radius: float = 5.0
+## Doběh za posledním známým místem ve směru útěku (bez zraku a stopy), m.
+@export_range(0.0, 4.0, 0.1) var tune_chase_overrun: float = 2.0
+## Přehození strany u překážky nejdřív po tolika s od posledního.
+@export_range(0.0, 2.0, 0.05) var tune_side_commit: float = 0.8
+@export_range(2, 6, 1) var tune_search_points: int = 4
+@export_range(3.0, 8.0, 0.5) var tune_search_radius: float = 5.0
+@export_range(5.0, 15.0, 0.5) var tune_search_path_max: float = 8.0
+## Poloviční úhel kolem směru útěku, kam patří aspoň polovina bodů hledání, stupně.
+@export_range(20.0, 180.0, 5.0) var tune_search_cone: float = 60.0
+## Naslouchání na bodu hledání: délka (s) a násobič sluchu.
+@export_range(0.5, 3.0, 0.1) var tune_listen_time: float = 1.5
+@export_range(1.0, 2.5, 0.05) var tune_listen_hearing: float = 1.5
+## Dohledávání po hledání: jak dlouho (s) a poloměr domácí oblasti kolem středu hledání (m).
+@export_range(0.0, 90.0, 1.0) var tune_linger_time: float = 30.0
+@export_range(5.0, 20.0, 0.5) var tune_linger_radius: float = 10.0
 @export_range(0.5, 2.0, 0.05) var tune_attack_distance: float = 1.0
 @export_range(0.5, 5.0, 0.1) var tune_grab_duration: float = 2.0
 ## Výpad před chycením (BUG-17, 0.0.3d): jak dlouho se zombie v dosahu napřahuje, než chytí (s).
@@ -160,13 +200,11 @@ var _pending_noise: Vector3 = Vector3.ZERO
 var _notice_progress: float = 0.0
 var _lost_time: float = 0.0
 var _search_time_left: float = 0.0
+## Běží čas hledání (zombie došla do středu)?
 var _search_looking: bool = false
-var _search_extra_target: Vector3 = Vector3.ZERO
-var _search_look_elapsed: float = 0.0
 var _attack_time_left: float = 0.0
 var _burst_elapsed: float = INF
 var _since_last_burst: float = INF
-var _look_dir: float = 1.0
 var _daze_left: float = 0.0
 var _material: StandardMaterial3D
 
@@ -190,6 +228,40 @@ var _flash_overlay: StandardMaterial3D
 
 ## Natočení hlavy vůči tělu (rad); směr pohledu = `view_yaw()` (pravidlo 18).
 var head_yaw: float = 0.0
+
+# --- Honička (0.0.3d, zombie_honicka.md, pravidla 1–8) ---
+## Hráč, kterého zombie naposledy viděla v CHASE; stopa platí jen pro něj (co-op).
+var _track_target: Node3D = null
+## Stopa je „nabitá“ od posledního zrakového kontaktu do jejího konce (pravidlo 5).
+var _track_armed: bool = false
+var _tracking: bool = false
+var _track_elapsed: float = 0.0
+var _track_sample_left: float = 0.0
+var _track_path_len: float = INF
+## Předpovězený cíl (pravidlo 3), pro F3.
+var _chase_aim: Vector3 = Vector3.ZERO
+var _has_chase_aim: bool = false
+## Doběh (pravidlo 7): 0 = ještě ne, 1 = běží na bod doběhu, 2 = doběhla a stojí.
+var _overrun_stage: int = 0
+## Hystereze strany (pravidlo 8).
+var _since_side_flip: float = INF
+var _side_flips: int = 0
+var _side_pending: bool = false
+var _side_pending_pos: Vector3 = Vector3.ZERO
+## Odkud zombie naposledy vnímala `last_known` (směr ke středu hledání, pravidlo 13).
+var _approach_from: Vector3 = Vector3.ZERO
+
+# --- Hledání a dohledávání (pravidla 13–22) ---
+var _ssub: SearchSub = SearchSub.TO_CENTER
+var _search_center: Vector3 = Vector3.ZERO
+var _search_dir: Vector3 = Vector3.ZERO
+var _search_arrive: float = 1.0
+var _search_points: Array[Vector3] = []
+var _search_i: int = 0
+var _listen_left: float = 0.0
+var _listen_total: float = 0.0
+var _listen_looks: Array[float] = []
+var _linger_left: float = 0.0
 
 # --- Procházení (0.0.3b) ---
 var _wsub: WanderSub = WanderSub.PAUSE
@@ -296,6 +368,7 @@ func _physics_process(delta: float) -> void:
 	_clock += delta
 	_glance_cooldown_left = maxf(_glance_cooldown_left - delta, 0.0)
 	_bias_left = maxf(_bias_left - delta, 0.0)
+	_since_side_flip += delta
 
 	var players := _player_nodes()
 	var sight := _sense_players(players)
@@ -305,19 +378,21 @@ func _physics_process(delta: float) -> void:
 	var sees: bool = target != null
 	sees_target = sees
 	var heard := _pending_noise_valid
+	var tracked := _tick_track(target, delta)
 
 	if sees:
 		_notice_progress += delta
 	else:
 		_notice_progress = 0.0
 	if state == Brain.State.CHASE:
-		_lost_time = Brain.update_lose_timer(_lost_time, sees, heard, delta)
+		# Pravidlo 6 (zombie_honicka): stopa nuluje časovač ztráty jako slyšený hluk.
+		_lost_time = Brain.update_lose_timer(_lost_time, sees, heard or tracked, delta)
 	else:
 		_lost_time = 0.0
 
 	_tick_state_timers(delta)
 	if state == Brain.State.CHASE:
-		_update_last_known(target, heard)
+		_update_last_known(target, heard, tracked)
 
 	var distance := INF
 	if sees:
@@ -410,8 +485,10 @@ func _on_noise(noise_pos: Vector3, radius: float) -> void:
 		return
 	var eye := global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
 	var wall := _wall_between(eye, Vector3(noise_pos.x, global_position.y + SENSE_HEIGHT, noise_pos.z))
-	var effective := radius * tune_hearing_factor * (tune_wall_muffle if wall else 1.0)
-	if not Brain.can_hear(global_position, noise_pos, radius, tune_hearing_factor, wall, tune_wall_muffle):
+	# Naslouchání na bodu hledání zesílí sluch (pravidlo 17), omámení po chycení ne.
+	var factor := Hunt.hearing_factor(tune_hearing_factor, is_listening(), tune_listen_hearing, _daze_left > 0.0)
+	var effective := radius * factor * (tune_wall_muffle if wall else 1.0)
+	if not Brain.can_hear(global_position, noise_pos, radius, factor, wall, tune_wall_muffle):
 		# Pásmo „tuší“ (pravidlo 20) se vyhodnotí před návratem a `_pending_noise` nemění.
 		if Wander.glance_noise(radius, tune_glance_min_radius):
 			_maybe_glance(noise_pos, effective)
@@ -433,30 +510,151 @@ func _tick_state_timers(delta: float) -> void:
 		Brain.State.SEARCH:
 			if _search_looking:
 				_search_time_left = maxf(_search_time_left - delta, 0.0)
-				_search_look_elapsed += delta
-			elif _arrived():
-				_search_looking = true
-				_search_time_left = tune_search_time
-				_search_look_elapsed = 0.0
-				_search_extra_target = Brain.search_target(last_known, last_dir, tune_search_extrapolate)
+			elif not _has_target or _arrived() \
+					or _flat_distance(global_position, _search_center) <= _search_arrive:
+				_begin_search_points()
+		Brain.State.WANDER:
+			_linger_left = maxf(_linger_left - delta, 0.0)
 
 
-func _update_last_known(target: Node3D, heard: bool) -> void:
-	if target != null:
+## CHASE: kam zombie míří. Vidí nebo sleduje stopou → skutečná pozice a předpověď (pravidla 3, 6),
+## jinak poslední slyšený hluk (pravidlo 7 z 0.0.3).
+func _update_last_known(target: Node3D, heard: bool, tracked: bool) -> void:
+	var known: Node3D = target if target != null else (_track_target if tracked else null)
+	if known != null:
 		var previous := last_known
-		last_known = target.global_position
+		last_known = known.global_position
 		has_last_known = true
-		var body := target as CharacterBody3D
-		var flat := Vector3(body.velocity.x, 0.0, body.velocity.z) if body != null else Vector3.ZERO
+		_approach_from = global_position
+		_overrun_stage = 0
+		var flat := _flat_velocity(known)
 		if flat.length() > 0.2:
 			last_dir = flat.normalized()
 		elif previous.distance_to(last_known) > 0.05:
 			last_dir = Vector3(last_known.x - previous.x, 0.0, last_known.z - previous.z).normalized()
-		_set_target(last_known)
+		_chase_retarget(_predicted_aim(known))
 	elif heard:
 		last_known = _pending_noise
 		has_last_known = true
-		_set_target(last_known)
+		_approach_from = global_position
+		_overrun_stage = 0
+		_has_chase_aim = false
+		_chase_retarget(last_known)
+
+
+static func _flat_velocity(node: Node3D) -> Vector3:
+	var body := node as CharacterBody3D
+	return Vector3(body.velocity.x, 0.0, body.velocity.z) if body != null else Vector3.ZERO
+
+
+## Krátká stopa (pravidla 4, 5, 24, 26): po ztrátě zraku zná zombie ještě `tune_track_time` s pozici
+## hráče, kterého ztratila, dokud k němu vede cesta po navmesh do `tune_track_radius`. Vrací, jestli
+## v tomto kroku sleduje. Zrak stopu „nabije“, konec ji vybije až do dalšího zrakového kontaktu.
+func _tick_track(target: Node3D, delta: float) -> bool:
+	_tracking = false
+	if state != Brain.State.CHASE:
+		_track_armed = false
+		_track_target = null
+		return false
+	if target != null:
+		_track_target = target
+		_track_armed = true
+		_track_elapsed = 0.0
+		_track_sample_left = 0.0
+		_track_path_len = INF
+		return false
+	if not _track_armed or not is_instance_valid(_track_target):
+		_track_armed = false
+		return false
+	_track_elapsed += delta
+	_track_sample_left -= delta
+	if _track_sample_left <= 0.0:
+		_track_sample_left = TRACK_SAMPLE
+		_track_path_len = _path_length_to(_track_target.global_position)
+	if not Hunt.can_track(_track_elapsed, _track_path_len, tune_track_time, tune_track_radius, _daze_left > 0.0):
+		_track_armed = false
+		return false
+	_tracking = true
+	return true
+
+
+## Délka cesty po navmesh od zombie k bodu; INF, když cesta neexistuje nebo mapa není hotová.
+func _path_length_to(pos: Vector3) -> float:
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) <= 0:
+		return INF
+	var path := NavigationServer3D.map_get_path(map, global_position, pos, true)
+	if path.is_empty() or _flat_distance(path[path.size() - 1], pos) > TRACK_REACH_TOLERANCE:
+		return INF
+	return Wander.path_length(path)
+
+
+## Předpověď (pravidlo 3): bod, kde hráč bude za `t` s, zkrácený před zeď a přichycený na navmesh.
+func _predicted_aim(known: Node3D) -> Vector3:
+	var own_speed := maxf(_chase_speed_now(), 0.1)
+	var aim := Hunt.predict_target(known.global_position, _flat_velocity(known), global_position, own_speed,
+		tune_lead_time)
+	var from := known.global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
+	var to := Vector3(aim.x, from.y, aim.z)
+	if from.distance_squared_to(to) > 0.0001:
+		var query := PhysicsRayQueryParameters3D.create(from, to, WALL_MASK)
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			var hit_pos: Vector3 = hit["position"]
+			var back := (from - to).normalized() * PREDICT_WALL_MARGIN
+			aim = Vector3(hit_pos.x + back.x, known.global_position.y, hit_pos.z + back.z)
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) > 0:
+		aim = NavigationServer3D.map_get_closest_point(map, aim)
+	_chase_aim = aim
+	_has_chase_aim = true
+	return aim
+
+
+func _chase_speed_now() -> float:
+	return Brain.chase_speed(_burst_elapsed, {
+		"burst_speed": tune_burst_speed, "burst_duration": tune_burst_duration,
+		"chase_speed": tune_chase_speed,
+	})
+
+
+## Cíl v CHASE s hysterezí strany (pravidlo 8): cestu, která obrací stranu u překážky, přijme
+## nejdřív `tune_side_commit` s po posledním přehození; do té doby drží dosavadní cestu.
+func _chase_retarget(pos: Vector3) -> void:
+	if _has_target and _target_pos.distance_squared_to(pos) < 0.0001:
+		_side_pending = false
+		return
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) <= 0 or not _has_target or not _path_ready:
+		_side_pending = false
+		_set_target(pos)
+		return
+	var new_path := NavigationServer3D.map_get_path(map, global_position, pos, true)
+	# Strana u překážky = obě cesty mají zatáčku. Přímá cesta (volné místo) se bere vždy.
+	var flipped := false
+	if new_path.size() > 2 and _path.size() - _path_i > 1:
+		flipped = Hunt.side_flipped(_first_dir(_path, _path_i), _first_dir(new_path, 0))
+	if not Hunt.accept_path(flipped, _since_side_flip, tune_side_commit):
+		_side_pending = true
+		_side_pending_pos = pos
+		return
+	if flipped:
+		_since_side_flip = 0.0
+		_side_flips += 1
+	_side_pending = false
+	_target_pos = pos
+	_has_target = true
+	_path = new_path
+	_path_i = 0
+	_path_ready = true
+
+
+## Směr k prvnímu bodu cesty dál než 0,35 m od zombie (jako `_advance_path`), vodorovně.
+func _first_dir(path: PackedVector3Array, from_i: int) -> Vector3:
+	for i in range(from_i, path.size()):
+		if _flat_distance(global_position, path[i]) >= 0.35:
+			return Vector3(path[i].x - global_position.x, 0.0, path[i].z - global_position.z)
+	return Vector3.ZERO
 
 
 ## Nový slyšený hluk přepíše cíl, když zombie nešetřila, je blíž než dosavadní cíl
@@ -468,6 +666,9 @@ func _update_investigate_target(noise: Vector3) -> void:
 		_set_target(noise)
 		last_known = noise
 		has_last_known = true
+		# Jen slyšela: směr útěku nezná, hledání vezme směr od zombie k hluku (pravidlo 13).
+		last_dir = Vector3.ZERO
+		_approach_from = global_position
 
 
 func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D) -> void:
@@ -486,8 +687,10 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D) -> v
 			_prev_poi = -1
 			_last_backtrack = false
 			if previous == Brain.State.SEARCH:
-				# Pravidlo 11 z 0.0.3 + pravidlo 10: nový domov a první úsek k nejbližšímu POI.
-				_home = global_position
+				# Dohledávání (zombie_honicka 21, mění pravidlo 10 procházení): domov ve středu
+				# hledání, chvíli menší oblast, první úsek k nejbližšímu POI.
+				_home = _search_center
+				_linger_left = tune_linger_time
 				_nearest_first = true
 				_has_target = false
 				_enter_pause(0.0, 0, 0.0, false)
@@ -498,6 +701,9 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D) -> v
 			pass  # cíl nastavil _update_investigate_target (hluk vyvolal přechod)
 		Brain.State.CHASE:
 			_lost_time = 0.0
+			_overrun_stage = 0
+			_side_pending = false
+			_has_chase_aim = false
 			if target != null:
 				last_known = target.global_position
 				has_last_known = true
@@ -506,12 +712,23 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D) -> v
 				_since_last_burst = 0.0
 				_burst_elapsed = 0.0
 		Brain.State.SEARCH:
+			# Pravidlo 13: střed = `last_known`, směr útěku `last_dir`, jinak od zombie ke středu.
 			_search_looking = false
 			_search_time_left = tune_search_time
-			_search_look_elapsed = 0.0
+			if has_last_known:
+				_search_center = last_known
+			else:
+				_search_center = global_position if is_inside_tree() else position
+			_search_dir = Hunt.search_dir(last_dir, _approach_from, _search_center, SEARCH_DIR_MIN)
+			# Po doběhu (pravidlo 7) stojí zombie až `tune_chase_overrun` za středem: nevrací se.
+			_search_arrive = tune_arrive_distance + (tune_chase_overrun if previous == Brain.State.CHASE else 0.0)
+			_search_points.clear()
+			_search_i = 0
+			_listen_left = 0.0
+			_ssub = SearchSub.TO_CENTER
+			_has_chase_aim = false
 			if has_last_known:
 				_set_target(last_known)
-			_look_dir = 1.0 if _rng.randf() < 0.5 else -1.0
 		Brain.State.ATTACK:
 			_attack_time_left = tune_grab_duration
 			_has_target = false
@@ -527,6 +744,8 @@ func _grab(target: Node3D) -> void:
 	last_known = target.global_position
 	has_last_known = true
 	last_dir = Vector3.ZERO
+	# Po chycení stojí ve středu hledání: směr útěku není (pravidlo 13).
+	_approach_from = last_known
 	Events.player_grabbed.emit(target, self)
 
 
@@ -551,30 +770,27 @@ func _move(delta: float, target: Node3D) -> void:
 	var speed := 0.0
 	var face_target := Vector3.ZERO
 	var has_face_target := false
+	var turn_rate := tune_turn_speed
 	match state:
 		Brain.State.INVESTIGATE:
 			if _has_target and not _arrived():
 				speed = tune_investigate_speed
 		Brain.State.CHASE:
-			speed = Brain.chase_speed(_burst_elapsed, {
-				"burst_speed": tune_burst_speed, "burst_duration": tune_burst_duration,
-				"chase_speed": tune_chase_speed,
-			})
-			if _has_target and _arrived() and target == null:
-				speed = 0.0
+			turn_rate = tune_chase_turn_speed
+			speed = _chase_speed_now()
+			if _side_pending and _since_side_flip >= tune_side_commit:
+				_chase_retarget(_side_pending_pos)
+			var known: Node3D = target if target != null else (_track_target if _tracking else null)
+			if known != null:
+				# Pravidlo 2: kužel míří na hráče, pohyb jde dál po cestě k předpovědi.
+				face_target = known.global_position
+				has_face_target = true
+			elif _has_target and _arrived():
+				speed = _tick_overrun(delta)
 		Brain.State.SEARCH:
-			if not _search_looking:
-				if _has_target:
-					speed = tune_investigate_speed
-			else:
-				var third := tune_search_time / 3.0
-				if _search_look_elapsed < third and _search_extra_target != last_known:
-					_set_target(_search_extra_target)
-					if not _arrived():
-						speed = tune_investigate_speed
-				else:
-					facing_yaw += _look_dir * tune_turn_speed * LOOK_AROUND_FACTOR * delta
+			speed = _search_move(delta)
 		Brain.State.ATTACK:
+			turn_rate = tune_chase_turn_speed
 			if target != null:
 				face_target = target.global_position
 				has_face_target = true
@@ -583,6 +799,7 @@ func _move(delta: float, target: Node3D) -> void:
 		face_target = target.global_position
 		has_face_target = true
 		speed = 0.0
+		_look_on = false
 
 	if speed > 0.0 and _has_target:
 		_ensure_path()
@@ -596,16 +813,37 @@ func _move(delta: float, target: Node3D) -> void:
 	velocity.z = move_dir.z * speed
 
 	if has_face_target:
-		_turn_towards(face_target.x - global_position.x, face_target.z - global_position.z, delta)
+		_turn_towards(face_target.x - global_position.x, face_target.z - global_position.z, delta, turn_rate)
+	elif _look_on and state == Brain.State.SEARCH:
+		_turn_to_yaw(_look_yaw, tune_turn_speed, delta)
 	elif move_dir != Vector3.ZERO:
-		_turn_towards(move_dir.x, move_dir.z, delta)
+		_turn_towards(move_dir.x, move_dir.z, delta, turn_rate)
+	elif state == Brain.State.CHASE and _overrun_stage == 2 and last_dir != Vector3.ZERO:
+		_turn_towards(last_dir.x, last_dir.z, delta, turn_rate)
 	_wander_speed = Vector2(velocity.x, velocity.z).length()
 	_update_head(delta)
 	rotation.y = facing_yaw
 
 
-func _turn_towards(dx: float, dz: float, delta: float) -> void:
-	_turn_to_yaw(atan2(-dx, -dz), tune_turn_speed, delta)
+func _turn_towards(dx: float, dz: float, delta: float, rate: float) -> void:
+	_turn_to_yaw(atan2(-dx, -dz), rate, delta)
+
+
+## Doběh (pravidlo 7): na dosaženém cíli bez zraku a stopy ještě `tune_chase_overrun` m ve směru
+## `last_dir`, pak stojí a dívá se tím směrem. Vrací rychlost.
+func _tick_overrun(_delta: float) -> float:
+	if _overrun_stage == 0:
+		_overrun_stage = 1
+		var goal := Brain.search_target(last_known, last_dir, tune_chase_overrun)
+		var map := get_world_3d().navigation_map
+		if NavigationServer3D.map_get_iteration_id(map) > 0:
+			goal = NavigationServer3D.map_get_closest_point(map, goal)
+		if _flat_distance(goal, global_position) > tune_arrive_distance:
+			_has_chase_aim = false
+			_set_target(goal)
+			return _chase_speed_now()
+	_overrun_stage = 2
+	return 0.0
 
 
 func _turn_to_yaw(wanted: float, rate: float, delta: float) -> void:
@@ -627,11 +865,90 @@ func view_yaw() -> float:
 func _update_head(delta: float) -> void:
 	var head_max := deg_to_rad(tune_head_turn_max) if _char_visual != null and _char_visual.has_head() else 0.0
 	var wanted := 0.0
-	if state == Brain.State.WANDER and _look_on:
+	if (state == Brain.State.WANDER or state == Brain.State.SEARCH) and _look_on:
 		wanted = Wander.head_target(facing_yaw, _look_yaw, head_max)
 	head_yaw = clampf(move_toward(head_yaw, wanted, HEAD_TURN_SPEED * delta), -head_max, head_max)
 	if _char_visual != null:
 		_char_visual.set_head_yaw(head_yaw)
+
+
+# --- Hledání (0.0.3d, docs/design/zombie_honicka.md, pravidla 13–20) -------
+
+## Po příchodu do středu: spustí čas hledání a vybere body (pravidla 14, 15, 18). Body závisí jen
+## na středu, směru útěku, navmesh a náhodě (pravidlo 20).
+func _begin_search_points() -> void:
+	_search_looking = true
+	_search_time_left = tune_search_time
+	_search_points.clear()
+	_search_i = 0
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) > 0:
+		var center := NavigationServer3D.map_get_closest_point(map, _search_center)
+		var raw := Hunt.search_candidates(center, _search_dir, tune_search_radius, tune_search_extrapolate, _rng)
+		var candidates: Array[Vector3] = []
+		var lengths: Array[float] = []
+		for c in raw:
+			var snapped := NavigationServer3D.map_get_closest_point(map, c)
+			candidates.append(snapped)
+			var length := -1.0
+			if _flat_distance(snapped, c) <= SEARCH_SNAP_TOLERANCE \
+					and _flat_distance(snapped, center) <= tune_search_radius + 0.01:
+				var path := NavigationServer3D.map_get_path(map, center, snapped, true)
+				if not path.is_empty() and _flat_distance(path[path.size() - 1], snapped) <= POI_REACH_TOLERANCE:
+					length = Wander.path_length(path)
+			lengths.append(length)
+		for i in Hunt.pick_search_points(center, candidates, lengths, tune_search_path_max, tune_search_points,
+				_search_dir, tune_search_cone):
+			_search_points.append(candidates[i])
+	if _search_points.is_empty():
+		_start_search_listen(false)
+	else:
+		_ssub = SearchSub.GO
+		_set_target(_search_points[0])
+
+
+## Naslouchání na bodu (`listening`, pravidla 16, 17) nebo rozhlížení po posledním bodu (18).
+## 1–2 pohledy, první na bodu míří ve směru útěku.
+func _start_search_listen(listening: bool) -> void:
+	_ssub = SearchSub.LISTEN if listening else SearchSub.LOOK
+	_listen_total = tune_listen_time if listening else SEARCH_LOOK_ROUND
+	_listen_left = _listen_total
+	var has_dir := _search_dir != Vector3.ZERO and listening
+	var dir_yaw := atan2(-_search_dir.x, -_search_dir.z) if has_dir else 0.0
+	var count := 1 + _rng.randi_range(0, 1)
+	_listen_looks = Hunt.listen_looks(dir_yaw, has_dir, facing_yaw, Wander.look_sequence(_rng, count, tune_look_angle))
+	_has_target = false
+
+
+## Pohyb v SEARCH podle podstavu. Vrací rychlost (po cestě k `_target_pos`).
+func _search_move(delta: float) -> float:
+	match _ssub:
+		SearchSub.TO_CENTER, SearchSub.GO:
+			if _ssub == SearchSub.GO and _arrived():
+				_start_search_listen(true)
+				return 0.0
+			return tune_investigate_speed if _has_target and not _arrived() else 0.0
+		_:
+			_listen_left -= delta
+			if not _listen_looks.is_empty():
+				var per := _listen_total / float(_listen_looks.size())
+				var idx := clampi(int((_listen_total - _listen_left) / maxf(per, 0.01)), 0, _listen_looks.size() - 1)
+				_look_yaw = _listen_looks[idx]
+				_look_on = true
+			if _listen_left <= 0.0:
+				if _ssub == SearchSub.LISTEN:
+					_search_i += 1
+				if _ssub == SearchSub.LISTEN and _search_i < _search_points.size():
+					_ssub = SearchSub.GO
+					_set_target(_search_points[_search_i])
+				else:
+					_start_search_listen(false)
+	return 0.0
+
+
+## Naslouchá zombie právě na bodu hledání (zesílený sluch, F3)?
+func is_listening() -> bool:
+	return state == Brain.State.SEARCH and _ssub == SearchSub.LISTEN
 
 
 # --- Procházení (0.0.3b, docs/design/zombie_prochazeni.md) ---------------
@@ -832,7 +1149,7 @@ func _begin_leg() -> bool:
 	else:
 		# Pravidlo 9: bez POI nebo kandidáta náhodný bod v kruhu (pár pokusů v tomtéž snímku).
 		for _attempt in 4:
-			var goal := Wander.pick_fallback_target(_home, tune_wander_radius, global_position, tune_leg_min, _rng)
+			var goal := Wander.pick_fallback_target(_home, _home_radius(), global_position, tune_leg_min, _rng)
 			path = NavigationServer3D.map_get_path(map, global_position, goal, true)
 			if Wander.path_length(path) > tune_arrive_distance:
 				break
@@ -860,11 +1177,16 @@ func _begin_leg() -> bool:
 
 func _wander_params() -> Dictionary:
 	return {
-		"leg_min": tune_leg_min, "leg_max": tune_leg_max, "wander_radius": tune_wander_radius,
+		"leg_min": tune_leg_min, "leg_max": tune_leg_max, "wander_radius": _home_radius(),
 		"arrive_distance": tune_arrive_distance, "gate_bonus": tune_poi_gate_bonus,
 		"memory_decay": tune_memory_decay, "memory_floor": tune_memory_floor,
 		"backtrack_chance": tune_backtrack_chance, "noise_bias": tune_noise_bias,
 	}
+
+
+## Poloměr domácí oblasti: během dohledávání `tune_linger_radius` (pravidlo 21).
+func _home_radius() -> float:
+	return Hunt.home_radius(_linger_left, tune_linger_radius, tune_wander_radius)
 
 
 ## Body zájmu ze skupiny `wander_poi`, přichycené na navmesh (jednou, až je mapa připravená).
@@ -919,6 +1241,31 @@ func _tick_wander_stats(delta: float, target: Node3D) -> void:
 		_stat_longest_stand = maxf(_stat_longest_stand, _stat_stand_run)
 	else:
 		_stat_stand_run = 0.0
+
+
+## Vynuluje stopu, předpověď, hysterezi strany, body hledání, naslouchání a dohledávání
+## (zombie_honicka, sekce 10: nový život po proměně a rychlý reset Shift+F4).
+func _reset_hunt() -> void:
+	_track_target = null
+	_track_armed = false
+	_tracking = false
+	_track_elapsed = 0.0
+	_track_sample_left = 0.0
+	_track_path_len = INF
+	_has_chase_aim = false
+	_overrun_stage = 0
+	_since_side_flip = INF
+	_side_flips = 0
+	_side_pending = false
+	_approach_from = Vector3.ZERO
+	_ssub = SearchSub.TO_CENTER
+	_search_center = Vector3.ZERO
+	_search_dir = Vector3.ZERO
+	_search_points.clear()
+	_search_i = 0
+	_listen_left = 0.0
+	_listen_looks.clear()
+	_linger_left = 0.0
 
 
 ## Vynuluje procházení (nový život zombie po proměně souseda). Body zájmu zůstávají.
@@ -1071,6 +1418,28 @@ func move_target() -> Variant:
 	return _target_pos if _has_target else null
 
 
+## Honička a hledání pro F3 (pravidlo 27).
+func debug_hunt() -> Dictionary:
+	return {
+		"tracking": _tracking,
+		"track_left": maxf(tune_track_time - _track_elapsed, 0.0) if _tracking else 0.0,
+		"has_aim": _has_chase_aim and state == Brain.State.CHASE,
+		"aim": _chase_aim,
+		"side_flips": _side_flips,
+		"overrun": _overrun_stage,
+		"search_sub": String(SearchSub.keys()[_ssub]),
+		"search_started": _search_looking,
+		"center": _search_center,
+		"points": _search_points,
+		"point_i": _search_i,
+		"listen_left": maxf(_listen_left, 0.0),
+		"listen_mult": tune_listen_hearing,
+		"linger_left": _linger_left,
+		"linger_radius": tune_linger_radius,
+		"home": _home,
+	}
+
+
 ## Časovač pro debug: reakce / ztráta stopy / hledání (jinak 0).
 func debug_timer() -> float:
 	match state:
@@ -1203,8 +1572,8 @@ func _reset_brain() -> void:
 	_lost_time = 0.0
 	_search_time_left = 0.0
 	_search_looking = false
-	_search_look_elapsed = 0.0
 	_attack_time_left = 0.0
+	_reset_hunt()
 	_burst_elapsed = INF
 	_since_last_burst = INF
 	_daze_left = 0.0
