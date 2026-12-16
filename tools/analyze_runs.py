@@ -530,7 +530,8 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
          "close_loss": 0, "searched": 0, "found_in_search": 0, "grabbed": 0, "noticed": 0,
          "nonkill_hits": 0, "reacted": 0, "killed_with_lunge": 0, "grabs_max": 0,
          "held_drift_max": None, "glimpsed": 0, "glimpse_t": [], "chase_t": [], "wall_glimpses": 0,
-         "inv_total": 0, "inv_alerted": 0, "first_alert": {}, "alert_chase_t": []}
+         "inv_total": 0, "inv_alerted": 0, "first_alert": {}, "alert_chase_t": [],
+         "zones": [0, 0, 0], "trips": 0, "knockdowns": 0, "finishers": 0, "escaped_limping": 0}
     knockbacks: list[float] = []
     glimpse_angle: list[float] = []
     glimpse_dist: list[float] = []
@@ -552,9 +553,10 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
                 continue
             s["nonkill_hits"] += 1
             reaction, kb = _hit_reaction(e)
-            s["reacted"] += reaction in ("stagger", "flinch")
+            s["reacted"] += reaction in ("stagger", "flinch", "down")
             if reaction == "stagger" and kb is not None:
                 knockbacks.append(kb)
+        _zones(events, outcome, s)
         if outcome == "KILLED":
             kill_t = next((e["t"] for e in events if e["k"] == "outcome"), a.end)
             s["killed_with_lunge"] += any(e["k"] == "lunge" and e["t"] <= kill_t for e in events)
@@ -577,6 +579,25 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
     s.update(outcomes=outcomes, caught_median=_median(caught_t), notice_median=_median(notice_d), findings=findings,
              knockback_median=_median(knockbacks))
     return s
+
+
+def _zones(events: list[dict], outcome: str, s: dict) -> None:
+    """Obrana kolo 2B (pravidlo 73) do souhrnu `s`: zásahy podle zóny (0 nohy, 1 trup, 2 hlava; záznamy bez
+    `zone` se nepočítají), podražení (nohy, `down`) a sražení (hlava), dorazení = zásah hlavy ležící zombie
+    (`was_down`) a útěk po kulhání = ESCAPED po zásahu s kulháním < 1."""
+    limp = 1.0
+    for e in events:
+        if e["k"] != "hit" or "zone" not in e:
+            continue
+        zone = int(e["zone"])
+        if 0 <= zone <= 2:
+            s["zones"][zone] += 1
+        if e.get("down"):
+            s["trips" if zone == 0 else "knockdowns"] += 1
+        if e.get("was_down") and zone == 2:
+            s["finishers"] += 1
+        limp = min(limp, float(e.get("limp", 1.0)))
+    s["escaped_limping"] += outcome == "ESCAPED" and limp < 1.0
 
 
 # Signál pozornosti patří k přechodu do INVESTIGATE, když se od něj liší nejvýš o tolik s (stejný snímek).
@@ -654,7 +675,7 @@ def render_scenarios(groups: dict[str, list[Attempt]], title: str, goals: dict[s
     fight = [(name, s) for name, s in fight if s["hits"] or s["grabbed"]]
     if fight:
         lines += ["", "## Boj (sekce 12.8 obrany)", "",
-                  "Reakce = nezabíjející zásahy se zapotácením nebo cukem. Odhoz = medián `knockback_applied` "
+                  "Reakce = nezabíjející zásahy se zapotácením, cukem nebo pádem (kolo 2B). Odhoz = medián `knockback_applied` "
                   "zapotácejících zásahů (m). KILLED s výpadem = pokusy KILLED, kde zombie před zabitím začala výpad. "
                   "Chycení max = nejvíc chycení v jednom pokusu (i po výsledku, do konce pokusu botem). "
                   "Posun drženého = nejdál, kam se hráč po prvním chycení posunul (m, 12.5: ≤ 0,1).", "",
@@ -667,6 +688,19 @@ def render_scenarios(groups: dict[str, list[Attempt]], title: str, goals: dict[s
             drift = f"{s['held_drift_max']:.2f}" if s["held_drift_max"] is not None else "-"
             lines.append(f"| {s['sid'] or '-'} | {name} | {reacted} | {kb} | "
                          f"{s['killed_with_lunge']}/{s['outcomes']['KILLED']} | {s['grabs_max']} | {drift} |")
+    zoned = [(name, scenario_stats(attempts)) for name, attempts in groups.items()]
+    zoned = [(name, s) for name, s in zoned if any(s["zones"])]
+    if zoned:
+        lines += ["", "## Zóny (obrana kolo 2B, pravidlo 73)", "",
+                  "Zásahy podle zóny H / T / N (hlava, trup, nohy). Podraž. / sraž. = zásahy, které zombii podrazily "
+                  "(nohy) nebo srazily (hlava). Dorazení = zásahy hlavy ležící zombie. Útěk po kulhání = ESCAPED "
+                  "po zásahu, který zombii rozkulhal (z ESCAPED).", "",
+                  "| ID | scénář | zóny | podraž. / sraž. | dorazení | útěk po kulhání |",
+                  "|---|---|---|---|---|---|"]
+        for name, s in zoned:
+            z = s["zones"]
+            lines.append(f"| {s['sid'] or '-'} | {name} | H{z[2]} T{z[1]} N{z[0]} | {s['trips']} / {s['knockdowns']} | "
+                         f"{s['finishers']} | {s['escaped_limping']}/{s['outcomes']['ESCAPED']} |")
     peri = [(name, scenario_stats(attempts)) for name, attempts in groups.items()]
     peri = [(name, s) for name, s in peri if (s["sid"] or "").startswith("P6") or s["glimpsed"] or s["first_alert"]]
     if peri:

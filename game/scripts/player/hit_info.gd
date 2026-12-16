@@ -46,6 +46,9 @@ var knockback_applied: float = 0.0
 var zone: int = Logic.Zone.TORSO
 var limp_step: float = 0.0
 var knocked_down: bool = false
+## Vyplní zombie: zda před zásahem ležela nebo vstávala (dorazení, pravidlo 73) a její kulhání po zásahu.
+var was_down: bool = false
+var limp_after: float = 1.0
 
 
 ## KE × H, ze kterého rostou hit-stop, otřes, třísky a hlasitost (pravidla 63–67).

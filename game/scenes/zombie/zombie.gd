@@ -2093,6 +2093,8 @@ func take_hit(hit: HitInfo) -> float:
 	_hit_by = attacker
 	last_hit_zone = hit.zone
 	_last_zone_left = LAST_ZONE_SHOW
+	hit.was_down = down
+	hit.limp_after = limp
 	hit.reaction = Melee.hit_reaction(r["killed"], rising or down, r["staggered"], knocked)
 	if r["killed"]:
 		hit.killed = true
@@ -2104,6 +2106,7 @@ func take_hit(hit: HitInfo) -> float:
 	freeze(hit.hitstop)
 	# Kulhání platí i u ležící (pravidla 53 a 59).
 	limp = Melee.limp_after(limp, hit.limp_step, tune_limp_floor)
+	hit.limp_after = limp
 	if knocked:
 		_knock_down(hit.zone)
 		hit.knocked_down = true
