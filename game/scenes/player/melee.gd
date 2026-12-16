@@ -110,8 +110,10 @@ const ZONE_NAMES: PackedStringArray = ["NOHY", "TRUP", "HLAVA"]
 @export_range(0.0, 0.8, 0.01) var tune_heavy_charge_inertia: float = 0.3
 ## Sekce 14 (pravidlo 109): kopnutí do nohou (pravé tlačítko). Nápřah a zotavení (s), dosah (m),
 ## stamina, poškození (HP) a hybnost (kg·m/s, podrazí od `Zombie.tune_trip_impulse`).
+## Zotavení 1,0 s naladěno botem O1z (pravidlo 112, log 2026-12-16): s 0,45 bot ležící zombii vždy
+## dorazil (KILLED 18/20), s 1,0 a kratším ležením zombie 10/20.
 @export_range(0.1, 0.5, 0.01) var tune_kick_windup: float = 0.25
-@export_range(0.2, 1.0, 0.05) var tune_kick_recovery: float = 0.45
+@export_range(0.2, 1.5, 0.05) var tune_kick_recovery: float = 1.0
 @export_range(0.8, 1.5, 0.05) var tune_kick_range: float = 1.1
 @export_range(0.0, 25.0, 0.5) var tune_kick_stamina: float = 12.0
 @export_range(0.0, 15.0, 0.5) var tune_kick_damage: float = 5.0

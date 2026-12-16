@@ -31,6 +31,9 @@ const AIM_START_LEAD: float = 1.0
 const DEFAULT_AIM_SIGMA: float = 0.06
 ## Nejkratší mezera mezi puštěním a dalším stiskem (s), ať hra vidí obě události zvlášť.
 const AIM_PRESS_GAP: float = 0.1
+## Kopnutí (sekce 14) bot naplánuje o tolik s dřív, než je ideální okamžik, a stiskne ho v ideálním
+## okamžiku s chybou N(0, `aim_sigma`) s: člověk kope i předčasně (mine) nebo pozdě.
+const KICK_PLAN_LEAD: float = 0.2
 
 var _scene: Node
 var _arena: Node
@@ -166,6 +169,12 @@ func _start_rep() -> void:
 		for key: String in tune:
 			zombie.set(key, float(tune[key]))
 		_seed_zombie(zombie, seed_value)
+	# Přepis z příkazové řádky platí i pro boj hráče (`Melee`, např. `tune_kick_recovery`, sekce 14).
+	var melee := _player.get("melee") as Node
+	if melee != null:
+		for key: String in _tune:
+			if key in melee:
+				melee.set(key, float(_tune[key]))
 	_running = true
 	_t = 0.0
 	_step_i = 0
@@ -459,42 +468,44 @@ func _aim_tick(step: Dictionary, melee: Node, z: Node3D) -> bool:
 			_st.erase("release_at")
 			_st["swings"] = int(_st.get("swings", 0)) + 1
 		return false
+	var sigma := float(step.get("aim_sigma", DEFAULT_AIM_SIGMA))
+	if _st.has("kick_at"):
+		if _step_t >= float(_st["kick_at"]):
+			_st.erase("kick_at")
+			_kick(step, z)
+			_st["drop_attack"] = true
+		return false
 	var kick_reach := float(melee.get("tune_kick_range")) + float(melee.get("tune_reach_tolerance"))
 	var choice := BotPlan.heavy_step(float(melee.call("charge_fraction")), dist, closing, down,
 		reach + float(melee.get("tune_reach_tolerance")) * 0.5, float(stats["hit_time"]), kick_reach * 0.9,
-		float(melee.get("tune_kick_windup")))
+		float(melee.get("tune_kick_windup")) + KICK_PLAN_LEAD)
 	match choice:
 		BotPlan.HeavyStep.RELEASE:
-			var sigma := float(step.get("aim_sigma", DEFAULT_AIM_SIGMA))
 			_st["release_at"] = _step_t + absf(_rng.randfn(0.0, sigma))
 		BotPlan.HeavyStep.KICK:
-			_kick(step, z)
-			_st["drop_attack"] = true
+			_st["kick_at"] = _step_t + maxf(0.0, KICK_PLAN_LEAD + _rng.randfn(0.0, sigma))
 	return false
 
 
-## Sekce 14 (pravidlo 111, K1): jen kopání. Nechá zombii přijít a kopne s předstihem (reakce + nápřah
-## kopnutí), aby byla v dosahu kopnutí při zásahu; když se nepřibližuje, dojde k ní.
+## Sekce 14 (pravidlo 111, K1): jen kopání. Nechá zombii přijít a kopne, aby byla při zásahu v dosahu
+## kopnutí, se stejnou chybou načasování jako taktika „heavy“; když se nepřibližuje, dojde k ní.
 func _kick_tick(step: Dictionary, melee: Node, z: Node3D) -> bool:
-	var reaction: Array = step.get("reaction", DEFAULT_REACTION)
-	if not _st.has("reaction"):
-		_st["reaction"] = _rng.randf_range(float(reaction[0]), float(reaction[1]))
 	if _st.has("kick_at"):
 		_release_moves()
 		if _step_t >= float(_st["kick_at"]):
 			_kick(step, z)
 			_st.erase("kick_at")
-			_st.erase("reaction")
 		return false
-	var kick_reach := float(melee.get("tune_kick_range"))
+	var kick_reach := (float(melee.get("tune_kick_range")) + float(melee.get("tune_reach_tolerance"))) * 0.9
 	var me := _flat(_player.global_position)
 	var to_me := me - _flat(z.global_position)
 	var dist := to_me.length()
 	var zv: Vector3 = z.get("velocity")
 	var closing := Vector2(zv.x, zv.z).dot(to_me.normalized()) if dist > 0.01 else 0.0
-	var lead := float(_st["reaction"]) + float(melee.get("tune_kick_windup"))
+	var lead := float(melee.get("tune_kick_windup")) + KICK_PLAN_LEAD
 	if BotPlan.should_swing(dist, closing, lead, kick_reach):
-		_st["kick_at"] = _step_t + float(_st["reaction"])
+		var sigma := float(step.get("aim_sigma", DEFAULT_AIM_SIGMA))
+		_st["kick_at"] = _step_t + maxf(0.0, KICK_PLAN_LEAD + _rng.randfn(0.0, sigma))
 		_release_moves()
 	elif closing > APPROACH_WAIT_SPEED:
 		_release_moves()

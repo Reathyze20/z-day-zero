@@ -159,9 +159,9 @@
       "id": "K1", "name": "kick_and_run", "goal": "KILLED 0 %, ESCAPED po podražení ≥ 1/4 (obrana 111)", "limit": 40,
       "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
       "steps": [{"do": "fight", "aim": "kick", "until_down": true, "time": 20},
-                {"do": "goto", "mode": "sprint", "stop": 0.4,
-                 "path": [[12.0, -4.6], [3.0, -3.0], [3.0, 0.4], [-13.0, 0.4], [-14.1, 1.0], [-14.1, 12.5]]},
-                {"do": "stand"}]
+                {"do": "goto", "mode": "sprint", "stop": 0.3, "path": [[3.0, -4.6], [3.0, -3.0], [-1.0, 2.6]]},
+                {"do": "goto", "mode": "sneak", "stop": 0.3, "path": [[-3.5, 6.0], [-6.2, 6.0], [-11.8, 8.3]]},
+                {"do": "stand", "sneak": true}]
     },
     {
       "id": "V1z", "name": "two_zombies_fight_heavy", "goal": "CAUGHT ≥ 90 % (obrana 111)", "limit": 40,

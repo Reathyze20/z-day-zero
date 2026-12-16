@@ -291,13 +291,13 @@ func test_pillar_two_with_zones() -> void:
 	var kick_aware := float(Logic.kick_hit(p, false, false, false)["damage"])
 	assert_true(Stats.hits_to_kill(kick_aware, health) >= 3, "pravidlo 68: kopnutí %.1f HP" % kick_aware)
 	assert_true(float(Logic.kick_hit(p, true, false, false)["damage"]) < health, "pravidlo 69: kopnutí zezadu")
-	# Páčidlo (sekce 14): nejrychlejší je kopnutí (podrazí, cyklus 0,7 s) + 2× hlava ležící
-	# (rána předmětem do hlavy bez nápřahu, pravidlo 110) = 0,7 + 1,02 + 0,37 ≈ 2,09 s.
+	# Páčidlo (sekce 14): nejrychlejší je kopnutí (podrazí, cyklus 0,25 + 1,0 s) + 2× hlava ležící
+	# (rána předmětem do hlavy bez nápřahu, pravidlo 110) = 1,25 + 1,02 + 0,37 ≈ 2,64 s.
 	var crowbar := _stats(_crowbar())
 	var kick := Stats.kick(p)
 	var expected := float(kick["cycle"]) + Stats.kill_time(2, float(crowbar["cycle"]), float(crowbar["hit_time"]))
 	assert_almost_eq(Stats.min_kill_time(items["crowbar"], p), expected, 0.0001, "páčidlo: kopnutí + 2× hlava")
-	assert_almost_eq(expected, 2.09, 0.03, "páčidlo ≈ 2,09 s")
+	assert_almost_eq(expected, 2.64, 0.03, "páčidlo ≈ 2,64 s")
 	assert_eq(Stats.min_kill_time(items["bucket"], p) >= 2.0, true, "kýbl skoro nezabije")
 
 

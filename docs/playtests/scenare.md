@@ -72,7 +72,7 @@ jsou to pokusy 3a. Rozbor po zombie_honicka P1: `docs/playtests/runs/bots/2026-1
 | O6 | `lunge_counter` | trefuje výpad (13a) | zrušení výpadu zásahem | jen rychlá rána | B |
 | O7 | `sneak_kill` | plíží se a bije zezadu (Ctrl drží i ve stoje a při úderu) | ×2 poškození, nezabije jednou ranou | pilíř 2; první zásah nic netušící zombie aspoň v 1/4 pokusů (BUG-25) | B |
 | O1z | `fight_crowbar_heavy` | páčidlo, `"aim": "heavy"`: nabíjí nápřah do hlavy, plně nabitý pustí, když zombie dojde dřív na dosah kopnutí, kopne; ležící zombii dorazí ranou (hlava); puštění s chybou σ 0,06 s | KILLED, zóny H/T/N, podražení, sražení, dorazení | KILLED 40–60 % (obrana 111) | B (sekce 14) |
-| K1 | `kick_and_run` | prázdné ruce, `"aim": "kick"`: kope, dokud zombie neleží (`until_down`), pak sprint cestou O5 | KILLED, ESCAPED po podražení | KILLED 0 %, ESCAPED po podražení ≥ 1/4 (obrana 111) | B (sekce 14) |
+| K1 | `kick_and_run` | prázdné ruce, `"aim": "kick"`: kope, dokud zombie neleží (`until_down`), pak sprint za zeď (mezera u x = 3), plíživě do místnosti S3 a stojí plíživě | KILLED, ESCAPED po podražení | KILLED 0 %, ESCAPED po podražení ≥ 1/4 (obrana 111) | B (sekce 14) |
 | O8 | `headshot_fight` | míří na hlavu | rány do zabití | hlava 3, trup 4–5 | Z |
 | O9 | `trip_and_finish` | nohy → pád → hlava | čas zabití | ≥ 2 s | Z |
 | O10 | `limp_escape` | rozkulhá zombii a uteče | ESCAPED | aspoň jednou | Z |
