@@ -292,3 +292,18 @@ func test_quick_spawn_in_arena_is_clear_of_walls() -> void:
 		for w: Array in arena.WALLS:
 			var inside: bool = absf(q.x - w[0]) < w[2] * 0.5 + 0.6 and absf(q.z - w[1]) < w[3] * 0.5 + 0.6
 			assert_true(not inside, "zeď %s mezi startem a zombie (%s)" % [w, q])
+
+
+## BUG-27: v aréně (obrana 12.5) chycení kteroukoli zombií ukončí pokus i před proměnou souseda
+## (zombie z F5). Bez `grab_ends_attempt` (chycení z 0.0.3) počítá jen zombie souseda po proměně.
+func test_grab_ends_attempt_even_before_turn() -> void:
+	assert_true(Brain.grab_counts(false, false, true), "F5 zombie před proměnou")
+	assert_true(Brain.grab_counts(true, false, true), "F5 zombie po proměně")
+	assert_true(Brain.grab_counts(true, true, false), "soused po proměně, bez držení")
+	assert_true(not Brain.grab_counts(false, false, false), "F5 zombie před proměnou, bez držení")
+	assert_true(not Brain.grab_counts(true, false, false), "F5 zombie, bez držení")
+	# Pokus se vyhodnocuje po proměně, nebo když už byl hráč chycen (pak výsledek CAUGHT hned).
+	assert_true(not Brain.should_evaluate(false, false))
+	assert_true(Brain.should_evaluate(false, true))
+	assert_true(Brain.should_evaluate(true, false))
+	assert_eq(Brain.evaluate_attempt(true, false, false, 0.0, 45.0), Brain.Outcome.CAUGHT)

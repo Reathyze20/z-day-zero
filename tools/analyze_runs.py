@@ -529,8 +529,11 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
     s = {"sid": next((a.sid for a in attempts if a.sid), None), "n": len(attempts), "swings": 0, "hits": 0,
          "close_loss": 0, "searched": 0, "found_in_search": 0, "grabbed": 0, "noticed": 0,
          "nonkill_hits": 0, "reacted": 0, "killed_with_lunge": 0, "grabs_max": 0,
-         "held_drift_max": None}
+         "held_drift_max": None, "glimpsed": 0, "glimpse_t": [], "chase_t": [], "wall_glimpses": 0,
+         "inv_total": 0, "inv_alerted": 0, "first_alert": {}}
     knockbacks: list[float] = []
+    glimpse_angle: list[float] = []
+    glimpse_dist: list[float] = []
     for a in attempts:
         outcome = a.outcome if a.outcome in outcomes else "TIMEOUT"
         events = _until_end(a)
@@ -565,12 +568,57 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
             s["noticed"] += 1
             if notice.get("dist") is not None:
                 notice_d.append(float(notice["dist"]))
+        _peripheral(a, events, zstates, s, glimpse_angle, glimpse_dist)
         for f in all_findings(a):
             findings[f["kind"]] = findings.get(f["kind"], 0) + 1
+    s["glimpse_angle_median"] = _median(glimpse_angle)
+    s["glimpse_dist_median"] = _median(glimpse_dist)
     s["close_loss"] = findings.get("close_loss", 0)
     s.update(outcomes=outcomes, caught_median=_median(caught_t), notice_median=_median(notice_d), findings=findings,
              knockback_median=_median(knockbacks))
     return s
+
+
+# Signál pozornosti patří k přechodu do INVESTIGATE, když se od něj liší nejvýš o tolik s (stejný snímek).
+ALERT_SAME_FRAME = 0.02
+
+
+def _peripheral(a: Attempt, events: list[dict], zstates: list[dict], s: dict, angles: list[float],
+                dists: list[float]) -> None:
+    """Periferie (periferni_videni.md, sekce 9 a 3F) do souhrnu `s`: čas prvního `glimpse` a vstupu do CHASE
+    od startu pokusu, úhel a vzdálenost prvního zahlédnutí, `glimpse` s paprskem přes zeď (má být 0),
+    kolik přechodů WANDER → INVESTIGATE mělo `alert` ve stejném snímku a zdroj prvního `alert`."""
+    after = a.start + NOTICE_SETUP_WINDOW
+    glimpses = [e for e in events if e["k"] == "glimpse"]
+    s["wall_glimpses"] += sum(1 for e in glimpses if e.get("wall"))
+    first = next((e for e in glimpses if e["t"] > after), None)
+    if first is not None:
+        s["glimpsed"] += 1
+        s["glimpse_t"].append(round(first["t"] - a.start, 2))
+        if first.get("angle") is not None:
+            angles.append(float(first["angle"]))
+        if first.get("dist") is not None:
+            dists.append(float(first["dist"]))
+    chase = next((e for e in zstates if e["t"] > after and e.get("to") == "CHASE"), None)
+    if chase is not None:
+        s["chase_t"].append(round(chase["t"] - a.start, 2))
+    alerts = [e for e in events if e["k"] == "alert"]
+    for inv in (e for e in zstates if e["t"] > after and e.get("from") == "WANDER" and e.get("to") == "INVESTIGATE"):
+        s["inv_total"] += 1
+        s["inv_alerted"] += any(e.get("zid") == inv.get("zid") and abs(e["t"] - inv["t"]) <= ALERT_SAME_FRAME
+                                for e in alerts)
+    first_alert = next((e for e in alerts if e["t"] > after), None)
+    if first_alert is not None:
+        src = str(first_alert.get("src", "?"))
+        s["first_alert"][src] = s["first_alert"].get(src, 0) + 1
+
+
+def _spread(values: list[float]) -> str:
+    """Medián (min–max) na desetiny, bez hodnot „-“."""
+    med = _median(values)
+    if med is None:
+        return "-"
+    return f"{med:.1f}" + (f" ({min(values):.1f}–{max(values):.1f})" if len(values) > 1 else "")
 
 
 def render_scenarios(groups: dict[str, list[Attempt]], title: str, goals: dict[str, str] | None = None,
@@ -614,6 +662,25 @@ def render_scenarios(groups: dict[str, list[Attempt]], title: str, goals: dict[s
             drift = f"{s['held_drift_max']:.2f}" if s["held_drift_max"] is not None else "-"
             lines.append(f"| {s['sid'] or '-'} | {name} | {reacted} | {kb} | "
                          f"{s['killed_with_lunge']}/{s['outcomes']['KILLED']} | {s['grabs_max']} | {drift} |")
+    peri = [(name, scenario_stats(attempts)) for name, attempts in groups.items()]
+    peri = [(name, s) for name, s in peri if (s["sid"] or "").startswith("P6") or s["glimpsed"] or s["first_alert"]]
+    if peri:
+        lines += ["", "## Periferie (periferni_videni.md, sekce 6 a 9)", "",
+                  "Časy od startu pokusu: první `glimpse` a vstup do CHASE (medián, min–max). Úhel a vzdálenost "
+                  "prvního zahlédnutí (medián). Přes zeď = `glimpse` s paprskem zdi (musí být 0). Signál u "
+                  "INVESTIGATE = přechody WANDER → INVESTIGATE s událostí `alert` ve stejném snímku. První signál = "
+                  "zdroj prvního `alert` v pokusu (noise / glimpse / glance).", "",
+                  "| ID | scénář | zahlédnutí | 1. zahlédnutí s | CHASE | úhel ° | vzdál. m | přes zeď | "
+                  "signál u INVESTIGATE | první signál |",
+                  "|---|---|---|---|---|---|---|---|---|---|"]
+        for name, s in peri:
+            angle = f"{s['glimpse_angle_median']:.0f}" if s["glimpse_angle_median"] is not None else "-"
+            dist = f"{s['glimpse_dist_median']:.1f}" if s["glimpse_dist_median"] is not None else "-"
+            chase = f"{len(s['chase_t'])}/{s['n']}" + (f", {_spread(s['chase_t'])}" if s["chase_t"] else "")
+            alerted = f"{s['inv_alerted']}/{s['inv_total']}" if s["inv_total"] else "-"
+            first = ", ".join(f"{k} {v}" for k, v in s["first_alert"].items()) or "-"
+            lines.append(f"| {s['sid'] or '-'} | {name} | {s['glimpsed']}/{s['n']} | {_spread(s['glimpse_t'])} | "
+                         f"{chase} | {angle} | {dist} | {s['wall_glimpses']} | {alerted} | {first} |")
     return "\n".join(lines) + "\n"
 
 

@@ -2,12 +2,14 @@
   "_doc": [
     "Scénáře bota (tests/bot_runner.gd, spouští tools/bot_runs.py). ID a jména podle docs/playtests/scenare.md.",
     "Souřadnice [x, z] v metrech jako docs/levels/zombie_arena.json. Scénář: id, name, goal (cíl ze spec), limit (s).",
-    "start: player [x, z] (jinak start arény [8, 12]), zombie [x, z] (jinak kam ji dá Shift+F4), zombie_state chase|wander",
+    "start: player [x, z] (jinak start arény [8, 12]), zombie [x, z] (jinak kam ji dá Shift+F4), zombie_state chase|wander|hold",
     "(wander jen s hráčem dál než Neighbour.tune_turn_aware_radius 12 m od domova souseda [-9, -9], jinak ji vstání pošle honit),",
-    "zombie_face player|away. jitter = náhodný posun startu hráče (m, výchozí 0,3), end_on_outcome (výchozí true),",
+    "zombie_face player|away, zombie_yaw (stupně, 0 = −Z, přebíjí zombie_face), zombie_deaf (neslyší hluk),",
+    "zombie_tune {tune_*: číslo} (přepis na zombii; bot_runs --tune přebíjí), hold = WANDER bez chůze a pohledů (periferie P6).",
+    "repeat_steps (po posledním kroku znovu od prvního; goto pokračuje v cestě, kde přestalo). jitter = náhodný posun startu hráče (m, výchozí 0,3), end_on_outcome (výchozí true),",
     "grab_ends_attempt (výchozí true; false = chycení z 0.0.3, pustí po 2 s a hledá, obrana 12.5).",
     "Kroky (do): goto path [[x,z],…] mode walk|sprint|sneak stop loop; dance center radius [rx,rz] mode (drží překážku mezi sebou a zombií);",
-    "stand time sneak until search|wander|lost|chase; pickup item (id předmětu); fight swings (max úderů) mode sigma reaction [min,max]",
+    "stand time sneak spin (rad/s, otáčení na místě) until search|wander|lost|chase; pickup item (id předmětu); fight swings (max úderů) mode sigma reaction [min,max]",
     "click_dist [min,max] (klikne bez předstihu, když je zombie blíž než vzdálenost z rozmezí, jako člověk);",
     "approach dist mode (k bodu dist m za zády nejbližší zombie);",
     "spawn_second (F5, druhá zombie). Každý krok smí mít time (s, nejdéle). Po posledním kroku bot stojí do limitu nebo výsledku."
@@ -159,6 +161,68 @@
       "id": "R1", "name": "wander_coverage", "goal": "zaseklá 0, 8 oktantů", "limit": 44,
       "start": {"player": [-12.3, 8.3], "zombie": [8.0, -10.0], "zombie_state": "wander"},
       "steps": [{"do": "stand", "sneak": true}]
+    },
+    {
+      "id": "P6a", "name": "cone_center_stand", "goal": "CHASE do 0,5 s, 5/5", "limit": 6,
+      "start": {"player": [4.0, 2.0], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "stand"}]
+    },
+    {
+      "id": "P6b", "name": "peri_stand", "goal": "nic, 5/5", "limit": 6,
+      "start": {"player": [0.3, 6.3], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "stand"}]
+    },
+    {
+      "id": "P6c", "name": "peri_spin", "goal": "nic, 5/5", "limit": 6,
+      "start": {"player": [0.3, 6.3], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "stand", "spin": 12.566}]
+    },
+    {
+      "id": "P6d", "name": "peri_walk", "goal": "zahlédnutí 0,9–1,3 s, CHASE do 2,2 s, 5/5", "limit": 6,
+      "start": {"player": [0.67, 5.5], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "goto", "mode": "walk", "stop": 0.3, "loop": true, "path": [[0.67, 5.5], [0.02, 7.56]]}]
+    },
+    {
+      "id": "P6e", "name": "peri_walk_far", "goal": "nic, 5/5", "limit": 6,
+      "start": {"player": [-2.36, 3.75], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "goto", "mode": "walk", "stop": 0.3, "loop": true, "path": [[-2.36, 3.75], [-3.47, 7.26]]}]
+    },
+    {
+      "id": "P6f", "name": "peri_sneak_near", "goal": "zahlédnutí 0,9–1,3 s, CHASE do 2,2 s, 5/5", "limit": 6,
+      "start": {"player": [2.83, 6.75], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "goto", "mode": "sneak", "stop": 0.3, "loop": true, "path": [[2.83, 6.75], [2.51, 7.78]]}]
+    },
+    {
+      "id": "P6g", "name": "peri_sneak_far", "goal": "nic, 5/5", "limit": 6,
+      "start": {"player": [1.54, 6.0], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "goto", "mode": "sneak", "stop": 0.3, "loop": true, "path": [[1.54, 6.0], [1.02, 7.65]]}]
+    },
+    {
+      "id": "P6h", "name": "behind_walk", "goal": "nic, 5/5", "limit": 6,
+      "start": {"player": [4.0, 12.0], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "goto", "mode": "walk", "stop": 0.3, "loop": true, "path": [[4.0, 12.0], [6.0, 12.0]]}]
+    },
+    {
+      "id": "P6i", "name": "peri_wall", "goal": "nic, 5/5, žádný glimpse", "limit": 6,
+      "start": {"player": [11.5, 6.5], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "goto", "mode": "walk", "stop": 0.3, "loop": true, "path": [[11.5, 6.5], [11.5, 8.5]]}]
+    },
+    {
+      "id": "P6j", "name": "peri_stutter", "goal": "zahlédnutí do 6 s, 5/5", "limit": 6, "repeat_steps": true,
+      "start": {"player": [0.67, 5.5], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "goto", "mode": "walk", "stop": 0.3, "loop": true, "time": 0.6, "path": [[0.67, 5.5], [0.02, 7.56]]},
+                {"do": "stand", "time": 0.4}]
+    },
+    {
+      "id": "P6k", "name": "peri_freeze", "goal": "nic do 10 s, 5/5", "limit": 10, "repeat_steps": true,
+      "start": {"player": [0.67, 5.5], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "goto", "mode": "walk", "stop": 0.3, "loop": true, "time": 0.3, "path": [[0.67, 5.5], [0.02, 7.56]]},
+                {"do": "stand", "time": 0.7}]
+    },
+    {
+      "id": "P6l", "name": "peri_walk_hearing", "goal": "informativní: hluk, nebo glimpse první; čas do CHASE", "limit": 6,
+      "start": {"player": [0.67, 5.5], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": false},
+      "steps": [{"do": "goto", "mode": "walk", "stop": 0.3, "loop": true, "path": [[0.67, 5.5], [0.02, 7.56]]}]
     }
   ]
 }

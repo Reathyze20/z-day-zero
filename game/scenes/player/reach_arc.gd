@@ -70,10 +70,10 @@ static func state_color(state: Logic.ArcState) -> Color:
 	return COLOR
 
 
-## Stav z `Melee`: `in_reach` = živá zombie v kuželu do dosahu + tolerance, `ready` = úder čeká.
-func set_state(in_reach: bool, ready: bool) -> void:
+## Stav z `Melee`: `in_reach` = živá zombie v kuželu do dosahu + tolerance, `swing_waiting` = úder čeká (BUG-26: ne `ready`, to stíní signál `Node.ready`).
+func set_state(in_reach: bool, swing_waiting: bool) -> void:
 	_in_reach = in_reach
-	_waiting = ready
+	_waiting = swing_waiting
 
 
 ## Bliknutí při zásahu na `duration` s.

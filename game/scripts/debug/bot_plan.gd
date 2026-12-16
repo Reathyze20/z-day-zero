@@ -54,6 +54,8 @@ const STEPS: Dictionary = {
 const MODES: Array[String] = ["walk", "sprint", "sneak"]
 ## Podmínky kroku `stand` (`until`): zombie hledá, je zpět v procházení, nikdo hráče nevidí, honí.
 const UNTIL: Array[String] = ["search", "wander", "lost", "chase"]
+## Stav zombie na startu: honí hráče, prochází, nebo stojí ve WANDER (`hold`, periferie P6).
+const ZOMBIE_STATES: Array[String] = ["chase", "wander", "hold"]
 
 
 ## Chyby scénáře (prázdné = v pořádku). Kontroluje jméno, ID, limit a kroky.
@@ -65,6 +67,9 @@ static func validate(scenario: Dictionary) -> PackedStringArray:
 			errors.append("%s: chybí %s" % [label, key])
 	if float(scenario.get("limit", 0.0)) <= 0.0:
 		errors.append("%s: chybí kladný limit (s)" % label)
+	if scenario.has("repeat_steps") and not scenario["repeat_steps"] is bool:
+		errors.append("%s: repeat_steps musí být true/false" % label)
+	errors.append_array(_start_errors(label, scenario.get("start", {})))
 	var steps: Variant = scenario.get("steps", [])
 	if not steps is Array:
 		errors.append("%s: steps není pole" % label)
@@ -82,11 +87,52 @@ static func validate(scenario: Dictionary) -> PackedStringArray:
 			errors.append("%s krok %d: neznámý mode '%s'" % [label, i + 1, step["mode"]])
 		if step.has("until") and not UNTIL.has(String(step["until"])):
 			errors.append("%s krok %d: neznámá podmínka until '%s'" % [label, i + 1, step["until"]])
+		if step.has("spin") and not _is_number(step["spin"]):
+			errors.append("%s krok %d: spin musí být číslo (rad/s)" % [label, i + 1])
 		if step.has("click_dist"):
 			var cd: Variant = step["click_dist"]
 			if not cd is Array or (cd as Array).size() != 2 or float(cd[0]) > float(cd[1]) or float(cd[0]) < 0.0:
 				errors.append("%s krok %d: click_dist musí být [min, max], 0 ≤ min ≤ max" % [label, i + 1])
 	return errors
+
+
+## Chyby startu: `zombie_state`, `zombie_yaw` (stupně), `zombie_deaf` a přepis `zombie_tune`
+## (jen `tune_*` s číslem).
+static func _start_errors(label: String, start: Variant) -> PackedStringArray:
+	var errors: PackedStringArray = []
+	if not start is Dictionary:
+		errors.append("%s: start není slovník" % label)
+		return errors
+	var st: Dictionary = start
+	if st.has("zombie_state") and not ZOMBIE_STATES.has(String(st["zombie_state"])):
+		errors.append("%s: neznámý zombie_state '%s'" % [label, st["zombie_state"]])
+	if st.has("zombie_yaw") and not _is_number(st["zombie_yaw"]):
+		errors.append("%s: zombie_yaw musí být číslo (stupně)" % label)
+	if st.has("zombie_deaf") and not st["zombie_deaf"] is bool:
+		errors.append("%s: zombie_deaf musí být true/false" % label)
+	var tune: Variant = st.get("zombie_tune", {})
+	if not tune is Dictionary:
+		errors.append("%s: zombie_tune není slovník" % label)
+		return errors
+	for key: Variant in (tune as Dictionary):
+		if not String(key).begins_with("tune_"):
+			errors.append("%s: zombie_tune smí měnit jen tune_*, ne '%s'" % [label, key])
+		elif not _is_number(tune[key]):
+			errors.append("%s: zombie_tune %s musí být číslo" % [label, key])
+	return errors
+
+
+static func _is_number(value: Variant) -> bool:
+	return value is float or value is int
+
+
+## Přepis z příkazové řádky `--tune=jméno=hodnota` (A/B běh, např. bez periferie): `{jméno: hodnota}`,
+## nebo prázdný slovník, když to není `tune_*` s číslem.
+static func parse_tune_arg(arg: String) -> Dictionary:
+	var parts := arg.split("=", true, 1)
+	if parts.size() != 2 or not parts[0].begins_with("tune_") or not parts[1].is_valid_float():
+		return {}
+	return {parts[0]: parts[1].to_float()}
 
 
 ## Scénáře z textu katalogu (`{"scenarios": [...]}`); rozbitý JSON = prázdné pole.

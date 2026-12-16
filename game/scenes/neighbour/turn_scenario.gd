@@ -83,9 +83,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not _turned or outcome != Brain.Outcome.RUNNING or _neighbour == null:
+	if not Brain.should_evaluate(_turned, _caught) or outcome != Brain.Outcome.RUNNING or _neighbour == null:
 		return
-	_since_turn += delta
+	if _turned:
+		_since_turn += delta
 	var zombie := _neighbour.zombie
 	var zombie_state: int = zombie.state if zombie != null else ZombieBrain.State.WANDER
 	if zombie_state == ZombieBrain.State.CHASE:
@@ -225,8 +226,8 @@ func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
 		zombie.call("hold_grab")
 		player.call("hold_grab")
 		_caught_label.visible = true
-	var counts := zombie == _neighbour.zombie if _neighbour != null else false
-	if _turned and (counts or grab_ends_attempt):
+	var by_neighbour := zombie == _neighbour.zombie if _neighbour != null else false
+	if Brain.grab_counts(_turned, by_neighbour, grab_ends_attempt):
 		# zombie_honicka 28: chycení během stopy nebo do 2 s po ní.
 		if not _caught and outcome == Brain.Outcome.RUNNING and zombie.has_method("tracked_recently") \
 				and bool(zombie.call("tracked_recently")):

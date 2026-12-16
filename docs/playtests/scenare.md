@@ -10,9 +10,9 @@ Stav: **B** = baseline (jde už teď), **H** = po `zombie_honicka`, **Z** = po o
 
 Cíle jsou ze specifikací (`docs/design/`). Kde cíl ještě není, je „—“ a doplní ho spec.
 
-**Bot umí (2026-12-16):** H1–H4, S1–S4, S4g, S8, S9, P1–P3, O1–O5, O1e, O2e, O4h, O7, V1, V2, R1 (26 scénářů v
-`game/tests/bot_scenarios.json`). Chybí P6 (potřebuje vlastní geometrii), R1 zatím neměří
-pokrytí oktantů. Baseline před chytřejší honičkou:
+**Bot umí (2026-12-16):** H1–H4, S1–S4, S4g, S8, S9, P1–P3, P6a–P6l, O1–O5, O1e, O2e, O4h, O7, V1, V2, R1
+(38 scénářů v `game/tests/bot_scenarios.json`). R1 zatím neměří pokrytí oktantů. Rodinu variant pustí
+`python tools/bot_runs.py --scenario P6`. Baseline před chytřejší honičkou:
 `docs/playtests/runs/bots/2026-12-16_15-26/vysledky.md`. Spuštění: `python tools/bot_runs.py`.
 
 S1, S2 a S4 zombii zrak neztratí na dost dlouho (drží se 2–3 m za hráčem), do SEARCH se nedostanou,
@@ -55,7 +55,7 @@ jsou to pokusy 3a. Rozbor po zombie_honicka P1: `docs/playtests/runs/bots/2026-1
 | P3 | `sprint_near` | sprintuje 8–12 m od zombie | zda ji hluk přiláká | přiláká | B |
 | P4 | `noise_lure` | rozbije / upustí předmět dál od sebe | zda zombie jde k hluku, ne k hráči | jde k hluku | B (hody M) |
 | P5 | `wall_muffle` | hlučí za zdí | dosah slyšení přes zeď | tlumený podle `tune_wall_muffle` | B |
-| P6 | `view_cone` | stojí v kuželu / mimo / za zdí | čas zpozorování | za zdí nikdy | B |
+| P6 | `view_cone` (P6a–P6l) | zombie stojí (`hold`), bot stojí, točí se, chodí nebo se plíží ve středu, v periferii, za zády a za autem; P6j/P6k krok–stát; P6l zombie slyší | čas prvního `glimpse` a CHASE, úhel, vzdálenost, `glimpse` přes zeď, `alert` u INVESTIGATE (`periferni_videni.md`, sekce 9) | nehybnost a pohyb za zdí nikdy; chůze 5 m / plížení 2,5 m z boku zahlédnutí 0,9–1,3 s a CHASE do 2,2 s; 0,6/0,4 prozradí do 6 s, 0,3/0,7 ne do 10 s. Rozbor: `docs/playtests/runs/bots/2026-12-16_periferie/vysledky.md` | B |
 
 ## 4. Obrana (pilíř 2: obrana je nouzová)
 

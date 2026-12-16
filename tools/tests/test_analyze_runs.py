@@ -324,6 +324,58 @@ class FightStats(unittest.TestCase):
         self.assertIn("| O1 | fight_crowbar | 3/4 (75 %) | 0.65 | 1/2 | 2 | 0.05 |", md)
 
 
+class PeripheralStats(unittest.TestCase):
+    """Měření periferie (periferni_videni.md, sekce 9 a 3F): zahlédnutí, CHASE, paprsek přes zeď, signál."""
+
+    def runs(self) -> list:
+        setup = [ev(0.0, "zstate", zid=1, to="WANDER", x=0, z=0, dist=6.0, **{"from": "CHASE"})]
+        walk = setup + [ev(1.1, "glimpse", zid=1, pid=1, angle=72.0, dist=5.1, speed=1.8, mode="move", wall=False),
+                        ev(1.1, "zstate", zid=1, to="INVESTIGATE", x=0, z=0, dist=5.1, **{"from": "WANDER"}),
+                        ev(1.1, "alert", zid=1, src="glimpse", x=1, z=6),
+                        ev(1.9, "zstate", zid=1, to="CHASE", x=0, z=0, dist=4.9, **{"from": "INVESTIGATE"})]
+        walk2 = setup + [ev(0.9, "glimpse", zid=1, pid=1, angle=80.0, dist=4.9, speed=1.8, mode="move", wall=True),
+                         ev(0.9, "zstate", zid=1, to="INVESTIGATE", x=0, z=0, dist=4.9, **{"from": "WANDER"}),
+                         ev(2.5, "glimpse", zid=1, pid=1, angle=50.0, dist=3.0, speed=1.8, mode="move", wall=False),
+                         ev(2.9, "zstate", zid=1, to="CHASE", x=0, z=0, dist=4.0, **{"from": "INVESTIGATE"}),
+                         ev(3.5, "outcome", outcome="CAUGHT")]
+        # Hluk dřív než zahlédnutí: první signál je „noise“.
+        hearing = setup + [ev(0.4, "zstate", zid=1, to="INVESTIGATE", x=0, z=0, dist=5.0, **{"from": "WANDER"}),
+                           ev(0.4, "alert", zid=1, src="noise", x=1, z=6)]
+        still = setup + [ev(6.0, "bot_end", reason="timeout")]
+        return [ar.parse([HEADER, *bot_attempt(1, "peri_walk", "P6d", 1.0, walk),
+                          *bot_attempt(2, "peri_walk", "P6d", 10.0, walk2),
+                          *bot_attempt(3, "peri_walk_hearing", "P6l", 20.0, hearing),
+                          *bot_attempt(4, "peri_stand", "P6b", 30.0, still)])]
+
+    def test_peripheral_stats(self) -> None:
+        groups = ar.by_scenario(self.runs())
+        s = ar.scenario_stats(groups["peri_walk"])
+        self.assertEqual(s["glimpsed"], 2)
+        self.assertEqual(s["glimpse_t"], [1.1, 0.9])
+        self.assertEqual(s["chase_t"], [1.9, 2.9])
+        self.assertAlmostEqual(s["glimpse_angle_median"], 76.0)
+        self.assertAlmostEqual(s["glimpse_dist_median"], 5.0)
+        self.assertEqual(s["wall_glimpses"], 1)
+        # Signál u vstupu do INVESTIGATE: 1 ze 2 (druhý pokus bez `alert`).
+        self.assertEqual((s["inv_alerted"], s["inv_total"]), (1, 2))
+        self.assertEqual(s["first_alert"], {"glimpse": 1})
+        h = ar.scenario_stats(groups["peri_walk_hearing"])
+        self.assertEqual(h["first_alert"], {"noise": 1})
+        self.assertEqual((h["glimpsed"], h["inv_alerted"], h["inv_total"]), (0, 1, 1))
+        b = ar.scenario_stats(groups["peri_stand"])
+        self.assertEqual((b["glimpsed"], b["chase_t"], b["wall_glimpses"]), (0, [], 0))
+
+    def test_peripheral_table(self) -> None:
+        md = ar.render_scenarios(ar.by_scenario(self.runs()), "x")
+        self.assertIn("## Periferie", md)
+        self.assertIn("| P6d | peri_walk | 2/2 | 1.0 (0.9–1.1) | 2/2, 2.4 (1.9–2.9) | 76 | 5.0 | 1 | 1/2 | glimpse 1 |", md)
+        self.assertIn("| P6b | peri_stand | 0/1 | - | 0/1 | - | - | 0 | - | - |", md)
+
+    def test_no_peripheral_table_without_p6_or_glimpses(self) -> None:
+        md = ar.render_scenarios(ar.by_scenario(ByScenario().runs()), "x")
+        self.assertNotIn("## Periferie", md)
+
+
 class Files(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()

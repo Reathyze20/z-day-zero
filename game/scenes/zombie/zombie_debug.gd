@@ -4,6 +4,8 @@ extends Node3D
 ## Procházení (0.0.3b): podstav, statistika, čára k cílovému POI a značky POI.
 ## Honička a hledání (0.0.3d, zombie_honicka pravidlo 27): stopa a předpověď, body hledání,
 ## naslouchání a kruh dohledávání.
+## Periferní vidění (periferni_videni.md, pravidla 23, 24 a 30): světlejší vějíře periferie, oblouk
+## dosahu na plížení, měřič zahlédnutí, ohlédnutí, „POZOR“ a čára ke zahlédnutému místu.
 ## Všechny děti mají `top_level`, takže se řídí světovými souřadnicemi.
 
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
@@ -47,6 +49,19 @@ var _point_markers: Array[MeshInstance3D] = []
 var _point_labels: Array[Label3D] = []
 var _linger_ring: MeshInstance3D
 var _linger_radius: float = -1.0
+# Periferní vidění.
+const PERI_ALPHA: float = 0.07
+const SNEAK_ARC_ALPHA: float = 0.5
+const GLIMPSE_LINE_COLOR: Color = Color(1.0, 1.0, 0.3, 0.95)
+var _peri: MeshInstance3D
+var _peri_mesh: ImmediateMesh
+var _peri_material: StandardMaterial3D
+var _peri_arc: MeshInstance3D
+var _peri_arc_mesh: ImmediateMesh
+var _peri_arc_material: StandardMaterial3D
+var _peri_key: Vector4 = Vector4(-1.0, -1.0, -1.0, -1.0)
+var _glimpse_line: MeshInstance3D
+var _glimpse_line_mesh: ImmediateMesh
 
 
 func _ready() -> void:
@@ -88,8 +103,12 @@ func _process(_delta: float) -> void:
 	var hunt_line := _hunt_line(hunt)
 	if hunt_line != "":
 		_label.text = "%s\n%s" % [hunt_line, _label.text]
+	var peri_line := _peripheral_line()
+	if peri_line != "":
+		_label.text = "%s\n%s" % [peri_line, _label.text]
 
 	_update_cone(color)
+	_update_peripheral(color)
 	_update_last_known(color)
 	_update_ring()
 	_update_wander()
@@ -144,6 +163,15 @@ func _build() -> void:
 	_point_mesh.height = 0.44
 	_linger_ring = _mesh_node(TorusMesh.new(), _unshaded(Color(0.2, 0.9, 1.0, 0.35)))
 
+	_peri_mesh = ImmediateMesh.new()
+	_peri_material = _unshaded(Color(1, 1, 1, PERI_ALPHA))
+	_peri = _mesh_node(_peri_mesh, _peri_material)
+	_peri_arc_mesh = ImmediateMesh.new()
+	_peri_arc_material = _unshaded(Color(1, 1, 1, SNEAK_ARC_ALPHA))
+	_peri_arc = _mesh_node(_peri_arc_mesh, _peri_arc_material)
+	_glimpse_line_mesh = ImmediateMesh.new()
+	_glimpse_line = _mesh_node(_glimpse_line_mesh, _unshaded(GLIMPSE_LINE_COLOR))
+
 
 func _mesh_node(mesh: Mesh, material: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -183,6 +211,75 @@ func _update_cone(color: Color) -> void:
 		_cone_mesh.surface_add_vertex(Vector3(-sin(a0), 0.0, -cos(a0)) * key.x)
 		_cone_mesh.surface_add_vertex(Vector3(-sin(a1), 0.0, -cos(a1)) * key.x)
 	_cone_mesh.surface_end()
+
+
+## Periferie (pravidlo 23): dvě výseče od ±střed do ±`tune_peripheral_half_angle` s poloměrem
+## `tune_peripheral_range` (alfa 0,07) a oblouk na `tune_peripheral_sneak_range`. Mesh se přestaví
+## jen při změně `tune_*`. Čára ke zahlédnutému místu na 1 s (pravidlo 24).
+func _update_peripheral(color: Color) -> void:
+	var at := _zombie.global_position + Vector3(0.0, 0.07, 0.0)
+	var rot := Vector3(0.0, _zombie.view_yaw(), 0.0)
+	_peri.global_position = at
+	_peri.rotation = rot
+	_peri_arc.global_position = at
+	_peri_arc.rotation = rot
+	_peri_material.albedo_color = Color(color.r, color.g, color.b, PERI_ALPHA)
+	_peri_arc_material.albedo_color = Color(color.r, color.g, color.b, SNEAK_ARC_ALPHA)
+	var peri_range := _zombie.tune_peripheral_range
+	var sneak := minf(_zombie.tune_peripheral_sneak_range, peri_range)
+	var key := Vector4(_zombie.tune_sight_half_angle, _zombie.tune_peripheral_half_angle, peri_range, sneak)
+	if key != _peri_key:
+		_peri_key = key
+		var center := deg_to_rad(key.x)
+		var half := deg_to_rad(key.y)
+		_peri_mesh.clear_surfaces()
+		_peri_arc_mesh.clear_surfaces()
+		if half > center and peri_range > 0.0:
+			_peri_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+			for side: float in [1.0, -1.0]:
+				for i in CONE_SEGMENTS:
+					var a0 := side * (center + (half - center) * float(i) / CONE_SEGMENTS)
+					var a1 := side * (center + (half - center) * float(i + 1) / CONE_SEGMENTS)
+					_peri_mesh.surface_add_vertex(Vector3.ZERO)
+					_peri_mesh.surface_add_vertex(Vector3(-sin(a0), 0.0, -cos(a0)) * peri_range)
+					_peri_mesh.surface_add_vertex(Vector3(-sin(a1), 0.0, -cos(a1)) * peri_range)
+			_peri_mesh.surface_end()
+			if sneak > 0.0:
+				# Oblouk dosahu na plížení přes celé pásmo (obě strany i střed).
+				_peri_arc_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+				var segments := CONE_SEGMENTS * 2
+				for i in segments:
+					var a0 := -half + 2.0 * half * float(i) / segments
+					var a1 := -half + 2.0 * half * float(i + 1) / segments
+					_peri_arc_mesh.surface_add_vertex(Vector3(-sin(a0), 0.0, -cos(a0)) * sneak)
+					_peri_arc_mesh.surface_add_vertex(Vector3(-sin(a1), 0.0, -cos(a1)) * sneak)
+				_peri_arc_mesh.surface_end()
+	var show_line := _zombie.glimpse_line_time_left() > 0.0
+	_glimpse_line.visible = show_line
+	if show_line:
+		_glimpse_line.global_transform = Transform3D.IDENTITY
+		_glimpse_line_mesh.clear_surfaces()
+		_glimpse_line_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+		_glimpse_line_mesh.surface_add_vertex(_zombie.global_position + Vector3(0.0, 1.2, 0.0))
+		_glimpse_line_mesh.surface_add_vertex(_zombie.last_glimpse_pos + Vector3(0.0, 0.4, 0.0))
+		_glimpse_line_mesh.surface_end()
+
+
+## Řádek periferie (pravidla 24 a 30): „POZOR“ při zaražení, „OHLÉDNUTÍ“, „ZAHLÉDÁ 0,6/1,0 s“.
+func _peripheral_line() -> String:
+	var parts: PackedStringArray = []
+	if _zombie.alert_time_left() > 0.0:
+		parts.append("POZOR")
+	if _zombie.is_looking_back():
+		parts.append("OHLÉDNUTÍ")
+	var meter := _zombie.glimpse_meter()
+	if meter > 0.0:
+		parts.append("ZAHLÉDÁ %s/%s s" % [_comma(meter), _comma(_zombie.tune_peripheral_notice_time)])
+	return "  ".join(parts)
+
+
+static func _comma(value: float) -> String:
+	return ("%.1f" % value).replace(".", ",")
 
 
 func _update_last_known(color: Color) -> void:

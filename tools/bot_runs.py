@@ -2,8 +2,9 @@
 ve formátu RunRecorder (.jsonl); pak tabulka výsledků po scénářích (analyze_runs --by-scenario).
 
     python tools/bot_runs.py                           # všechny scénáře, 5 opakování
-    python tools/bot_runs.py --scenario car_walk       # jeden (jméno nebo ID, víc čárkou: H1,H2)
+    python tools/bot_runs.py --scenario car_walk       # jeden (jméno nebo ID, víc čárkou: H1,H2; P6 = P6a…P6l)
     python tools/bot_runs.py --repeat 3 --out DIR      # jiný počet a složka
+    python tools/bot_runs.py --scenario P6 --tune tune_peripheral_range=0   # A/B: přepis tune_* zombie
 
 Výstup: DIR/<scénář>.jsonl (gitignore) a DIR/vysledky.md (patří do gitu).
 Výchozí DIR: docs/playtests/runs/bots/<datum_čas>/. Godot hledá jako run_tests.py ($ZDZ_GODOT …).
@@ -42,22 +43,29 @@ def select_scenarios(catalog: dict, which: str) -> list[dict]:
     for w in wanted:
         match = [s for s in scenarios if s["name"] == w or s["id"].lower() == w.lower()]
         if not match:
+            # Rodina variant: „P6“ = P6a, P6b … (ID + malé písmeno).
+            match = [s for s in scenarios if s["id"].lower().startswith(w.lower())
+                     and s["id"][len(w):].isalpha() and s["id"][len(w):].islower()]
+        if not match:
             names = ", ".join(f"{s['id']} {s['name']}" for s in scenarios)
             raise SystemExit(f"Neznámý scénář '{w}'. Jsou: {names}")
         chosen.extend(m for m in match if m not in chosen)
     return [s for s in scenarios if s in chosen]
 
 
-def godot_command(exe: str, game: Path, name: str, repeat: int, seed: int, out: Path) -> list[str]:
+def godot_command(exe: str, game: Path, name: str, repeat: int, seed: int, out: Path,
+                  tune: list[str] | None = None) -> list[str]:
     return [exe, "--headless", "--fixed-fps", "60", "--path", str(game), "-s", RUNNER, "--",
-            f"--scenario={name}", f"--repeat={repeat}", f"--seed={seed}", f"--out={out.as_posix()}"]
+            f"--scenario={name}", f"--repeat={repeat}", f"--seed={seed}", f"--out={out.as_posix()}"] + [
+            f"--tune={t}" for t in (tune or [])]
 
 
 def timeout_for(scenario: dict, repeat: int) -> int:
     return TIMEOUT_BASE + repeat * int(scenario["limit"]) * TIMEOUT_FACTOR
 
 
-def run_one(exe: str, scenario: dict, repeat: int, seed: int, out: Path) -> Path | None:
+def run_one(exe: str, scenario: dict, repeat: int, seed: int, out: Path,
+            tune: list[str] | None = None) -> Path | None:
     """Odehraje scénář v jednom procesu; záznam přesune do `out/<jméno>.jsonl`."""
     tmp = out / scenario["name"]
     if tmp.exists():
@@ -65,7 +73,7 @@ def run_one(exe: str, scenario: dict, repeat: int, seed: int, out: Path) -> Path
     tmp.mkdir(parents=True)
     started = time.monotonic()
     try:
-        proc = subprocess.run(godot_command(exe, GAME, scenario["name"], repeat, seed, tmp),
+        proc = subprocess.run(godot_command(exe, GAME, scenario["name"], repeat, seed, tmp, tune),
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=timeout_for(scenario, repeat))
         log = proc.stdout + proc.stderr
@@ -96,6 +104,8 @@ def main() -> None:
     parser.add_argument("--repeat", type=int, default=5, help="opakování každého scénáře (jiné semínko)")
     parser.add_argument("--seed", type=int, default=1000, help="základ semínek (opakování k = seed + k)")
     parser.add_argument("--out", type=Path, help="výstupní složka (výchozí docs/playtests/runs/bots/<čas>)")
+    parser.add_argument("--tune", action="append", default=[], metavar="tune_JMÉNO=HODNOTA",
+                        help="přepis tune_* zombie pro všechny scénáře (A/B běh), smí se opakovat")
     args = parser.parse_args()
 
     catalog = json.loads(SCENARIOS.read_text(encoding="utf-8"))
@@ -104,11 +114,12 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     exe = godot()
     print(f"[bot_runs] {len(chosen)} scénářů × {args.repeat} → {out}")
-    files = [f for s in chosen if (f := run_one(exe, s, args.repeat, args.seed, out)) is not None]
+    files = [f for s in chosen if (f := run_one(exe, s, args.repeat, args.seed, out, args.tune)) is not None]
     if not files:
         sys.exit("Žádný záznam, není co vyhodnotit.")
     note = (f"Bot (tools/bot_runs.py), {args.repeat} opakování, semínka {args.seed + 1}…{args.seed + args.repeat}. "
-            f"Scénáře: game/tests/bot_scenarios.json, katalog docs/playtests/scenare.md.")
+            f"Scénáře: game/tests/bot_scenarios.json, katalog docs/playtests/scenare.md."
+            + (f" Přepis zombie: {', '.join(args.tune)}." if args.tune else ""))
     table = ar.write_scenarios(files, out / "vysledky.md", out.name, ar.scenario_goals(SCENARIOS), note)
     print(table.read_text(encoding="utf-8"))
     print(f"[bot_runs] tabulka: {table}")

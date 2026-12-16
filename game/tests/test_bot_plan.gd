@@ -110,3 +110,30 @@ func test_behind_point_is_opposite_to_facing() -> void:
 	# yaw π/2 = dívá se k −X, záda k +X.
 	var b := BotPlan.behind_point(Vector2.ZERO, PI / 2.0, 2.0)
 	assert_vec_almost_eq(Vector3(b.x, 0.0, b.y), Vector3(2.0, 0.0, 0.0))
+
+
+## Periferie P6 (periferni_videni.md, sekce 9): start `hold`, `zombie_yaw`, `zombie_deaf`, přepis
+## `zombie_tune`, `stand` se `spin` a `repeat_steps`. Neplatné hodnoty kontrola nahlásí.
+func test_validate_peripheral_options() -> void:
+	var ok := {"id": "P6c", "name": "peri_spin", "limit": 6.0, "repeat_steps": true,
+		"start": {"player": [0.3, 6.3], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0,
+			"zombie_deaf": true, "zombie_tune": {"tune_peripheral_range": 0.0}},
+		"steps": [{"do": "stand", "spin": 12.57, "time": 0.4}]}
+	assert_eq(BotPlan.validate(ok), PackedStringArray())
+	var bad := {"id": "X", "name": "x", "limit": 6.0, "repeat_steps": "ano",
+		"start": {"zombie_state": "sleep", "zombie_yaw": "sever", "zombie_deaf": 1,
+			"zombie_tune": {"speed": 2.0, "tune_x": "rychle"}},
+		"steps": [{"do": "stand", "spin": "hodně"}]}
+	var errors := BotPlan.validate(bad)
+	assert_eq(errors.size(), 7, "\n".join(errors))
+	assert_true(" ".join(errors).contains("zombie_state"))
+	assert_true(" ".join(errors).contains("spin"))
+
+
+## Přepis `--tune=jméno=hodnota` z příkazové řádky (A/B běh bez periferie): jen `tune_*` s číslem.
+func test_parse_tune_arg() -> void:
+	assert_eq(BotPlan.parse_tune_arg("tune_peripheral_range=0"), {"tune_peripheral_range": 0.0})
+	assert_eq(BotPlan.parse_tune_arg("tune_alert_cooldown=2.5"), {"tune_alert_cooldown": 2.5})
+	assert_eq(BotPlan.parse_tune_arg("speed=3"), {})
+	assert_eq(BotPlan.parse_tune_arg("tune_x=rychle"), {})
+	assert_eq(BotPlan.parse_tune_arg("tune_x"), {})

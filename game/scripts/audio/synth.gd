@@ -93,3 +93,52 @@ static func to_wav(samples: PackedFloat32Array, rate: int) -> AudioStreamWAV:
 	wav.stereo = false
 	wav.data = bytes
 	return wav
+
+
+# --- Zachrčení zombie (periferni_videni.md 3F, pravidlo 29) ---
+
+## Délka (s), výška na začátku a na konci (Hz), drsnost (Hz) a podíl dechu (šumu).
+const GROWL_LENGTH: float = 0.35
+const GROWL_HZ_START: float = 95.0
+const GROWL_HZ_END: float = 70.0
+const GROWL_ROUGH_HZ: float = 31.0
+const GROWL_BREATH: float = 0.35
+const GROWL_ATTACK: float = 0.04
+const GROWL_SEED: int = 4242
+## Dozní na e^-GROWL_DECAY_K (~ −30 dB) na konci.
+const GROWL_DECAY_K: float = 3.5
+
+
+## Vzorky krátkého zachrčení / výdechu (mono, -1..1): nízký klesající tón s vyššími harmonickými,
+## rozkmitaný drsností, a dech jako dolní propust šumu. Nástup `GROWL_ATTACK`, pak dozní.
+static func growl_samples(rate: int) -> PackedFloat32Array:
+	var n := roundi(GROWL_LENGTH * float(rate))
+	var out := PackedFloat32Array()
+	out.resize(n)
+	if n <= 0:
+		return out
+	var rng := RandomNumberGenerator.new()
+	rng.seed = GROWL_SEED
+	var phase := 0.0
+	var breath := 0.0
+	var breath2 := 0.0
+	var peak := 0.0
+	for i in n:
+		var t := float(i) / float(rate)
+		var k := t / GROWL_LENGTH
+		var freq := lerpf(GROWL_HZ_START, GROWL_HZ_END, k)
+		phase += TAU * freq / float(rate)
+		var voice := sin(phase) + 0.5 * sin(2.0 * phase) + 0.3 * sin(3.0 * phase) + 0.15 * sin(5.0 * phase)
+		var rough := 0.65 + 0.35 * sin(TAU * GROWL_ROUGH_HZ * t)
+		# Dech: dvakrát dolní propust šumu (~100 Hz), ať zvuk nesyčí.
+		breath += 0.03 * (rng.randf_range(-1.0, 1.0) - breath)
+		breath2 += 0.03 * (breath - breath2)
+		var env := minf(t / GROWL_ATTACK, 1.0) * exp(-GROWL_DECAY_K * maxf(t - GROWL_ATTACK, 0.0) / GROWL_LENGTH)
+		var v := (voice * rough * (1.0 - GROWL_BREATH) + breath2 * 25.0 * GROWL_BREATH) * env
+		out[i] = v
+		peak = maxf(peak, absf(v))
+	if peak > 0.0:
+		var g := PEAK / peak
+		for i in n:
+			out[i] *= g
+	return out

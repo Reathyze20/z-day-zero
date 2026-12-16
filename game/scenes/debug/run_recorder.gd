@@ -11,6 +11,9 @@ const NeighbourBrain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieScript := preload("res://scenes/zombie/zombie.gd")
 const NeighbourScript := preload("res://scenes/neighbour/neighbour.gd")
 const PickupItem := preload("res://scenes/items/pickup_item.gd")
+## Paprsek „přes zeď“ u události `glimpse`: výška očí a vrstva zdí jako u zraku zombie.
+const GLIMPSE_EYE_HEIGHT: float = ZombieScript.SENSE_HEIGHT
+const GLIMPSE_WALL_MASK: int = ZombieScript.WALL_MASK
 
 ## Jak často se zapisuje vzorek hráčů, zombií a sousedů, s. Události se zapisují hned.
 @export_range(0.05, 1.0, 0.05) var tune_record_interval: float = 0.1
@@ -109,6 +112,8 @@ func _connect_events() -> void:
 	Events.zombie_state_changed.connect(_on_zombie_state_changed)
 	Events.neighbour_state_changed.connect(_on_neighbour_state_changed)
 	Events.playtest_note_added.connect(_on_note)
+	Events.zombie_glimpsed.connect(_on_zombie_glimpsed)
+	Events.zombie_alerted.connect(_on_zombie_alerted)
 
 
 func _write(kind: String, data: Dictionary) -> void:
@@ -268,6 +273,25 @@ func _on_zombie_killed(zombie: Node3D, attacker: Node3D) -> void:
 
 func _on_zombie_lunge(zombie: Node3D) -> void:
 	_write("lunge", {"zid": _zombie_id(zombie)})
+
+
+## Periferní vidění (periferni_videni.md, pravidlo 25). `wall` = vlastní paprsek záznamu ve vrstvě
+## zdí mezi očima zombie a hráče (1 m), nezávislý na kódu zombie: invariant „nikdy přes zeď“.
+func _on_zombie_glimpsed(zombie: Node3D, player: Node3D, angle_deg: float, distance: float, speed: float,
+		sneaking: bool) -> void:
+	var eye := zombie.global_position + Vector3(0.0, GLIMPSE_EYE_HEIGHT, 0.0)
+	var target := player.global_position + Vector3(0.0, GLIMPSE_EYE_HEIGHT, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(eye, target, GLIMPSE_WALL_MASK)
+	var wall := not zombie.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	_write("glimpse", {"zid": _zombie_id(zombie), "pid": _player_id(player), "angle": RunRecord.r2(angle_deg),
+		"dist": RunRecord.r2(distance), "speed": RunRecord.r2(speed), "mode": "sneak" if sneaking else "move",
+		"wall": wall, "x": RunRecord.r2(player.global_position.x), "z": RunRecord.r2(player.global_position.z)})
+
+
+## Signál pozornosti (3F, pravidlo 30): zdroj `noise|glimpse|glance` a kam se zombie otáčí.
+func _on_zombie_alerted(zombie: Node3D, source: StringName, at: Vector3) -> void:
+	_write("alert", {"zid": _zombie_id(zombie), "src": String(source), "x": RunRecord.r2(at.x),
+		"z": RunRecord.r2(at.z)})
 
 
 func _on_item_picked(player: Node3D, item: Node3D) -> void:
