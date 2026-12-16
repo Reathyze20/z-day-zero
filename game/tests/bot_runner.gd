@@ -40,8 +40,13 @@ var _running: bool = false
 var _t: float = 0.0
 var _step_i: int = 0
 var _step_t: float = 0.0
-## Stav rozdělaného kroku (index bodu cesty, pokusy o sebrání, naplánovaný úder…).
+## Stav rozdělaného kroku (pokusy o sebrání, naplánovaný úder…).
 var _st: Dictionary = {}
+## Index bodu cesty kroků `goto` podle indexu kroku: přežije konec kroku, takže s `repeat_steps`
+## (P6j, P6k: jde, stojí, dokola) chůze pokračuje tam, kde přestala.
+var _path_i: Dictionary = {}
+## Přepisy `tune_*` zombie z příkazové řádky (`--tune=jméno=hodnota`), přebíjí `start.zombie_tune`.
+var _tune: Dictionary = {}
 
 
 func _initialize() -> void:
@@ -56,6 +61,13 @@ func _initialize() -> void:
 			_repeat = maxi(1, arg.trim_prefix("--repeat=").to_int())
 		elif arg.begins_with("--seed="):
 			_base_seed = arg.trim_prefix("--seed=").to_int()
+		elif arg.begins_with("--tune="):
+			var tune := BotPlan.parse_tune_arg(arg.trim_prefix("--tune="))
+			if tune.is_empty():
+				printerr("[bot] neplatný přepis %s (čekám --tune=tune_jméno=číslo)" % arg)
+				quit(2)
+				return
+			_tune.merge(tune, true)
 	var scenarios := BotPlan.load_scenarios(FileAccess.get_file_as_string(BotPlan.SCENARIOS_FILE))
 	_scenario = BotPlan.find(scenarios, scenario_name)
 	var errors := BotPlan.validate(_scenario) if not _scenario.is_empty() else PackedStringArray(
@@ -75,6 +87,8 @@ func _initialize() -> void:
 	_player = _scene.get_node("Player") as Node3D
 	print("[bot] %s (%s) × %d, záznam do %s" % [_scenario["name"], _scenario["id"], _repeat,
 		ProjectSettings.globalize_path(out)])
+	if not _tune.is_empty():
+		print("[bot] přepis zombie: %s" % _tune)
 
 
 func _physics_process(delta: float) -> bool:
@@ -123,19 +137,31 @@ func _start_rep() -> void:
 			var face := atan2(-(p.x - zp.x), -(p.y - zp.y))
 			if String(start.get("zombie_face", "player")) == "away":
 				face += PI
+			if start.has("zombie_yaw"):
+				face = deg_to_rad(float(start["zombie_yaw"]))
 			zombie.call("activate", Vector3(zp.x, 0.1, zp.y), face, 0.0)
-			if String(start.get("zombie_state", "chase")) == "chase":
+			# Periferie P6: `activate` ladicí příznaky nuluje (`_reset_brain`), proto až po něm.
+			zombie.set("debug_deaf", bool(start.get("zombie_deaf", false)))
+			var zombie_state := String(start.get("zombie_state", "chase"))
+			if zombie_state == "chase":
 				zombie.call("start_chase", _player)
 			elif _state_name(zombie) != "WANDER":
 				# Vstání po `activate` pošle sousedovu zombii honit, když je hráč blízko jeho domova.
 				printerr("[bot] %s: zombie po startu není ve WANDER, ale %s (hráč blízko domova souseda?)" % [
 					_scenario["name"], _state_name(zombie)])
+			elif zombie_state == "hold":
+				zombie.set("debug_hold", true)
+		var tune: Dictionary = (start.get("zombie_tune", {}) as Dictionary).duplicate()
+		tune.merge(_tune, true)
+		for key: String in tune:
+			zombie.set(key, float(tune[key]))
 		_seed_zombie(zombie, seed_value)
 	_running = true
 	_t = 0.0
 	_step_i = 0
 	_step_t = 0.0
 	_st = {}
+	_path_i = {}
 
 
 func _end_rep(reason: String) -> void:
@@ -171,6 +197,8 @@ func _main_zombie() -> Node3D:
 
 func _run_steps(delta: float) -> void:
 	var steps: Array = _scenario["steps"]
+	if _step_i >= steps.size() and bool(_scenario.get("repeat_steps", false)):
+		_step_i = 0
 	if _step_i >= steps.size():
 		_release_moves()
 		return
@@ -206,14 +234,15 @@ func _run_steps(delta: float) -> void:
 
 func _step_goto(step: Dictionary) -> bool:
 	var path: Array = step["path"]
-	var i: int = _st.get("i", 0)
+	var i: int = _path_i.get(_step_i, 0)
 	if _steer(_xz(path[i]), float(step.get("stop", 0.5)), String(step.get("mode", "walk"))):
 		i += 1
 		if i >= path.size():
 			if not bool(step.get("loop", false)):
+				_path_i.erase(_step_i)
 				return true
 			i = 0
-		_st["i"] = i
+		_path_i[_step_i] = i
 	return false
 
 
@@ -232,10 +261,16 @@ func _step_dance(step: Dictionary) -> void:
 		_steer(target as Vector2, 0.05, String(step.get("mode", "walk")))
 
 
+## Stání; se `spin` (rad/s) se hráč točí na místě přes `Player.face_now` (periferie P6c: otáčení
+## bez pohybu zombie nezahlédne, pilíř 2).
 func _step_stand(step: Dictionary) -> bool:
 	_release_moves()
 	if bool(step.get("sneak", false)):
 		Input.action_press("sneak")
+	if step.has("spin"):
+		if not _st.has("yaw0"):
+			_st["yaw0"] = float(_player.get("facing_yaw"))
+		_player.call("face_now", wrapf(float(_st["yaw0"]) + float(step["spin"]) * _step_t, -PI, PI))
 	if not step.has("until"):
 		return false
 	var zombies := _zombies()
