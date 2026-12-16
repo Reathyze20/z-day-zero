@@ -206,11 +206,31 @@ Sedět za barikádou a čekat musí být špatné rozhodnutí. Hráče ven žene
 - Připojení: ENet pro vývoj a LAN, **Steam networking** pro skutečné hraní.
 - **Hlasový chat** s push-to-talk (mikrofon se nezapne bez něj). Hlasitost určuje
   poloměr hluku (orientačně šepot 3 m, řeč 10 m, křik 25 m).
-- Smrt: mrtvý hráč sleduje spoluhráče, bez oživení, hra končí, když zemřou všichni.
+- Smrt: bez oživení. Mrtvý hráč převezme NPC přeživšího z party, pokud nějaký zbývá,
+  jinak sleduje spoluhráče. Hra končí, když padne celá parta (změna 2026-12-16).
 - Podmínka: 0.2.0 se dělá, jen když playtest 0.1.0 řekne „pokračovat“.
 - Podrobnosti: [ADR 0006](decisions/0006-co-op.md).
 
-## Co NEDĚLÁME (scope)
+## Přeživší (po co-opu 0.2.0)
+
+Rozhodnuto v diskuzi `/vize` (2026-12-16). Hra jde hrát sólo i v co-opu.
+
+- **Parta = hráči + NPC přeživší, nejvýš 4.** Sólo hráč si vezme 2–3 přeživší, čtyři
+  hráči nikoho. Obtížnost se ladí podle velikosti party, ne podle počtu hráčů.
+- **Přeživší jsou konkrétní lidé** (věk, kondice, zkušenost). Hbití chodí na výpravy,
+  starší nebo slabší zůstávají doma. Každý má hodnotu i cenu, nikdo není jen přítěž.
+- **Přepínání postav v reálném čase**, postavy bez hráče dělají jen to, co jim řekneš
+  (vzor Shadow Tactics / Commandos): následuj (kopíruje plížení i chůzi), čekej /
+  schovej se, prohledej místnost, hlídej. Boj samy nezačínají, při odhalení utečou
+  k hráči nebo se schovají.
+- **Smrt v sólu:** hraješ dál za dalšího člena party, konec je, když padne celá parta.
+- **Role doma jen nad systémy, které má i hráč:** hlídka, opravy barikád, jídlo a voda;
+  léčení až se zraněním. Žádné systémy jen pro NPC.
+- **Riziko přeživšího:** hluk (panika, kašel), spotřeba zásob, vlastní hlava (nesouhlasí,
+  odejde, ukradne). Kousnutí je hrozba jen v tu chvíli (proměna ~15 s), tajit ho nejde.
+- **Tón:** žádné děti jako oběti; zranitelní lidé mají vždy co nabídnout.
+- Samostatní parťáci (vzor Dragon Age) ne: ve hře o plížení každá chyba AI zabije partu.
+
 
 - Žádný obří svět v pilotu – jeden výřez města o pevné velikosti (~400 × 400 m)
   se seedem. Velké mapy jsou vize, ne pilot.

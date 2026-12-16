@@ -46,7 +46,8 @@ a [ADR 0004](decisions/0004-generovani-interioru.md)).
 
 | Verze | Cíl | Hotovo, když |
 |---|---|---|
-| **0.2.0** | Co-op | 2–4 hráči, autoritativní host, mapa ze sdíleného seedu. Připojení přes ENet (LAN) i Steam. Hlasový chat s push-to-talk, hlasitost určuje hluk. Mrtvý hráč sleduje ostatní, hra končí při smrti všech. Menu jen jako lobby. |
+| **0.2.0** | Co-op | 2–4 hráči, autoritativní host, mapa ze sdíleného seedu. Připojení přes ENet (LAN) i Steam. Hlasový chat s push-to-talk, hlasitost určuje hluk. Postavu řídí „zdroj ovládání“ (lokální hráč / síť / NPC), základ i pro přepínání postav. Mrtvý hráč převezme NPC z party, jinak sleduje ostatní; hra končí, když padne celá parta. Menu jen jako lobby. |
+| po 0.2.0 | Přeživší | Přeživší jako konkrétní lidé (výpravy / domov), parta hráči + NPC ≤ 4, přepínání postav v reálném čase, povely (následuj, čekej, prohledej, hlídej), role doma nad existujícími systémy. Viz GDD „Přeživší“. |
 
 ## Vertical slice (po 0.2.0)
 
