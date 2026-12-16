@@ -1,0 +1,221 @@
+extends "res://tests/test_case.gd"
+## Chytřejší honička a hledání (docs/design/zombie_honicka.md, sekce 9): předpověď, krátká stopa,
+## strana u překážky, body hledání, naslouchání, dohledávání a testy pilíře 2.
+
+const Hunt := preload("res://scripts/zombie/hunt_logic.gd")
+const Brain := preload("res://scripts/zombie/zombie_brain.gd")
+
+
+func _rng(seed_value: int = 4242) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	return rng
+
+
+func test_predict_target_leads_moving_player_and_caps_lead() -> void:
+	var p := Vector3(10.0, 0.0, 0.0)
+	var v := Vector3(0.0, 0.0, 3.5)
+	assert_vec_almost_eq(Hunt.predict_target(p, Vector3.ZERO, Vector3.ZERO, 4.5, 0.5), p, 0.0001,
+		"stojící hráč = jeho pozice")
+	assert_vec_almost_eq(Hunt.predict_target(p, v, Vector3.ZERO, 4.5, 0.5), p + v * 0.5, 0.0001,
+		"zdálky plný předstih 0,5 s")
+	var near := Vector3(9.0, 0.0, 0.0)
+	assert_vec_almost_eq(Hunt.predict_target(p, v, near, 4.5, 0.5), p + v * (1.0 / 4.5), 0.0001,
+		"zblízka t = d / rychlost")
+	assert_vec_almost_eq(Hunt.predict_target(p, Vector3(0.0, 2.0, 3.5), Vector3.ZERO, 4.5, 0.5), p + v * 0.5,
+		0.0001, "jen vodorovná rychlost")
+	assert_vec_almost_eq(Hunt.predict_target(p, v, Vector3.ZERO, 4.5, 0.0), p, 0.0001, "předstih 0 = pozice")
+
+
+func test_can_track_only_shortly_and_close_by_navmesh() -> void:
+	assert_true(Hunt.can_track(0.0, 2.0, 1.5, 5.0, false), "hned po ztrátě zblízka")
+	assert_true(Hunt.can_track(1.4, 5.0, 1.5, 5.0, false), "na hraně času i poloměru")
+	assert_true(not Hunt.can_track(1.6, 2.0, 1.5, 5.0, false), "po track_time konec")
+	assert_true(not Hunt.can_track(0.2, 5.1, 1.5, 5.0, false), "nad poloměrem po navmesh")
+	assert_true(not Hunt.can_track(0.2, INF, 1.5, 5.0, false), "cesta neexistuje")
+	assert_true(not Hunt.can_track(0.2, -1.0, 1.5, 5.0, false), "prázdná cesta (-1) neexistuje")
+	assert_true(not Hunt.can_track(0.2, 2.0, 1.5, 5.0, true), "omámená po chycení")
+	assert_true(not Hunt.can_track(0.0, 2.0, 0.0, 5.0, false), "track_time 0 = chování jako dřív")
+
+
+## Pilíř 2 (pravidla 24 a 26): hráč za zdí vzdušně 1 m, ale cesta po navmesh 12 m, sledovaný není.
+func test_pillar_no_track_behind_wall_with_long_detour() -> void:
+	var air := 1.0
+	var path := 12.0
+	assert_true(air < 5.0, "vzdušně by byl v poloměru")
+	assert_true(not Hunt.can_track(0.1, path, 1.5, 5.0, false), "rozhoduje cesta po navmesh")
+
+
+func test_side_flip_is_more_than_90_degrees_and_waits_for_commit() -> void:
+	var north := Vector3(0.0, 0.0, -1.0)
+	assert_true(not Hunt.side_flipped(north, Vector3(1.0, 0.0, -1.0)), "45° není přehození")
+	assert_true(not Hunt.side_flipped(north, Vector3(1.0, 0.0, 0.0)), "přesně 90° není přehození")
+	assert_true(Hunt.side_flipped(north, Vector3(1.0, 0.0, 0.2)), "přes 90° je")
+	assert_true(Hunt.side_flipped(north, Vector3(0.0, 0.0, 1.0)), "opačný směr je")
+	assert_true(not Hunt.side_flipped(Vector3.ZERO, Vector3(0.0, 0.0, 1.0)), "bez dosavadní cesty nic")
+	assert_true(not Hunt.side_flipped(north, Vector3.ZERO), "bez nové cesty nic")
+	assert_true(Hunt.accept_path(false, 0.0, 0.8), "bez přehození vždy")
+	assert_true(not Hunt.accept_path(true, 0.5, 0.8), "přehození do commit drží starou cestu")
+	assert_true(Hunt.accept_path(true, 0.8, 0.8), "po commit přijme")
+	assert_true(Hunt.accept_path(true, INF, 0.8), "první přehození hned")
+
+
+func test_search_dir_from_escape_then_from_zombie_then_none() -> void:
+	var center := Vector3(5.0, 0.0, 0.0)
+	assert_vec_almost_eq(Hunt.search_dir(Vector3(0.0, 0.3, 2.0), Vector3.ZERO, center, 1.0), Vector3(0.0, 0.0, 1.0),
+		0.0001, "směr útěku, vodorovně a normalizovaný")
+	assert_vec_almost_eq(Hunt.search_dir(Vector3.ZERO, Vector3.ZERO, center, 1.0), Vector3(1.0, 0.0, 0.0), 0.0001,
+		"jen slyšela: od zombie ke středu")
+	assert_vec_almost_eq(Hunt.search_dir(Vector3.ZERO, Vector3(4.5, 0.0, 0.0), center, 1.0), Vector3.ZERO, 0.0001,
+		"stojí ve středu (po chycení): směr není")
+
+
+func test_search_candidates_are_eight_within_radius_first_in_direction() -> void:
+	var center := Vector3(2.0, 0.1, -3.0)
+	var dir := Vector3(1.0, 0.0, 0.0)
+	var c := Hunt.search_candidates(center, dir, 5.0, 4.0, _rng())
+	assert_eq(c.size(), 8, "8 směrů")
+	assert_vec_almost_eq(c[0], center + dir * 4.0, 0.0001, "první 4 m ve směru útěku")
+	for p in c:
+		assert_true(Hunt.flat_distance(p, center) <= 5.0 + 0.0001, "do poloměru: %s" % p)
+		assert_almost_eq(p.y, center.y, 0.0001, "výška středu")
+	var far := Hunt.search_candidates(center, dir, 5.0, 8.0, _rng())
+	assert_true(Hunt.flat_distance(far[0], center) <= 5.0 + 0.0001, "extrapolace delší než poloměr se zkrátí")
+	var again := Hunt.search_candidates(center, dir, 5.0, 4.0, _rng())
+	assert_eq(again, c, "stejné semínko = stejné body")
+	# Úhly kolem směru: ±45°, ±90°, ±135°, 180° (s malou odchylkou), takže pokrývají celé okolí.
+	var octants := {}
+	for p in c:
+		var a := atan2(p.z - center.z, p.x - center.x)
+		octants[posmod(roundi(a / (PI / 4.0)), 8)] = true
+	assert_eq(octants.size(), 8, "každý z 8 směrů jednou")
+
+
+func test_search_candidates_without_direction_are_even_around_center() -> void:
+	var center := Vector3.ZERO
+	var c := Hunt.search_candidates(center, Vector3.ZERO, 5.0, 4.0, _rng(7))
+	assert_eq(c.size(), 8, "8 směrů")
+	var angles: Array[float] = []
+	for p in c:
+		assert_true(Hunt.flat_distance(p, center) <= 5.0 + 0.0001, "do poloměru")
+		angles.append(fposmod(atan2(p.z, p.x), TAU))
+	angles.sort()
+	for i in angles.size():
+		var gap := fposmod(angles[(i + 1) % angles.size()] - angles[i], TAU)
+		assert_true(gap > deg_to_rad(20.0) and gap < deg_to_rad(70.0), "rovnoměrně, mezera %.0f°" % rad_to_deg(gap))
+
+
+func _lengths(n: int, value: float = 4.0) -> Array[float]:
+	var result: Array[float] = []
+	for i in n:
+		result.append(value)
+	return result
+
+
+func _in_cone(center: Vector3, p: Vector3, dir: Vector3, cone_deg: float) -> bool:
+	var to := Vector2(p.x - center.x, p.z - center.z)
+	return absf(Vector2(dir.x, dir.z).angle_to(to)) <= deg_to_rad(cone_deg) + 0.0001
+
+
+func test_pick_search_points_prefers_escape_direction_and_keeps_spacing() -> void:
+	var center := Vector3.ZERO
+	var dir := Vector3(1.0, 0.0, 0.0)
+	var c := Hunt.search_candidates(center, dir, 5.0, 4.0, _rng())
+	var picked := Hunt.pick_search_points(center, c, _lengths(c.size()), 8.0, 4, dir, 60.0)
+	assert_eq(picked.size(), 4, "4 body")
+	assert_eq(picked[0], 0, "první bod ve směru útěku")
+	var in_cone := 0
+	for i in picked:
+		if _in_cone(center, c[i], dir, 60.0):
+			in_cone += 1
+	assert_true(in_cone >= 2, "aspoň polovina do ±60°, bylo %d" % in_cone)
+	for a in picked.size():
+		for b in range(a + 1, picked.size()):
+			assert_true(Hunt.flat_distance(c[picked[a]], c[picked[b]]) >= 2.0, "body aspoň 2 m od sebe")
+	# Pořadí: vždy nejbližší nenavštívený.
+	for k in range(1, picked.size() - 1):
+		var prev := c[picked[k - 1]]
+		for later in range(k + 1, picked.size()):
+			assert_true(Hunt.flat_distance(prev, c[picked[k]]) <= Hunt.flat_distance(prev, c[picked[later]]) + 0.0001,
+				"pořadí nejbližší další")
+
+
+func test_pick_search_points_drops_unreachable_and_long_detours() -> void:
+	var center := Vector3.ZERO
+	var dir := Vector3(1.0, 0.0, 0.0)
+	var c := Hunt.search_candidates(center, dir, 5.0, 4.0, _rng())
+	var lengths := _lengths(c.size())
+	lengths[0] = -1.0  # ve směru útěku je zeď
+	lengths[1] = 12.0  # za zdí s dlouhou obchůzkou
+	lengths[5] = -1.0
+	var picked := Hunt.pick_search_points(center, c, lengths, 8.0, 4, dir, 60.0)
+	assert_true(not picked.has(0) and not picked.has(1) and not picked.has(5), "nedosažitelné a nad path_max vypadnou")
+	assert_eq(picked[0], 2, "první = nejbližší dosažitelný do ±cone místo ve směru")
+	var few := _lengths(c.size(), -1.0)
+	few[3] = 3.0
+	assert_eq(Hunt.pick_search_points(center, c, few, 8.0, 4, dir, 60.0), [3] as Array[int],
+		"když je dosažitelný jen jeden, je jen jeden")
+	assert_eq(Hunt.pick_search_points(center, c, _lengths(c.size(), -1.0), 8.0, 4, dir, 60.0), [] as Array[int],
+		"nic dosažitelného = žádné body")
+
+
+func test_pick_search_points_without_direction_spread_evenly() -> void:
+	var center := Vector3.ZERO
+	var c := Hunt.search_candidates(center, Vector3.ZERO, 5.0, 4.0, _rng(7))
+	var picked := Hunt.pick_search_points(center, c, _lengths(c.size()), 8.0, 4, Vector3.ZERO, 60.0)
+	assert_eq(picked.size(), 4, "4 body")
+	var angles: Array[float] = []
+	for i in picked:
+		angles.append(fposmod(atan2(c[i].z, c[i].x), TAU))
+	angles.sort()
+	for i in angles.size():
+		var gap := fposmod(angles[(i + 1) % angles.size()] - angles[i], TAU)
+		assert_true(gap > deg_to_rad(55.0), "rovnoměrně kolem středu, mezera %.0f°" % rad_to_deg(gap))
+
+
+func test_pick_search_points_close_candidates_not_both() -> void:
+	var center := Vector3.ZERO
+	var c: Array[Vector3] = [Vector3(4.0, 0.0, 0.0), Vector3(4.0, 0.0, 1.0), Vector3(-4.0, 0.0, 0.0)]
+	var picked := Hunt.pick_search_points(center, c, _lengths(3), 8.0, 3, Vector3(1.0, 0.0, 0.0), 60.0)
+	assert_eq(picked, [0, 2] as Array[int], "bod 1 m od prvního vypadne")
+
+
+func test_hearing_factor_boosted_only_while_listening_and_not_dazed() -> void:
+	assert_almost_eq(Hunt.hearing_factor(1.0, false, 1.5, false), 1.0, 0.0001, "bez naslouchání beze změny")
+	assert_almost_eq(Hunt.hearing_factor(1.0, true, 1.5, false), 1.5, 0.0001, "naslouchání ×1,5")
+	assert_almost_eq(Hunt.hearing_factor(1.2, true, 1.5, false), 1.8, 0.0001, "násobí základ")
+	assert_almost_eq(Hunt.hearing_factor(1.0, true, 1.5, true), 1.0, 0.0001, "omámená: bez zesílení")
+
+
+## Pilíř 2 (pravidla 17 a 25): stání (hluk 0) neuslyší nikdy, ani při naslouchání; plížení za zdí
+## při naslouchání jen do 2 × 1,5 × 0,5 = 1,5 m (výchozí hodnoty).
+func test_pillar_listening_never_hears_standing_and_sneak_behind_wall_only_close() -> void:
+	const Footsteps := preload("res://scripts/player/footsteps.gd")
+	const Stamina := preload("res://scripts/player/stamina.gd")
+	var ear := Vector3.ZERO
+	var listening := Hunt.hearing_factor(1.0, true, 1.5, false)
+	var stand := Footsteps.radius(Stamina.Mode.IDLE)
+	assert_almost_eq(stand, 0.0, 0.0001, "stání nedělá hluk")
+	assert_true(not Brain.can_hear(ear, Vector3(0.1, 0.0, 0.0), stand, listening, false, 0.5),
+		"stojícího neuslyší ani 0,1 m od sebe")
+	var sneak := Footsteps.radius(Stamina.Mode.SNEAK)
+	assert_true(Brain.can_hear(ear, Vector3(1.5, 0.0, 0.0), sneak, listening, true, 0.5), "plížení za zdí 1,5 m ano")
+	assert_true(not Brain.can_hear(ear, Vector3(1.6, 0.0, 0.0), sneak, listening, true, 0.5), "plížení za zdí 1,6 m ne")
+
+
+func test_home_radius_lingers_then_returns_to_wander_radius() -> void:
+	assert_almost_eq(Hunt.home_radius(30.0, 10.0, 20.0), 10.0, 0.0001, "dohledávání: menší oblast")
+	assert_almost_eq(Hunt.home_radius(0.1, 10.0, 20.0), 10.0, 0.0001, "do posledního okamžiku")
+	assert_almost_eq(Hunt.home_radius(0.0, 10.0, 20.0), 20.0, 0.0001, "pak běžné procházení")
+
+
+func test_listen_looks_start_in_escape_direction() -> void:
+	var offsets: Array[float] = [0.8, -1.0]
+	var looks := Hunt.listen_looks(1.0, true, 3.0, offsets)
+	assert_eq(looks.size(), 2, "1–2 pohledy (tady 2)")
+	assert_almost_eq(looks[0], 1.0, 0.0001, "první pohled ve směru útěku")
+	assert_almost_eq(looks[1], 0.0, 0.0001, "další od směru útěku o odchylku")
+	var no_dir := Hunt.listen_looks(0.0, false, 3.0, offsets)
+	assert_almost_eq(no_dir[0], 3.8, 0.0001, "bez směru od natočení těla")
+	assert_almost_eq(no_dir[1], 2.0, 0.0001, "bez směru od natočení těla")
+	assert_eq(Hunt.listen_looks(1.0, true, 3.0, [] as Array[float]), [1.0] as Array[float], "aspoň pohled ve směru")
