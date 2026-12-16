@@ -178,6 +178,8 @@ var _hit_by: Node3D = null
 ## Zbývající nápřah výpadu (s), 0 = žádný výpad (BUG-17).
 var _lunge_left: float = 0.0
 var _dead_overlay: StandardMaterial3D
+## Hit-stop (obrana kolo 2, pravidlo 63): zbývající zastavení po zásahu, s.
+var _freeze_left: float = 0.0
 
 ## Natočení hlavy vůči tělu (rad); směr pohledu = `view_yaw()` (pravidlo 18).
 var head_yaw: float = 0.0
@@ -262,6 +264,11 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _freeze_left > 0.0:
+		# Hit-stop: pohyb, mozek, časovače i klip stojí; zbytek světa běží dál (ne `Engine.time_scale`).
+		_freeze_left = maxf(_freeze_left - delta, 0.0)
+		_set_anim_paused(_freeze_left > 0.0)
+		return
 	if _rise_left > 0.0:
 		_tick_rise(delta)
 		return
@@ -1172,33 +1179,39 @@ func _reset_brain() -> void:
 	_knockback_left = 0.0
 	_hit_by = null
 	_lunge_left = 0.0
+	_freeze_left = 0.0
+	_set_anim_paused(false)
 	_reset_wander()
 	_start_wander_pause()
 
 
 # --- Obrana (0.0.3d, docs/design/obrana.md, pravidla 17–22) ---------------
 
-## Zásah od hráče: ubere zdraví, zapotácí (s odolností) a odhodí ve směru `knockback_dir`
-## o `knockback` m. Vrací skutečné nové zapotácení v s (0 = nezapotácela). Mrtvou nic nezasáhne.
-## Vstávající zombie (proměna) jen ztrácí zdraví, nepotácí se ani neodlétá (leží).
-func take_hit(damage: float, stagger: float, knockback_dir: Vector3, knockback: float, attacker: Node3D) -> float:
+## Zásah od hráče (`hit`, HitInfo): ubere zdraví, zapotácí (s odolností) a odhodí ve směru
+## `hit.dir` o `hit.knockback` m. Vrací skutečné nové zapotácení v s (0 = nezapotácela) a zapíše
+## ho do `hit.stagger_applied`. Mrtvou nic nezasáhne. Vstávající zombie (proměna) jen ztrácí
+## zdraví, nepotácí se ani neodlétá (leží). Kolo 2: hit-stop `hit.hitstop`.
+func take_hit(hit: HitInfo) -> float:
 	if dead or not active:
 		return 0.0
+	var attacker := hit.attacker
 	var rising := _rise_left > 0.0
-	var r := Melee.resolve_hit(health, _stagger_left, _immunity_left, damage, 0.0 if rising else stagger)
+	var r := Melee.resolve_hit(health, _stagger_left, _immunity_left, hit.damage, 0.0 if rising else hit.stagger)
 	health = r["health"]
 	_hit_by = attacker
 	if r["killed"]:
-		Events.zombie_hit.emit(self, attacker, damage, 0.0)
+		hit.killed = true
+		Events.zombie_hit.emit(self, attacker, hit)
 		_die(attacker)
 		return 0.0
+	freeze(hit.hitstop)
 	var new_stagger := 0.0
 	if r["staggered"]:
-		new_stagger = stagger
+		new_stagger = hit.stagger
 		_stagger_left = r["stagger_left"]
-		var dir := Vector3(knockback_dir.x, 0.0, knockback_dir.z)
-		if dir.length() > 0.001 and knockback > 0.0:
-			_knockback_vel = dir.normalized() * (knockback / KNOCKBACK_TIME)
+		var dir := Vector3(hit.dir.x, 0.0, hit.dir.z)
+		if dir.length() > 0.001 and hit.knockback > 0.0:
+			_knockback_vel = dir.normalized() * (hit.knockback / KNOCKBACK_TIME)
 			_knockback_left = KNOCKBACK_TIME
 		_lunge_left = 0.0
 		if _visual != null:
@@ -1207,8 +1220,24 @@ func take_hit(damage: float, stagger: float, knockback_dir: Vector3, knockback: 
 	elif not rising and not is_staggered():
 		# Zásah bez zapotácení (odolnost): o útočníkovi ví hned, bez reakční doby.
 		_chase_attacker()
-	Events.zombie_hit.emit(self, attacker, damage, new_stagger)
+	hit.stagger_applied = new_stagger
+	Events.zombie_hit.emit(self, attacker, hit)
 	return new_stagger
+
+
+## Hit-stop (pravidlo 63): zombie na `duration` s ztuhne (pohyb, mozek, časovače, klip).
+func freeze(duration: float) -> void:
+	_freeze_left = maxf(_freeze_left, duration)
+	_set_anim_paused(_freeze_left > 0.0)
+
+
+func is_frozen() -> bool:
+	return _freeze_left > 0.0
+
+
+func _set_anim_paused(on: bool) -> void:
+	if _char_visual != null:
+		_char_visual.anim_paused = on
 
 
 ## Probíhá výpad před chycením? (F3 ukazuje „VÝPAD“ a odpočet.)

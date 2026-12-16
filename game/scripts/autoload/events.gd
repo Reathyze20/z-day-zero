@@ -32,10 +32,11 @@ signal attempt_finished(index: int, outcome: int)
 
 # --- Obrana (0.0.3d, docs/design/obrana.md) ---
 
-## Hráč zasáhl zombii úderem nebo odstrčením (`damage` už s bonusem zezadu a únavou,
-## `stagger` = nově zapotácení v s, 0 = nezapotácela).
+## Hráč zasáhl zombii úderem nebo odstrčením. `hit` (HitInfo) nese poškození (už s bonusem
+## zezadu a únavou), skutečné nové zapotácení `stagger_applied`, energii, materiál a místo zásahu
+## (kolo 2: pocit zásahu, otřes kamery jen u `hit.attacker`).
 @warning_ignore("unused_signal")
-signal zombie_hit(zombie: Node3D, attacker: Node3D, damage: float, stagger: float)
+signal zombie_hit(zombie: Node3D, attacker: Node3D, hit: HitInfo)
 
 ## Zombie umřela (zdraví 0). Tělo leží do resetu F4.
 @warning_ignore("unused_signal")

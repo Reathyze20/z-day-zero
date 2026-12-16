@@ -34,6 +34,9 @@ var grab_count: int = 0
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _step_timer: float = 0.0
+## Zbývající hit-stop (obrana kolo 2, pravidlo 63), s. Zastaví jen tohoto hráče, ne svět.
+var _freeze_left: float = 0.0
+@onready var _char_visual: CharacterVisual = get_node_or_null("Visual/PlayerVisual") as CharacterVisual
 
 
 func _ready() -> void:
@@ -42,6 +45,11 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _freeze_left > 0.0:
+		# Hit-stop: pohyb, stamina, kroky i natáčení stojí (časovače úderu zastaví `Melee`).
+		_freeze_left = maxf(_freeze_left - delta, 0.0)
+		_set_anim_paused(_freeze_left > 0.0)
+		return
 	grab_time_left = grab_step(grab_time_left, delta)
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if is_grabbed():
@@ -125,6 +133,21 @@ func is_grabbed() -> bool:
 	return grab_time_left > 0.0
 
 
+## Hit-stop po zásahu (pravidlo 63): hráč na `duration` s ztuhne, zbytek světa běží dál.
+func freeze(duration: float) -> void:
+	_freeze_left = maxf(_freeze_left, duration)
+	_set_anim_paused(_freeze_left > 0.0)
+
+
+func is_frozen() -> bool:
+	return _freeze_left > 0.0
+
+
+func _set_anim_paused(on: bool) -> void:
+	if _char_visual != null:
+		_char_visual.anim_paused = on
+
+
 ## Reset pokusu (0.0.3c, F4): přesun na `pos`, plná stamina, konec chycení.
 ## Čítač chycení zůstává (počítá od startu scény).
 func reset_to(pos: Vector3) -> void:
@@ -133,6 +156,8 @@ func reset_to(pos: Vector3) -> void:
 	stamina_state = Stamina.initial()
 	grab_time_left = 0.0
 	_step_timer = 0.0
+	_freeze_left = 0.0
+	_set_anim_paused(false)
 	if melee != null:
 		melee.call("reset")
 

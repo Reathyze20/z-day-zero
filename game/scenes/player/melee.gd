@@ -10,6 +10,7 @@ const Stamina := preload("res://scripts/player/stamina.gd")
 const PickupItem := preload("res://scenes/items/pickup_item.gd")
 const MeleeDebug := preload("res://scenes/player/melee_debug.gd")
 const ReachArc := preload("res://scenes/player/reach_arc.gd")
+const Feel := preload("res://scripts/player/hit_feel_logic.gd")
 
 enum Action { NONE, SWING, PICKUP }
 
@@ -17,6 +18,10 @@ enum Action { NONE, SWING, PICKUP }
 const WALL_MASK: int = 2
 ## Výška paprsku „bez zdi mezi“ (pravidlo 12), m.
 const RAY_HEIGHT: float = 1.0
+## Výška místa zásahu nad zemí (hrudník zombie, třísky a zvuk), m.
+const HIT_POINT_HEIGHT: float = 1.1
+## Místo zásahu leží o tolik blíž k hráči než střed zombie, m.
+const HIT_POINT_FRONT: float = 0.25
 ## Ruka vůči `Visual` hráče: vpravo, ve výšce pasu, kousek před tělem.
 const HAND_POSITION: Vector3 = Vector3(0.3, 1.1, -0.2)
 ## Upuštěný předmět leží tolik před hráčem (k nohám, ne v kapsli), m.
@@ -63,6 +68,10 @@ const SHOVE_PUSH: float = 0.45
 @export_range(0.0, 0.4, 0.01) var tune_reach_tolerance: float = 0.2
 ## Kolo 2 (pravidlo 38): jak dlouho výseč dosahu po zásahu bliká bíle, s.
 @export_range(0.05, 0.3, 0.01) var tune_ring_flash_time: float = 0.12
+## Kolo 2 (pravidlo 63): hit-stop při zásahu = min(max, base + per_joule × KE × H), s.
+@export_range(0.0, 0.06, 0.005) var tune_hitstop_base: float = 0.03
+@export_range(0.0, 0.0015, 0.0001) var tune_hitstop_per_joule: float = 0.0006
+@export_range(0.05, 0.2, 0.01) var tune_hitstop_max: float = 0.1
 
 
 ## Konstanty vzorců pro `WeaponStats` (klíče = jména `tune_*` bez prefixu).
@@ -158,6 +167,9 @@ func _physics_process(delta: float) -> void:
 		_cancel_action()
 		_clear_presses()
 		_set_candidate(null)
+		return
+	if _player.is_frozen():
+		# Hit-stop (pravidlo 63): časovače úderu stojí, stisky počkají na konec zastavení.
 		return
 	match _action:
 		Action.SWING:
@@ -288,8 +300,9 @@ func _resolve_hit(p: Dictionary) -> void:
 	_reach_arc.flash(tune_ring_flash_time)
 	var unaware: bool = target.call("is_unaware")
 	var damage := Logic.hit_damage(float(_profile["damage"]), unaware, tune_unaware_damage)
-	var dir := target.global_position - origin
-	target.call("take_hit", damage, float(_profile["stagger"]), dir, float(_profile["knockback"]), _player)
+	var hit := _make_hit(target, origin, damage)
+	_player.freeze(hit.hitstop)
+	target.call("take_hit", hit)
 	var noise := float(_profile["hit_noise"])
 	Events.noise_emitted.emit(target.global_position, noise)
 	Events.melee_swing.emit(_player, held, target, not unaware, noise)
@@ -297,6 +310,28 @@ func _resolve_hit(p: Dictionary) -> void:
 		var full := int(current_stats(p)["durability"])
 		if held.register_hit(full):
 			_break_held()
+
+
+## Záznam zásahu (HitInfo) z profilu úderu a drženého předmětu; hit-stop podle KE × H (pravidlo 63).
+func _make_hit(target: Node3D, origin: Vector3, damage: float) -> HitInfo:
+	var hit := HitInfo.new()
+	hit.attacker = _player
+	hit.damage = damage
+	hit.stagger = float(_profile["stagger"])
+	hit.knockback = float(_profile["knockback"])
+	var dir := target.global_position - origin
+	dir.y = 0.0
+	hit.dir = dir
+	hit.impulse = float(_profile["momentum"])
+	hit.energy = float(_profile["energy"])
+	if held != null and held.data != null:
+		hit.material = int(held.data.material)
+		hit.hardness = float(Stats.material_constants(held.data.material)["hardness"])
+		hit.sharpness = held.data.sharpness
+	var front := dir.normalized() * HIT_POINT_FRONT if dir.length() > 0.001 else Vector3.ZERO
+	hit.point = target.global_position + Vector3(0.0, HIT_POINT_HEIGHT, 0.0) - front
+	hit.hitstop = Feel.hitstop_time(hit.energy_h(), tune_hitstop_base, tune_hitstop_per_joule, tune_hitstop_max)
+	return hit
 
 
 func _wall_between(from: Vector3, to: Vector3) -> bool:
