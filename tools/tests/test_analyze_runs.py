@@ -359,17 +359,20 @@ class PeripheralStats(unittest.TestCase):
         # Signál u vstupu do INVESTIGATE: 1 ze 2 (druhý pokus bez `alert`).
         self.assertEqual((s["inv_alerted"], s["inv_total"]), (1, 2))
         self.assertEqual(s["first_alert"], {"glimpse": 1})
+        # BUG-28: od prvního signálu do CHASE téže zombie (druhý pokus signál nemá).
+        self.assertEqual(s["alert_chase_t"], [0.8])
         h = ar.scenario_stats(groups["peri_walk_hearing"])
         self.assertEqual(h["first_alert"], {"noise": 1})
         self.assertEqual((h["glimpsed"], h["inv_alerted"], h["inv_total"]), (0, 1, 1))
+        self.assertEqual(h["alert_chase_t"], [])
         b = ar.scenario_stats(groups["peri_stand"])
         self.assertEqual((b["glimpsed"], b["chase_t"], b["wall_glimpses"]), (0, [], 0))
 
     def test_peripheral_table(self) -> None:
         md = ar.render_scenarios(ar.by_scenario(self.runs()), "x")
         self.assertIn("## Periferie", md)
-        self.assertIn("| P6d | peri_walk | 2/2 | 1.0 (0.9–1.1) | 2/2, 2.4 (1.9–2.9) | 76 | 5.0 | 1 | 1/2 | glimpse 1 |", md)
-        self.assertIn("| P6b | peri_stand | 0/1 | - | 0/1 | - | - | 0 | - | - |", md)
+        self.assertIn("| P6d | peri_walk | 2/2 | 1.0 (0.9–1.1) | 2/2, 2.4 (1.9–2.9) | 0.80 | 76 | 5.0 | 1 | 1/2 | glimpse 1 |", md)
+        self.assertIn("| P6b | peri_stand | 0/1 | - | 0/1 | - | - | - | 0 | - | - |", md)
 
     def test_no_peripheral_table_without_p6_or_glimpses(self) -> None:
         md = ar.render_scenarios(ar.by_scenario(ByScenario().runs()), "x")
