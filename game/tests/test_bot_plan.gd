@@ -3,7 +3,6 @@ extends "res://tests/test_case.gd"
 
 const BotPlan := preload("res://scripts/debug/bot_plan.gd")
 const PlayerScript := preload("res://scenes/player/player.gd")
-const Melee := preload("res://scripts/player/melee_logic.gd")
 
 
 ## Vstup pohybu od bota dá přes `Player.camera_relative` přesně směr k cíli (kamera otočená o 45°).
@@ -140,12 +139,26 @@ func test_parse_tune_arg() -> void:
 	assert_eq(BotPlan.parse_tune_arg("tune_x"), {})
 
 
-## Obrana kolo 2B (pravidlo 102, O1z a V1z): taktika „zones“ pustí v nohou nebo v hlavě (co přijde
-## dřív), ležící zombii dorazí jen do hlavy. Jiná taktika se při kontrole scénáře hlásí jako chyba.
-func test_aim_target_zones() -> void:
-	assert_eq(BotPlan.aim_target_zones("zones", false), [Melee.Zone.LEGS, Melee.Zone.HEAD])
-	assert_eq(BotPlan.aim_target_zones("zones", true), [Melee.Zone.HEAD], "ležící = dorazit do hlavy")
-	var ok := {"id": "O1z", "name": "fight_zones", "limit": 30.0, "steps": [{"do": "fight", "aim": "zones"}]}
-	assert_eq(BotPlan.validate(ok), PackedStringArray())
-	var bad := {"id": "O1z", "name": "fight_zones", "limit": 30.0, "steps": [{"do": "fight", "aim": "eyes"}]}
-	assert_true(" ".join(BotPlan.validate(bad)).contains("aim"), " ".join(BotPlan.validate(bad)))
+## Obrana sekce 14 (pravidlo 111, O1z a V1z): taktika „heavy“ nabíjí nápřah do hlavy. Plně nabitý
+## pustí, když bude zombie v dosahu při zásahu; nenabitý kopne, když zombie dojde na dosah kopnutí
+## dřív; ležící zombii dorazí ranou (do hlavy i bez nabití, pravidlo 110). Jinak čeká.
+func test_heavy_step() -> void:
+	var wait := BotPlan.HeavyStep.WAIT
+	var release := BotPlan.HeavyStep.RELEASE
+	var kick := BotPlan.HeavyStep.KICK
+	# Plně nabito: pustí, až bude v dosahu 1,65 m za čas do zásahu 0,37 s.
+	assert_eq(BotPlan.heavy_step(1.0, 3.0, 0.0, false, 1.65, 0.37, 1.3, 0.25), wait, "daleko a stojí")
+	assert_eq(BotPlan.heavy_step(1.0, 2.5, 3.0, false, 1.65, 0.37, 1.3, 0.25), release, "doběhne do dosahu")
+	assert_eq(BotPlan.heavy_step(1.0, 1.5, 0.0, false, 1.65, 0.37, 1.3, 0.25), release, "v dosahu")
+	# Nenabito: kopne, když zombie dojde do 1,3 m za nápřah kopnutí 0,25 s, jinak čeká na nabití.
+	assert_eq(BotPlan.heavy_step(0.5, 1.5, 0.0, false, 1.65, 0.37, 1.3, 0.25), wait, "v dosahu úderu, ne kopu")
+	assert_eq(BotPlan.heavy_step(0.5, 1.5, 3.0, false, 1.65, 0.37, 1.3, 0.25), kick, "dobíhá na kopnutí")
+	assert_eq(BotPlan.heavy_step(0.5, 1.2, 0.0, false, 1.65, 0.37, 1.3, 0.25), kick, "na dosah kopnutí")
+	# Ležící: dorazit ranou, nekopat.
+	assert_eq(BotPlan.heavy_step(0.2, 1.2, 0.0, true, 1.65, 0.37, 1.3, 0.25), release, "ležící v dosahu")
+	assert_eq(BotPlan.heavy_step(0.2, 2.5, 0.0, true, 1.65, 0.37, 1.3, 0.25), wait, "ležící daleko: dojít")
+	for tactic: String in ["heavy", "kick"]:
+		var ok := {"id": "O1z", "name": "fight_heavy", "limit": 30.0, "steps": [{"do": "fight", "aim": tactic}]}
+		assert_eq(BotPlan.validate(ok), PackedStringArray(), tactic)
+	var bad := {"id": "O1z", "name": "fight_zones", "limit": 30.0, "steps": [{"do": "fight", "aim": "zones"}]}
+	assert_true(" ".join(BotPlan.validate(bad)).contains("aim"), "taktika zones je zrušená")

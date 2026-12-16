@@ -339,21 +339,27 @@ class ZoneStats(unittest.TestCase):
                    ev(0.8, "hit", zid=1, dmg=17, killed=False, reaction="stagger", zone=0, down=False,
                       was_down=False, limp=0.8),
                    ev(3.0, "outcome", outcome="ESCAPED")]
+        # Kopnutí (sekce 14), které zombii podrazilo, a útěk: útěk po podražení.
+        kicked = [ev(0.4, "hit", zid=1, dmg=5, killed=False, reaction="down", zone=0, down=True, was_down=False,
+                     limp=0.75, kick=True),
+                  ev(4.0, "outcome", outcome="ESCAPED")]
         # Záznam před kolem 2B bez zóny: do zón se nepočítá.
         old = [ev(0.3, "hit", zid=1, dmg=47, killed=False, reaction="stagger"), ev(2.0, "outcome", outcome="ESCAPED")]
         return [ar.parse([HEADER, *bot_attempt(1, "fight_zones", "O1z", 1.0, killed),
                           *bot_attempt(2, "fight_zones", "O1z", 10.0, escaped),
-                          *bot_attempt(3, "fight_zones", "O1z", 20.0, old)])]
+                          *bot_attempt(3, "fight_zones", "O1z", 20.0, old),
+                          *bot_attempt(4, "fight_zones", "O1z", 30.0, kicked)])]
 
     def test_zone_stats(self) -> None:
         s = ar.scenario_stats(ar.by_scenario(self.runs())["fight_zones"])
-        self.assertEqual(s["zones"], [2, 0, 3])
-        self.assertEqual((s["trips"], s["knockdowns"], s["finishers"]), (1, 1, 2))
-        self.assertEqual(s["escaped_limping"], 1)
+        self.assertEqual(s["zones"], [3, 0, 3])
+        self.assertEqual((s["trips"], s["knockdowns"], s["finishers"]), (2, 1, 2))
+        self.assertEqual(s["escaped_limping"], 2)
+        self.assertEqual((s["kicks"], s["escaped_tripped"]), (1, 1))
 
     def test_zone_table(self) -> None:
         md = ar.render_scenarios(ar.by_scenario(self.runs()), "x")
-        self.assertIn("| O1z | fight_zones | H3 T0 N2 | 1 / 1 | 2 | 1/2 |", md)
+        self.assertIn("| O1z | fight_zones | H3 T0 N3 | 1 | 2 / 1 | 2 | 2/3 | 1/3 |", md)
 
 
 class PeripheralStats(unittest.TestCase):

@@ -146,6 +146,31 @@ static func zone_hit(stats: Dictionary, zone: int, sharpness: float, unaware: bo
 	return {"damage": minf(damage, cap), "stagger": stagger, "knockback": knockback, "limp_step": limp_step}
 
 
+## Zóna rány předmětem nebo odstrčení (sekce 14, pravidla 107, 108, 110), rozhodnutá při zásahu:
+## plný nápřah (`charged`) a ležící nebo vstávající zombie (`target_down`) = hlava, jinak trup.
+## Prázdné ruce (`has_item` = false) jsou vždy trup. Nohy jen kopnutím (`kick_hit`).
+static func strike_zone(charged: bool, target_down: bool, has_item: bool) -> Zone:
+	if has_item and (charged or target_down):
+		return Zone.HEAD
+	return Zone.TORSO
+
+
+## Účinek kopnutí (sekce 14, pravidla 109 a 52–54): poškození `kick_damage` × nic netušící ×
+## unavený se stropem jedné rány, zapotácení `shove_stagger` × `legs_stagger`, bez odhozu, krok kulhání
+## `limp_per_hit`. Do ležící nebo vstávající zombie (`target_down`) jen poškození. Podražení rozhoduje
+## zombie (`knocks_down` s hybností `kick_impulse`). Vrací stejné klíče jako `zone_hit`.
+static func kick_hit(params: Dictionary, unaware: bool, tired: bool, target_down: bool) -> Dictionary:
+	var damage := float(params["kick_damage"])
+	if unaware:
+		damage *= float(params["unaware_damage"])
+	if tired:
+		damage *= float(params["tired_damage"])
+	var cap := float(params["max_hit_unaware"] if unaware else params["max_hit_aware"]) * float(params["health"])
+	var stagger := 0.0 if target_down else float(params["shove_stagger"]) * float(params["legs_stagger"])
+	var limp_step := 0.0 if target_down else float(params["limp_per_hit"])
+	return {"damage": minf(damage, cap), "stagger": stagger, "knockback": 0.0, "limp_step": limp_step}
+
+
 ## Násobič rychlosti kulhající zombie po zásahu do nohou (pravidlo 53): klesne o `step`, nejníž `floor`.
 static func limp_after(limp: float, step: float, floor_value: float) -> float:
 	return maxf(minf(floor_value, limp), limp - maxf(step, 0.0))
@@ -164,6 +189,24 @@ static func knocks_down(zone: int, impulse: float, trip_impulse: float, knockdow
 		Zone.HEAD:
 			return impulse >= knockdown_impulse
 	return false
+
+
+## Slovo pro F3 podle zóny, která zombii poslala na zem (BUG-31): nohy = podražení, jinak sražení.
+static func down_word(zone: int) -> String:
+	return "PODRAŽENA" if zone == Zone.LEGS else "SRAŽENA"
+
+
+## Řádek F3 nad ležící zombií (BUG-31): jak se dostala na zem a fáze („leží 1.2 s“, „padá“, „vstává“).
+## `left` = zbývající čas ležení (s). Stojící zombie = prázdný text.
+static func down_text(phase: int, zone: int, left: float) -> String:
+	match phase:
+		DownPhase.FALL:
+			return "%s, padá" % down_word(zone)
+		DownPhase.LIE:
+			return "%s, leží %.1f s" % [down_word(zone), left]
+		DownPhase.RISE:
+			return "%s, vstává" % down_word(zone)
+	return ""
 
 
 ## Fáze sražené zombie `t` s po sražení (pravidla 58 a 60): pád `fall`, ležení `lie`, vstávání `rise`,

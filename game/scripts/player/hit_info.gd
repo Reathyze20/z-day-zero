@@ -49,6 +49,8 @@ var knocked_down: bool = false
 ## Vyplní zombie: zda před zásahem ležela nebo vstávala (dorazení, pravidlo 73) a její kulhání po zásahu.
 var was_down: bool = false
 var limp_after: float = 1.0
+## Sekce 14 (pravidlo 109): zásah kopnutím (zóna nohy), ne předmětem ani odstrčením.
+var kick: bool = false
 
 
 ## KE × H, ze kterého rostou hit-stop, otřes, třísky a hlasitost (pravidla 63–67).

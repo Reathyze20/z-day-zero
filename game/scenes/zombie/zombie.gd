@@ -309,6 +309,8 @@ var _flinch_t: float = INF
 var limp: float = 1.0
 ## Čas od sražení / podražení (s), −1 = stojí. Pád, ležení a vstávání podle `Melee.down_phase`.
 var _down_t: float = -1.0
+## Zóna, která zombii poslala na zem (`Melee.Zone`: nohy = podražení, hlava = sražení; BUG-31).
+var _down_zone: int = Melee.Zone.LEGS
 ## Odolnost proti sražení po vstání (s, pravidlo 60).
 var _down_immunity_left: float = 0.0
 ## Zóna posledního zásahu a kolik s ji ještě ukazuje F3 (pravidlo 72).
@@ -2249,6 +2251,11 @@ func down_immunity_left() -> float:
 	return _down_immunity_left
 
 
+## Zóna posledního sražení pro F3 (BUG-31): `Melee.Zone.LEGS` podražení, `HEAD` sražení.
+func down_zone() -> int:
+	return _down_zone
+
+
 ## Zóna posledního zásahu pro F3 (`Melee.Zone`), −1 = už se neukazuje (pravidlo 72).
 func shown_hit_zone() -> int:
 	return last_hit_zone if _last_zone_left > 0.0 else -1
@@ -2257,6 +2264,7 @@ func shown_hit_zone() -> int:
 ## Sražení nebo podražení (pravidla 54, 58, 100): konec zapotácení, odhozu a výpadu, začne pád.
 func _knock_down(zone: int) -> void:
 	_down_t = 0.0
+	_down_zone = zone
 	_stagger_left = 0.0
 	_knockback_left = 0.0
 	_lunge_left = 0.0

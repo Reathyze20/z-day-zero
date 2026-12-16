@@ -4,6 +4,7 @@ extends "res://tests/test_case.gd"
 const Melee := preload("res://scripts/player/melee_logic.gd")
 const Stamina := preload("res://scripts/player/stamina.gd")
 const ZombieBrain := preload("res://scripts/zombie/zombie_brain.gd")
+const Stats := preload("res://scripts/items/weapon_stats.gd")
 
 
 ## Pravidlo 12: nejbližší cíl v kuželu do dosahu, bez zdi; zasáhne nejvýš jeden.
@@ -421,6 +422,81 @@ func test_down_phases_and_pose() -> void:
 	assert_almost_eq(Melee.down_pose(3.35, 0.25, 2.5, 0.6), 0.0, 0.0001, "stojí")
 	var mid_fall := Melee.down_pose(0.125, 0.25, 2.5, 0.6)
 	assert_true(mid_fall > 0.0 and mid_fall < 1.0, "pád plynule")
+
+
+# --- Sekce 14: nápřah, kopnutí, ležící zombie (pravidla 107–110) --------------------------------
+
+## Pravidla 107, 108 a 110: klik = trup, plný nápřah = hlava; ležící nebo vstávající zombie dostane
+## každou ránu předmětem do hlavy (i klik). Odstrčení zůstává trup i na ležící.
+func test_strike_zone() -> void:
+	assert_eq(Melee.strike_zone(false, false, true), Melee.Zone.TORSO, "klik = trup")
+	assert_eq(Melee.strike_zone(true, false, true), Melee.Zone.HEAD, "plný nápřah = hlava")
+	assert_eq(Melee.strike_zone(false, true, true), Melee.Zone.HEAD, "ležící: klik do hlavy")
+	assert_eq(Melee.strike_zone(true, true, true), Melee.Zone.HEAD, "ležící: nápřah do hlavy")
+	assert_eq(Melee.strike_zone(false, true, false), Melee.Zone.TORSO, "odstrčení ležící = trup")
+	assert_eq(Melee.strike_zone(true, false, false), Melee.Zone.TORSO, "prázdné ruce se nenapřahují")
+
+
+## Pravidlo 108: ukazatel nabití je plnící se výseč; během nabíjení oranžová, plně nabitá červená
+## (jasně jiná než žlutý připravený úder). Měřítko výseče = nabití.
+func test_charge_indicator() -> void:
+	var arc := preload("res://scenes/player/reach_arc.gd")
+	assert_almost_eq(arc.charge_scale(0.0), 0.0, 0.0001, "nenabito = nic")
+	assert_almost_eq(arc.charge_scale(0.5), 0.5, 0.0001)
+	assert_almost_eq(arc.charge_scale(2.0), 1.0, 0.0001, "nepřeteče")
+	var charging: Color = arc.charge_color(0.6)
+	var full: Color = arc.charge_color(1.0)
+	assert_true(charging != full, "plné nabití má jinou barvu")
+	assert_true(full.r > 0.9 and full.g < 0.3, "plně nabitá = červená")
+	assert_true(full != arc.state_color(Melee.ArcState.READY), "jiná než připravený úder")
+
+
+## BUG-31 (sekce 14.2): F3 rozliší podražení (nohy, kopnutí) a sražení (hlava); nad zombií i čas
+## ležení a vstávání.
+func test_down_text() -> void:
+	assert_eq(Melee.down_word(Melee.Zone.LEGS), "PODRAŽENA")
+	assert_eq(Melee.down_word(Melee.Zone.HEAD), "SRAŽENA")
+	assert_eq(Melee.down_text(Melee.DownPhase.LIE, Melee.Zone.LEGS, 1.24), "PODRAŽENA, leží 1.2 s")
+	assert_eq(Melee.down_text(Melee.DownPhase.FALL, Melee.Zone.HEAD, 3.0), "SRAŽENA, padá")
+	assert_eq(Melee.down_text(Melee.DownPhase.RISE, Melee.Zone.HEAD, 0.0), "SRAŽENA, vstává")
+	assert_eq(Melee.down_text(Melee.DownPhase.NONE, Melee.Zone.HEAD, 0.0), "")
+
+
+## Pravidlo 109: kopnutí = zásah do nohou s vlastními `tune_kick_*` (nápřah, zotavení, dosah,
+## stamina, hluk jako úder), hybnost `tune_kick_impulse` podrazí od `tune_trip_impulse`.
+func test_kick_stats() -> void:
+	var p := _zone_params()
+	var kick := Stats.kick(p)
+	assert_almost_eq(float(kick["hit_time"]), float(p["kick_windup"]), 0.0001, "zásah po nápřahu")
+	assert_almost_eq(float(kick["cycle"]), float(p["kick_windup"]) + float(p["kick_recovery"]), 0.0001,
+		"cyklus = nápřah + zotavení")
+	assert_almost_eq(float(kick["reach"]), float(p["kick_range"]), 0.0001)
+	assert_almost_eq(float(kick["stamina"]), float(p["kick_stamina"]), 0.0001)
+	assert_almost_eq(float(kick["hit_noise"]), float(p["hit_noise_base"]), 0.0001, "hluk jako úder")
+	assert_almost_eq(float(kick["momentum"]), float(p["kick_impulse"]), 0.0001)
+	assert_almost_eq(float(kick["damage"]), float(p["kick_damage"]), 0.0001)
+	assert_eq(int(kick["durability"]), Stats.NEVER, "kopnutí se neopotřebí")
+	assert_true(Melee.knocks_down(Melee.Zone.LEGS, float(kick["momentum"]), 15.0, 15.0, false, 0.0),
+		"výchozí kopnutí podrazí vědomou zombii")
+
+
+## Pravidla 109 a 52–54: kopnutí = malé poškození, zapotácení na nohy, bez odhozu, kulhání;
+## nic netušící × 2, unavený × 0,5. Do ležící jen poškození (bez kulhání).
+func test_kick_hit() -> void:
+	var p := _zone_params()
+	var dmg := float(p["kick_damage"])
+	var stand := Melee.kick_hit(p, false, false, false)
+	assert_almost_eq(float(stand["damage"]), dmg, 0.0001, "poškození kopnutí")
+	assert_almost_eq(float(stand["stagger"]), float(p["shove_stagger"]) * float(p["legs_stagger"]), 0.0001,
+		"zapotácení jako odstrčení do nohou")
+	assert_almost_eq(float(stand["knockback"]), 0.0, 0.0001, "nohy neodhodí")
+	assert_almost_eq(float(stand["limp_step"]), float(p["limp_per_hit"]), 0.0001, "kulhání")
+	var unaware := Melee.kick_hit(p, true, true, false)
+	assert_almost_eq(float(unaware["damage"]), dmg * 2.0 * 0.5, 0.0001, "nic netušící × unavený")
+	var down := Melee.kick_hit(p, false, false, true)
+	assert_almost_eq(float(down["damage"]), dmg, 0.0001, "ležící: jen poškození")
+	assert_almost_eq(float(down["limp_step"]), 0.0, 0.0001, "ležící: bez kulhání")
+	assert_almost_eq(float(down["stagger"]), 0.0, 0.0001, "ležící: bez zapotácení")
 
 
 ## Parametry zón: výchozí `tune_*` Melee a zdraví zombie 100.

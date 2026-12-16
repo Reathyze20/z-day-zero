@@ -9,7 +9,6 @@ extends SceneTree
 
 const SCENE := "res://scenes/level/zombie_arena.tscn"
 const BotPlan := preload("res://scripts/debug/bot_plan.gd")
-const Aim := preload("res://scripts/player/aim_logic.gd")
 ## Chvíle po startu scény, než bot začne první pokus (navmesh, první snímky), s.
 const BOOT_TIME: float = 0.5
 ## Výchozí chyba míření (σ kurzoru, m) a reakční doba (s) jako u QA přes MCP.
@@ -24,11 +23,10 @@ const APPROACH_WAIT_SPEED: float = 1.0
 ## Sebrání: jak blízko k předmětu dojde a kolikrát zkusí E.
 const PICKUP_STOP: float = 0.6
 const PICKUP_TRIES: int = 3
-## Míření (kolo 2B, `"aim"` v kroku `fight`): bot začne držet útok, když je zombie blíž než dosah
-## plus tolik m. Puštění míří na střed zóny, s chybou načasování σ
-## `aim_sigma` s (normální rozdělení, jako člověk, který značku odhaduje).
+## Nápřah (obrana sekce 14, `"aim": "heavy"` v kroku `fight`): bot začne držet útok, když je zombie
+## blíž než dosah plus tolik m. Puštění plného nápřahu má chybu načasování |N(0, `aim_sigma`)| s.
 const AIM_START_EXTRA: float = 2.0
-## Míření začne i dřív u zombie, která se blíží: bude v dosahu do tolika s (člověk drží předem).
+## Nápřah začne i dřív u zombie, která se blíží: bude v dosahu do tolika s (člověk drží předem).
 const AIM_START_LEAD: float = 1.0
 const DEFAULT_AIM_SIGMA: float = 0.06
 ## Nejkratší mezera mezi puštěním a dalším stiskem (s), ať hra vidí obě události zvlášť.
@@ -57,7 +55,7 @@ var _st: Dictionary = {}
 var _path_i: Dictionary = {}
 ## Přepisy `tune_*` zombie z příkazové řádky (`--tune=jméno=hodnota`), přebíjí `start.zombie_tune`.
 var _tune: Dictionary = {}
-## Drží bot útok (míří)? Konec pokusu ho pustí.
+## Drží bot útok (nápřah)? Konec pokusu ho pustí.
 var _attack_held: bool = false
 
 
@@ -354,12 +352,23 @@ func _fight_tick(step: Dictionary, _delta: float) -> bool:
 	var done_swings: int = _st.get("swings", 0)
 	if melee == null or z == null:
 		return true
+	if _st.get("drop_attack", false):
+		# Kopnutí zrušilo nápřah (sekce 14): puštění útoku až po něm, v jiném snímku, nic neudeří.
+		_attack_event(false)
+		_st.erase("drop_attack")
+		_st["next_press"] = _step_t + AIM_PRESS_GAP
+	if bool(step.get("until_down", false)) and bool(z.call("is_down")):
+		_release_all()
+		return true
 	if bool(melee.call("is_swinging")) or bool(melee.call("is_ready_waiting")):
 		_release_moves()
 		return false
 	if max_swings >= 0 and done_swings >= max_swings and not _attack_held:
 		return true
-	if step.has("aim"):
+	if String(step.get("aim", "")) == "kick":
+		return _kick_tick(step, melee, z)
+	# Ležící zombii dorazí taktika „heavy“ rychlými ranami (do hlavy, pravidlo 110), pokud zrovna nedrží nápřah.
+	if step.has("aim") and (_attack_held or not bool(z.call("is_down"))):
 		return _aim_tick(step, melee, z)
 	var reaction: Array = step.get("reaction", DEFAULT_REACTION)
 	if not _st.has("reaction"):
@@ -404,11 +413,10 @@ func _fight_tick(step: Dictionary, _delta: float) -> bool:
 	return false
 
 
-## Kolo 2B (pravidlo 102, O1z a V1z): boj s mířením výšky rány. Když je zombie blíž než dosah
+## Sekce 14 (pravidlo 111, O1z a V1z): nápřah do hlavy nebo kopnutí. Když je zombie blíž než dosah
 ## + `AIM_START_EXTRA` (nebo v něm bude do `AIM_START_LEAD` s) a úder neběží, bot stiskne útok a drží.
-## Když značka vjede do zóny z `BotPlan.aim_target_zones` (nohy nebo hlava, ležící zombie jen hlava)
-## směrem k okraji pruhu a zombie bude za dobu do zásahu v dosahu, naplánuje puštění na chvíli, kdy značka dojede do středu zóny, plus chyba
-## N(0, `aim_sigma`) s. Zombie daleko a nepřibližuje se (leží, potácí se): jde k ní i s mířením.
+## Co dál, rozhodne `BotPlan.heavy_step`: plný nápřah pustí (chyba načasování |N(0, `aim_sigma`)| s),
+## zombie dřív na dosah kopnutí = kopne, ležící dorazí. Zombie daleko a nepřibližuje se: jde k ní.
 func _aim_tick(step: Dictionary, melee: Node, z: Node3D) -> bool:
 	var stats: Dictionary = melee.call("current_stats")
 	var reach := float(stats["reach"])
@@ -433,11 +441,10 @@ func _aim_tick(step: Dictionary, melee: Node, z: Node3D) -> bool:
 			_steer(_flat(z.global_position), reach * 0.8, mode)
 		return false
 	if not bool(melee.call("is_aiming")) and _step_t - float(_st.get("aim_start", 0.0)) > 0.1:
-		# Míření zrušilo chycení nebo E/G: pustit a začít znovu.
+		# Nápřah zrušilo chycení nebo E/G: pustit a začít znovu.
 		_attack_event(false)
 		_st["next_press"] = _step_t + AIM_PRESS_GAP
 		_st.erase("release_at")
-		_st.erase("last_marker")
 		return false
 	if dist > reach * 0.8 and closing <= APPROACH_WAIT_SPEED:
 		_steer(_flat(z.global_position), reach * 0.8, mode)
@@ -445,34 +452,71 @@ func _aim_tick(step: Dictionary, melee: Node, z: Node3D) -> bool:
 		_release_moves()
 	if _st.has("release_at"):
 		if _step_t >= float(_st["release_at"]):
-			var sigma := float(step.get("sigma", _scenario.get("sigma", DEFAULT_SIGMA)))
-			var aim := BotPlan.aim_point(_flat(z.global_position), sigma, _rng)
-			_player.call("face_now", atan2(-(aim.x - me.x), -(aim.y - me.y)))
+			_face_zombie(step, z)
 			_release_moves()
 			_attack_event(false)
 			_st["next_press"] = _step_t + AIM_PRESS_GAP
 			_st.erase("release_at")
-			_st.erase("last_marker")
 			_st["swings"] = int(_st.get("swings", 0)) + 1
 		return false
-	if not bool(melee.call("aim_bar_visible")):
-		return false
-	var marker := float(melee.call("aim_marker"))
-	var last := float(_st.get("last_marker", marker))
-	_st["last_marker"] = marker
-	var sizes: Vector3 = melee.call("aim_zone_sizes")
-	var zone := Aim.zone_at(marker, sizes)
-	var head := zone == 2
-	var toward_edge := marker > last if head else marker < last
-	# Cíl puštění = střed zóny (hlava 1 − h/2, nohy l/2); značka za středem = pustit hned.
-	var middle := 1.0 - sizes.z * 0.5 if head else sizes.x * 0.5
-	var v := maxf(float(melee.get("_aim_v")), 0.1)
-	var when := maxf(middle - marker if head else marker - middle, 0.0) / v
-	if toward_edge and BotPlan.aim_target_zones(String(step["aim"]), down).has(zone) and (dist <= reach
-			or BotPlan.should_swing(dist, closing, when + float(stats["hit_time"]), reach)):
-		var sigma := float(step.get("aim_sigma", DEFAULT_AIM_SIGMA))
-		_st["release_at"] = _step_t + maxf(when + _rng.randfn(0.0, sigma), 0.0)
+	var kick_reach := float(melee.get("tune_kick_range")) + float(melee.get("tune_reach_tolerance"))
+	var choice := BotPlan.heavy_step(float(melee.call("charge_fraction")), dist, closing, down,
+		reach + float(melee.get("tune_reach_tolerance")) * 0.5, float(stats["hit_time"]), kick_reach * 0.9,
+		float(melee.get("tune_kick_windup")))
+	match choice:
+		BotPlan.HeavyStep.RELEASE:
+			var sigma := float(step.get("aim_sigma", DEFAULT_AIM_SIGMA))
+			_st["release_at"] = _step_t + absf(_rng.randfn(0.0, sigma))
+		BotPlan.HeavyStep.KICK:
+			_kick(step, z)
+			_st["drop_attack"] = true
 	return false
+
+
+## Sekce 14 (pravidlo 111, K1): jen kopání. Nechá zombii přijít a kopne s předstihem (reakce + nápřah
+## kopnutí), aby byla v dosahu kopnutí při zásahu; když se nepřibližuje, dojde k ní.
+func _kick_tick(step: Dictionary, melee: Node, z: Node3D) -> bool:
+	var reaction: Array = step.get("reaction", DEFAULT_REACTION)
+	if not _st.has("reaction"):
+		_st["reaction"] = _rng.randf_range(float(reaction[0]), float(reaction[1]))
+	if _st.has("kick_at"):
+		_release_moves()
+		if _step_t >= float(_st["kick_at"]):
+			_kick(step, z)
+			_st.erase("kick_at")
+			_st.erase("reaction")
+		return false
+	var kick_reach := float(melee.get("tune_kick_range"))
+	var me := _flat(_player.global_position)
+	var to_me := me - _flat(z.global_position)
+	var dist := to_me.length()
+	var zv: Vector3 = z.get("velocity")
+	var closing := Vector2(zv.x, zv.z).dot(to_me.normalized()) if dist > 0.01 else 0.0
+	var lead := float(_st["reaction"]) + float(melee.get("tune_kick_windup"))
+	if BotPlan.should_swing(dist, closing, lead, kick_reach):
+		_st["kick_at"] = _step_t + float(_st["reaction"])
+		_release_moves()
+	elif closing > APPROACH_WAIT_SPEED:
+		_release_moves()
+	else:
+		_steer(_flat(z.global_position), kick_reach * 0.8, String(step.get("mode", "walk")))
+	return false
+
+
+## Natočí hráče k zombii s chybou kurzoru σ (jako člověk) a kopne (pravé tlačítko).
+func _kick(step: Dictionary, z: Node3D) -> void:
+	_face_zombie(step, z)
+	_release_moves()
+	_press("kick")
+	_st["swings"] = int(_st.get("swings", 0)) + 1
+
+
+## Natočí hráče k pozici zombie s chybou kurzoru σ (`sigma` kroku nebo scénáře).
+func _face_zombie(step: Dictionary, z: Node3D) -> void:
+	var sigma := float(step.get("sigma", _scenario.get("sigma", DEFAULT_SIGMA)))
+	var aim := BotPlan.aim_point(_flat(z.global_position), sigma, _rng)
+	var me := _flat(_player.global_position)
+	_player.call("face_now", atan2(-(aim.x - me.x), -(aim.y - me.y)))
 
 
 # --- Vstupy ------------------------------------------------------------------
@@ -518,7 +562,7 @@ func _release_all() -> void:
 		_attack_event(false)
 
 
-## Stisk nebo puštění útoku zvlášť (míření, kolo 2B): stisk míří, puštění udeří.
+## Stisk nebo puštění útoku zvlášť (nápřah, sekce 14): stisk nabíjí, puštění udeří.
 func _attack_event(pressed: bool) -> void:
 	var ev := InputEventAction.new()
 	ev.action = "attack"

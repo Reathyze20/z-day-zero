@@ -16,6 +16,8 @@ const ACTIONS: Dictionary = {
 	"interact": [KEY_E],
 	# Obrana (0.0.3d): úder ve směru natočení, upuštění drženého předmětu.
 	"attack": [MOUSE | MOUSE_BUTTON_LEFT],
+	# Obrana sekce 14 (pravidlo 109): kopnutí do nohou.
+	"kick": [MOUSE | MOUSE_BUTTON_RIGHT],
 	"drop": [KEY_G],
 	"camera_rotate_left": [KEY_Q],
 	"camera_rotate_right": [KEY_R],

@@ -38,6 +38,16 @@ func test_attack_is_left_mouse_and_drop_is_g() -> void:
 	assert_true(InputMap.event_is_action(g, "drop"), "G = drop")
 
 
+## Obrana sekce 14 (pravidlo 109): kopnutí je pravé tlačítko myši, levé zůstává útok.
+func test_kick_is_right_mouse() -> void:
+	InputActionsScript.register()
+	var right := InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	assert_true(InputMap.event_is_action(right, "kick"), "RMB = kick")
+	assert_true(not InputMap.event_is_action(right, "attack"), "RMB není útok")
+
+
 ## Rychlý reset do boje (0.0.3d): Shift+F4. Holé F4 ho nespustí, Shift+F4 je zároveň i F4
 ## (neprázdná shoda modifikátorů), proto ho scéna testuje jako první.
 func test_quick_restart_is_shift_f4() -> void:

@@ -265,7 +265,9 @@ func _on_zombie_hit(zombie: Node3D, attacker: Node3D, hit: HitInfo) -> void:
 		"reaction": String(hit.reaction), "knockback_applied": RunRecord.r2(hit.knockback_applied),
 		"effect": RunRecord.r2(hit.effect),
 		# Kolo 2B (pravidlo 73): zóna (0 nohy, 1 trup, 2 hlava), srazila / podrazila, ležela předtím, kulhání.
-		"zone": hit.zone, "down": hit.knocked_down, "was_down": hit.was_down, "limp": RunRecord.r2(hit.limp_after)})
+		"zone": hit.zone, "down": hit.knocked_down, "was_down": hit.was_down, "limp": RunRecord.r2(hit.limp_after),
+		# Sekce 14 (pravidlo 109): zásah kopnutím.
+		"kick": hit.kick})
 
 
 func _on_zombie_killed(zombie: Node3D, attacker: Node3D) -> void:
