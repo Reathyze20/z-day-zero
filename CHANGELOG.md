@@ -12,6 +12,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - `docs/godot-prohlidka.md`: prohlídka Godot editoru (12 kroků).
 - Devlog: `/devlog`, `docs/devlog/`, ve hře F12 (screenshot) a Shift+F12 (záznam snímků), `tools/capture.py gif`. 6 + 4 testy.
 - Specifikace 0.0.3c Proměna a útěk (`docs/design/promena_a_utek.md`): kousnutí, proměna do ~15 s. Plán úrovně umí body scénáře (`markers`).
+- Záznam pokusů (jen debug build): uzel `RunRecorder` v aréně píše každý start hry do `user://runs/<datum_čas>.jsonl` vzorky hráče a zombie (`tune_record_interval` 0,1 s, F1) a události (hluk se zdrojem, údery, zásahy, předměty, chycení, změny stavu zombie a souseda, poznámky F2, výsledek pokusu). `tools/export_runs.py` je zkopíruje do `docs/playtests/runs/`, `tools/analyze_runs.py` z nich udělá souhrn `.md` s automatickými nálezy (kroužení, ztráta zblízka, konec hledání u hráče, zaseklá zombie, víc zombie) a `--html` mapu shora. Nové signály `attempt_started`, `zombie_state_changed`, `playtest_note_added`. 8 + 18 testů, headless smoke `game/tests/run_recorder_smoke.gd`.
 
 ### Obrana (0.0.3d, čeká na playtest)
 - Na aréně leží 8 předmětů (židle, kbelík, láhev, lať, pánev, nůž, páčidlo, kladivo), greybox kvádry a válce v barvě materiálu. `E` sebere / vymění (nad předmětem popisek „E: vzít …“), `G` položí k nohám (hluk podle hmotnosti a materiálu), levé tlačítko myši = úder ve směru natočení, s prázdnýma rukama odstrčení.
