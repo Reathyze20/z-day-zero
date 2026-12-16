@@ -149,6 +149,18 @@ static func evaluate_attempt(caught: bool, was_chase: bool, now_wander_after_cha
 	return Outcome.RUNNING
 
 
+## Ukončí chycení pokus jako CAUGHT? S `grab_ends_attempt` (aréna, obrana 12.5) vždy, i zombií z F5
+## před proměnou souseda (BUG-27). Bez něj (chycení z 0.0.3) jen zombie souseda po proměně.
+static func grab_counts(turned: bool, by_neighbour_zombie: bool, grab_ends_attempt: bool) -> bool:
+	return grab_ends_attempt or (turned and by_neighbour_zombie)
+
+
+## Vyhodnocovat pokus? Po proměně souseda, nebo když už byl hráč chycen (BUG-27: chycení před
+## proměnou má skončit CAUGHT hned, ne až po proměně jiným výsledkem).
+static func should_evaluate(turned: bool, caught: bool) -> bool:
+	return turned or caught
+
+
 ## Viděl hráč souseda (kousnutí / proměnu)? Do `watch_radius` m, bez zdi mezi nimi
 ## a soused v záběru kamery (`on_screen`).
 static func watched(player_dist: float, wall_between: bool, on_screen: bool, watch_radius: float) -> bool:
