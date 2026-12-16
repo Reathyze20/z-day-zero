@@ -24,12 +24,30 @@ realistickou grafiku (ta zůstává low-poly podle `art-style.md`) ani simulaci 
 
 ### Tvoje město, tvůj dům
 
-Cíl po pilotu: hru jde postavit pro **jakékoli české město, i větší**. Hráč si vybere
-město a začne u své adresy, takže pozná svůj dům, ulici a hospodu za rohem. Proto musí
-budovy sedět (půdorys, počet pater, typ podle RÚIAN). Pilot zůstává v Dobříši, ale
-pipeline se od začátku staví tak, aby město bylo jen parametr. Velká města umožní
+Pořadí (rozhodnuto 2026-12-16): pilot v Dobříši → **naše kurátorovaná města**
+(postupně odemykaná: Dobříš → větší město → výřez velkoměsta) → v budoucnu **jakékoli
+město** podle hráče, start u vlastní adresy, takže pozná svůj dům, ulici a hospodu za
+rohem. Proto musí budovy sedět (půdorys, počet pater, typ podle RÚIAN). Naše města
+vznikají stejnou pipeline, město je od začátku jen parametr. Velká města umožní
 dlaždice, streaming, slučování budov a zjednodušená simulace daleko od hráče
 (kamera shora ukazuje jen okolí). Low-poly k tomu dává výkonovou rezervu.
+Velkoměsto nikdy celé, vždy výřez (čtvrť nebo pár čtvrtí).
+
+**Odlišení:** Zombies Aren't Real a Infection Free Zone (skutečná města) jsou strategie,
+kde velíš obraně shora. *Tam velíš městu. Tady jsi jeden člověk v něm.*
+
+### Běh hry a výzvy
+
+- **Běh = město + výzva + seed** (+ modifikátory: zima, start v noci, nákaza začne
+  u tebe). Konec je splnění výzvy, nebo smrt.
+- **Délka plyne z velikosti města:** malé 2–3 herní dny, velké 5–7; herní den
+  20–30 min (výchozí odhad, ladí se). Mezi dny se ukládá. Pilot 0.1.0 = první den.
+- **Velikost mění charakter, ne jen délku:** malé město = nedostatek a málo úkrytů;
+  velké = hustota, velké hordy, těžká evakuace (zácpy, mosty).
+- **Výzvy jsou šablony nad skutečnými daty** (evakuace ze stadionu, přes řeku dřív,
+  než padne most, přečkat tři fronty, léky z nemocnice). Kurátorovaná města dostanou
+  ruční akcent (šablona + ruční úprava, jako interiéry v ADR 0004).
+- Žádný dlouhý sandbox na desítky hodin (smrt je konec, obsah pro sólo vývojáře).
 
 ### Svět jako sada nástrojů (simulace, ne skript)
 

@@ -52,7 +52,7 @@ a [ADR 0004](decisions/0004-generovani-interioru.md)).
 
 Jedna čtvrť ve finální grafice, zvuky, menu, uložení hry, Steam stránka
 a sbírání wishlistů. Detail se naplánuje po 0.1.0. Sem patří i typové šablony
-interiérů (panelák, rodinný dům, obchod / trafika, hospoda), další města
+interiérů (panelák, rodinný dům, obchod / trafika, hospoda), další **kurátorovaná** města (postupné odemykání, výzvy ze šablon + modifikátory, běh podle GDD „Běh hry a výzvy“)
 a velké mapy z dlaždic.
 
 ## Odložená rozhodnutí
