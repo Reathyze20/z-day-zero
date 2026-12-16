@@ -3,6 +3,7 @@ extends Node3D
 ## příčka s úzkým průchodem, malá místnost s otvorem (úkryt), dva sloupy a dvě „auta“.
 ## Zdi a překážky jsou ve fyzikálních vrstvách 1 + 2 (vrstva 2 = zdi pro paprsky zraku a sluchu).
 ## Navmesh se napeče při startu z kolizí kvádrů (pro 0.0.4 ji nahradí město).
+## Hřiště (`with_cover`, 2026-12-16) přidá greybox kryty `COVER`; scénář proměny a boti je nemají.
 
 const WORLD_LAYER: int = 1
 const WALL_LAYER: int = 2
@@ -35,6 +36,19 @@ const WALLS: Array = [
 	[-1.0, 10.5, 4.4, 2.0, 2.0],
 ]
 
+## Greybox kryty jen pro hřiště (2026-12-16): [střed X, střed Z, šířka X, hloubka Z, výška] jako
+## `WALLS`. Kryt vyšší než `VIEW_BLOCK_HEIGHT` je i ve vrstvě zdí (zakryje výhled zombie), nižší
+## (plot) jen překáží v pohybu. Aspoň 0,6 m od bodů zájmu, předmětů a startu, průchody ≥ 1,9 m.
+const COVER: Array = [
+	[-7.0, -8.0, 4.0, T, 2.0],  # zídka za příčkou na západě
+	[6.0, -8.0, T, 4.0, 2.0],  # zídka za příčkou na východě (roh u průchodu)
+	[-9.0, -1.0, 4.2, 1.8, 1.5],  # auto mezi příčkou a místností
+	[-2.0, 3.0, 1.8, 4.2, 1.5],  # auto u otvoru místnosti
+	[3.0, 1.5, 4.0, 0.2, 0.9],  # nízký plot (výhled nezakryje; přeskok v 0.0.3e)
+]
+## Kryt aspoň takhle vysoký zakryje výhled (oči zombie jsou v 1 m), m.
+const VIEW_BLOCK_HEIGHT: float = 1.2
+
 ## Body zájmu pro procházení zombie (0.0.3b): [X, Z, typ]. Typ `gate` = průchod nebo otvor
 ## (úzké místo, větší váha), `corner` = kout, `open` = volné místo. Ručně rozmístěné aspoň 0,6 m
 ## od zdí (poloměr navmesh agenta je 0,5 m); zombie je při startu přichytí na navmesh.
@@ -62,6 +76,9 @@ const ITEMS: Array = [
 ## P2 0.0.3d: pevné místo ladicí druhé zombie (F5, jen debug build), ověření „dvě = sebevražda“.
 const DEBUG_ZOMBIE_SPAWN := Vector3(8.0, 0.1, -11.0)
 const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
+
+## Hřiště: postavit i kryty `COVER` (navmesh se peče i z nich).
+@export var with_cover: bool = false
 
 var _region: NavigationRegion3D
 var _built: bool = false
@@ -137,10 +154,27 @@ func build() -> void:
 		var w: Array = WALLS[i]
 		_add_box("Wall%d" % i, Vector3(w[0], w[4] * 0.5, w[1]), Vector3(w[2], w[4], w[3]),
 			Color(0.55, 0.55, 0.57), WORLD_LAYER | WALL_LAYER, source)
+	if with_cover:
+		for i in COVER.size():
+			var c: Array = COVER[i]
+			var high := blocks_view(c[4])
+			_add_box("Cover%d" % i, Vector3(c[0], c[4] * 0.5, c[1]), Vector3(c[2], c[4], c[3]),
+				Color(0.62, 0.56, 0.48) if high else Color(0.48, 0.38, 0.26),
+				WORLD_LAYER | (WALL_LAYER if high else 0), source)
 	NavigationServer3D.bake_from_source_geometry_data(nav, source)
 	_region.navigation_mesh = nav
 	_add_pois()
 	_add_items()
+
+
+## Zakryje kryt dané výšky výhled zombie (je ve vrstvě zdí)?
+static func blocks_view(height: float) -> bool:
+	return height >= VIEW_BLOCK_HEIGHT
+
+
+## Všechny kvádry úrovně (zdi a u hřiště i kryty): spawn na hřišti a mapa záznamu pokusů.
+func level_walls() -> Array:
+	return WALLS + COVER if with_cover else WALLS.duplicate()
 
 
 ## Uzly bodů zájmu ve skupině `wander_poi` s metadatem `poi_type` (zombie je najde přes skupinu).
