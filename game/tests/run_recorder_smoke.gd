@@ -4,10 +4,10 @@ extends SceneTree
 ##   godot --headless --fixed-fps 60 --path game -s res://tests/run_recorder_smoke.gd -- --out=<složka>
 ## Bez `--out` píše do `user://runs_smoke` (ne do `user://runs`, ať se nemíchá s hraním režiséra).
 ## Bot: Shift+F4 (zombie hned honí), sebere židli, jde proti zombii a mlátí, pak běhá kolem
-## sloupu [6, 4], zapíše poznámku, F4 a chvíli stojí.
+## „auta“ [9, 8], zapíše poznámku, F4 a chvíli stojí.
 
 const SCENE := "res://scenes/level/zombie_arena.tscn"
-const COLUMN := Vector3(6.0, 0.0, 4.0)
+const OBSTACLE := Vector3(9.0, 0.0, 8.0)
 const DURATION := 30.0
 
 var _scene: Node
@@ -57,11 +57,11 @@ func _physics_process(delta: float) -> bool:
 				_press("attack")
 				_swing_cooldown = 0.6
 		3:
-			# Sprint kolem sloupu v poloměru ~2 m.
-			var ang := _t * 2.2
-			_steer_to(COLUMN + Vector3(cos(ang), 0.0, sin(ang)) * 2.0, 0.1, true)
+			# Sprint kolem „auta“ [9, 8] (2 × 4,4 m) po elipse.
+			var ang := _t * 1.4
+			_steer_to(OBSTACLE + Vector3(cos(ang) * 2.2, 0.0, sin(ang) * 3.4), 0.1, true)
 			if _t > 22.0:
-				root.get_node("Events").emit_signal("playtest_note_added", "smoke: kroužím kolem sloupu")
+				root.get_node("Events").emit_signal("playtest_note_added", "smoke: kroužím kolem auta")
 				_scenario.call("restart", false)
 				_step = 4
 		4:
