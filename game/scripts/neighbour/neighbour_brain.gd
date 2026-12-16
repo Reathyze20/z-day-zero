@@ -208,12 +208,20 @@ static func summarize(attempts: Array) -> Dictionary:
 
 ## P2 0.0.3d: jednořádkový výsledek pokusu, který se zapíše do F2 poznámek (pravidlo 29).
 ## Úder a útěk = ESCAPED po aspoň jednom zásahu.
+## Poměr zásahů k úderům (obrana kolo 2, pravidlo 73): „50 %“, bez úderů „-“.
+static func hit_ratio_text(swings: int, hits: int) -> String:
+	if swings <= 0:
+		return "-"
+	return "%d %%" % roundi(100.0 * float(hits) / float(swings))
+
+
 static func machine_line(index: int, record: Dictionary) -> String:
 	var result: Outcome = record.get("outcome", Outcome.RUNNING)
 	var items: Array = record.get("items", [])
 	var hits: int = record.get("hits", 0)
-	return "[auto] pokus %d: %s za %.1f s | bojoval %s, údery %d, zásahy %d, předměty %s, rozbito %d, max hluk %.1f m, úder a útěk %s" % [
+	return "[auto] pokus %d: %s za %.1f s | bojoval %s, údery %d, zásahy %d (%s), předměty %s, rozbito %d, max hluk %.1f m, úder a útěk %s" % [
 		index, Outcome.keys()[result], float(record.get("time_to_outcome", 0.0)),
 		"ano" if record.get("fought", false) else "ne", int(record.get("swings", 0)), hits,
+		hit_ratio_text(int(record.get("swings", 0)), hits),
 		"+".join(PackedStringArray(items)) if not items.is_empty() else "-", int(record.get("broken", 0)),
 		float(record.get("max_hit_noise", 0.0)), "ano" if result == Outcome.ESCAPED and hits > 0 else "ne"]

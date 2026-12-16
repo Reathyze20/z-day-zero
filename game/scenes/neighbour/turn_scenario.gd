@@ -118,15 +118,17 @@ func summary_text() -> String:
 			", sledoval" if current["watched_turn"] else "", _num(_since_turn)])
 	var s := Brain.summarize(attempts)
 	var used: Array = current.get("items", [])
-	lines.append("  boj: %s, údery %d, zásahy %d, předměty %s, rozbito %d, max hluk %s m" % [
+	lines.append("  boj: %s, údery %d, zásahy %d (%s), předměty %s, rozbito %d, max hluk %s m" % [
 		"ano" if current.get("fought", false) else "ne", current.get("swings", 0), current.get("hits", 0),
+		Brain.hit_ratio_text(int(current.get("swings", 0)), int(current.get("hits", 0))),
 		", ".join(PackedStringArray(used)) if not used.is_empty() else "-",
 		current.get("broken", 0), _num(current.get("max_hit_noise", 0.0))])
 	lines.append("Souhrn %d: CAUGHT %d / ESCAPED %d / KILLED %d / UNNOTICED %d" % [s["total"], s["caught"],
 		s["escaped"], s["killed"], s["unnoticed"]])
 	lines.append("bojoval %d (zabil %d, chycen %d), vyhnul se %d, úder a útěk %d, předmětů %d" % [
 		s["fought"], s["fought_killed"], s["fought_caught"], s["avoided"], s["hit_and_run"], s["items_used"]])
-	lines.append("údery %d, zásahy %d, rozbito %d, max hluk zásahu %s m" % [s["swings"], s["hits"],
+	lines.append("údery %d, zásahy %d (%s), rozbito %d, max hluk zásahu %s m" % [s["swings"], s["hits"],
+		Brain.hit_ratio_text(int(s["swings"]), int(s["hits"])),
 		s["broken"], _num(s["max_hit_noise"])])
 	lines.append("viděl kousnutí %d, sledoval proměnu %d, utíkal předem %d" % [s["saw_bite"],
 		s["watched_turn"], s["fled_early"]])

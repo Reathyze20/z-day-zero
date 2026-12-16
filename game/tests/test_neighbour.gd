@@ -238,7 +238,14 @@ func test_machine_line_for_playtest_notes() -> void:
 	var record := {"outcome": Brain.Outcome.ESCAPED, "time_to_outcome": 12.34, "fought": true,
 		"swings": 4, "hits": 2, "items": ["crowbar", "pan"], "broken": 1, "max_hit_noise": 10.74}
 	assert_eq(Brain.machine_line(3, record),
-		"[auto] pokus 3: ESCAPED za 12.3 s | bojoval ano, údery 4, zásahy 2, předměty crowbar+pan, rozbito 1, max hluk 10.7 m, úder a útěk ano")
+		"[auto] pokus 3: ESCAPED za 12.3 s | bojoval ano, údery 4, zásahy 2 (50 %), předměty crowbar+pan, rozbito 1, max hluk 10.7 m, úder a útěk ano")
 	var quiet := {"outcome": Brain.Outcome.UNNOTICED, "time_to_outcome": 30.0}
 	assert_eq(Brain.machine_line(1, quiet),
-		"[auto] pokus 1: UNNOTICED za 30.0 s | bojoval ne, údery 0, zásahy 0, předměty -, rozbito 0, max hluk 0.0 m, úder a útěk ne")
+		"[auto] pokus 1: UNNOTICED za 30.0 s | bojoval ne, údery 0, zásahy 0 (-), předměty -, rozbito 0, max hluk 0.0 m, úder a útěk ne")
+
+
+## Obrana kolo 2 (pravidlo 73): poměr zásahů k úderům v procentech, bez úderů „-“.
+func test_hit_ratio_text() -> void:
+	assert_eq(Brain.hit_ratio_text(16, 2), "13 %", "playtest v0.0.2: 16 úderů, 2 zásahy")
+	assert_eq(Brain.hit_ratio_text(4, 4), "100 %")
+	assert_eq(Brain.hit_ratio_text(0, 0), "-", "bez úderů")

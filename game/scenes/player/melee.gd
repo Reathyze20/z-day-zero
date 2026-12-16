@@ -11,6 +11,8 @@ const PickupItem := preload("res://scenes/items/pickup_item.gd")
 const MeleeDebug := preload("res://scenes/player/melee_debug.gd")
 const ReachArc := preload("res://scenes/player/reach_arc.gd")
 const Feel := preload("res://scripts/player/hit_feel_logic.gd")
+## Měření pokusu (poměr zásahů pro F3).
+const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 
 enum Action { NONE, SWING, PICKUP }
 
@@ -90,6 +92,9 @@ var held: PickupItem = null
 ## aby F3 poznal i opakovaný stejný úder (BUG-19).
 var last_swing: Dictionary = {}
 var _swing_serial: int = 0
+## Údery a zásahy tohoto hráče od posledního resetu (F3, obrana kolo 2: poměr zásahů).
+var swings: int = 0
+var hits: int = 0
 
 var _player: Player
 var _pivot: Node3D
@@ -240,6 +245,8 @@ func reset() -> void:
 		held.reset()
 	held = null
 	last_swing = {}
+	swings = 0
+	hits = 0
 
 
 # --- Úder --------------------------------------------------------------------
@@ -290,6 +297,7 @@ func _resolve_hit(p: Dictionary) -> void:
 	# Tolerance je už v `reach` (kvůli kuželu i paprsku výše).
 	var idx := Logic.select_target(origin, yaw, positions, blocked, reach, tune_hit_arc)
 	_swing_serial += 1
+	swings += 1
 	last_swing = {"id": _swing_serial, "origin": origin, "yaw": yaw, "reach": reach, "arc": tune_hit_arc,
 		"hit": idx >= 0}
 	if idx < 0:
@@ -301,6 +309,9 @@ func _resolve_hit(p: Dictionary) -> void:
 	var unaware: bool = target.call("is_unaware")
 	var damage := Logic.hit_damage(float(_profile["damage"]), unaware, tune_unaware_damage)
 	var hit := _make_hit(target, origin, damage)
+	hits += 1
+	last_swing["energy_h"] = hit.energy_h()
+	last_swing["hitstop"] = hit.hitstop
 	_player.freeze(hit.hitstop)
 	target.call("take_hit", hit)
 	var noise := float(_profile["hit_noise"])
@@ -500,5 +511,11 @@ func debug_text() -> String:
 	var tired := ""
 	if _action == Action.SWING and bool(_profile.get("tired", false)):
 		tired = "  UNAVENÝ ÚDER"
-	return "%s: dmg %.1f  dosah %.2f m  cyklus %.2f s  stamina %.1f  hluk %.1f m  výdrž %s%s" % [
-		label, st["damage"], st["reach"], st["cycle"], st["stamina"], st["hit_noise"], dur, tired]
+	var last := "–"
+	if not last_swing.is_empty():
+		last = "naprázdno"
+		if bool(last_swing["hit"]):
+			last = "ZÁSAH  KE×H %.0f J  hit-stop %.2f s" % [last_swing["energy_h"], last_swing["hitstop"]]
+	return "%s: dmg %.1f  dosah %.2f m  cyklus %.2f s  stamina %.1f  hluk %.1f m  výdrž %s%s\n" % [
+		label, st["damage"], st["reach"], st["cycle"], st["stamina"], st["hit_noise"], dur, tired] \
+		+ "poslední úder: %s  |  zásahy %d/%d (%s)" % [last, hits, swings, Brain.hit_ratio_text(swings, hits)]
