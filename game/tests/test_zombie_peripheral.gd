@@ -143,3 +143,102 @@ func test_active_in_states() -> void:
 	assert_true(not Peripheral.active_in(Brain.State.WANDER, false, false), "neaktivní")
 	for s: Brain.State in [Brain.State.WANDER, Brain.State.INVESTIGATE, Brain.State.SEARCH]:
 		assert_true(Peripheral.active_in(s, false, true), "stav %d" % s)
+
+
+## 3F, pravidlo 26: signál se nehraje v CHASE, ATTACK, při omámení a u neaktivní zombie.
+func test_alert_not_in_chase_attack_daze() -> void:
+	assert_true(not Peripheral.alert_allowed(Brain.State.CHASE, false, true, INF, 2.0), "CHASE")
+	assert_true(not Peripheral.alert_allowed(Brain.State.ATTACK, false, true, INF, 2.0), "ATTACK")
+	assert_true(not Peripheral.alert_allowed(Brain.State.INVESTIGATE, true, true, INF, 2.0), "omámená")
+	assert_true(not Peripheral.alert_allowed(Brain.State.INVESTIGATE, false, false, INF, 2.0), "neaktivní")
+	for s: Brain.State in [Brain.State.WANDER, Brain.State.INVESTIGATE, Brain.State.SEARCH]:
+		assert_true(Peripheral.alert_allowed(s, false, true, INF, 2.0), "stav %d" % s)
+
+
+## 3F, pravidlo 26: cooldown mezi dvěma signály téže zombie; 0 = bez omezení.
+func test_alert_cooldown() -> void:
+	assert_true(not Peripheral.alert_allowed(Brain.State.WANDER, false, true, 1.9, 2.0), "1,9 s po signálu")
+	assert_true(Peripheral.alert_allowed(Brain.State.WANDER, false, true, 2.0, 2.0), "2,0 s po signálu")
+	assert_true(Peripheral.alert_allowed(Brain.State.WANDER, false, true, 0.0, 0.0), "cooldown 0")
+	# Simulace: hluk každých 0,5 s po 10 s, cooldown 2 s → nejvýš 5 signálů.
+	var since := INF
+	var plays := 0
+	var t := 0.0
+	while t < 10.0:
+		if Peripheral.alert_allowed(Brain.State.INVESTIGATE, false, true, since, 2.0):
+			plays += 1
+			since = 0.0
+		since += 0.5
+		t += 0.5
+	assert_eq(plays, 5, "10 s, hluk po 0,5 s")
+
+
+## 3F, pravidlo 28: kapsle bez kosti hlavy se nakloní o `amount` rad ke zdroji (vpředu = −x).
+func test_alert_lean_towards_source() -> void:
+	assert_vec_almost_eq(Vector3(Peripheral.alert_lean(0.0, 0.1).x, Peripheral.alert_lean(0.0, 0.1).y, 0.0),
+		Vector3(-0.1, 0.0, 0.0), 0.0001, "vpředu = předklon")
+	var left := Peripheral.alert_lean(PI * 0.5, 0.1)
+	assert_almost_eq(left.x, 0.0, 0.0001, "vlevo bez předklonu")
+	assert_almost_eq(left.y, 0.1, 0.0001, "vlevo = rotace z +")
+	var back := Peripheral.alert_lean(PI, 0.1)
+	assert_almost_eq(back.x, 0.1, 0.0001, "vzadu = záklon")
+	for a: float in [0.3, 1.2, -2.0, 3.0]:
+		assert_almost_eq(Peripheral.alert_lean(a, 0.1).length(), 0.1, 0.0001, "velikost 0,1 rad (%s)" % a)
+
+
+## Test 11: vztahy výchozích hodnot ze scény zombie (sekce 4): 45 < 100, 3 ≤ 7 ≤ 14, 0,5 < 1,6
+## (plížení je pohyb), look_time ≥ notice_time.
+func test_scene_defaults_relations() -> void:
+	var zombie: Node = load("res://scenes/zombie/zombie.tscn").instantiate()
+	var player: Node = load("res://scenes/player/player.tscn").instantiate()
+	var center: float = zombie.tune_sight_half_angle
+	var peri: float = zombie.tune_peripheral_half_angle
+	var peri_range: float = zombie.tune_peripheral_range
+	var sneak_range: float = zombie.tune_peripheral_sneak_range
+	var sight: float = zombie.tune_sight_range
+	var min_speed: float = zombie.tune_peripheral_min_speed
+	var look: float = zombie.tune_peripheral_look_time
+	var notice: float = zombie.tune_notice_time
+	var sneak_speed: float = player.tune_sneak_speed
+	zombie.free()
+	player.free()
+	assert_true(center < peri, "střed %s < pásmo %s" % [center, peri])
+	assert_true(sneak_range <= peri_range and peri_range <= sight, "%s ≤ %s ≤ %s" % [sneak_range, peri_range, sight])
+	assert_true(min_speed < sneak_speed, "plížení %s je pohyb (min %s)" % [sneak_speed, min_speed])
+	assert_true(look >= notice, "ohlédnutí %s ≥ reakce %s" % [look, notice])
+
+
+## 3F (pilíř): zaražení se připočítá na začátek ohlédnutí. Zombie po zahlédnutí stojí aspoň
+## zaražení + otočení + `look_time` ≥ `tune_notice_time`; signál CHASE nezrychlí.
+func test_alert_freeze_only_adds_to_look_back() -> void:
+	var zombie: Node = load("res://scenes/zombie/zombie.tscn").instantiate()
+	var freeze: float = zombie.tune_alert_freeze
+	var look: float = zombie.tune_peripheral_look_time
+	var notice: float = zombie.tune_notice_time
+	var turn: float = zombie.tune_turn_speed
+	zombie.free()
+	var stand := Peripheral.look_back_stand_time(freeze, deg_to_rad(70.0), turn, look)
+	assert_almost_eq(stand, freeze + deg_to_rad(70.0) / turn + look, 0.0001, "součet")
+	assert_true(stand >= notice, "stojí %s ≥ reakce %s" % [stand, notice])
+	for f: float in [0.0, 0.1, 0.6]:
+		assert_true(Peripheral.look_back_stand_time(f, 1.0, turn, look)
+			>= Peripheral.look_back_stand_time(0.0, 1.0, turn, look), "zaražení %s jen přidá" % f)
+
+
+## Pravidlo 9: dívání `look_time` se počítá až od chvíle, kdy je tělo natočené k místu (−1 = ještě
+## se otáčí). Jednou natočená zombie dívání dokončí, i když se místo trochu posune.
+func test_look_back_step() -> void:
+	var reached := deg_to_rad(8.0)
+	assert_almost_eq(Peripheral.look_back_step(-1.0, 1.0, reached, 0.1), -1.0, 0.0001, "ještě se otáčí")
+	assert_almost_eq(Peripheral.look_back_step(-1.0, 0.05, reached, 0.1), 0.0, 0.0001, "natočená, začíná")
+	assert_almost_eq(Peripheral.look_back_step(0.2, 0.5, reached, 0.1), 0.3, 0.0001, "pokračuje")
+	# Simulace 100° při 6 rad/s, krok 1/60: konec dívání ≈ otočení 0,29 s + 0,6 s.
+	var yaw_err := deg_to_rad(100.0)
+	var held := -1.0
+	var t := 0.0
+	var dt := 1.0 / 60.0
+	while held < 0.6 and t < 5.0:
+		yaw_err = maxf(yaw_err - 6.0 * dt, 0.0)
+		held = Peripheral.look_back_step(held, yaw_err, reached, dt)
+		t += dt
+	assert_almost_eq(t, deg_to_rad(92.0) / 6.0 + 0.6, 0.04, "doba ohlédnutí %s" % t)

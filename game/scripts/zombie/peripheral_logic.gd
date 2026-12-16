@@ -64,3 +64,37 @@ static func active_in(state: Brain.State, dazed: bool, active: bool) -> bool:
 	if dazed or not active:
 		return false
 	return state != Brain.State.CHASE and state != Brain.State.ATTACK
+
+
+# --- Signál pozornosti (sekce 3F, pravidla 26–30) ---
+
+## Smí se signál zahrát (pravidlo 26)? `state` = stav, do kterého zombie právě přešla (nebo WANDER
+## u GLANCE). Ne v CHASE, ATTACK, při omámení a u neaktivní zombie; mezi dvěma signály aspoň
+## `cooldown` s (`since_last` = s od posledního).
+static func alert_allowed(state: Brain.State, dazed: bool, active: bool, since_last: float,
+		cooldown: float) -> bool:
+	if not active_in(state, dazed, active):
+		return false
+	return since_last >= cooldown
+
+
+## Náklon kapsle bez kosti hlavy ke zdroji (pravidlo 28). `rel_yaw` = úhel zdroje od směru těla
+## (kladný doleva, jako yaw). Vrací (rotation.x, rotation.z) uzlu `Visual`: −x = předklon,
+## +z = úklon doleva.
+static func alert_lean(rel_yaw: float, amount: float) -> Vector2:
+	return Vector2(-cos(rel_yaw) * amount, sin(rel_yaw) * amount)
+
+
+## Jak dlouho zombie po zahlédnutí stojí (pravidla 9 a 27): zaražení + otočení těla o `turn_angle`
+## rychlostí `turn_speed` + dívání `look_time`. Zaražení se jen přičítá.
+static func look_back_stand_time(freeze: float, turn_angle: float, turn_speed: float, look_time: float) -> float:
+	var turn := absf(turn_angle) / turn_speed if turn_speed > 0.0 else 0.0
+	return maxf(freeze, 0.0) + turn + look_time
+
+
+## Krok ohlédnutí (pravidlo 9). `held` = jak dlouho se už dívá (s), −1 = ještě se otáčí. Dívání
+## začne, když chyba natočení těla klesne pod `reached` (rad); ohlédnutí končí v `look_time`.
+static func look_back_step(held: float, facing_error: float, reached: float, delta: float) -> float:
+	if held < 0.0:
+		return 0.0 if absf(facing_error) <= reached else -1.0
+	return held + delta

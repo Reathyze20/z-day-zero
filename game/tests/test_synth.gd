@@ -40,6 +40,27 @@ func test_noise_share_grows_with_sharpness() -> void:
 	assert_almost_eq(Synth.tone_hz(-1), Synth.NONE_TONE, 0.001, "odstrčení")
 
 
+
+## Zachrčení zombie (periferni_videni 3F, pravidlo 29): krátké (0,35 s), nízké, s nástupem a doznivem.
+func test_growl_is_short_low_and_fades() -> void:
+	var s := Synth.growl_samples(RATE)
+	assert_almost_eq(float(s.size()), Synth.GROWL_LENGTH * RATE, 1.0, "délka")
+	var all := _peak(s, 0, s.size())
+	assert_true(all > 0.5 and all <= 1.0, "rozumná špička: %s" % all)
+	var tenth := s.size() / 10
+	var start := _rms(s, 0, roundi(0.005 * RATE))
+	var body := _rms(s, roundi(0.04 * RATE), roundi(0.12 * RATE))
+	var end := _rms(s, s.size() - tenth, s.size())
+	assert_true(start < body * 0.5, "nástup, ne cvaknutí: %s → %s" % [start, body])
+	assert_true(end < body * 0.3, "dozní: %s → %s" % [body, end])
+	# Nízký zvuk: průchodů nulou méně než u tónu 400 Hz (800 za s).
+	var crossings := 0
+	for i in range(1, s.size()):
+		if (s[i - 1] < 0.0) != (s[i] < 0.0):
+			crossings += 1
+	assert_true(float(crossings) / Synth.GROWL_LENGTH < 800.0, "nízký: %s průchodů/s" % (float(crossings) / Synth.GROWL_LENGTH))
+	assert_eq(Synth.growl_samples(RATE), s, "deterministické")
+
 static func _peak(s: PackedFloat32Array, from: int, to: int) -> float:
 	var p := 0.0
 	for i in range(from, to):

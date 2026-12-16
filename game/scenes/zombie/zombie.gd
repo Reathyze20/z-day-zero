@@ -179,6 +179,26 @@ const TRACK_RECENT: float = 2.0
 @export_range(0.0, 0.2, 0.01) var tune_flinch_min: float = 0.08
 @export_range(0.15, 0.6, 0.01) var tune_flinch_max: float = 0.35
 @export_range(0.08, 0.4, 0.01) var tune_flinch_time: float = 0.18
+# Periferní vidění (docs/design/periferni_videni.md, sekce 4). Dosah 0 periferii vypne (A/B).
+## Poloviční úhel periferie (stupně); pásmo je mezi `tune_sight_half_angle` a tímto úhlem.
+@export_range(60.0, 150.0, 1.0) var tune_peripheral_half_angle: float = 100.0
+## Dosah periferie (m) a dosah na plížícího se hráče (m, nejvýš `tune_peripheral_range`).
+@export_range(0.0, 12.0, 0.5) var tune_peripheral_range: float = 7.0
+@export_range(0.0, 5.0, 0.1) var tune_peripheral_sneak_range: float = 3.0
+## Jak dlouho (s) musí měřič zahlédnutí růst, než zombie hráče zahlédne, a jak rychle klesá (×).
+@export_range(0.4, 2.5, 0.05) var tune_peripheral_notice_time: float = 1.0
+@export_range(0.25, 4.0, 0.05) var tune_peripheral_decay: float = 1.0
+## Nejmenší vodorovná rychlost hráče (m/s), kterou periferie vidí. Stání a otáčení na místě ne.
+@export_range(0.2, 1.5, 0.05) var tune_peripheral_min_speed: float = 0.5
+## Jak dlouho se po zahlédnutí dívá na místo (s), než k němu vyrazí. Nejméně `tune_notice_time`.
+@export_range(0.35, 2.0, 0.05) var tune_peripheral_look_time: float = 0.6
+# Signál pozornosti (periferni_videni.md, sekce 3F).
+## Zaražení na místě při zaslechnutí / zahlédnutí (s), rychlost škubnutí hlavou (rad/s).
+@export_range(0.0, 0.6, 0.01) var tune_alert_freeze: float = 0.2
+@export_range(4.0, 25.0, 0.5) var tune_alert_head_speed: float = 12.0
+## Dosah zachrčení (m, 0 = bez zvuku) a nejkratší doba mezi dvěma signály (s).
+@export_range(0.0, 20.0, 0.5) var tune_alert_sound_range: float = 8.0
+@export_range(0.0, 6.0, 0.1) var tune_alert_cooldown: float = 2.0
 
 var state: Brain.State = Brain.State.WANDER
 ## Poslední známá pozice hráče (viděná nebo slyšená) a zda nějaká je.
