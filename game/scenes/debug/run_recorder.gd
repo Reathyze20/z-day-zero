@@ -1,0 +1,286 @@
+extends Node
+## Záznam testovacích pokusů (jen debug build, bez klávesy, nahrává pořád). Jeden soubor na
+## spuštění hry: `user://runs/<YYYY-MM-DD_HH-MM-SS>.jsonl`, řádek = vzorek (`k: "s"`, každých
+## `tune_record_interval` s) nebo událost z `Events`. Každý řádek má čas `t` (herní s od startu
+## záznamu, pauza F2 se nepočítá) a číslo pokusu `a` (hranice dává `TurnScenario`: start, F4, Shift+F4).
+## Po každém řádku `flush`, takže pád hry záznam nesmaže. Rozbor: `tools/analyze_runs.py`.
+
+const RunRecord := preload("res://scripts/debug/run_record.gd")
+const ZombieBrain := preload("res://scripts/zombie/zombie_brain.gd")
+const NeighbourBrain := preload("res://scripts/neighbour/neighbour_brain.gd")
+const ZombieScript := preload("res://scenes/zombie/zombie.gd")
+const NeighbourScript := preload("res://scenes/neighbour/neighbour.gd")
+const PickupItem := preload("res://scenes/items/pickup_item.gd")
+
+## Jak často se zapisuje vzorek hráčů, zombií a sousedů, s. Události se zapisují hned.
+@export_range(0.05, 1.0, 0.05) var tune_record_interval: float = 0.1
+## Kam se zapisuje (smoke běh `tests/run_recorder_smoke.gd` ho přesměruje).
+@export var output_dir: String = "user://runs"
+
+## Cesta k souboru tohoto spuštění ("" = nezapisuje se).
+var path: String = ""
+var _file: FileAccess
+var _attempt: int = 1
+## Herní čas záznamu (součet kroků fyziky), s.
+var _clock: float = 0.0
+var _since_sample: float = 0.0
+var _zombie_ids: Dictionary = {}
+var _player_ids: Dictionary = {}
+## Hluk bez jasného zdroje čeká do konce snímku na signál, který ho vysvětlí (zásah, rozbití, upuštění).
+var _pending_noise: Dictionary = {}
+
+
+func _enter_tree() -> void:
+	# Připojení už v `_enter_tree`: `TurnScenario` hlásí první pokus ve svém `_ready`.
+	if _file != null:
+		return
+	if not OS.is_debug_build():
+		set_physics_process(false)
+		queue_free()
+		return
+	add_to_group("tunable")
+	# Hodiny se posunou dřív než ostatní uzly, události ze stejného snímku mají jeho čas.
+	process_physics_priority = -100
+	if not _open():
+		set_physics_process(false)
+		return
+	_connect_events()
+
+
+func _exit_tree() -> void:
+	if _file == null:
+		return
+	_flush_noise()
+	_write("end", {})
+	_file.close()
+	_file = null
+
+
+func _physics_process(delta: float) -> void:
+	_clock += delta
+	_since_sample += delta
+	if _since_sample < tune_record_interval:
+		return
+	_since_sample = fmod(_since_sample, maxf(tune_record_interval, 0.01))
+	_write_sample()
+
+
+func _open() -> bool:
+	DirAccess.make_dir_recursive_absolute(output_dir)
+	path = output_dir.path_join(RunRecord.file_name(Time.get_datetime_dict_from_system()))
+	_file = FileAccess.open(path, FileAccess.WRITE)
+	if _file == null:
+		push_warning("Záznam pokusů: nejde otevřít %s (%s)" % [path, FileAccess.get_open_error()])
+		path = ""
+		return false
+	var parent := get_parent()
+	_write("run", {
+		"version": ProjectSettings.get_setting("application/config/version", "?"),
+		"scene": parent.scene_file_path if parent != null else "",
+		# Zombie volí náhodu přes `randomize()`, záznam proto nese scénu, ne semínko.
+		"seed": null,
+		"started": Time.get_datetime_string_from_system(),
+		"interval": tune_record_interval,
+		"player_fields": RunRecord.PLAYER_FIELDS,
+		"zombie_fields": RunRecord.ZOMBIE_FIELDS,
+	})
+	return true
+
+
+func _connect_events() -> void:
+	Events.attempt_started.connect(_on_attempt_started)
+	Events.attempt_finished.connect(_on_attempt_finished)
+	Events.noise_emitted.connect(_on_noise)
+	Events.melee_swing_started.connect(_on_swing_started)
+	Events.melee_swing_interrupted.connect(_on_swing_interrupted)
+	Events.melee_swing.connect(_on_swing)
+	Events.zombie_hit.connect(_on_zombie_hit)
+	Events.zombie_killed.connect(_on_zombie_killed)
+	Events.item_picked.connect(_on_item_picked)
+	Events.item_dropped.connect(_on_item_dropped)
+	Events.item_broken.connect(_on_item_broken)
+	Events.player_grabbed.connect(_on_player_grabbed)
+	Events.zombie_state_changed.connect(_on_zombie_state_changed)
+	Events.neighbour_state_changed.connect(_on_neighbour_state_changed)
+	Events.playtest_note_added.connect(_on_note)
+
+
+func _write(kind: String, data: Dictionary) -> void:
+	if _file == null:
+		return
+	_file.store_line(RunRecord.line(_clock, _attempt, kind, data))
+	_file.flush()
+
+
+# --- Vzorek ------------------------------------------------------------------
+
+func _write_sample() -> void:
+	var players: Array[Node3D] = []
+	var prows: Array = []
+	for node in get_tree().get_nodes_in_group("player"):
+		var p := node as Player
+		if p == null:
+			continue
+		players.append(p)
+		var held := ""
+		var swinging := false
+		if p.melee != null:
+			held = _item_id(p.melee.get("held") as Node3D)
+			swinging = p.melee.call("is_swinging")
+		prows.append(RunRecord.player_row(_player_id(p), p.global_position, p.facing_yaw,
+			RunRecord.move_mode(p.current_mode, p.sneak_held), float(p.stamina_state["value"]), held,
+			p.is_grabbed(), swinging))
+	var zrows: Array = []
+	for node in get_tree().get_nodes_in_group("zombie"):
+		var z := node as ZombieScript
+		if z == null:
+			continue
+		zrows.append(RunRecord.zombie_row(_zombie_id(z), z.global_position, z.facing_yaw,
+			ZombieBrain.State.keys()[z.state], z.last_known if z.has_last_known else null, z.move_target(),
+			z.health, z.sees_target, z.lost_time(), z.search_time_left(), _nearest_distance(z, players)))
+	var nb: Array = []
+	for node in get_tree().get_nodes_in_group("neighbour"):
+		var n := node as NeighbourScript
+		if n != null:
+			nb.append(NeighbourBrain.State.keys()[n.state])
+	_write("s", {"p": prows, "z": zrows, "nb": nb})
+
+
+static func _nearest_distance(z: Node3D, players: Array[Node3D]) -> float:
+	var best := INF
+	for p in players:
+		best = minf(best, Vector2(p.global_position.x - z.global_position.x,
+			p.global_position.z - z.global_position.z).length())
+	return best
+
+
+func _player_id(player: Node) -> int:
+	return RunRecord.id_for(_player_ids, player.get_instance_id()) if player != null else 0
+
+
+## Id zombie; první výskyt zapíše událost `zombie` se jménem uzlu (F5 zombie = `DebugZombie`).
+func _zombie_id(zombie: Node) -> Variant:
+	if zombie == null:
+		return null
+	var known := _zombie_ids.has(zombie.get_instance_id())
+	var id := RunRecord.id_for(_zombie_ids, zombie.get_instance_id())
+	if not known:
+		_write("zombie", {"zid": id, "name": String(zombie.name)})
+	return id
+
+
+static func _item_id(item: Node3D) -> String:
+	var pickup := item as PickupItem
+	if pickup == null or pickup.data == null:
+		return ""
+	return String(pickup.data.id)
+
+
+static func _item_or_null(item: Node3D) -> Variant:
+	var id := _item_id(item)
+	return id if not id.is_empty() else null
+
+
+# --- Události ------------------------------------------------------------------
+
+func _on_attempt_started(index: int, quick: bool) -> void:
+	_flush_noise()
+	_attempt = index
+	_write("attempt", {"quick": quick})
+
+
+func _on_attempt_finished(index: int, outcome: int) -> void:
+	_flush_noise()
+	_attempt = index
+	_write("outcome", {"outcome": NeighbourBrain.Outcome.keys()[outcome]})
+
+
+## Krok hráče se pozná podle místa hned; ostatní hluk čeká na signál ve stejném snímku.
+func _on_noise(position: Vector3, radius: float) -> void:
+	var at: Array[Vector3] = []
+	for node in get_tree().get_nodes_in_group("player"):
+		at.append((node as Node3D).global_position)
+	var src := RunRecord.noise_source(position, at)
+	_flush_noise()
+	if src == "step":
+		_write("noise", {"x": RunRecord.r2(position.x), "z": RunRecord.r2(position.z), "r": RunRecord.r2(radius),
+			"src": src})
+		return
+	_pending_noise = {"x": RunRecord.r2(position.x), "z": RunRecord.r2(position.z), "r": RunRecord.r2(radius),
+		"src": src}
+	_flush_noise.call_deferred()
+
+
+## Zapíše čekající hluk; `src` ("hit", "break", "drop") přepíše odhad podle místa.
+func _flush_noise(src: String = "") -> void:
+	if _pending_noise.is_empty():
+		return
+	if not src.is_empty():
+		_pending_noise["src"] = src
+	var data := _pending_noise
+	_pending_noise = {}
+	_write("noise", data)
+
+
+func _on_swing_started(player: Node3D, item: Node3D) -> void:
+	_write("swing_start", {"pid": _player_id(player), "item": _item_or_null(item)})
+
+
+func _on_swing_interrupted(player: Node3D, item: Node3D) -> void:
+	_write("swing_int", {"pid": _player_id(player), "item": _item_or_null(item)})
+
+
+func _on_swing(player: Node3D, item: Node3D, target: Node3D, aware: bool, noise: float) -> void:
+	if target != null:
+		_flush_noise("hit")
+	_write("swing", {"pid": _player_id(player), "item": _item_or_null(item), "zid": _zombie_id(target),
+		"aware": aware, "noise": RunRecord.r2(noise)})
+
+
+func _on_zombie_hit(zombie: Node3D, attacker: Node3D, hit: HitInfo) -> void:
+	_write("hit", {"zid": _zombie_id(zombie), "pid": _player_id(attacker), "dmg": RunRecord.r2(hit.damage),
+		"stagger": RunRecord.r2(hit.stagger_applied), "kb": RunRecord.r2(hit.knockback),
+		"energy": RunRecord.r2(hit.energy), "mat": hit.material, "hitstop": RunRecord.r2(hit.hitstop),
+		"killed": hit.killed, "x": RunRecord.r2(hit.point.x), "z": RunRecord.r2(hit.point.z)})
+
+
+func _on_zombie_killed(zombie: Node3D, attacker: Node3D) -> void:
+	_write("kill", {"zid": _zombie_id(zombie), "pid": _player_id(attacker),
+		"x": RunRecord.r2(zombie.global_position.x), "z": RunRecord.r2(zombie.global_position.z)})
+
+
+func _on_item_picked(player: Node3D, item: Node3D) -> void:
+	_write("pick", {"pid": _player_id(player), "item": _item_or_null(item)})
+
+
+func _on_item_dropped(player: Node3D, item: Node3D) -> void:
+	_flush_noise("drop")
+	_write("drop", {"pid": _player_id(player), "item": _item_or_null(item)})
+
+
+func _on_item_broken(item: Node3D, at: Vector3) -> void:
+	_flush_noise("break")
+	_write("break", {"item": _item_or_null(item), "x": RunRecord.r2(at.x), "z": RunRecord.r2(at.z)})
+
+
+func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
+	_write("grab", {"pid": _player_id(player), "zid": _zombie_id(zombie),
+		"x": RunRecord.r2(player.global_position.x), "z": RunRecord.r2(player.global_position.z)})
+
+
+func _on_zombie_state_changed(zombie: Node3D, old_state: int, new_state: int) -> void:
+	var players: Array[Node3D] = []
+	for node in get_tree().get_nodes_in_group("player"):
+		players.append(node as Node3D)
+	var dist := _nearest_distance(zombie, players)
+	_write("zstate", {"zid": _zombie_id(zombie), "from": ZombieBrain.State.keys()[old_state],
+		"to": ZombieBrain.State.keys()[new_state], "x": RunRecord.r2(zombie.global_position.x),
+		"z": RunRecord.r2(zombie.global_position.z), "dist": RunRecord.r2(dist) if is_finite(dist) else null})
+
+
+func _on_neighbour_state_changed(_neighbour: Node3D, old_state: int, new_state: int) -> void:
+	_write("nstate", {"from": NeighbourBrain.State.keys()[old_state], "to": NeighbourBrain.State.keys()[new_state]})
+
+
+func _on_note(text: String) -> void:
+	_write("note", {"text": text})
