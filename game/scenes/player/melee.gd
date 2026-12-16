@@ -36,6 +36,8 @@ const SHOVE_PUSH: float = 0.45
 ## Nápis síly po sebrání (12.4): výška nad hráčem (m) a zdraví zombie, když žádná ve scéně není.
 const LABEL_HEIGHT: float = 2.4
 const DEFAULT_ZOMBIE_HEALTH: float = 100.0
+## Názvy zón podle `Logic.Zone` (F3, kolo 2B).
+const ZONE_NAMES: PackedStringArray = ["NOHY", "TRUP", "HLAVA"]
 
 @export_range(60.0, 250.0, 1.0) var tune_swing_energy: float = 120.0
 @export_range(12.0, 30.0, 0.5) var tune_max_angular_speed: float = 20.0
@@ -822,8 +824,11 @@ func debug_text() -> String:
 	if not last_swing.is_empty():
 		last = "naprázdno"
 		if bool(last_swing["hit"]):
-			last = "ZÁSAH  KE×H %.0f J  hit-stop %.2f s" % [last_swing["energy_h"], last_swing["hitstop"]]
+			last = "ZÁSAH %s  KE×H %.0f J  hit-stop %.2f s" % [ZONE_NAMES[int(last_swing["zone"])],
+				last_swing["energy_h"], last_swing["hitstop"]]
 	return "%s: dmg %.1f  dosah %.2f m  cyklus %.2f s  stamina %.1f  hluk %.1f m  výdrž %s%s\n" % [
 		label, st["damage"], st["reach"], st["cycle"], st["stamina"], st["hit_noise"], dur, tired] \
-		+ "poslední úder: %s  |  zásahy %d/%d (%s), přerušeno %d" % [last, hits, swings,
-			Brain.hit_ratio_text(swings, hits), interrupted]
+		+ "poslední úder: %s  |  zásahy %d/%d (%s), přerušeno %d\n" % [last, hits, swings,
+			Brain.hit_ratio_text(swings, hits), interrupted] \
+		+ "míření: v %.2f pruh/s  J %.2f  strach n %d%s%s" % [_aim_v, _aim_j, _fear_n,
+			"  odkrytá hlava" if _aim_exposed else "", "  MÍŘÍ" if is_aiming() else ""]
