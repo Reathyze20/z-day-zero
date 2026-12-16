@@ -290,3 +290,21 @@ func test_alert_growl_is_not_noise() -> void:
 	assert_eq(_noise_count, 0, "žádný noise_emitted")
 	voice.free()
 
+
+## Zombie z F5 (`spawn_debug_zombie` → `start_investigate(pos, false)`) nezachrčí hned po
+## objevení: vstup do INVESTIGATE bez signálu. Obyčejný vstup (hluk) signál vyšle (pravidlo 26).
+func test_enter_investigate_can_skip_alert() -> void:
+	var alerts: Array[StringName] = []
+	var on_alert := func(_z: Node3D, source: StringName, _at: Vector3) -> void: alerts.append(source)
+	Events.zombie_alerted.connect(on_alert)
+	for alert: bool in [false, true]:
+		var zombie := preload("res://scenes/zombie/zombie.gd").new()
+		zombie.active = true
+		# Bez zaražení: náklon kapsle by potřeboval polohu ve stromu scény.
+		zombie.tune_alert_freeze = 0.0
+		zombie.state = Brain.State.WANDER
+		zombie._enter_state(Brain.State.INVESTIGATE, Brain.State.WANDER, null, alert)
+		assert_eq(alerts.size(), 1 if alert else 0, "signál při alert=%s" % alert)
+		zombie.free()
+	Events.zombie_alerted.disconnect(on_alert)
+	assert_eq(alerts, [&"noise"] as Array[StringName], "zdroj hluk")
