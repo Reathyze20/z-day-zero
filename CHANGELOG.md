@@ -5,6 +5,14 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Hřiště (2026-12-16)
+- Hlavní scéna (F5 v editoru) je hřiště `scenes/level/playground.tscn`: 3 zombie od startu bloudí, každý pokus stojí na náhodných místech aspoň 12 m od hráče, 4 m od sebe, mimo zdi a kryty a zády k hráči. Bez proměny souseda, předměty obrany leží na zemi.
+- Greybox kryty jen na hřišti: 2 zídky 2 m, 2 auta 4,2 × 1,8 × 1,5 m (zakryjí výhled) a nízký plot 0,9 m (výhled nezakryje, překáží v cestě). Navmesh se peče i z nich, body zájmu procházení zůstávají dosažitelné.
+- F4 = nové náhodné rozestavení + reset hráče a předmětů, Shift+F4 = stejné rozestavení znovu, F5 = další zombie, F6 = přepnutí hřiště ↔ scénář proměny (`zombie_arena.tscn`, jen debug build). Chycení drží jako obrana 12.5 („CHYCEN – F4 / Shift+F4“), F3 ukazuje pokus, rozestavení a živé zombie.
+- Nové `tune_*` (F1, uzel `Playground`): `tune_zombie_count` 3, `tune_spawn_min_distance` 12 m. Ostatní zombie přebírají ladění první (`Zombie.*`).
+- Záznam pokusů: `attempt` na hřišti nese `mode: "playground"` a `layout_seed`. Scénář proměny a boti beze změny.
+- Čistá logika `game/scripts/level/playground_spawn.gd`, 8 testů v `test_playground.gd` + 3 testy krytů v `test_zombie_arena.gd`, headless smoke `game/tests/playground_smoke.gd`.
+
 ### Nástroje režiséra a studia
 - Pravidlo „nejdřív zábava“ (jen greybox do 0.1.0) a milník 0.0.3c Proměna a útěk v roadmapě.
 - `tools/level_plan.py` + `/level`: 2D plán úrovně (JSON → HTML) před 3D greyboxem; vzor `docs/levels/zombie_arena.json`.
