@@ -12,6 +12,8 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - `docs/godot-prohlidka.md`: prohlídka Godot editoru (12 kroků).
 - Devlog: `/devlog`, `docs/devlog/`, ve hře F12 (screenshot) a Shift+F12 (záznam snímků), `tools/capture.py gif`. 6 + 4 testy.
 - Specifikace 0.0.3c Proměna a útěk (`docs/design/promena_a_utek.md`): kousnutí, proměna do ~15 s. Plán úrovně umí body scénáře (`markers`).
+- CI hlídá i pracovní větve `exp/**` a instaluje Pillow pro test `tools/capture.py` (CI na `main` kvůli němu padalo).
+- Agent `gameplay-programmer` si API Godotu ověřuje v běžícím editoru (`mcp__godot-ai__api_manage`), nepíše ho z paměti.
 
 ### Procházení zombie (0.0.3b, čeká na playtest)
 - Zombie bez podnětu chodí po aréně mezi 16 body zájmu (průchody, otvory, kouty, volná místa; skupina `wander_poi`), vybírá je váženým losem (průchody ×2, krátkodobá paměť 8 míst, drží se domova do 20 m, občas se vrátí). Trasa nezávisí na poloze hráče. Bez bodů zájmu chodí po náhodných bodech v kruhu jako dřív.

@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # Pracovní větve exp/* hlídáme stejně jako main (práce na milnících běží na nich).
+    branches: [main, "exp/**"]
   pull_request:
 
 env:
@@ -26,6 +27,10 @@ jobs:
           curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
           unzip -q godot.zip
           echo "ZDZ_GODOT=$PWD/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> "$GITHUB_ENV"
+
+      # tools/capture.py skládá GIF přes Pillow a jeho test běží v run_tests.py.
+      - name: Nainstalovat závislosti nástrojů
+        run: pip install pillow
 
       - name: Verze sedí
         run: |
