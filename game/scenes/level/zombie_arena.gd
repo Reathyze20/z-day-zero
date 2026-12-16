@@ -33,6 +33,21 @@ const WALLS: Array = [
 	[-1.0, 10.5, 4.4, 2.0, 2.0],
 ]
 
+## Body zájmu pro procházení zombie (0.0.3b): [X, Z, typ]. Typ `gate` = průchod nebo otvor
+## (úzké místo, větší váha), `corner` = kout, `open` = volné místo. Ručně rozmístěné aspoň 0,6 m
+## od zdí (poloměr navmesh agenta je 0,5 m); zombie je při startu přichytí na navmesh.
+## Ve městě (0.0.4) stejné rozhraní (skupina `wander_poi` + metadata `poi_type`) naplní generátor.
+const POIS: Array = [
+	[3.0, -5.5, "gate"], [3.0, -2.5, "gate"],  # průchod v příčce, sever / jih
+	[-4.0, 6.0, "gate"], [-9.0, 5.5, "gate"],  # otvor místnosti venku / uvnitř
+	[-12.0, 3.0, "corner"], [-12.0, 8.0, "corner"],  # kouty místnosti
+	[12.0, 12.0, "corner"],  # jihovýchodní roh arény
+	[-2.0, -7.0, "open"], [4.5, 4.0, "open"],  # u sloupů
+	[6.5, 7.5, "open"], [-1.0, 8.0, "open"],  # u aut
+	[0.0, 0.0, "open"], [11.0, 1.0, "open"],  # střed, východ
+	[-10.0, -10.0, "open"], [0.0, -12.0, "open"], [10.0, -10.0, "open"],  # sever za příčkou
+]
+
 var _region: NavigationRegion3D
 var _built: bool = false
 
@@ -62,6 +77,19 @@ func build() -> void:
 			Color(0.55, 0.55, 0.57), WORLD_LAYER | WALL_LAYER, source)
 	NavigationServer3D.bake_from_source_geometry_data(nav, source)
 	_region.navigation_mesh = nav
+	_add_pois()
+
+
+## Uzly bodů zájmu ve skupině `wander_poi` s metadatem `poi_type` (zombie je najde přes skupinu).
+func _add_pois() -> void:
+	for i in POIS.size():
+		var poi: Array = POIS[i]
+		var marker := Marker3D.new()
+		marker.name = "Poi%d" % i
+		marker.position = Vector3(poi[0], 0.0, poi[1])
+		marker.set_meta("poi_type", String(poi[2]))
+		marker.add_to_group("wander_poi")
+		add_child(marker)
 
 
 func _add_box(node_name: String, pos: Vector3, size: Vector3, color: Color, layers: int,

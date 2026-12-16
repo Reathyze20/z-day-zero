@@ -7,6 +7,7 @@ extends Node3D
 ## Potomci určují jen výběr klipu (`_pick_clip`) a referenční rychlost (`_ref_speed`).
 
 const Loco := preload("res://scripts/anim/locomotion_anim.gd")
+const HeadTurn := preload("res://scripts/anim/head_turn_modifier.gd")
 
 ## Zástupné uzly, které se po vložení modelu skryjí (ne smažou).
 const PLACEHOLDER_NODES: PackedStringArray = ["Body", "Nose"]
@@ -23,6 +24,7 @@ var _model: Node3D
 var _anim: AnimationPlayer
 var _carrier: CharacterBody3D
 var _current_clip: String = ""
+var _head_turn: HeadTurn
 
 
 func _ready() -> void:
@@ -46,6 +48,7 @@ func _ready() -> void:
 	add_child(_model)
 	_make_clips_loop()
 	_hide_placeholders()
+	_add_head_turn()
 	set_process(true)
 
 
@@ -64,6 +67,30 @@ func _process(_delta: float) -> void:
 ## Má komponenta načtený model (jinak je vidět kapsle)?
 func has_model() -> bool:
 	return _model != null
+
+
+## Má model kost `head`, kterou jde natočit (jinak se otáčí jen tělo)?
+func has_head() -> bool:
+	return _head_turn != null
+
+
+## Natočení hlavy vůči tělu kolem svislé osy (rad). Bez modelu nebo kosti nic nedělá.
+func set_head_yaw(yaw: float) -> void:
+	if _head_turn != null:
+		_head_turn.yaw = yaw
+
+
+## Vloží modifikátor hlavy pod Skeleton3D modelu, když má kost `head`.
+func _add_head_turn() -> void:
+	var skeletons := _model.find_children("*", "Skeleton3D", true, false)
+	if skeletons.is_empty():
+		return
+	var skeleton := skeletons[0] as Skeleton3D
+	if skeleton.find_bone("head") < 0:
+		return
+	_head_turn = HeadTurn.new()
+	_head_turn.name = "HeadTurn"
+	skeleton.add_child(_head_turn)
 
 
 ## Jméno klipu pro danou vodorovnou rychlost. Přepisují potomci.

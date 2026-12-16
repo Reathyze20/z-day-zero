@@ -8,6 +8,8 @@
 [ext_resource type="Script" path="res://scenes/debug/playtest_notes_panel.gd" id="6_notes"]
 [ext_resource type="PackedScene" path="res://scenes/zombie/zombie.tscn" id="7_zombie"]
 [ext_resource type="Script" path="res://scenes/debug/capture_hotkey.gd" id="8_capture"]
+[ext_resource type="PackedScene" path="res://scenes/neighbour/neighbour.tscn" id="9_neighbour"]
+[ext_resource type="Script" path="res://scenes/neighbour/turn_scenario.gd" id="10_scenario"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.45, 0.55, 0.68, 1)
@@ -43,10 +45,28 @@ shadow_enabled = true
 script = ExtResource("1_level")
 
 [node name="Player" parent="." instance=ExtResource("2_player")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 12)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0.1, 12)
 
 [node name="Zombie" parent="." instance=ExtResource("7_zombie")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -11)
+start_active = false
+fixed_wander_home = true
+wander_home = Vector3(0, 0, 0)
+
+[node name="Biter" parent="." instance=ExtResource("7_zombie")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0.1, -14)
+start_active = false
+fixed_wander_home = true
+wander_home = Vector3(0, 0, 0)
+
+[node name="Neighbour" parent="." instance=ExtResource("9_neighbour")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 0, -9)
+zombie_path = NodePath("../Zombie")
+biter_path = NodePath("../Biter")
+
+[node name="TurnScenario" type="Node" parent="."]
+script = ExtResource("10_scenario")
+neighbour_path = NodePath("../Neighbour")
 
 [node name="DebugOverlay" type="Node" parent="."]
 script = ExtResource("4_debug")

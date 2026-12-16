@@ -53,6 +53,20 @@ func test_zombie_model_has_expected_clips() -> void:
 	_check_clips(ZOMBIE_MODEL, ZOMBIE_CLIPS)
 
 
+## Procházení 0.0.3b, pravidlo 18: zombie s modelem umí natočit hlavu (kost `head`).
+func test_zombie_visual_finds_head_bone_when_model_exists() -> void:
+	if not ResourceLoader.exists(ZOMBIE_MODEL):
+		return
+	var carrier := CharacterBody3D.new()
+	var visual := ZombieVisual.new()
+	carrier.add_child(visual)
+	visual._ready()  # runner běží mimo strom scény, _ready voláme ručně
+	assert_true(visual.has_model(), "model se načetl")
+	assert_true(visual.has_head(), "kost head je k natočení")
+	visual.set_head_yaw(0.6)
+	carrier.free()
+
+
 func test_models_share_skeleton_bone_names() -> void:
 	var player := _load_model(PLAYER_MODEL)
 	var zombie := _load_model(ZOMBIE_MODEL)

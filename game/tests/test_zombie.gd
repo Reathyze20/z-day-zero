@@ -205,3 +205,82 @@ func test_min_post_grab_daze_lets_sneaking_player_leave_sense_radius() -> void:
 	# (1,5 + 1,0 + 0,5) / 1,6 = 1,875 s
 	assert_almost_eq(Brain.min_post_grab_daze(1.5, 1.0, 0.5, 1.6), 1.875)
 	assert_true(Brain.POST_GRAB_DAZE_DEFAULT >= Brain.min_post_grab_daze(1.5, 1.0, 0.5, 1.6), "výchozí daze nestačí na plížení")
+
+
+# --- FEEDING: kousač žere souseda (0.0.3c, promena_a_utek.md pravidla 12-15) ---
+
+func test_feeding_sight_range_is_reduced_and_sneak_stacks() -> void:
+	assert_almost_eq(Brain.feeding_sight_range(14.0, false, 0.5, 0.4), 5.6, 0.0001, "14 m × 0,4")
+	assert_almost_eq(Brain.feeding_sight_range(14.0, true, 0.5, 0.4), 2.8, 0.0001, "plížení ještě ×0,5")
+	assert_almost_eq(Brain.feeding_sight_range(14.0, false, 0.5, 0.0), 0.0, 0.0001, "slepý kousač")
+
+
+func test_feeding_hear_radius_is_reduced() -> void:
+	# Pravidlo 15: plížení 2 m, chůze 8 m, sprint 18 m × 0,4.
+	assert_almost_eq(Brain.feeding_hear_radius(8.0, 1.0, 0.4), 3.2, 0.0001, "chůze")
+	assert_almost_eq(Brain.feeding_hear_radius(18.0, 1.0, 0.4), 7.2, 0.0001, "sprint")
+	assert_almost_eq(Brain.feeding_hear_radius(2.0, 1.0, 0.4), 0.8, 0.0001, "plížení")
+	assert_almost_eq(Brain.feeding_hear_radius(8.0, 1.5, 0.4), 4.8, 0.0001, "tune_hearing_factor platí dál")
+	# Plížení ve vzdálenosti vyrušení (2,5 m) zmenšený hluk nedoletí.
+	assert_true(not Brain.can_hear(Vector3.ZERO, Vector3(2.5, 0, 0),
+		Brain.feeding_hear_radius(2.0, 1.0, 0.4), 1.0, false, 0.5), "proplížení jde")
+
+
+func test_feeding_disturbed_priority() -> void:
+	# Argumenty: vzdálenost nejbližšího hráče, hranice, uviděl (po notice_time), uslyšel.
+	assert_eq(Brain.feeding_disturbed(6.0, 2.5, false, false), 0, "nic")
+	assert_eq(Brain.feeding_disturbed(2.5, 2.5, false, false), 0, "musí být blíž než hranice")
+	assert_eq(Brain.feeding_disturbed(2.4, 2.5, false, false), 1, "přišel na talíř")
+	assert_eq(Brain.feeding_disturbed(2.0, 2.5, true, true), 1, "blízkost má přednost")
+	assert_eq(Brain.feeding_disturbed(4.0, 2.5, true, true), 2, "zrak před hlukem")
+	assert_eq(Brain.feeding_disturbed(9.0, 2.5, false, true), 3, "hluk")
+
+
+func _feed(overrides: Dictionary) -> Dictionary:
+	var base := {"feed_player_distance": 10.0, "feed_disturb_distance": 2.5}
+	base.merge(overrides, true)
+	return Brain.next_state(Brain.State.FEEDING, _inputs(base))
+
+
+func test_feeding_stays_without_input_and_never_wanders() -> void:
+	var r := _feed({})
+	assert_eq(r["state"], Brain.State.FEEDING, "žere dál")
+	assert_eq(r["disturbed"], 0)
+	assert_eq(_feed({"search_time_left": 0.0, "arrived": true, "lost_time": 99.0})["state"],
+		Brain.State.FEEDING, "z FEEDING nikdy samo do WANDER ani SEARCH")
+	assert_eq(_feed({"feed_player_distance": INF})["state"], Brain.State.FEEDING, "žádný hráč")
+
+
+func test_feeding_disturbed_by_proximity_goes_chase() -> void:
+	var r := _feed({"feed_player_distance": 2.0})
+	assert_eq(r["state"], Brain.State.CHASE, "bez ohledu na zeď i plížení")
+	assert_eq(r["disturbed"], 1)
+	assert_true(not r["emit_caught"])
+
+
+func test_feeding_disturbed_by_sight_needs_notice_time() -> void:
+	assert_eq(_feed({"sees_target": true, "notice_progress": 0.2})["state"], Brain.State.FEEDING)
+	var r := _feed({"sees_target": true, "notice_progress": 0.35})
+	assert_eq(r["state"], Brain.State.CHASE)
+	assert_eq(r["disturbed"], 2)
+
+
+func test_feeding_disturbed_by_noise_goes_investigate() -> void:
+	var r := _feed({"heard_noise": true})
+	assert_eq(r["state"], Brain.State.INVESTIGATE)
+	assert_eq(r["disturbed"], 3)
+
+
+func test_feeding_is_appended_after_existing_states() -> void:
+	# 0.0.3b a debug počítají s pořadím WANDER..ATTACK; FEEDING je až za nimi.
+	assert_eq(Brain.State.ATTACK, 4)
+	assert_eq(Brain.State.FEEDING, 5)
+	assert_true(Brain.STATE_COLORS.has(Brain.State.FEEDING), "barva pro kapsli a F3")
+	# Ostatní stavy vrací `disturbed` = 0.
+	assert_eq(Brain.next_state(Brain.State.WANDER, _inputs({"heard_noise": true}))["disturbed"], 0)
+
+
+## BUG-14: skriptovaný kousač nekoliduje s ničím (hráč ho nezastaví), jinak normální vrstvy.
+func test_scripted_collision() -> void:
+	assert_eq(Brain.scripted_collision(true, 4, 1), Vector2i(0, 0), "skriptovaný: bez vrstvy i masky")
+	assert_eq(Brain.scripted_collision(false, 4, 1), Vector2i(4, 1), "po vyrušení / krmení normálně")

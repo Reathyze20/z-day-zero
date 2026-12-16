@@ -1,0 +1,264 @@
+extends "res://tests/test_case.gd"
+## Soused a proměna (0.0.3c, docs/design/promena_a_utek.md, sekce 7).
+
+const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
+
+const HEALTHY := Brain.State.HEALTHY
+const BITTEN := Brain.State.BITTEN
+const DOWN := Brain.State.DOWN
+const CONVULSING := Brain.State.CONVULSING
+const COLLAPSED := Brain.State.COLLAPSED
+const TURNED := Brain.State.TURNED
+
+
+static func _inputs(bitten: bool, left: float) -> Dictionary:
+	return {"bitten": bitten, "state_time_left": left}
+
+
+func test_next_state_walks_all_phases_in_order() -> void:
+	assert_eq(Brain.next_state(HEALTHY, _inputs(false, 0.0))["state"], HEALTHY, "bez kousnutí zůstává zdravý")
+	assert_eq(Brain.next_state(HEALTHY, _inputs(true, 0.0))["state"], BITTEN)
+	assert_eq(Brain.next_state(BITTEN, _inputs(false, 0.5))["state"], BITTEN, "šok ještě běží")
+	assert_eq(Brain.next_state(BITTEN, _inputs(false, 0.0))["state"], DOWN, "po šoku leží a kousač žere")
+	assert_eq(Brain.next_state(DOWN, _inputs(false, 4.0))["state"], DOWN, "krmení ještě běží")
+	assert_eq(Brain.next_state(DOWN, _inputs(false, 0.0))["state"], CONVULSING)
+	assert_eq(Brain.next_state(CONVULSING, _inputs(false, 3.0))["state"], CONVULSING)
+	assert_eq(Brain.next_state(CONVULSING, _inputs(false, -0.01))["state"], COLLAPSED)
+	assert_eq(Brain.next_state(COLLAPSED, _inputs(false, 1.0))["state"], COLLAPSED)
+	assert_eq(Brain.next_state(COLLAPSED, _inputs(false, 0.0))["state"], TURNED)
+	assert_true(Brain.next_state(COLLAPSED, _inputs(false, 0.0))["changed"], "přechod je označený")
+
+
+func test_next_state_never_skips_and_turned_is_final() -> void:
+	# I s hluboce záporným časem jde automat jen o jeden stav za krok.
+	assert_eq(Brain.next_state(BITTEN, _inputs(false, -50.0))["state"], DOWN)
+	assert_eq(Brain.next_state(DOWN, _inputs(false, -50.0))["state"], CONVULSING)
+	# Opakované kousnutí ve fázi proměny nic nemění.
+	assert_eq(Brain.next_state(CONVULSING, _inputs(true, 2.0))["state"], CONVULSING)
+	assert_eq(Brain.next_state(TURNED, _inputs(true, -1.0))["state"], TURNED)
+	assert_true(not Brain.next_state(TURNED, _inputs(true, -1.0))["changed"])
+
+
+func test_should_trigger_bite() -> void:
+	# Argumenty: vzdálenost, zeď, soused v záběru kamery, uplynulo, poloměr, pojistka.
+	assert_true(Brain.should_trigger_bite(10.0, false, true, 0.0, 15.0, 60.0), "uvnitř bez zdi v záběru")
+	assert_true(Brain.should_trigger_bite(15.0, false, true, 0.0, 15.0, 60.0), "hranice včetně")
+	assert_true(not Brain.should_trigger_bite(10.0, true, true, 0.0, 15.0, 60.0), "za zdí ne")
+	assert_true(not Brain.should_trigger_bite(16.0, false, true, 0.0, 15.0, 60.0), "mimo poloměr ne")
+	assert_true(not Brain.should_trigger_bite(12.0, false, false, 0.0, 15.0, 60.0),
+		"blízko a bez zdi, ale mimo obraz ne (BUG-7)")
+	assert_true(Brain.should_trigger_bite(40.0, true, false, 60.0, 15.0, 60.0), "po pojistce vždy")
+	assert_true(not Brain.should_trigger_bite(40.0, true, false, 59.9, 15.0, 60.0), "před pojistkou ne")
+
+
+func test_in_view_respects_margin_and_camera_side() -> void:
+	var size := Vector2(1600, 900)
+	# Rezerva 0,08: povolený obdélník je x 128-1472, y 72-828.
+	assert_true(Brain.in_view(Vector2(800, 450), false, size, 0.08), "střed obrazu")
+	assert_true(Brain.in_view(Vector2(128, 72), false, size, 0.08), "roh rezervy včetně")
+	assert_true(not Brain.in_view(Vector2(800, 60), false, size, 0.08), "v obraze, ale u horního okraje")
+	assert_true(not Brain.in_view(Vector2(800, -40), false, size, 0.08), "nad horním okrajem (BUG-7)")
+	assert_true(not Brain.in_view(Vector2(1500, 450), false, size, 0.08), "u pravého okraje")
+	assert_true(not Brain.in_view(Vector2(800, 450), true, size, 0.08), "za kamerou se promítne doprostřed")
+	assert_true(Brain.in_view(Vector2(800, 10), false, size, 0.0), "bez rezervy stačí být v obraze")
+	assert_true(not Brain.in_view(Vector2(800, 450), false, Vector2.ZERO, 0.08), "žádný viewport")
+
+
+func test_bite_lands_only_within_reach() -> void:
+	assert_true(not Brain.bite_landed(7.0, 1.0), "kousač ještě běží")
+	assert_true(not Brain.bite_landed(1.01, 1.0))
+	assert_true(Brain.bite_landed(1.0, 1.0), "hranice včetně")
+	assert_true(Brain.bite_landed(0.2, 1.0))
+
+
+func test_phase_for_time_follows_phase_order() -> void:
+	# Výchozí: šok 1,5, krmení 7,5, křeče 2,5, ztuhnutí 2,5 (TURNED v 14,0 s).
+	assert_eq(Brain.phase_for_time(-0.1, 1.5, 7.5, 2.5, 2.5), HEALTHY, "před kousnutím")
+	assert_eq(Brain.phase_for_time(0.0, 1.5, 7.5, 2.5, 2.5), BITTEN, "okamžik kousnutí")
+	assert_eq(Brain.phase_for_time(1.49, 1.5, 7.5, 2.5, 2.5), BITTEN)
+	assert_eq(Brain.phase_for_time(1.5, 1.5, 7.5, 2.5, 2.5), DOWN, "hranice patří další fázi")
+	assert_eq(Brain.phase_for_time(8.99, 1.5, 7.5, 2.5, 2.5), DOWN)
+	assert_eq(Brain.phase_for_time(9.0, 1.5, 7.5, 2.5, 2.5), CONVULSING)
+	assert_eq(Brain.phase_for_time(11.5, 1.5, 7.5, 2.5, 2.5), COLLAPSED)
+	assert_eq(Brain.phase_for_time(13.99, 1.5, 7.5, 2.5, 2.5), COLLAPSED)
+	assert_eq(Brain.phase_for_time(14.0, 1.5, 7.5, 2.5, 2.5), TURNED)
+	assert_eq(Brain.phase_for_time(99.0, 1.5, 7.5, 2.5, 2.5), TURNED, "TURNED je koncový")
+	# Nulová fáze se přeskočí v čase, pořadí zůstává.
+	assert_eq(Brain.phase_for_time(1.5, 1.5, 0.0, 2.5, 2.5), CONVULSING)
+
+
+func test_time_to_turn_countdown() -> void:
+	# Argumenty: stav, zbytek fáze, krmení 7,5, křeče 2,5, ztuhnutí 2,5.
+	assert_true(is_inf(Brain.time_to_turn(HEALTHY, 0.0, 7.5, 2.5, 2.5)), "před kousnutím odpočet neběží")
+	assert_almost_eq(Brain.time_to_turn(BITTEN, 1.5, 7.5, 2.5, 2.5), 14.0, 0.0001, "hned po kousnutí")
+	assert_almost_eq(Brain.time_to_turn(BITTEN, 0.5, 7.5, 2.5, 2.5), 13.0)
+	assert_almost_eq(Brain.time_to_turn(DOWN, 4.0, 7.5, 2.5, 2.5), 9.0)
+	assert_almost_eq(Brain.time_to_turn(CONVULSING, 1.0, 7.5, 2.5, 2.5), 3.5)
+	assert_almost_eq(Brain.time_to_turn(COLLAPSED, 1.2, 7.5, 2.5, 2.5), 1.2)
+	assert_almost_eq(Brain.time_to_turn(TURNED, 0.7, 7.5, 2.5, 2.5), 0.0, 0.0001, "po proměně 0")
+
+
+func test_time_since_bite() -> void:
+	# Argumenty: stav, zbytek fáze, šok 1,5, krmení 7,5, křeče 2,5, ztuhnutí 2,5, od proměny.
+	assert_almost_eq(Brain.time_since_bite(HEALTHY, 0.0, 1.5, 7.5, 2.5, 2.5, 0.0), 0.0)
+	assert_almost_eq(Brain.time_since_bite(BITTEN, 1.5, 1.5, 7.5, 2.5, 2.5, 0.0), 0.0, 0.0001, "okamžik kousnutí")
+	assert_almost_eq(Brain.time_since_bite(BITTEN, 0.5, 1.5, 7.5, 2.5, 2.5, 0.0), 1.0)
+	assert_almost_eq(Brain.time_since_bite(DOWN, 1.7, 1.5, 7.5, 2.5, 2.5, 0.0), 7.3)
+	assert_almost_eq(Brain.time_since_bite(CONVULSING, 0.5, 1.5, 7.5, 2.5, 2.5, 0.0), 11.0)
+	assert_almost_eq(Brain.time_since_bite(COLLAPSED, 0.5, 1.5, 7.5, 2.5, 2.5, 0.0), 13.5)
+	assert_almost_eq(Brain.time_since_bite(TURNED, 0.0, 1.5, 7.5, 2.5, 2.5, 0.6), 14.6, 0.0001, "vstává")
+	# Součet odpočtu a uplynulého času je vždy šok + krmení + křeče + ztuhnutí.
+	var elapsed := Brain.time_since_bite(DOWN, 3.0, 1.5, 7.5, 2.5, 2.5, 0.0)
+	assert_almost_eq(elapsed + Brain.time_to_turn(DOWN, 3.0, 7.5, 2.5, 2.5), 14.0)
+
+
+func test_total_time_defaults_is_15s_and_in_range() -> void:
+	assert_almost_eq(Brain.total_time(1.5, 7.5, 2.5, 2.5, 1.0), 15.0)
+	var total := Brain.total_time(Brain.SHOCK_TIME_DEFAULT, Brain.FEED_TIME_DEFAULT,
+		Brain.CONVULSION_TIME_DEFAULT, Brain.COLLAPSE_TIME_DEFAULT, Brain.RISE_TIME_DEFAULT)
+	assert_almost_eq(total, 15.0, 0.0001, "výchozí proměna trvá 15 s")
+	assert_true(total >= 12.0 and total <= 18.0, "rozumné rozmezí 12-18 s")
+
+
+func test_warning_is_fair() -> void:
+	assert_true(Brain.warning_is_fair(Brain.SHOCK_TIME_DEFAULT, Brain.FEED_TIME_DEFAULT,
+		Brain.CONVULSION_TIME_DEFAULT, Brain.COLLAPSE_TIME_DEFAULT), "výchozí hodnoty jsou férové")
+	assert_true(not Brain.warning_is_fair(1.5, 7.5, 2.5, 1.9), "ztuhnutí kratší než 2 s")
+	assert_true(not Brain.warning_is_fair(0.5, 0.5, 0.5, 2.0), "varování celkem pod 4 s")
+	assert_true(Brain.warning_is_fair(0.5, 1.0, 0.5, 2.0), "přesně 4 s a 2 s")
+
+
+func test_convulsion_offset_is_bounded_by_amplitude() -> void:
+	var moved := false
+	for i in 200:
+		var t := float(i) * 0.013
+		var off := Brain.convulsion_offset(t, 0.25, 10.0)
+		assert_true(off.length() <= 0.25 + 0.0001, "výchylka v t=%.3f je %.3f" % [t, off.length()])
+		if off.length() > 0.05:
+			moved = true
+	assert_true(moved, "kapsle se opravdu třese")
+
+
+func test_convulsion_offset_zero_without_amplitude_or_rate() -> void:
+	for t: float in [0.0, 0.31, 1.7]:
+		assert_eq(Brain.convulsion_offset(t, 0.0, 10.0), Vector2.ZERO, "nulová amplituda")
+		assert_eq(Brain.convulsion_offset(t, 0.25, 0.0), Vector2.ZERO, "nulová frekvence")
+
+
+func test_feed_bob_is_bounded_and_periodic() -> void:
+	# Krmení: ~2,5× za sekundu, výchylka 0,25 m.
+	var lo := INF
+	var hi := -INF
+	for i in 200:
+		var t := float(i) * 0.011
+		var y := Brain.feed_bob(t, 0.25, 2.5)
+		assert_true(absf(y) <= 0.25 + 0.0001, "výchylka v t=%.3f je %.3f" % [t, y])
+		assert_almost_eq(Brain.feed_bob(t + 1.0 / 2.5, 0.25, 2.5), y, 0.0001, "perioda 1/rate")
+		lo = minf(lo, y)
+		hi = maxf(hi, y)
+	assert_true(hi - lo > 0.3, "kapsle se opravdu zvedá a sklání")
+	assert_eq(Brain.feed_bob(0.3, 0.0, 2.5), 0.0, "nulová výchylka")
+	assert_eq(Brain.feed_bob(0.3, 0.25, 0.0), 0.0, "nulová frekvence")
+
+
+func test_rise_reaction_chase_only_without_wall() -> void:
+	# Pravidlo 9: do poloměru bez zdi = CHASE se sprintem.
+	assert_eq(Brain.rise_reaction(5.0, false, 12.0), Brain.RiseReaction.CHASE)
+	assert_eq(Brain.rise_reaction(12.0, false, 12.0), Brain.RiseReaction.CHASE, "hranice včetně")
+
+
+func test_rise_reaction_investigate_behind_wall() -> void:
+	# Do poloměru, ale za zdí = INVESTIGATE na pozici hráče (žádná všudypřítomnost).
+	assert_eq(Brain.rise_reaction(5.0, true, 12.0), Brain.RiseReaction.INVESTIGATE)
+	assert_eq(Brain.rise_reaction(12.0, true, 12.0), Brain.RiseReaction.INVESTIGATE, "hranice včetně")
+
+
+func test_rise_reaction_wander_when_far() -> void:
+	assert_eq(Brain.rise_reaction(12.01, false, 12.0), Brain.RiseReaction.WANDER)
+	assert_eq(Brain.rise_reaction(20.0, true, 12.0), Brain.RiseReaction.WANDER)
+	assert_eq(Brain.rise_reaction(1.0, false, 0.0), Brain.RiseReaction.WANDER, "nulový poloměr = vždy WANDER")
+	assert_eq(Brain.rise_reaction(INF, true, 12.0), Brain.RiseReaction.WANDER, "žádný hráč")
+
+
+func test_evaluate_attempt() -> void:
+	# Argumenty: chycen kteroukoli zombií, zombie z proměny dovstávala, některá byla v CHASE,
+	# všechny aktivní zpět ve WANDER, od proměny, timeout.
+	assert_eq(Brain.evaluate_attempt(false, true, false, false, 3.0, 45.0), Brain.Outcome.RUNNING, "běží")
+	assert_eq(Brain.evaluate_attempt(true, true, true, true, 3.0, 45.0), Brain.Outcome.CAUGHT, "chycení má přednost")
+	assert_eq(Brain.evaluate_attempt(true, true, false, false, 50.0, 45.0), Brain.Outcome.CAUGHT)
+	assert_eq(Brain.evaluate_attempt(false, true, true, true, 20.0, 45.0), Brain.Outcome.ESCAPED)
+	assert_eq(Brain.evaluate_attempt(false, true, true, false, 60.0, 45.0), Brain.Outcome.RUNNING,
+		"některá zombie ještě honí i po timeoutu")
+	assert_eq(Brain.evaluate_attempt(false, true, false, true, 10.0, 45.0), Brain.Outcome.RUNNING,
+		"ESCAPED jen po CHASE")
+	assert_eq(Brain.evaluate_attempt(false, true, false, false, 45.0, 45.0), Brain.Outcome.UNNOTICED)
+	assert_eq(Brain.evaluate_attempt(false, true, false, false, 44.9, 45.0), Brain.Outcome.RUNNING)
+
+
+## BUG-13: dokud zombie ze souseda nedovstává, pokus může skončit jen chycením.
+func test_evaluate_attempt_waits_for_rise() -> void:
+	assert_eq(Brain.evaluate_attempt(false, false, true, true, 0.0, 45.0), Brain.Outcome.RUNNING,
+		"vyrušený kousač je klidný, ale zombie ze souseda teprve vstává")
+	assert_eq(Brain.evaluate_attempt(false, false, true, true, -INF, 45.0), Brain.Outcome.RUNNING,
+		"před proměnou ESCAPED nikdy")
+	assert_eq(Brain.evaluate_attempt(false, false, false, false, 60.0, 45.0), Brain.Outcome.RUNNING,
+		"UNNOTICED až po vstání")
+	assert_eq(Brain.evaluate_attempt(true, false, true, true, 0.0, 45.0), Brain.Outcome.CAUGHT,
+		"chycení platí i během vstávání")
+	assert_eq(Brain.evaluate_attempt(true, false, false, false, -INF, 45.0), Brain.Outcome.CAUGHT,
+		"chycení kousačem před proměnou")
+	assert_eq(Brain.Outcome.size(), 4)
+
+
+func test_watched() -> void:
+	# Argumenty: vzdálenost, zeď, soused v záběru kamery, poloměr.
+	assert_true(Brain.watched(10.0, false, true, 18.0))
+	assert_true(Brain.watched(18.0, false, true, 18.0), "hranice včetně")
+	assert_true(not Brain.watched(10.0, true, true, 18.0), "za zdí neviděl")
+	assert_true(not Brain.watched(19.0, false, true, 18.0), "moc daleko")
+	assert_true(not Brain.watched(12.0, false, false, 18.0), "mimo obraz neviděl (BUG-7)")
+
+
+func test_fled_early() -> void:
+	assert_true(Brain.fled_early(10.0, 13.0, 3.0), "vzdálil se o 3 m")
+	assert_true(not Brain.fled_early(10.0, 12.9, 3.0))
+	assert_true(not Brain.fled_early(10.0, 4.0, 3.0), "přiblížil se")
+
+
+func test_sneaked_past() -> void:
+	# Argumenty: nejmenší vzdálenost během krmení, vyrušil, hranice (tune_sneak_past_distance).
+	assert_true(Brain.sneaked_past(3.0, false, 5.0), "prošel blízko a nevyrušil")
+	assert_true(not Brain.sneaked_past(5.0, false, 5.0), "musí být blíž než hranice")
+	assert_true(not Brain.sneaked_past(3.0, true, 5.0), "vyrušil = neproplížil se")
+	assert_true(not Brain.sneaked_past(INF, false, 5.0), "během krmení nebyl hráč vůbec")
+
+
+func test_summarize_counts_outcomes_and_flags() -> void:
+	var attempts: Array = [
+		{"outcome": Brain.Outcome.CAUGHT, "saw_bite": true, "watched_turn": true, "fled_early": false,
+			"disturbed": true},
+		{"outcome": Brain.Outcome.ESCAPED, "saw_bite": true, "watched_turn": false, "fled_early": true,
+			"sneaked": true},
+		{"outcome": Brain.Outcome.ESCAPED, "saw_bite": false, "watched_turn": false, "fled_early": true,
+			"disturbed": true},
+		{"outcome": Brain.Outcome.UNNOTICED, "saw_bite": true, "watched_turn": true, "fled_early": false},
+	]
+	var s := Brain.summarize(attempts)
+	assert_eq(s["total"], 4)
+	assert_eq(s["caught"], 1)
+	assert_eq(s["escaped"], 2)
+	assert_eq(s["unnoticed"], 1)
+	assert_eq(s["saw_bite"], 3)
+	assert_eq(s["watched_turn"], 2)
+	assert_eq(s["fled_early"], 2)
+	assert_eq(s["disturbed"], 2, "vyrušil kousače")
+	assert_eq(s["sneaked"], 1, "proplížil se")
+
+
+func test_summarize_empty() -> void:
+	var s := Brain.summarize([])
+	assert_eq(s["total"], 0)
+	assert_eq(s["caught"], 0)
+	assert_eq(s["saw_bite"], 0)
+	assert_eq(s["disturbed"], 0)
+	assert_eq(s["sneaked"], 0)

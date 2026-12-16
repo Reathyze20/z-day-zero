@@ -96,6 +96,16 @@ func is_grabbed() -> bool:
 	return grab_time_left > 0.0
 
 
+## Reset pokusu (0.0.3c, F4): přesun na `pos`, plná stamina, konec chycení.
+## Čítač chycení zůstává (počítá od startu scény).
+func reset_to(pos: Vector3) -> void:
+	global_position = pos
+	velocity = Vector3.ZERO
+	stamina_state = Stamina.initial()
+	grab_time_left = 0.0
+	_step_timer = 0.0
+
+
 func speed_for(mode: Stamina.Mode) -> float:
 	match mode:
 		Stamina.Mode.SNEAK:

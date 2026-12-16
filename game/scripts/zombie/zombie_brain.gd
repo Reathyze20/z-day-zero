@@ -2,16 +2,25 @@ extends RefCounted
 ## Čistá logika zombie (smysly, stavový automat, rychlosti, náhodné cíle). Bez scény,
 ## jen `static func`, ať jde testovat. Pravidla jsou v docs/design/infikovany.md.
 
-enum State { WANDER, INVESTIGATE, CHASE, SEARCH, ATTACK }
+## FEEDING (0.0.3c) = kousač žere souseda; je na konci, ať se nemění pořadí stavů 0.0.3/0.0.3b.
+enum State { WANDER, INVESTIGATE, CHASE, SEARCH, ATTACK, FEEDING }
 
-## Barvy stavů (kapsle zombie a debug): šedá, žlutá, červená, oranžová, tmavě červená.
+## Barvy stavů (kapsle zombie a debug): šedá, žlutá, červená, oranžová, tmavě červená, fialová.
 const STATE_COLORS: Dictionary = {
 	State.WANDER: Color(0.6, 0.6, 0.62),
 	State.INVESTIGATE: Color(0.95, 0.85, 0.2),
 	State.CHASE: Color(0.9, 0.12, 0.1),
 	State.SEARCH: Color(0.95, 0.5, 0.1),
 	State.ATTACK: Color(0.45, 0.02, 0.04),
+	State.FEEDING: Color(0.55, 0.2, 0.5),
 }
+
+## Příčina vyrušení žeroucí zombie (`feeding_disturbed`, výsledek `next_state` „disturbed“).
+## `Events.biter_disturbed` posílá příčinu o 1 menší (0 blízkost, 1 zrak, 2 hluk).
+const DISTURB_NONE: int = 0
+const DISTURB_PROXIMITY: int = 1
+const DISTURB_SIGHT: int = 2
+const DISTURB_NOISE: int = 3
 
 
 ## Výchozí `tune_post_grab_daze` (s); musí být >= `min_post_grab_daze` pro výchozí hodnoty.
@@ -78,6 +87,30 @@ static func burst_ready(time_since_last_burst: float, cooldown: float) -> bool:
 	return time_since_last_burst >= cooldown
 
 
+## Dosah zraku žeroucí zombie (pravidlo 12): běžný dosah (po plížení) × `feed_factor`.
+static func feeding_sight_range(base: float, sneaking: bool, sneak_factor: float, feed_factor: float) -> float:
+	return sight_range(base, sneaking, sneak_factor) * feed_factor
+
+
+## Poloměr hluku, jak ho slyší žeroucí zombie: násobí se ještě `feed_factor`. Výsledek
+## se předává do `can_hear` místo `radius` (zeď tlumí jako vždy).
+static func feeding_hear_radius(radius: float, hearing_factor: float, feed_factor: float) -> float:
+	return radius * hearing_factor * feed_factor
+
+
+## Čím byla žeroucí zombie vyrušena (pravidlo 13)? Priorita blízkost > zrak > hluk.
+## Blízkost platí bez ohledu na zeď i plížení (hráč je blíž než `disturb_distance`),
+## `sees` je zrak už po `notice_time`, `heard` hluk se zmenšeným poloměrem.
+static func feeding_disturbed(player_dist: float, disturb_distance: float, sees: bool, heard: bool) -> int:
+	if player_dist < disturb_distance:
+		return DISTURB_PROXIMITY
+	if sees:
+		return DISTURB_SIGHT
+	if heard:
+		return DISTURB_NOISE
+	return DISTURB_NONE
+
+
 ## Pořadí rychlostí: wander < investigate < chůze hráče < chase < burst < sprint hráče.
 static func speeds_are_ordered(wander: float, investigate: float, player_walk: float,
 		chase: float, burst: float, player_sprint: float) -> bool:
@@ -87,15 +120,27 @@ static func speeds_are_ordered(wander: float, investigate: float, player_walk: f
 
 ## Čistý stavový automat (pravidla 3-13). Vstupy (Dictionary): sees_target, heard_noise,
 ## notice_progress, notice_time, lost_time, lose_sight_time, search_time_left, arrived,
-## distance_to_target, attack_distance, attack_time_left.
-## Výstup: {"state": State, "emit_caught": bool} (emit_caught = právě začal ATTACK).
+## distance_to_target, attack_distance, attack_time_left; pro FEEDING navíc
+## feed_player_distance (nejbližší hráč bez ohledu na zeď) a feed_disturb_distance.
+## Výstup: {"state": State, "emit_caught": bool, "disturbed": int} (emit_caught = právě začal
+## ATTACK, disturbed = příčina vyrušení z FEEDING, jinak DISTURB_NONE).
 static func next_state(state: State, inputs: Dictionary) -> Dictionary:
-	var result := {"state": state, "emit_caught": false}
+	var result := {"state": state, "emit_caught": false, "disturbed": DISTURB_NONE}
 	if state == State.ATTACK:
 		if float(inputs["attack_time_left"]) <= 0.0:
 			result["state"] = State.SEARCH
 		return result
 	var noticed: bool = inputs["sees_target"] and float(inputs["notice_progress"]) >= float(inputs["notice_time"])
+	if state == State.FEEDING:
+		# Žere, dokud ho nic nevyruší; odchod po proměně souseda řídí scéna (pravidlo 14).
+		var cause := feeding_disturbed(float(inputs.get("feed_player_distance", INF)),
+			float(inputs.get("feed_disturb_distance", 0.0)), noticed, inputs["heard_noise"])
+		result["disturbed"] = cause
+		if cause == DISTURB_PROXIMITY or cause == DISTURB_SIGHT:
+			result["state"] = State.CHASE
+		elif cause == DISTURB_NOISE:
+			result["state"] = State.INVESTIGATE
+		return result
 	if state == State.CHASE:
 		if float(inputs["distance_to_target"]) <= float(inputs["attack_distance"]):
 			result["state"] = State.ATTACK
@@ -156,3 +201,9 @@ static func closest_visible(zombie_pos: Vector3, player_positions: Array[Vector3
 			best_d = d
 			best = i
 	return best
+
+
+## Kolizní vrstva a maska zombie (x, y): ve skriptovaném režimu kousače (0.0.3c) žádné, aby ho
+## hráč ani nic jiného nezastavilo (cestu vede navigace kolem zdí, BUG-14); jinak `layer_on`, `mask_on`.
+static func scripted_collision(scripted: bool, layer_on: int, mask_on: int) -> Vector2i:
+	return Vector2i(0, 0) if scripted else Vector2i(layer_on, mask_on)

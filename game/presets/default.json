@@ -1,0 +1,20 @@
+{
+	"Neighbour.tune_trigger_radius": 15.0,
+	"Neighbour.tune_start_delay": 60.0,
+	"Neighbour.tune_biter_speed": 6.0,
+	"Neighbour.tune_shock_time": 1.5,
+	"Neighbour.tune_feed_time": 7.5,
+	"Neighbour.tune_convulsion_time": 2.5,
+	"Neighbour.tune_collapse_time": 2.5,
+	"Neighbour.tune_rise_time": 1.0,
+	"Neighbour.tune_convulsion_rate": 10.0,
+	"Neighbour.tune_convulsion_amplitude": 0.25,
+	"Neighbour.tune_face_player_radius": 8.0,
+	"Neighbour.tune_turn_aware_radius": 12.0,
+	"Neighbour.tune_unnoticed_timeout": 45.0,
+	"Neighbour.tune_watch_radius": 18.0,
+	"Neighbour.tune_sneak_past_distance": 5.0,
+	"Biter.tune_feed_sight_factor": 0.4,
+	"Biter.tune_feed_hearing_factor": 0.4,
+	"Biter.tune_feed_disturb_distance": 2.5
+}
