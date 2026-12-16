@@ -956,3 +956,33 @@ Podklad: hraní kola 2B. Tomáš: „přijde mi to hrozně překombinované, má
 ### 14.4 Jak poznáme, že je to zábavné
 
 Tomáš po hraní neřekne „překombinované“ a nebude mít nervy z ovládání (nervy ze zombie jsou v pořádku). Jednu zombii porazí kopnutím nebo nápřahem a dorazením, dvě ho chytí.
+
+### 14.5 Čísla po stavbě (programátor, 2026-12-16)
+
+Postaveno podle 106–110, laděno podle 112 (záznam v `docs/decisions/log.md`).
+
+| Hodnota | Výchozí | Poznámka |
+|---|---|---|
+| `Melee.tune_heavy_charge_time` | 0,5 s | × (1 + `tune_heavy_charge_inertia` 0,3 × I_tot); páčidlo asi 0,6 s |
+| `Melee.tune_kick_windup` | 0,25 s | beze změny (0,35 a 0,45 dalo v O1z stejný výsledek) |
+| `Melee.tune_kick_recovery` | **1,0 s** | z 0,45 (laděno botem O1z), rozsah 0,2–1,5 |
+| `Melee.tune_kick_range` / `_stamina` / `_damage` / `_impulse` | 1,1 m / 12 / 5 HP / 18 kg·m/s | impulz ≥ `tune_trip_impulse` 15, kopnutí podrazí |
+| `Zombie.tune_down_time` | **2,0 s** | z 3,0 (kolo 2B), spodní mez rozsahu |
+| `Zombie.tune_get_up_time` | **0,3 s** | z 1,0 (kolo 2B), spodní mez rozsahu |
+| `Melee.tune_aim_click_time` | 0,15 s | jen prodleva, než se ukáže nabíjení ve výseči |
+
+Nejkratší zabití páčidlem (pilíř 70): kopnutí 1,25 s + dvě rány do hlavy ležící 1,02 + 0,37 s = **2,64 s** (dřív 2,09 s se zotavením 0,45 s). Pravidla 68 a 69 platí i pro kopnutí (5 HP).
+
+Boti, 20 opakování (`docs/playtests/runs/bots/2026-12-16_kolo2c/vysledky.md`):
+
+| Scénář | Výsledek | Cíl (111) | Splněno |
+|---|---|---|---|
+| O1z (páčidlo, kopnout / nápřah → dorazit) | KILLED 10/20 (50 %), 18 podražení kopnutím, 28 dorazení | 40–60 % | ano |
+| O1 (jen trup) | KILLED 0/20 | ≤ 20 % | ano |
+| K1 (prázdné ruce, jen kopání) | KILLED 0/20, podraženo 18/20, útěk po podražení 0/20 | 0 % a útěk ≥ 1/4 | **ne** (útěk) |
+| V1z (dvě zombie) | CAUGHT 20/20 | ≥ 90 % | ano |
+| H1, S8, P6 | H1 CAUGHT 20/20, S8 ESCAPED 15/20, P6a–l jako před stavbou | beze změny | ano |
+
+Co z toho plyne:
+- Kopnutí do běžící zombie bot podrazí skoro vždy (předčasné kopnutí zachrání připravený úder 12.3). O tom, jestli zombie umře, rozhoduje jen to, jestli druhá dorážecí rána dopadne před vstáním. S původními 0,45 / 3,0 / 1,0 to bylo 18/20, okno jde zúžit jen delším zotavením a kratším ležením a hranice je ostrá (zotavení 0,9 s = 16/20, 1,0 s = 10/20).
+- **K1 se s O1z nesnese:** útěk potřebuje dlouhé ležení, O1z krátké. Ani s ležením 3,0 / 1,0 bot po podražení neutekl (0/8 na každou ze čtyř cest), zombie ho najde hledáním. Režisér rozhodne: přijmout K1 jako nesplněný do 0.0.3e (útěk), nebo jiné rozdělení (např. kopnutí s kratším zotavením a menší hybností, která podrazí jen unavenou nebo kulhající zombii).

@@ -145,10 +145,11 @@ static func kill_time(hits: int, cycle: float, hit_time: float) -> float:
 	return float(hits - 1) * cycle + hit_time
 
 
-## Nejkratší čistý čas zabití vědomé zombie přes všechny kombinace zón (kolo 2B, pravidlo 70), s.
-## Čas = Σ přípravy zón + (zásahy − 1) × cyklus + čas do zásahu; přípravy bez třesu při nejrychlejší
-## značce (n = `fear_max_count`), hlava odkrytá u předmětů, které srazí nebo podrazí (dolní mez).
-## Pořadí zásahů čas nemění, stačí projít počty (hlava, nohy) a doplnit trupem.
+## Nejkratší čistý čas zabití vědomé zombie (sekce 14.2, pravidla 70, 107–110), s. Dolní mez přes tři cesty:
+## - ve stoje: h nápřahů do hlavy (každý stojí `Aim.charge_time`) a zbytek rychlými ranami do trupu;
+## - sražení: nápřah do hlavy, který srazí, a pak rány do hlavy ležící bez nápřahu (pravidlo 110);
+## - podražení: kopnutí (celý cyklus kopnutí), které podrazí, a pak rány do hlavy ležící.
+## Čas = nabití / kopnutí + (zásahy − 1) × cyklus + čas do zásahu. Doba ležení se neomezuje (dolní mez).
 ## `params` = `tune_*` Melee a `health`, `trip_impulse`, `head_knockdown_impulse` zombie. INF = nezabije.
 static func min_kill_time(item: ItemData, params: Dictionary) -> float:
 	var stats := compute(item, material_constants(item.material), params)
@@ -156,34 +157,56 @@ static func min_kill_time(item: ItemData, params: Dictionary) -> float:
 	var s := item.sharpness
 	var d_head := float(Logic.zone_hit(stats, Logic.Zone.HEAD, s, false, false, params)["damage"])
 	var d_torso := float(Logic.zone_hit(stats, Logic.Zone.TORSO, s, false, false, params)["damage"])
-	var d_legs := float(Logic.zone_hit(stats, Logic.Zone.LEGS, s, false, false, params)["damage"])
-	var p := float(stats["momentum"])
-	var downs := p >= float(params["trip_impulse"]) or p >= float(params["head_knockdown_impulse"])
-	var v := Aim.aim_speed(float(stats["inertia_total"]), int(params["fear_max_count"]), params)
-	var prep_head := Aim.zone_prep_time(Logic.Zone.HEAD, v, downs, params)
-	var prep_legs := Aim.zone_prep_time(Logic.Zone.LEGS, v, false, params)
+	var charge := Aim.charge_time(float(stats["inertia_total"]), params)
 	var cycle := float(stats["cycle"])
 	var hit_time := float(stats["hit_time"])
-	var max_head := hits_to_kill(d_head, health)
-	var max_legs := hits_to_kill(d_legs, health)
-	if max_head == NEVER and max_legs == NEVER and d_torso <= 0.0:
-		return INF
-	max_head = mini(max_head, 1000)
-	max_legs = mini(max_legs, 1000)
 	var best := INF
+	# Ve stoje: h nápřahů do hlavy + trup.
+	var max_head := mini(hits_to_kill(d_head, health), 1000)
 	for h in max_head + 1:
-		for l in max_legs + 1:
-			var left := health - h * d_head - l * d_legs
-			var t := 0
-			if left > 0.000001:
-				if d_torso <= 0.0:
-					continue
-				t = hits_to_kill(d_torso, left)
-			var hits := h + l + t
-			if hits <= 0:
+		var left := health - h * d_head
+		var t := 0
+		if left > 0.000001:
+			if d_torso <= 0.0:
 				continue
-			best = minf(best, h * prep_head + l * prep_legs + kill_time(hits, cycle, hit_time))
+			t = hits_to_kill(d_torso, left)
+		if h + t > 0:
+			best = minf(best, h * charge + kill_time(h + t, cycle, hit_time))
+	if d_head <= 0.0:
+		return best
+	# Sražení nápřahem do hlavy, pak hlava ležící.
+	if float(stats["momentum"]) >= float(params["head_knockdown_impulse"]):
+		best = minf(best, charge + kill_time(hits_to_kill(d_head, health), cycle, hit_time))
+	# Podražení kopnutím, pak hlava ležící.
+	var kick_stats := kick(params)
+	if float(kick_stats["momentum"]) >= float(params["trip_impulse"]):
+		var after_kick := health - float(Logic.kick_hit(params, false, false, false)["damage"])
+		best = minf(best, float(kick_stats["cycle"]) + kill_time(hits_to_kill(d_head, after_kick), cycle, hit_time))
 	return best
+
+
+## Kopnutí do nohou (sekce 14, pravidlo 109): pevné `tune_kick_*`, s předmětem i bez něj, bez
+## opotřebení. Zásah po nápřahu `kick_windup`, cyklus nápřah + zotavení, hluk jako úder, hybnost
+## `kick_impulse` (podražení). Stejné klíče jako `compute`; účinek na zombii dává `Logic.kick_hit`.
+static func kick(params: Dictionary) -> Dictionary:
+	var windup := float(params["kick_windup"])
+	return {
+		"damage": float(params["kick_damage"]),
+		"reach": float(params["kick_range"]),
+		"hit_time": windup,
+		"cycle": windup + float(params["kick_recovery"]),
+		"stamina": float(params["kick_stamina"]),
+		"stagger": float(params["shove_stagger"]) * float(params["legs_stagger"]),
+		"knockback": 0.0,
+		"hit_noise": float(params["hit_noise_base"]),
+		"durability": NEVER,
+		"drop_noise": 0.0,
+		"inertia": 0.0,
+		"inertia_total": float(params["arm_inertia"]),
+		"omega": 0.0,
+		"energy": 0.0,
+		"momentum": float(params["kick_impulse"]),
+	}
 
 
 ## Odstrčení holýma rukama (pravidlo 15): pevné `tune_shove_*`, bez poškození, výdrže a upuštění.

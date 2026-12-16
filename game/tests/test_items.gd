@@ -4,6 +4,7 @@ extends "res://tests/test_case.gd"
 const Stats := preload("res://scripts/items/weapon_stats.gd")
 const Item := preload("res://scripts/items/item_data.gd")
 const Logic := preload("res://scripts/player/melee_logic.gd")
+const Aim := preload("res://scripts/player/aim_logic.gd")
 
 
 func test_material_constants_match_table() -> void:
@@ -286,9 +287,38 @@ func test_pillar_two_with_zones() -> void:
 			assert_true(unaware < health, "pravidlo 69: %s zóna %d zezadu %.1f HP" % [id, zone, unaware])
 		var t := Stats.min_kill_time(items[id], p)
 		assert_true(t >= 2.0, "pravidlo 70: %s zabije za %.2f s" % [id, t])
-	# Páčidlo: nejrychlejší je hlava (odkrytá, 0,73 s příprava) + 2× trup = 3 zásahy za ≈ 3,14 s.
-	assert_almost_eq(Stats.min_kill_time(items["crowbar"], p), 3.14, 0.03, "páčidlo")
+	# Sekce 14: kopnutí (5 HP) i do ležící zombie jen málo; jediné kopnutí nezabije ani zezadu.
+	var kick_aware := float(Logic.kick_hit(p, false, false, false)["damage"])
+	assert_true(Stats.hits_to_kill(kick_aware, health) >= 3, "pravidlo 68: kopnutí %.1f HP" % kick_aware)
+	assert_true(float(Logic.kick_hit(p, true, false, false)["damage"]) < health, "pravidlo 69: kopnutí zezadu")
+	# Páčidlo (sekce 14): nejrychlejší je kopnutí (podrazí, cyklus 0,25 + 1,0 s) + 2× hlava ležící
+	# (rána předmětem do hlavy bez nápřahu, pravidlo 110) = 1,25 + 1,02 + 0,37 ≈ 2,64 s.
+	var crowbar := _stats(_crowbar())
+	var kick := Stats.kick(p)
+	var expected := float(kick["cycle"]) + Stats.kill_time(2, float(crowbar["cycle"]), float(crowbar["hit_time"]))
+	assert_almost_eq(Stats.min_kill_time(items["crowbar"], p), expected, 0.0001, "páčidlo: kopnutí + 2× hlava")
+	assert_almost_eq(expected, 2.64, 0.03, "páčidlo ≈ 2,64 s")
 	assert_eq(Stats.min_kill_time(items["bucket"], p) >= 2.0, true, "kýbl skoro nezabije")
+
+
+## Sekce 14.2: do času zabití se počítá nabití nápřahu. Bez kopnutí (kopnutí nepodrazí) páčidlo
+## zabije nejrychleji nápřahem do hlavy (srazí) + 2× hlava ležící = nabití + 2 cykly + čas do zásahu.
+func test_min_kill_time_counts_charge() -> void:
+	var p := _pillar_params()
+	p["kick_impulse"] = 0.0
+	var crowbar := _stats(_crowbar())
+	var charge := Aim.charge_time(float(crowbar["inertia_total"]), p)
+	var expected := charge + Stats.kill_time(3, float(crowbar["cycle"]), float(crowbar["hit_time"]))
+	assert_almost_eq(Stats.min_kill_time(_crowbar(), p), expected, 0.0001, "nápřah + 2× hlava ležící")
+	# Nic nesrazí ani nepodrazí: nejvýš čistý trup, a nápřahy do hlavy jen přidají nabití.
+	p["head_knockdown_impulse"] = 1000.0
+	var sharp := _crowbar().sharpness
+	var torso_hits := Stats.hits_to_kill(float(Logic.zone_hit(crowbar, Logic.Zone.TORSO, sharp, false, false,
+		p)["damage"]), 100.0)
+	var only_torso := Stats.kill_time(torso_hits, float(crowbar["cycle"]), float(crowbar["hit_time"]))
+	var t := Stats.min_kill_time(_crowbar(), p)
+	assert_true(t <= only_torso + 0.0001, "nejvýš čistý trup %.2f s (je %.2f s)" % [only_torso, t])
+	assert_true(t >= Stats.kill_time(3, float(crowbar["cycle"]), float(crowbar["hit_time"])), "aspoň 3 zásahy")
 
 
 ## Parametry pilíře: `tune_*` Melee a k nim zdraví a prahy sražení výchozí zombie.

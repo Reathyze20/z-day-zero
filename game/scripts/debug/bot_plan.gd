@@ -56,8 +56,12 @@ const MODES: Array[String] = ["walk", "sprint", "sneak"]
 const UNTIL: Array[String] = ["search", "wander", "lost", "chase"]
 ## Stav zombie na startu: honí hráče, prochází, nebo stojí ve WANDER (`hold`, periferie P6).
 const ZOMBIE_STATES: Array[String] = ["chase", "wander", "hold"]
-## Taktiky míření v kroku `fight` (`aim`, obrana kolo 2B): „zones“ = nohy nebo hlava, ležící do hlavy.
-const AIM_TACTICS: Array[String] = ["zones"]
+## Taktiky v kroku `fight` (`aim`, obrana sekce 14): „heavy“ = nápřah do hlavy nebo kopnutí, ležící dorazit
+## (`heavy_step`), „kick“ = jen kopání.
+const AIM_TACTICS: Array[String] = ["heavy", "kick"]
+
+## Krok taktiky „heavy“ (`heavy_step`): čekat, pustit nápřah, kopnout.
+enum HeavyStep { WAIT, RELEASE, KICK }
 
 
 ## Chyby scénáře (prázdné = v pořádku). Kontroluje jméno, ID, limit a kroky.
@@ -181,10 +185,14 @@ static func behind_point(pos: Vector2, yaw: float, dist: float) -> Vector2:
 	return pos + Vector2(sin(yaw), cos(yaw)) * dist
 
 
-## Do kterých zón bot pouští úder (obrana kolo 2B, pravidlo 102). Taktika `zones`: nohy nebo hlava,
-## podle toho, kde je značka, když zombie přijde; ležící (sražená nebo podražená) zombie jen hlava.
-## Zóny podle `MeleeLogic.Zone`: 0 nohy, 2 hlava.
-static func aim_target_zones(_tactic: String, zombie_down: bool) -> Array[int]:
-	if zombie_down:
-		return [2]
-	return [0, 2]
+## Taktika „heavy“ (obrana sekce 14, pravidlo 111, O1z a V1z) při drženém nápřahu s nabitím `charge`
+## (0–1): plně nabitý pustí, když bude zombie v dosahu `reach` za čas do zásahu `hit_time`; nenabitý
+## kopne, když zombie dojde na dosah kopnutí `kick_reach` za nápřah kopnutí `kick_time`. Ležící
+## (`down`) zombii dorazí ranou v dosahu (do hlavy i bez nabití, pravidlo 110). Jinak čeká.
+static func heavy_step(charge: float, dist: float, closing: float, down: bool, reach: float, hit_time: float,
+		kick_reach: float, kick_time: float) -> HeavyStep:
+	if charge >= 1.0 or down:
+		return HeavyStep.RELEASE if should_swing(dist, closing, hit_time, reach) else HeavyStep.WAIT
+	if should_swing(dist, closing, kick_time, kick_reach):
+		return HeavyStep.KICK
+	return HeavyStep.WAIT

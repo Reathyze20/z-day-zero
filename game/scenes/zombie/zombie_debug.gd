@@ -480,11 +480,10 @@ func _health_line() -> String:
 		line += "  " + ZONE_NAMES[zone]
 	if _zombie.limp < 1.0:
 		line += "  kulhá %d %%" % roundi(_zombie.limp * 100.0)
-	match _zombie.down_phase():
-		Melee.DownPhase.FALL, Melee.DownPhase.LIE:
-			line += "  LEŽÍ %.1f s" % _zombie.down_time_left()
-		Melee.DownPhase.RISE:
-			line += "  VSTÁVÁ"
+	# BUG-31: rozliší podražení (nohy) a sražení (hlava).
+	var down := Melee.down_text(_zombie.down_phase(), _zombie.down_zone(), _zombie.down_time_left())
+	if not down.is_empty():
+		line += "  " + down
 	if _zombie.down_immunity_left() > 0.0:
 		line += "  nesrazit %.1f s" % _zombie.down_immunity_left()
 	return line

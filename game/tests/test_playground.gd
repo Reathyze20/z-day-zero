@@ -8,8 +8,8 @@ const InputActionsScript := preload("res://scripts/autoload/input_actions.gd")
 const PLAYER := Vector3(8.0, 0.1, 12.0)
 
 
-func _pick(seed: int, count: int = 3) -> Array[Vector3]:
-	return Spawn.pick_spawn_points(seed, count, PLAYER, 12.0, 4.0, ArenaScript.WALLS + ArenaScript.COVER,
+func _pick(layout_seed: int, count: int = 3) -> Array[Vector3]:
+	return Spawn.pick_spawn_points(layout_seed, count, PLAYER, 12.0, 4.0, ArenaScript.WALLS + ArenaScript.COVER,
 		ArenaScript.HALF, 0.6)
 
 
@@ -21,24 +21,24 @@ func test_same_seed_gives_same_points() -> void:
 
 
 func test_points_keep_distance_from_player_and_each_other() -> void:
-	for seed in range(1, 60):
-		var pts := _pick(seed)
-		assert_eq(pts.size(), 3, "seed %d" % seed)
+	for layout_seed in range(1, 60):
+		var pts := _pick(layout_seed)
+		assert_eq(pts.size(), 3, "seed %d" % layout_seed)
 		for i in pts.size():
 			var p := pts[i]
-			assert_true(Vector2(p.x - PLAYER.x, p.z - PLAYER.z).length() >= 12.0, "seed %d: blízko hráče %s" % [seed, p])
+			assert_true(Vector2(p.x - PLAYER.x, p.z - PLAYER.z).length() >= 12.0, "seed %d: blízko hráče %s" % [layout_seed, p])
 			for j in range(i + 1, pts.size()):
-				assert_true(Vector2(p.x - pts[j].x, p.z - pts[j].z).length() >= 4.0, "seed %d: blízko sebe" % seed)
+				assert_true(Vector2(p.x - pts[j].x, p.z - pts[j].z).length() >= 4.0, "seed %d: blízko sebe" % layout_seed)
 
 
 ## Mimo zdi i greybox kryty hřiště (zídky, auta, plot).
 func test_points_stay_in_arena_and_clear_of_walls_and_cover() -> void:
-	for seed in range(1, 60):
-		for p in _pick(seed):
+	for layout_seed in range(1, 60):
+		for p in _pick(layout_seed):
 			assert_true(absf(p.x) <= ArenaScript.HALF - 0.6 and absf(p.z) <= ArenaScript.HALF - 0.6, "v aréně %s" % p)
 			for w: Array in ArenaScript.WALLS + ArenaScript.COVER:
 				var inside: bool = absf(p.x - w[0]) < w[2] * 0.5 + 0.6 and absf(p.z - w[1]) < w[3] * 0.5 + 0.6
-				assert_true(not inside, "seed %d: %s v překážce %s" % [seed, p, w])
+				assert_true(not inside, "seed %d: %s v překážce %s" % [layout_seed, p, w])
 
 
 func test_different_seeds_give_different_points() -> void:

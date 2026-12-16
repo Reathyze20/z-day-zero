@@ -3,6 +3,7 @@ extends Node3D
 ## s poloměrem = dosah drženého předmětu (bez tolerance) a úhlem `tune_hit_arc`. Míří ke kurzoru,
 ## během švihu do zamčeného směru, při zásahu krátce blikne bíle. Vidět je i mimo debug build.
 ## Sekce 12.3 (pravidlo 89): se zombií v dosahu je jasnější, když připravený úder čeká, je žlutá.
+## Sekce 14 (pravidlo 108): nápřah do hlavy plní výseč od hráče ven (`set_charge`), plně nabitá je červená.
 ## Řídí ji `Melee` (`show_arc`, `flash`), sama jen kreslí. Ve světových souřadnicích (`top_level`).
 
 const Logic := preload("res://scripts/player/melee_logic.gd")
@@ -15,6 +16,10 @@ const COLOR: Color = Color(0.85, 0.85, 0.8, 0.25)
 const IN_REACH_COLOR: Color = Color(0.85, 0.85, 0.8, 0.45)
 const READY_COLOR: Color = Color(1.0, 0.85, 0.2, 0.5)
 const FLASH_COLOR: Color = Color(1.0, 1.0, 1.0, 0.75)
+## Nápřah do hlavy (pravidlo 108): nabíjení oranžové, plně nabito červené. Kreslí se kousek nad výsečí.
+const CHARGE_COLOR: Color = Color(1.0, 0.55, 0.1, 0.45)
+const CHARGE_FULL_COLOR: Color = Color(1.0, 0.15, 0.1, 0.65)
+const CHARGE_LIFT: float = 0.005
 
 var _mesh: ArrayMesh
 var _instance: MeshInstance3D
@@ -25,6 +30,10 @@ var _flash_left: float = 0.0
 ## Stav nastavený z `Melee` (`set_state`): zombie v dosahu, připravený úder čeká.
 var _in_reach: bool = false
 var _waiting: bool = false
+## Nabití nápřahu 0–1 (`set_charge`) a jeho výseč (stejná geometrie, zmenšená).
+var _charge: float = 0.0
+var _charge_instance: MeshInstance3D
+var _charge_material: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -41,6 +50,15 @@ func _ready() -> void:
 	_instance.material_override = _material
 	_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_instance)
+	_charge_material = _material.duplicate() as StandardMaterial3D
+	_charge_instance = MeshInstance3D.new()
+	_charge_instance.name = "ChargeMesh"
+	_charge_instance.mesh = _mesh
+	_charge_instance.material_override = _charge_material
+	_charge_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_charge_instance.position = Vector3(0.0, CHARGE_LIFT, 0.0)
+	_charge_instance.visible = false
+	add_child(_charge_instance)
 	visible = false
 
 
@@ -56,6 +74,21 @@ func show_arc(on: bool, at: Vector3, yaw: float, reach: float, arc_deg: float, d
 	global_position = Vector3(at.x, at.y + HEIGHT, at.z)
 	rotation = Vector3(0.0, yaw, 0.0)
 	_material.albedo_color = state_color(Logic.arc_state(_in_reach, _waiting, _flash_left > 0.0))
+	var k := charge_scale(_charge)
+	_charge_instance.visible = k > 0.0
+	if k > 0.0:
+		_charge_instance.scale = Vector3(k, 1.0, k)
+		_charge_material.albedo_color = charge_color(_charge)
+
+
+## Měřítko výseče nabití (pravidlo 108): 0 nic, 1 celý dosah.
+static func charge_scale(fraction: float) -> float:
+	return clampf(fraction, 0.0, 1.0)
+
+
+## Barva výseče nabití: nabíjí se oranžově, plně nabitá je červená (pravidlo 108).
+static func charge_color(fraction: float) -> Color:
+	return CHARGE_FULL_COLOR if fraction >= 1.0 else CHARGE_COLOR
 
 
 ## Barva výseče pro stav (pravidlo 89).
@@ -74,6 +107,11 @@ static func state_color(state: Logic.ArcState) -> Color:
 func set_state(in_reach: bool, swing_waiting: bool) -> void:
 	_in_reach = in_reach
 	_waiting = swing_waiting
+
+
+## Nabití nápřahu 0–1 z `Melee` (0 = výseč nabití skrytá).
+func set_charge(fraction: float) -> void:
+	_charge = fraction
 
 
 ## Bliknutí při zásahu na `duration` s.

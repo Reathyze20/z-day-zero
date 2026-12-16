@@ -202,14 +202,14 @@
 - Skutečnost: `WARNING: The variable "me" is declared below in the parent block.` `at: GDScript::reload (res://tests/bot_runner.gd:359)`. V kroku `fight` je `var me` uvnitř `if _st.has("click_at")` a znovu na ř. 369 v těle funkce. Stejný druh jako `zombie.gd:1255` v BUG-24. Editor ho nehlásí, protože hra `bot_runner.gd` nenačítá. Proto ho kontrola BUG-24 v editoru nenašla.
 - Závažnost: kosmetika (jen nástroj pro boty, hra se nemění)
 
-## BUG-30: Nové varování GDScriptu `playground_spawn.gd:12`: parametr `seed` stíní vestavěnou funkci  [otevřený]
+## BUG-30: Nové varování GDScriptu `playground_spawn.gd:12`: parametr `seed` stíní vestavěnou funkci  [opravený, čeká na ověření: parametr `layout_seed` místo `seed` v `playground_spawn.gd` i v `test_playground.gd`]
 - Verze / milník: 0.0.3d Obrana, kolo 2B (VERSION 0.0.2, větev exp/obrana, 2305448 / bc794b7; vzniklo v 7b1eae8)
 - Kroky: 1. Ve worktree s otevřeným editorem spusť hru (hlavní scéna i aréna přes F6). 2. `logs_read source=editor` nebo panel Debugger, záložka Chyby.
 - Očekávání: Kromě `tuning_panel.gd:122` (BUG-5) žádné varování (cíl BUG-24).
 - Skutečnost: `res://scripts/level/playground_spawn.gd:12` `GDScript::reload: The function parameter "seed" has the same name as a built-in function.` Řádek `static func pick_spawn_points(seed: int, ...)`. Stejný druh chyby jako BUG-26 a BUG-29. Nové soubory kola 2B (aim_indicator.gd, aim_logic.gd, melee.gd, zombie.gd, bot_runner.gd, run_recorder.gd) varování nemají, `SCRIPT ERROR` v logu hry není.
 - Závažnost: kosmetika
 
-## BUG-31: F3 nad zombií nerozliší podražení (nohy) a sražení (hlava)  [otevřený]
+## BUG-31: F3 nad zombií nerozliší podražení (nohy) a sražení (hlava)  [opravený, čeká na ověření: zombie si pamatuje zónu pádu (`down_zone`), popisek nad ní píše „PODRAŽENA“ / „SRAŽENA, padá / leží x s / vstává“ (`Melee.down_text`); spodní text hráče přidá ke zásahu „PODRAŽENA“ / „SRAŽENA“, když rána zombii shodila]
 - Verze / milník: 0.0.3d Obrana, kolo 2B, pravidlo 100 (VERSION 0.0.2, větev exp/obrana, 2305448 / bc794b7)
 - Kroky: 1. Aréna, F3. 2. Páčidlem podraz zombii do nohou a po vstání a odolnosti ji sraz ranou do hlavy. 3. Sleduj popisek nad zombií a spodní text hráče.
 - Očekávání: Pravidlo 100: „Měření a F3 rozliší ‚podražení‘ (nohy) a ‚sražení‘ (hlava).“

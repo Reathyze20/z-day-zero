@@ -4,7 +4,7 @@ ve formátu RunRecorder (.jsonl); pak tabulka výsledků po scénářích (analy
     python tools/bot_runs.py                           # všechny scénáře, 5 opakování
     python tools/bot_runs.py --scenario car_walk       # jeden (jméno nebo ID, víc čárkou: H1,H2; P6 = P6a…P6l)
     python tools/bot_runs.py --repeat 3 --out DIR      # jiný počet a složka
-    python tools/bot_runs.py --scenario P6 --tune tune_peripheral_range=0   # A/B: přepis tune_* zombie
+    python tools/bot_runs.py --scenario P6 --tune tune_peripheral_range=0   # A/B: přepis tune_* zombie (i boje hráče)
 
 Výstup: DIR/<scénář>.jsonl (gitignore) a DIR/vysledky.md (patří do gitu).
 Výchozí DIR: docs/playtests/runs/bots/<datum_čas>/. Godot hledá jako run_tests.py ($ZDZ_GODOT …).
@@ -105,7 +105,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=1000, help="základ semínek (opakování k = seed + k)")
     parser.add_argument("--out", type=Path, help="výstupní složka (výchozí docs/playtests/runs/bots/<čas>)")
     parser.add_argument("--tune", action="append", default=[], metavar="tune_JMÉNO=HODNOTA",
-                        help="přepis tune_* zombie pro všechny scénáře (A/B běh), smí se opakovat")
+                        help="přepis tune_* zombie a boje hráče (Melee) pro všechny scénáře (A/B běh), smí se opakovat")
     args = parser.parse_args()
 
     catalog = json.loads(SCENARIOS.read_text(encoding="utf-8"))
@@ -120,7 +120,7 @@ def main() -> None:
         sys.exit("Žádný záznam, není co vyhodnotit.")
     note = (f"Bot (tools/bot_runs.py), {args.repeat} opakování, semínka {args.seed + 1}…{args.seed + args.repeat}. "
             f"Scénáře: game/tests/bot_scenarios.json, katalog docs/playtests/scenare.md."
-            + (f" Přepis zombie: {', '.join(args.tune)}." if args.tune else ""))
+            + (f" Přepis tune: {', '.join(args.tune)}." if args.tune else ""))
     table = ar.write_scenarios(files, out / "vysledky.md", out.name, ar.scenario_goals(SCENARIOS), note)
     print(table.read_text(encoding="utf-8"))
     print(f"[bot_runs] tabulka: {table}")

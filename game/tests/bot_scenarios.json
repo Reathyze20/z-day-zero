@@ -9,7 +9,7 @@
     "repeat_steps (po posledním kroku znovu od prvního; goto pokračuje v cestě, kde přestalo). jitter = náhodný posun startu hráče (m, výchozí 0,3), end_on_outcome (výchozí true),",
     "grab_ends_attempt (výchozí true; false = chycení z 0.0.3, pustí po 2 s a hledá, obrana 12.5).",
     "Kroky (do): goto path [[x,z],…] mode walk|sprint|sneak stop loop; dance center radius [rx,rz] mode (drží překážku mezi sebou a zombií);",
-    "stand time sneak spin (rad/s, otáčení na místě) until search|wander|lost|chase; pickup item (id předmětu); fight swings (max úderů) mode sigma reaction [min,max] aim zones (míří: nohy nebo hlava, ležící do hlavy; kolo 2B) aim_sigma (chyba načasování puštění, s)",
+    "stand time sneak spin (rad/s, otáčení na místě) until search|wander|lost|chase; pickup item (id předmětu); fight swings (max úderů) mode sigma reaction [min,max] aim heavy|kick (obrana 14: heavy = nabíjí nápřah do hlavy, plný pustí, zombie dřív na dosah = kopne, ležící dorazí ranou; kick = jen kopá) aim_sigma (chyba načasování puštění, s) until_down (krok skončí, když zombie leží)",
     "click_dist [min,max] (klikne bez předstihu, když je zombie blíž než vzdálenost z rozmezí, jako člověk);",
     "approach dist mode (k bodu dist m za zády nejbližší zombie);",
     "spawn_second (F5, druhá zombie). Každý krok smí mít time (s, nejdéle). Po posledním kroku bot stojí do limitu nebo výsledku."
@@ -151,15 +151,23 @@
       "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "spawn_second"}, {"do": "fight"}]
     },
     {
-      "id": "O1z", "name": "fight_crowbar_zones", "goal": "KILLED 40–60 % (obrana 102)", "limit": 30,
+      "id": "O1z", "name": "fight_crowbar_heavy", "goal": "KILLED 40–60 % (obrana 111)", "limit": 30,
       "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
-      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "fight", "aim": "zones"}]
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "fight", "aim": "heavy"}]
     },
     {
-      "id": "V1z", "name": "two_zombies_fight_zones", "goal": "CAUGHT ≥ 90 % (obrana 102)", "limit": 40,
+      "id": "K1", "name": "kick_and_run", "goal": "KILLED 0 %, ESCAPED po podražení ≥ 1/4 (obrana 111)", "limit": 40,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "fight", "aim": "kick", "until_down": true, "time": 20},
+                {"do": "goto", "mode": "sprint", "stop": 0.3, "path": [[3.0, -4.6], [3.0, -3.0], [-1.0, 2.6]]},
+                {"do": "goto", "mode": "sneak", "stop": 0.3, "path": [[-3.5, 6.0], [-6.2, 6.0], [-11.8, 8.3]]},
+                {"do": "stand", "sneak": true}]
+    },
+    {
+      "id": "V1z", "name": "two_zombies_fight_heavy", "goal": "CAUGHT ≥ 90 % (obrana 111)", "limit": 40,
       "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
       "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "spawn_second"},
-                {"do": "fight", "aim": "zones"}]
+                {"do": "fight", "aim": "heavy"}]
     },
     {
       "id": "V2", "name": "two_zombies_run", "goal": "ESCAPED jen s úkrytem", "limit": 40,
