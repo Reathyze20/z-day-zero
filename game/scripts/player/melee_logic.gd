@@ -260,9 +260,13 @@ static func flinch_envelope(t: float, time: float) -> float:
 
 ## Reakce zombie na zásah (pravidla 74, 76, 77): `&"stagger"` (zapotácela), `&"flinch"` (jen cuk,
 ## třeba během odolnosti), `&"none"` (zabití nebo vstávání po proměně, jen záblesk).
-static func hit_reaction(killed: bool, rising: bool, staggered: bool) -> StringName:
+## Kolo 2B: `&"down"` = zásah zombii srazil nebo podrazil (pád místo cuku, pravidlo 105); ležící
+## a vstávající se předává jako `rising` (jen záblesk, pravidlo 59).
+static func hit_reaction(killed: bool, rising: bool, staggered: bool, knocked_down: bool = false) -> StringName:
 	if killed or rising:
 		return &"none"
+	if knocked_down:
+		return &"down"
 	return &"stagger" if staggered else &"flinch"
 
 

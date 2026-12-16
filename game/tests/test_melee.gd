@@ -221,6 +221,9 @@ func test_hit_reaction() -> void:
 	assert_eq(Melee.hit_reaction(false, false, false), &"flinch", "při odolnosti aspoň cuk")
 	assert_eq(Melee.hit_reaction(true, false, false), &"none", "zabití")
 	assert_eq(Melee.hit_reaction(false, true, false), &"none", "vstává")
+	# Kolo 2B (pravidla 59 a 105): sražení a podražení cuk nahradí pádem, ležící jen záblesk.
+	assert_eq(Melee.hit_reaction(false, false, false, true), &"down", "srazila ji")
+	assert_eq(Melee.hit_reaction(true, false, false, true), &"none", "zabití má přednost")
 
 
 ## Test pilíře, pravidla 75 a 80: zásah během odolnosti ani zapotácení nezapotácí, nezmění
