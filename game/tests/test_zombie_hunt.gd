@@ -4,6 +4,8 @@ extends "res://tests/test_case.gd"
 
 const Hunt := preload("res://scripts/zombie/hunt_logic.gd")
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
+## Krok mřížky simulace úkrytů (m).
+const GRID_CELL: float = 0.25
 
 
 func _rng(seed_value: int = 4242) -> RandomNumberGenerator:
@@ -298,3 +300,113 @@ func test_hit_starts_chase_immediately() -> void:
 	assert_true(not Hunt.chase_on_hit(Brain.State.ATTACK, false, false), "drží hráče")
 	assert_true(not Hunt.chase_on_hit(Brain.State.SEARCH, true, false), "vstává")
 	assert_true(not Hunt.chase_on_hit(Brain.State.SEARCH, false, true), "mrtvá")
+
+
+## Simulace úkrytů (spec sekce 9, P2): geometrie z `ZombieArena.WALLS`, délky cest po mřížce 0,25 m
+## kolem zdí nafouknutých o 0,5 m (náhrada navmesh). Pro 3 středy hledání a 3 dobré úkryty u každého,
+## 3 směry útěku a 10 semínek: z žádného bodu hledání (ani ze středu) nevede na úkryt přímá
+## viditelnost do dosahu zraku a stojící hráč (hluk 0) není slyšet. Stojící hráč tak není nalezen.
+func test_search_never_sees_good_hiding_spots() -> void:
+	var zombie: Node = load("res://scenes/zombie/zombie.tscn").instantiate()
+	var radius: float = zombie.tune_search_radius
+	var first_dist: float = zombie.tune_search_extrapolate
+	var path_max: float = zombie.tune_search_path_max
+	var count: int = zombie.tune_search_points
+	var cone: float = zombie.tune_search_cone
+	var sight: float = Brain.sight_range(zombie.tune_sight_range, false, zombie.tune_sight_sneak_factor)
+	var hearing: float = zombie.tune_hearing_factor * zombie.tune_listen_hearing
+	var muffle: float = zombie.tune_wall_muffle
+	zombie.free()
+	var grid := _arena_grid()
+	var cases := [
+		# Za příčkou z = -4 západně od průchodu (cesta průchodem je delší než `path_max`).
+		[Vector3(-2.0, 0.0, 0.0), [Vector3(-10.0, 0.0, -8.0), Vector3(-6.0, 0.0, -12.0), Vector3(-13.0, 0.0, -6.0)]],
+		# Kout místnosti za východní stěnou, za autem (výška 2 m kryje zrak z 1 m) a za příčkou. Kout
+		# (-5,6; 8,4) z S3 dobrý úkryt není: z bodu těsně u vnější stěny (-4,3; 3,7) je vidět otvorem.
+		[Vector3(0.0, 0.0, 6.0), [Vector3(-6.0, 0.0, 3.0), Vector3(-0.5, 0.0, 12.3), Vector3(0.0, 0.0, -7.0)]],
+		# Za příčkou z = -4 východně od průchodu, zombie hledá na jihu.
+		[Vector3(10.0, 0.0, -8.0), [Vector3(12.0, 0.0, 0.0), Vector3(6.0, 0.0, 2.0), Vector3(14.0, 0.0, -2.0)]],
+	]
+	var checked := 0
+	for case: Array in cases:
+		var center: Vector3 = case[0]
+		for hide: Vector3 in case[1]:
+			var away := Vector3(hide.x - center.x, 0.0, hide.z - center.z).normalized()
+			for dir: Vector3 in [Vector3.ZERO, away, -away]:
+				for seed_value in range(1, 11):
+					var rng := RandomNumberGenerator.new()
+					rng.seed = seed_value
+					var candidates := Hunt.search_candidates(center, dir, radius, first_dist, rng)
+					var lengths: Array[float] = []
+					for c in candidates:
+						lengths.append(_grid_path_length(grid, center, c, radius))
+					var points: Array[Vector3] = [center]
+					for i in Hunt.pick_search_points(center, candidates, lengths, path_max, count, dir, cone):
+						points.append(candidates[i])
+					for p in points:
+						checked += 1
+						var seen := Hunt.flat_distance(p, hide) <= sight and _clear_line(p, hide)
+						assert_true(not seen, "střed %s, úkryt %s, směr %s, semínko %d: vidí z %s" % [
+							center, hide, dir, seed_value, p])
+						assert_true(not Brain.can_hear(p, hide, 0.0, hearing, false, muffle),
+							"stojící hráč (hluk 0) není slyšet ani při naslouchání")
+	# Střed + v průměru aspoň 3 body hledání na pokus (ne jen středy).
+	assert_true(checked >= 9 * 3 * 10 * 4, "zkontrolováno bodů: %d" % checked)
+
+
+## Mřížka arény pro délky cest (vzor `test_zombie_wander._arena_path_lengths`).
+func _arena_grid() -> AStarGrid2D:
+	var arena := preload("res://scenes/level/zombie_arena.gd")
+	var half: float = arena.HALF
+	var cells := int(2.0 * half / GRID_CELL)
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(0, 0, cells + 1, cells + 1)
+	grid.cell_size = Vector2(GRID_CELL, GRID_CELL)
+	grid.offset = Vector2(-half, -half)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
+	for gx in cells + 1:
+		for gz in cells + 1:
+			var x := -half + gx * GRID_CELL
+			var z := -half + gz * GRID_CELL
+			for w: Array in arena.WALLS:
+				if absf(x - float(w[0])) < float(w[2]) * 0.5 + 0.5 and absf(z - float(w[1])) < float(w[3]) * 0.5 + 0.5:
+					grid.set_point_solid(Vector2i(gx, gz))
+					break
+	return grid
+
+
+## Délka cesty ze středu ke kandidátovi po mřížce; -1 = mimo arénu, ve zdi (navmesh by bod posunul
+## dál než o toleranci), dál než `radius` nebo bez cesty (stejná pravidla jako `_begin_search_points`).
+func _grid_path_length(grid: AStarGrid2D, from: Vector3, to: Vector3, radius: float) -> float:
+	var half := float(grid.region.size.x - 1) * GRID_CELL * 0.5
+	var a := Vector2i(roundi((from.x + half) / GRID_CELL), roundi((from.z + half) / GRID_CELL))
+	var b := Vector2i(roundi((to.x + half) / GRID_CELL), roundi((to.z + half) / GRID_CELL))
+	if not grid.is_in_boundsv(b) or grid.is_point_solid(b) or Hunt.flat_distance(from, to) > radius + 0.01:
+		return -1.0
+	var path := grid.get_point_path(a, b)
+	if path.is_empty():
+		return -1.0
+	var length := 0.0
+	for k in range(1, path.size()):
+		length += path[k - 1].distance_to(path[k])
+	return length
+
+
+## Přímá viditelnost ve 2D: úsečka neprotne žádnou zeď arény (auta jsou 2 m vysoká, zrak je v 1 m,
+## takže kryjí i ona).
+func _clear_line(a: Vector3, b: Vector3) -> bool:
+	var arena := preload("res://scenes/level/zombie_arena.gd")
+	var p := Vector2(a.x, a.z)
+	var q := Vector2(b.x, b.z)
+	for w: Array in arena.WALLS:
+		var hx := float(w[2]) * 0.5
+		var hz := float(w[3]) * 0.5
+		var c := Vector2(float(w[0]), float(w[1]))
+		var corners := [c + Vector2(-hx, -hz), c + Vector2(hx, -hz), c + Vector2(hx, hz), c + Vector2(-hx, hz)]
+		if Rect2(c - Vector2(hx, hz), Vector2(2.0 * hx, 2.0 * hz)).has_point(p):
+			return false
+		for i in 4:
+			if Geometry2D.segment_intersects_segment(p, q, corners[i], corners[(i + 1) % 4]) != null:
+				return false
+	return true
