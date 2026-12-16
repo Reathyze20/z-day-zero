@@ -50,6 +50,7 @@ Ostatní: „Co NEDĚLÁME“ v GDD se nedotýká, ADR 0002 ani pravidlo „nejd
 11. Úder má **čas do zásahu** (nápřah + švih) a **cyklus** (do dalšího úderu). Během cyklu se hráč pohybuje rychlostí × `tune_swing_move_slow`.
 12. V okamžiku zásahu se vyhodnotí cíl: nejbližší aktivní zombie v kuželu ±`tune_hit_arc`/2 od natočení, do dosahu předmětu, bez zdi mezi (paprsek ve vrstvě zdí). Zasáhne nejvýš jednu zombii. Bez cíle je to máchnutí naprázdno: stojí staminu, nevydá hluk, neopotřebí předmět.
 13. Když zásah a chycení nastanou ve stejném snímku, vyhodnotí se nejdřív zásah (zapotácená zombie nechytá).
+13a. *(Kolo oprav po QA, BUG-17.)* Zombie v dosahu chycení nechytí hned: `tune_grab_windup` s se napřahuje (výpad, předklon v greyboxu, F3 „VÝPAD“ s odpočtem) a dál běží za hráčem. Chytí na konci výpadu, jen když je hráč pořád do `tune_attack_distance` + `tune_grab_lunge_reach`. Zásah, který ji během výpadu zapotácí, výpad zruší.
 14. Každý úder stojí staminu podle vzorce a nastaví prodlevu obnovy jako sprint. Když stamina nestačí, úder proběhne jako **unavený**: poškození × `tune_tired_damage`, cyklus × `tune_tired_slowdown`, stamina klesne na 0 a zamkne se jako po sprintu.
 15. Hráč s prázdnýma rukama místo úderu **odstrčí**: pevné hodnoty `tune_shove_*`, žádné poškození, jen zapotácení a odhození.
 16. Chycený hráč nemůže útočit ani sbírat (chycení z 0.0.3 beze změny).
@@ -57,7 +58,7 @@ Ostatní: „Co NEDĚLÁME“ v GDD se nedotýká, ADR 0002 ani pravidlo „nejd
 ### Zombie po zásahu
 
 17. Zombie má `tune_health` (výchozí 100). Zásah ubere poškození předmětu. Zdraví se neobnovuje, F4 a aktivace ho vrátí na plné.
-18. Zásah zombie, která o hráči neví (stav `WANDER`, `INVESTIGATE` nebo `SEARCH`), má poškození × `tune_unaware_damage`. Zombie, která vstává po proměně, omámená po chycení nebo zapotácená, se počítá jako **vědomá** (bez bonusu).
+18. *(Kolo oprav po QA, BUG-16: plížícího se hráče cítí blízký smysl jen do `tune_close_sense_sneak`; zombie je nic netušící až do konce reakční doby.)* Zásah zombie, která o hráči neví (stav `WANDER`, `INVESTIGATE` nebo `SEARCH`), má poškození × `tune_unaware_damage`. Zombie, která vstává po proměně, omámená po chycení nebo zapotácená, se počítá jako **vědomá** (bez bonusu).
 19. Zásah zombii **zapotácí** na dobu podle vzorce: stojí, nehýbe se, nechytá a neotáčí se, ale dál vidí a slyší. Zároveň ji **odhodí** od hráče o vzdálenost podle vzorce (plynule za 0,15 s, zastaví se o zeď).
 20. Zásah během zapotácení ubírá zdraví, ale zapotácení neprodlouží. Po konci zapotácení je zombie `tune_stagger_immunity` s odolná proti dalšímu zapotácení (zásah ubírá zdraví, ale nezastaví ji). Nejde ji tak „zamknout“ rychlými ranami.
 21. Zasažená zombie po zapotácení přejde do `CHASE` za hráčem bez reakční doby (`tune_notice_time`); sprint `burst` podle pravidla 8 z 0.0.3 (jen když je připravený).
@@ -129,6 +130,9 @@ Všechny `@export var tune_*`. Konstanty vzorců jsou na novém uzlu `Melee` pod
 | `tune_pickup_time` | 0,4 | s | 0–1,5 | Sebrání v nouzi trvá déle (riskantnější). |
 | `tune_health` (Zombie) | 100 | HP | 40–250 | Zombie snese víc ran. |
 | `tune_stagger_immunity` (Zombie) | 0,8 | s | 0–2 | Po zapotácení je zombie déle „neudržitelná“, boj je těžší. |
+| `tune_grab_windup` (Zombie, BUG-17) | 0,4 | s | 0–1 | Delší okno na úder proti běžící zombii, chycení je snazší přežít. 0 = chycení hned jako v 0.0.3. |
+| `tune_grab_lunge_reach` (Zombie, BUG-17) | 0,3 | m | 0–1 | Výpad chytí i hráče, který na jeho konci kousek ucukl. |
+| `tune_close_sense_sneak` (Zombie, BUG-16) | 0,8 | m | 0–2 | Plížícího se hráče zombie zblízka ucítí dřív, útok zezadu je těžší. |
 
 Čas do zásahu u odstrčení = `tune_windup` + 0,05 s, hluk odstrčení = `tune_hit_noise_base`.
 
@@ -180,16 +184,16 @@ Rozmístění drží „nejlepší věci daleko“: u startu hráče [8, 12] je 
 | Předmět | Poškoz. | Zásahů k zabití | Dosah (m) | Do zásahu (s) | Cyklus (s) | Stamina | Zapotácení (s) | Odhození (m) | Hluk zásahu (m) | Výdrž (zásahů) |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Židle | 8,8 | 12 (rozbije se po 3) | 1,60 | 0,45 | **1,80** | **38** | 1,7 | **1,0** | 6,8 | **3** |
-| Kýbl | **1,3** | 77 | 1,05 | 0,28 | 0,43 | 6,9 | 0,4 | 0,2 | 3,2 | 9 |
+| Kýbl | **1,3** | 78 | 1,05 | 0,28 | 0,43 | 6,9 | 0,4 | 0,2 | 3,2 | 9 |
 | Láhev | 8,0 | 13 (rozbije se po 1) | 0,95 | 0,28 | 0,40 | 6,4 | 0,3 | 0,2 | 5,7 | **1** |
 | Lať | 12,2 | 9 (rozbije se po 7) | **1,90** | 0,35 | 0,84 | 15,5 | 0,7 | 0,4 | 6,2 | 7 |
 | Pánev | 10,1 | 10 | 1,15 | 0,33 | 0,70 | 12,5 | **2,2** | 0,6 | **15,6** | 34 |
-| Nůž | 18,9 | 6 | 1,00 | 0,28 | **0,38** | 5,8 | 0,1 | 0,0 | **3,2** | 64 |
+| Nůž | 18,9 | 6 | 1,00 | 0,28 | **0,38** | 5,8 | 0,1 | 0,0 | **3,2** | 63 |
 | Páčidlo | **47,2** | **3** | 1,45 | 0,37 | 1,02 | 19,4 | 0,9 | 0,5 | 10,7 | 38 |
 | Kladivo | 20,6 | 5 | 1,03 | 0,29 | 0,44 | 7,2 | 0,5 | 0,2 | 8,4 | 53 |
 | Holé ruce (odstrčení) | 0 | – | 1,10 | 0,25 | 0,80 | 10 | 0,6 | 1,2 | 3,0 | – |
 
-Čtení: zabít jdou prakticky jen páčidlo (3 rány), kladivo (5) a nůž (6). Ostatní věci zombii **zdrží**: židle a pánev ji zastaví na ~2 s (židle odhodí, pánev slyší půl arény), lať drží zombii nejdál od těla. Nůž má dosah 1,0 m = dosah chycení (`tune_attack_distance`), takže proti běžící zombii skoro nefunguje; je to zbraň na plížení. Poškození za sekundu je u nože, kladiva a páčidla podobné (~46–50), liší se dosahem, hlukem a zapotácením. Páčidlo zezadu: 94 HP, tedy ani zezadu ne jednou ranou (pravidlo 31).
+Čtení: zabít jdou prakticky jen páčidlo (3 rány), kladivo (5) a nůž (6). Ostatní věci zombii **zdrží**: židle a pánev ji zastaví na ~2 s (židle odhodí, pánev slyší půl arény), lať drží zombii nejdál od těla. Nůž má dosah 1,0 m = dosah chycení (`tune_attack_distance`); bez výpadu by proti běžící zombii skoro nefungoval (okno 1 snímek). S výpadem 0,4 s (pravidlo 13a, BUG-17) má každý předmět i odstrčení okno na kliknutí asi 0,3–0,45 s, s burstem i bez něj (měřeno: odstrčení 450 ms, nůž, kladivo a kýbl 433, láhev a pánev 417, lať 400, páčidlo 367, židle 283). Nůž zůstává hlavně zbraň na plížení: plížícího se hráče cítí zombie zblízka jen do 0,8 m (BUG-16), takže nůž (1,0 m, 0,28 s do zásahu) zezadu dá × 2 = 37,8. Poškození za sekundu je u nože, kladiva a páčidla podobné (~46–50), liší se dosahem, hlukem a zapotácením. Páčidlo zezadu: 94 HP, tedy ani zezadu ne jednou ranou (pravidlo 31).
 
 **Očekávaná pořadí (testy):**
 - Židle: nejpomalejší cyklus a nejdražší stamina ze všech, poškození < 10, největší odhození, rozbije se do 4 zásahů.

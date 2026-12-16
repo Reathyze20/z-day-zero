@@ -87,37 +87,42 @@
 
 <!-- Čísla BUG-13 až BUG-15 jsou už použitá ve větvi exp/promena-a-utek (0.0.3c), proto 0.0.3d pokračuje od BUG-16. -->
 
-## BUG-16: Plížení zezadu: zombie si hráče všimne dřív, než nůž, kladivo nebo pánev zasáhne; bonus × 2 jde dostat jen latí a páčidlem  [otevřený]
+## BUG-16: Plížení zezadu: zombie si hráče všimne dřív, než nůž, kladivo nebo pánev zasáhne; bonus × 2 jde dostat jen latí a páčidlem  [upraveno, čeká na ověření: blízký smysl při plížení `tune_close_sense_sneak` 0,8 m (test); pozor na kroky, viz Oprava]
 - Verze / milník: 0.0.3d Obrana (VERSION 0.0.2, větev exp/obrana, 7f2de65)
 - Kroky: 1. Zombie stojí ve WANDER zády k hráči (headless, rychlost procházení 0). 2. Hráč se plíží (1,6 m/s) zezadu ze 4 m přímo k ní s předmětem v ruce. 3. Klikne útok ve vzdálenosti d = 0,9–2,6 m (krok 0,1 m). Jednou se při kliknutí zastaví, podruhé jde dál.
 - Očekávání: Pravidlo 18 a sekce 5: zásah nic netušící zombie má × 2 („odměna za plížení“), nůž je „zbraň na plížení“, páčidlo zezadu dá 94 HP.
 - Skutečnost: Blízký smysl z 0.0.3b (`tune_sense_radius` 1,5 m, `infikovany.md` pravidlo 20) hráče „vidí“ i za zády. Zombie si ho všimne po `tune_notice_time` 0,35 s od vstupu do 1,5 m a na ≤ 1,0 m ho hned chytí. Nůž (dosah 1,0 m), kladivo (1,03) a pánev (1,15): ve 108 bězích (3 předměty × 18 vzdáleností × 2 způsoby) ani jeden zásah × 2. Výsledek byl vždy máchnutí vedle, chycení před úderem, nebo zásah bez bonusu (nůž 18,9, pánev 10,1) a hned potom chycení. Když hráč dojde na dosah nože a zastaví se, je chycen dřív, než úder dopadne: cesta z 1,5 na 1,0 m trvá 0,31 s, k tomu 0,28 s do zásahu, to je víc než 0,35 s. Páčidlo se zastavením nedá × 2 nikdy (dosah 1,45 < 1,5 m a čas do zásahu 0,37 > 0,35 s, při d 1,5 jen 47,2). Bonus (94,4) dá jen při kliknutí za chůze na 1,6–1,9 m, tedy v okně asi 0,2 s. Lať dá × 2 (24,3) při kliknutí na 1,6–2,2 m. Rozhodne designér: blízký smysl při plížení, reakční doba, nebo text o noži.
 - Závažnost: vadí
+- Oprava (kolo 1): plížícího se hráče (`current_mode` SNEAK) cítí blízký smysl jen do `tune_close_sense_sneak` 0,8 m (`Brain.close_sense_radius`, test), chůze a sprint dál 1,5 m. Nic netušící do konce reakční doby už platilo (zombie během `notice_progress` zůstává ve WANDER), nově to hlídá test. Měření (headless, zombie natočená zády po celou dobu, kroky plížení zapnuté, scénář výše d 0,5–1,6 m, × 2 / zásahů): nůž 12/14 (zastavení × 2 na 0,8–1,0 m, dál 0,8–1,6), kladivo 12/14, pánev 13/15, láhev 13/13, odstrčení 15/15, lať 9/20, páčidlo 7/19 (jen za chůze, viz níže); dřív s 1,5 m nůž 0/15, kladivo 1/16, pánev 1/18. Zbývá k rozhodnutí (producent/designér): a) hráč, který se zastaví, je IDLE, ne SNEAK, takže na něj platí zase 1,5 m; páčidlo (0,37 s do zásahu > 0,35 s reakce) při zastavení × 2 nedá. b) Ve skutečné hře zombie ve WANDER slyší krok plížení (2 m, každých 0,8 s) a v pásmu vyrušení do 3,2 m (`tune_distant_noise_factor` 1,6) se ke kroku otočí, uvidí hráče (zrak při plížení 7 m) a za 0,35 s honí: s rozhlížením a vyrušením zapnutým je × 2 při plížení zezadu 0 u všech předmětů. Bez kroků to platí jako výše.
 
-## BUG-17: Proti běžící zombii zasáhne odstrčení, nůž, láhev, kladivo nebo kýbl jen při kliknutí v okně 1–2 snímků  [otevřený]
+## BUG-17: Proti běžící zombii zasáhne odstrčení, nůž, láhev, kladivo nebo kýbl jen při kliknutí v okně 1–2 snímků  [upraveno, čeká na ověření: výpad `tune_grab_windup` 0,4 s před chycením (test), okno 0,28–0,45 s]
 - Verze / milník: 0.0.3d Obrana (VERSION 0.0.2, větev exp/obrana, 7f2de65)
 - Kroky: 1. Hráč stojí natočený k zombii, předmět v ruce nebo prázdné ruce. 2. Zombie v CHASE vyběhne z 6 m, jednou s burstem (6 m/s), jednou bez něj (4,5 m/s). 3. Hráč klikne jednou, když je zombie ve vzdálenosti d (0,8–4,0 m po 0,1 m; při 6 m/s je to krok 1 snímek).
 - Očekávání: Sekce 2: „Bránit se jde vždycky“, „hráč v nouzi sáhne po tom, co leží nejblíž“. Tabulka: `tune_shove_reach` = „odstrčení dosáhne dřív, než zombie chytí“.
 - Skutečnost: Zombie chytí okamžitě na 1,0 m, bez nápřahu. Okno je proto jen (dosah − 1,0) / rychlost zombie a hráč musí kliknout s předstihem celého času do zásahu (při d asi 2,3–3,8 m). Počet hodnot d, při kterých zásah přijde dřív než chycení (burst / bez burstu): nůž 1 / 1 (asi 17 / 22 ms), láhev 1 / 0, kladivo 2 / 1, kýbl 2 / 1, odstrčení 2 / 2 (33 / 44 ms), pánev 3 / 3 (50 / 67 ms), páčidlo 6 / 5 (100 / 111 ms), židle ≥ 3 / 7 (≥ 50 / 156 ms, měřeno jen do 4 m), lať ≥ 10 / 10 (≥ 167 / 222 ms). Po zásahu nožem zombie chytí za 0,08 s (zapotácení 0,09 s), po kladivu za 0,52 s. Opakované klikání od 4 m: pánev, kladivo, nůž, páčidlo, lať i odstrčení skončí prvním chycením po 0,53 s bez jediného zásahu, protože máchnutí naprázdno spotřebuje cyklus. Před chycením trefila jen židle. Pravidlo 13 platí: láhev trefila na 0,95 m ve snímku, kdy by zombie chytila. Jestli je to záměr („riskantní tanec“), potvrdí hraní.
 - Závažnost: vadí
+- Oprava (kolo 1): zombie v dosahu chycení nejdřív 0,4 s dělá výpad (`tune_grab_windup`; dál běží za hráčem, `Visual` se předklání a natahuje dopředu, F3 „VÝPAD x.xx s“), chytí na konci jen hráče do `tune_attack_distance` + `tune_grab_lunge_reach` (1,0 + 0,3 m), zapotácení výpad zruší (`Brain.lunge_step`, test). Okno kliknutí jedním úderem, hráč stojí, zombie z 6 m (burst / bez burstu, ms): odstrčení 450 / 450, nůž 433 / 433, kladivo 433 / 433, kýbl 433 / 433, láhev 417 / 417, pánev 417 / 417, lať 400 / 400, páčidlo 367 / 367, židle 283 / 283. Stejný postroj s `tune_grab_windup` 0 (staré chování): 33 / 33, 17 / 17, 17 / 17, 17 / 17, 0 / 0, 33 / 50, 150 / 217, 83 / 117, 117 / 150. Chycení dál funguje: stojící hráč za 1,25 s (bez burstu 1,53), couvání plížením 1,57 (2,15), chůzí 2,42 (5,43); sprint (6,5 m/s) zombie nedožene.
 
-## BUG-18: Upuštěný předmět u zdi skončí ve zdi a jde sebrat i z druhé strany příčky  [otevřený]
+## BUG-18: Upuštěný předmět u zdi skončí ve zdi a jde sebrat i z druhé strany příčky  [upraveno, čeká na ověření: místo upuštění a sebrání kontroluje zdi (testy)]
 - Verze / milník: 0.0.3d Obrana (VERSION 0.0.2, větev exp/obrana, 7f2de65)
 - Kroky: 1. Hráč s latí stojí čelem k obvodové zdi (x 14,65) a stiskne G. 2. Totéž u příčky z = −4, z jižní strany (hráč z −3,45). 3. Hráč přejde na sever od příčky (z −4,6) a stiskne E.
 - Očekávání: Pravidlo 7: předmět leží „k nohám“ na zemi v aréně. Sebrat ho jde jen ze strany, kde leží (stejně jako úder nejde přes zeď, pravidlo 12).
 - Skutečnost: Předmět se položí 0,5 m před hráče bez kontroly zdi. Lať skončí na x 15,15 (líc zdi je na 15,0), u příčky na z −3,95 (uvnitř příčky −4,2 až −3,8). Ze severní strany příčky se ukáže popisek „E: vzít“ a sebrání proběhne (`held` = lať), takže předmět jde protáhnout zdí. Výměna přes E pokládá stejně. `_find_candidate` paprsek na zeď nemá.
 - Závažnost: vadí
+- Oprava (kolo 1): upuštění zkusí bod 0,5 m před hráčem, pak nohy, pak 0,25 / 0,5 / 0,75 m za zády a vezme první, kam nevede zeď a kde kvádr předmětu neprotíná zeď (`MeleeLogic.drop_candidates` + `pick_drop_point`, test); jinak nohy. Výměna přes E používá totéž. Sebrat jde jen předmět s volným paprskem od hráče (`choose_pickup` s `blocked`, test), takže přes příčku se popisek neukáže.
 
-## BUG-19: F3 kužel úderu se u opakovaného stejného úderu nezobrazí  [otevřený]
+## BUG-19: F3 kužel úderu se u opakovaného stejného úderu nezobrazí  [upraveno, čeká na ověření: porovnání podle pořadového čísla úderu]
 - Verze / milník: 0.0.3d Obrana (VERSION 0.0.2, větev exp/obrana, 7f2de65)
 - Kroky: 1. Zapnout F3. 2. Hráč stojí s nožem a třikrát máchne naprázdno stejným směrem, mezi údery počká na konec cyklu.
 - Očekávání: Pravidlo 33: kužel a dosah se ukážou při každém úderu.
 - Skutečnost: Kužel 0,33 s po kliknutí: u 1. úderu viditelný, u 2. a 3. ne. `melee_debug.gd` porovnává `last_swing != _shown` podle hodnoty a slovník je při stejném místě, natočení a výsledku pokaždé stejný (`age` je vždy 0,0).
 - Závažnost: kosmetika
+- Oprava (kolo 1): `Melee.last_swing` nese pořadové číslo úderu `id`, `melee_debug.gd` ukáže kužel, když se číslo změní.
 
-## BUG-20: Tabulka v sekci 5 nesedí s výpočtem u kýblu a nože  [otevřený]
+## BUG-20: Tabulka v sekci 5 nesedí s výpočtem u kýblu a nože  [upraveno, čeká na ověření: tabulka opravena]
 - Verze / milník: 0.0.3d Obrana (VERSION 0.0.2, větev exp/obrana, 7f2de65)
 - Kroky: 1. `WeaponStats.compute` pro `data/items/bucket.tres` a `data/items/knife.tres` s výchozími `tune_*`.
 - Očekávání: Tabulka v sekci 5: kýbl 77 zásahů k zabití, nůž výdrž 64.
 - Skutečnost: Kýbl má poškození 1,2967, tedy 78 zásahů (tabulka počítala se zaokrouhleným 1,3). Nůž má výdrž 63, F3 ukáže 63/63. Ostatní hodnoty všech 8 předmětů i odstrčení sedí. Opravit tabulku, nebo vzorec, podle záměru.
 - Závažnost: kosmetika
+- Oprava (kolo 1): tabulka v sekci 5 opravena (kýbl 78 zásahů, nůž výdrž 63), vzorec beze změny. Sekce 3 a 4 doplněny o výpad (pravidlo 13a) a blízký smysl při plížení, odstavec „Čtení“ o změřená okna.
