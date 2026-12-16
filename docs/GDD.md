@@ -4,8 +4,9 @@
 
 ## Vize (jedna věta)
 
-Zažij první dny zombie apokalypsy v malém českém městě a přežij, zatímco
-se nákaza šíří ulici po ulici kolem tebe.
+Zažij první dny zombie apokalypsy v Československu, které nikdy nepadlo, v malém
+městě a přežij, zatímco se nákaza šíří ulici po ulici kolem tebe a rozhlas hlásí,
+že je všechno v pořádku.
 
 ### Tón: survival, zábavný, ale uvěřitelný
 
@@ -21,6 +22,22 @@ realistickou grafiku (ta zůstává low-poly podle `art-style.md`) ani simulaci 
   léčení. Hráč ví jen to, co vidí a slyší. (F1–F4 jsou ladicí nástroje, ne hra.)
 - **Když se realismus bije se zábavou, vyhrává zábava.** Zábava ale vzniká z napětí
   a rozhodování, ne z odpouštění chyb.
+
+### Svět: Československo, které nepadlo (rozhodnuto 2026-12-16)
+
+- **Alternativní současnost:** socialismus v roce 1989 nepadl. Domy, ulice a tvoje adresa
+  jsou dnešní (OSM, RÚIAN), ale obchody, nápisy, úřady, rozhlas a ekonomika jsou
+  socialistické. Dnešní stavby se „převlékají“ (supermarket → samoobsluha Jednota).
+- **Satira z kontrastu:** režim tvrdí, že je vše v pořádku, hráč vidí opak. Vtip je
+  ve slovech světa (rozhlas, plakáty, nápisy), herní situace zůstávají vážné (pilíř 2).
+- **Příběh vypráví svět, ne kampaň:** hlášení obecního rozhlasu se mění se stavem zóny
+  („cvičení Civilní obrany“ → „poplašné zprávy nepřátelských vysílačů“ → ticho → dech
+  v mikrofonu), k tomu plakáty, nápisy, tranzistorák. Šablony s dosazeným jménem města,
+  takže fungují v každém městě.
+- **Nedostatek je normál, ne apokalypsa:** samozřejmé místo je prázdné, chytré místo je
+  plné. Obchody jsou vybrakované už před nákazou; zásoby jsou ve sklepech (zavařeniny),
+  garážích kutilů, skladech za obchodem, na chatách a v krytech Civilní obrany.
+  Kdo přemýšlí jako člověk té doby, najde víc.
 
 ### Tvoje město, tvůj dům
 
@@ -282,6 +299,8 @@ Rozhodnuto v diskuzi `/vize` (2026-12-16). Hra jde hrát sólo i v co-opu.
 - Žádné volné stavění od základů – jen barikády a úpravy existujících budov.
 - Žádný multiplayer v pilotu. Co-op je cíl verze 0.2.0, ne až 1.0.
 - Žádné vozidla v pilotu.
+- Žádná lineární příběhová kampaň s dialogy a scénami: příběh vypráví svět a rozhlas
+  (rozhodnuto 2026-12-16).
 - Žádný hlad, výroba ani léčení v pilotu (rozhodnuto 2026-12-16): věci se nacházejí hotové,
   zranění se nedá vyléčit.
 

@@ -22,3 +22,7 @@ nápad, proč odložený / co je otevřené. Rozhodnuté věci patří do `GDD.m
 - 2026-12-16 Co-op jako cesta ke kosení: 4 hráči spolu zvládnou víc. Patří k 0.2.0 (ADR 0006).
 - 2026-12-16 Rána, která smete víc zombií najednou (dlouhé předměty). Zamítnuto pro pilot, oslabuje pilíř 2 (log 2026-12-16).
 - 2026-12-16 Házení věcí pro odlákání zombie. Samostatná specifikace po 0.0.3d, pokud playtest řekne, že obrana je zábavná (log 2026-12-16, schválení `design/obrana.md`).
+- 2026-12-16 **Technika v alternativní ČSSR.** Otevřené; návrh producenta: zhruba přelom 80. a 90. let (pevné linky, tranzistoráky, Škodovky), mobily a internet běžní lidé nemají, ať platí „hráč ví jen, co vidí a slyší“.
+- 2026-12-16 **Skuteční politici ve hře.** Otevřené; návrh producenta: ne, jen vymyšlení soudruzi a funkcionáři.
+- 2026-12-16 **Satira v angličtině.** Otevřené: obstojí kontrast i v překladu, nebo potřebuje vlastní lokalizaci vtipu?
+- 2026-12-16 **Proč režim nepadl.** Otevřené; návrh producenta: nevysvětlovat, je to fakt světa.
