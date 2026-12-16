@@ -53,6 +53,19 @@ var last_noise_pos: Vector3 = Vector3.ZERO
 var last_noise_radius: float = 0.0
 var last_noise_age: float = INF
 
+## Proměna souseda (0.0.3c): zombie dovstávala po `activate()`. Soused podle toho rozhodne,
+## jestli rovnou honí (`start_chase`). Lokální signál, posluchač je jen ten, kdo aktivoval.
+signal risen(zombie: Node3D)
+## Je zombie ve hře hned od startu scény? Aréna 0.0.3c ji nechává spát až do proměny souseda.
+@export var start_active: bool = true
+## Aktivní zombie je vidět, má kolizi, vnímá a hýbe se. Neaktivní je skrytá a mimo skupinu `zombie`.
+var active: bool = true
+var _rise_left: float = 0.0
+var _rise_total: float = 0.0
+var _collision_layer_on: int = 0
+var _collision_mask_on: int = 0
+@onready var _visual: Node3D = $Visual
+
 var _home: Vector3
 var _rng := RandomNumberGenerator.new()
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -90,9 +103,16 @@ func _ready() -> void:
 	_apply_color()
 	_start_wander_pause()
 	Events.noise_emitted.connect(_on_noise)
+	_collision_layer_on = collision_layer
+	_collision_mask_on = collision_mask
+	if not start_active:
+		deactivate()
 
 
 func _physics_process(delta: float) -> void:
+	if _rise_left > 0.0:
+		_tick_rise(delta)
+		return
 	last_noise_age += delta
 	_burst_elapsed += delta
 	_since_last_burst += delta
@@ -443,3 +463,112 @@ func debug_timer() -> float:
 
 static func _flat_distance(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+# --- Aktivace (0.0.3c Proměna a útěk) -------------------------------------
+# Uzel se nikdy nevytváří znovu (zůstanou hodnoty z F1), jen se vypíná a zapíná.
+
+## Uspí zombii: skrytá, bez kolize, smyslů a pohybu, mimo skupinu `zombie` (zůstává `tunable`).
+func deactivate() -> void:
+	active = false
+	_rise_left = 0.0
+	visible = false
+	velocity = Vector3.ZERO
+	collision_layer = 0
+	collision_mask = 0
+	remove_from_group("zombie")
+	set_physics_process(false)
+	if Events.noise_emitted.is_connected(_on_noise):
+		Events.noise_emitted.disconnect(_on_noise)
+	_visual.rotation = Vector3.ZERO
+	_visual.position = Vector3.ZERO
+
+
+## Probudí zombii na `at` natočenou na `yaw`. Nejdřív `rise_time` s vstává (nehýbe se,
+## nevidí, neslyší), pak je ve WANDER v plné síle a vyšle `risen`.
+func activate(at: Vector3, yaw: float, rise_time: float) -> void:
+	global_position = at
+	facing_yaw = yaw
+	rotation.y = yaw
+	_home = at
+	_reset_brain()
+	active = true
+	visible = true
+	collision_layer = _collision_layer_on
+	collision_mask = _collision_mask_on
+	add_to_group("zombie")
+	set_physics_process(true)
+	_rise_total = maxf(rise_time, 0.0)
+	_rise_left = _rise_total
+	if _rise_left > 0.0:
+		_apply_rise_pose()
+	else:
+		_finish_rise()
+
+
+## Okamžitá honička bez reakční doby, s úvodním sprintem (proměněný soused vidí hráče blízko).
+func start_chase(target: Node3D) -> void:
+	if not active or target == null:
+		return
+	_daze_left = 0.0
+	_since_last_burst = INF
+	_notice_progress = tune_notice_time
+	_enter_state(Brain.State.CHASE, state, target)
+
+
+## Vstává? (F3 souseda ukazuje zbývající čas.)
+func rise_time_left() -> float:
+	return _rise_left
+
+
+func _tick_rise(delta: float) -> void:
+	_rise_left = maxf(_rise_left - delta, 0.0)
+	velocity.x = 0.0
+	velocity.z = 0.0
+	_apply_gravity_and_slide(delta)
+	if _rise_left > 0.0:
+		_apply_rise_pose()
+	else:
+		_finish_rise()
+
+
+## Greybox vstání: tělo se zvedá z polohy na zemi (překlopené dopředu) do stoje.
+func _apply_rise_pose() -> void:
+	var lying := _rise_left / _rise_total if _rise_total > 0.0 else 0.0
+	lying = lying * lying  # nejdřív se prudce zvedne, pak se dorovná
+	_visual.rotation.x = -PI * 0.5 * lying
+	_visual.position.y = 0.35 * lying
+
+
+func _finish_rise() -> void:
+	_rise_left = 0.0
+	_visual.rotation = Vector3.ZERO
+	_visual.position = Vector3.ZERO
+	if not Events.noise_emitted.is_connected(_on_noise):
+		Events.noise_emitted.connect(_on_noise)
+	risen.emit(self)
+
+
+## Čistý start mozku po probuzení: WANDER kolem `_home`, žádné staré stopy, hluky ani časovače.
+func _reset_brain() -> void:
+	state = Brain.State.WANDER
+	_apply_color()
+	last_known = Vector3.ZERO
+	has_last_known = false
+	last_dir = Vector3.ZERO
+	last_noise_radius = 0.0
+	last_noise_age = INF
+	velocity = Vector3.ZERO
+	_has_target = false
+	_path_ready = false
+	_pending_noise_valid = false
+	_notice_progress = 0.0
+	_lost_time = 0.0
+	_search_time_left = 0.0
+	_search_looking = false
+	_search_look_elapsed = 0.0
+	_attack_time_left = 0.0
+	_burst_elapsed = INF
+	_since_last_burst = INF
+	_daze_left = 0.0
+	_start_wander_pause()

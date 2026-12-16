@@ -15,6 +15,8 @@ const ACTIONS: Dictionary = {
 	"debug_tuning": [KEY_F1],
 	"debug_notes": [KEY_F2],
 	"debug_overlay": [KEY_F3],
+	# Reset pokusu scénáře proměny (0.0.3c), funguje jen v debug buildu.
+	"scenario_restart": [KEY_F4],
 	"debug_capture": [KEY_F12],
 }
 
