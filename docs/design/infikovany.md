@@ -13,7 +13,7 @@ Milník 0.0.3 Infikovaný: jedna zombie na malé ručně postavené scéně, blo
 - Pronásledování je děsivé a spravedlivé. První sekundy zombie sprintuje, hráč ví, že neutíká zadarmo, a že úkryt za zdí + ticho stopu opravdu zlomí.
 - Po ztrátě stopy zombie hledá, nezmizí. Hráč cítí napětí „je ještě blízko?“.
 - Pocit: napětí, ne frustrace. Chycení je chyba hráče, ne náhoda.
-- **Realismus (zadání režiséra):** zombie reaguje na to, co by reálně vnímala. Když hráč zmizí z pohledu, ale dál dělá hluk, ví, kam za ním jít. Když se rychle schová za roh a je potichu, neví kam přesně běžet: dojde k místu, kde ho naposledy viděla, a hledá. Tohle je vyvážené agresivní zombií: kdo dělá hluk nebo zůstane na očích, nemá šanci utéct.
+- **Realismus (zadání režiséra):** zombie reaguje na to, co by reálně vnímala. Když hráč zmizí z pohledu, ale dál dělá hluk, ví, kam za ním jít. Když se rychle schová za roh a je potichu, neví kam přesně běžet: dojde k místu, kde ho naposledy viděla, a hledá. Tohle je vyvážené agresivní zombií: kdo dělá hluk nebo zůstane na očích, nemá šanci utéct. *(0.0.3d, `zombie_honicka.md`: zblízka, do `tune_track_radius` 5 m po navmesh, zná zombie skutečnou pozici ještě `tune_track_time` 1,5 s po ztrátě zraku, protože slyší kroky a dech. Ticho za rohem funguje dál, jen ne na dosah ruky.)*
 
 ## 3. Pravidla
 
@@ -27,11 +27,11 @@ Stavy: `WANDER`, `INVESTIGATE`, `CHASE`, `SEARCH`, `ATTACK`.
 4. `INVESTIGATE`: zombie jde na pozici hluku rychlostí `tune_investigate_speed`. Nový slyšený hluk cíl přepíše, pokud je blíž k zombii než dosavadní cíl nebo je dosavadní cíl dosažen.
 5. `INVESTIGATE`, dojde-li zombie na vzdálenost `tune_arrive_distance` od cíle a nic neviděla ani neslyšela, přejde do `SEARCH`.
 6. Libovolný stav kromě `ATTACK` → `CHASE`, když zombie vidí hráče nepřetržitě `tune_notice_time` (reakční doba, během ní zombie zastaví a otočí se ke zjištěnému hráči).
-7. `CHASE`: zombie jde za viditelným hráčem. Ukládá `last_known` (poslední viděná pozice). Když hráče nevidí, ale slyší (pravidla slyšení), `last_known` se aktualizuje na pozici hluku.
+7. `CHASE`: zombie jde za viditelným hráčem. Ukládá `last_known` (poslední viděná pozice). Když hráče nevidí, ale slyší (pravidla slyšení), `last_known` se aktualizuje na pozici hluku. *(0.0.3d, `zombie_honicka.md` pravidla 1–8: v CHASE se otáčí `tune_chase_turn_speed`, dívá se na hráče, míří na předpověď jeho pozice, krátce ho sleduje stopou, na dosaženém cíli nestojí, ale doběhne `tune_chase_overrun` m ve směru útěku, a stranu u překážky drží `tune_side_commit` s.)*
 8. `CHASE` při vstupu začne sprintem (`tune_burst_speed`) na `tune_burst_duration` s, pak pokračuje rychlostí `tune_chase_speed`. Sprint se znovu spustí jen když od jeho posledního startu uplynulo `tune_burst_cooldown` s.
 9. `CHASE` → `SEARCH`, když zombie hráče nevidí a zároveň neslyší hluk déle než `tune_lose_sight_time` s. Každý slyšený hluk časovač ztráty vynuluje (zombie „ví, kde je“). Cílem `SEARCH` je `last_known` a v pravidle 10a ještě kousek za něj.
-10. `SEARCH`: zombie dojde na `last_known` rychlostí `tune_investigate_speed`, tam se `tune_search_time` s rozhlíží (pomalu se otáčí na místě). Během toho znovu reaguje na zrak (→ `CHASE`) a sluch (→ `INVESTIGATE`).
-10a. `SEARCH` začíná u `last_known` a první třetinu času se zombie dívá a jde o `tune_search_extrapolate` m ve směru, kterým hráč naposledy utíkal (hráč zmizel za rohem, zombie ho hledá tam, kam utíkal, ne přesně na místě zmizení). Teprve potom se rozhlíží kolem.
+10. `SEARCH`: zombie dojde na `last_known` rychlostí `tune_investigate_speed`, tam se `tune_search_time` s rozhlíží (pomalu se otáčí na místě). Během toho znovu reaguje na zrak (→ `CHASE`) a sluch (→ `INVESTIGATE`). *(0.0.3d, `zombie_honicka.md` pravidla 13–20: místo otáčení na místě obchází `tune_search_points` bodů hledání kolem `last_known`, na každém naslouchá se zesíleným sluchem a rozhlíží se; čas běží od příchodu na `last_known`.)*
+10a. `SEARCH` začíná u `last_known` a první třetinu času se zombie dívá a jde o `tune_search_extrapolate` m ve směru, kterým hráč naposledy utíkal (hráč zmizel za rohem, zombie ho hledá tam, kam utíkal, ne přesně na místě zmizení). Teprve potom se rozhlíží kolem. *(0.0.3d, `zombie_honicka.md` pravidlo 15: nahrazeno, první bod hledání leží `tune_search_extrapolate` m ve směru útěku a aspoň polovina bodů do ±`tune_search_cone`.)*
 11. `SEARCH` → `WANDER`, když `tune_search_time` vyprší bez nového vjemu. Nové místo `home` se nastaví na aktuální pozici, aby se zombie nevracela přes celou scénu.
 12. `CHASE` → `ATTACK`, když je vzdálenost zombie a hráče ≤ `tune_attack_distance`.
 13. `ATTACK` = **zombie zaútočí na blízko a chytí hráče** (režisér: může nakazit a začne se rvačka). Zombie pošle `Events.player_grabbed(player, zombie)` (nový signál) a drží hráče `tune_grab_duration` s; hráč je během toho znehybněný. Je to **zástupný stav**: skutečná rvačka (odstrčení, nákaza, animace) přijde v budoucím milníku a napojí se na stejný signál. Po uvolnění přejde zombie do `SEARCH` s `last_known` na hráči a hráč se může hýbat; zombie je ještě `tune_post_grab_daze` s „omámená“ (nevidí), aby plížící se hráč stihl odejít a nebyl chycen dokola. Zdraví, nákaza a smrt v 0.0.3 nejsou (sekce 5).
@@ -49,7 +49,7 @@ Stavy: `WANDER`, `INVESTIGATE`, `CHASE`, `SEARCH`, `ATTACK`.
 18. Zombie vidí hráče, když platí všechno: vzdálenost ≤ dosah, úhel mezi směrem pohledu zombie a hráčem ≤ `tune_sight_half_angle` a mezi nimi není zeď (paprsek ve vrstvě zdí).
 19. Dosah vidění je `tune_sight_range`. Hráč v plížení má dosah násobený `tune_sight_sneak_factor`.
 20. Zombie má „blízký smysl“: hráč ve vzdálenosti ≤ `tune_sense_radius` je viděn bez ohledu na úhel (ne však přes zeď). Plížení za zády tak funguje, ale ne dotykem.
-21. Směr pohledu zombie je směr jejího pohybu. Při stání (`WANDER` pauza, `SEARCH`) se zombie pomalu otáčí (`tune_turn_speed`, v `SEARCH` rozhlížení).
+21. Směr pohledu zombie je směr jejího pohybu. Při stání (`WANDER` pauza, `SEARCH`) se zombie pomalu otáčí (`tune_turn_speed`, v `SEARCH` rozhlížení). *(0.0.3d, `zombie_honicka.md` pravidla 1, 2: v `CHASE` a `ATTACK` se otáčí `tune_chase_turn_speed` a v `CHASE` míří na hráče, kterého vidí nebo sleduje stopou.)*
 22. Zombie vybírá cíl ze všech hráčů ve skupině `player`: viditelné hráče bere podle nejmenší vzdálenosti; žádné předpoklady o jediném hráči.
 23. Dosah ve tmě (den/noc) do 0.0.3 nepatří. Dosah a úhel vstupují do funkce přes parametr, takže v 0.0.8 stačí předat jinou hodnotu.
 
@@ -84,7 +84,7 @@ Všechny jako `@export var tune_*` na zombie (skupina `tunable`, panel F1). Pres
 | `tune_burst_cooldown` | 6,0 | s | 2–15 | Další sprint přijde později, hráč má víc oddechu. |
 | `tune_notice_time` | 0,35 | s | 0–1 | Hráč má víc času na reakci po zpozorování. |
 | `tune_lose_sight_time` | 2,5 | s | 0,5–6 | Zombie drží stopu déle, těžší únik za roh. |
-| `tune_search_time` | 6,0 | s | 2–15 | Zombie hledá déle, déle se nelze hnout. |
+| `tune_search_time` | 6,0 *(0.0.3d: 18, rozmezí 6–30, `zombie_honicka.md`)* | s | 2–15 | Zombie hledá déle, déle se nelze hnout. |
 | `tune_arrive_distance` | 1,0 | m | 0,5–2 | Zombie se zastaví dál od cíle. |
 | `tune_sight_range` | 14 | m | 6–30 | Zombie vidí dál, schovávání je těžší. |
 | `tune_sight_half_angle` | 45 | stupně | 20–80 | Kužel je širší, víc nebezpečných úhlů. |
@@ -93,7 +93,7 @@ Všechny jako `@export var tune_*` na zombie (skupina `tunable`, panel F1). Pres
 | `tune_hearing_factor` | 1,0 | × | 0,5–2 | Zombie slyší všechno z větší vzdálenosti (noc později). |
 | `tune_wall_muffle` | 0,5 | × | 0–1 | Zdi tlumí hluk méně, za zdí je méně bezpečno. |
 | `tune_hearing_error` | 0,15 | m/m | 0–0,5 | Zombie míří na hluk nepřesněji, hráč má víc prostoru uniknout. |
-| `tune_search_extrapolate` | 3,0 | m | 0–8 | Zombie hledá dál ve směru útěku, dobrý úkryt za rohem musí být hlouběji. |
+| `tune_search_extrapolate` | 3,0 *(0.0.3d: 4, `zombie_honicka.md`)* | m | 0–8 | Zombie hledá dál ve směru útěku, dobrý úkryt za rohem musí být hlouběji. |
 | `tune_turn_speed` | 6,0 | rad/s | 2–15 | Zombie se rychleji otáčí za cílem, kužel se hůř obchází. |
 | `tune_attack_distance` | 1,0 | m | 0,5–2 | Zombie chytí z větší dálky. |
 | `tune_grab_duration` | 2,0 | s | 0,5–5 | Zombie drží hráče déle (zástupná rvačka). |

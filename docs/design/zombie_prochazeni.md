@@ -35,7 +35,7 @@ Priorita: **P1** = základ pro týden na aréně, **P2** = doplněk (jde odloži
 7. (P2) Návrat: s pravděpodobností `tune_backtrack_chance` je dalším cílem **předchozí POI** (odkud přišla), novost se u něj ignoruje. Dvakrát po sobě se nevrací.
 8. (P1) Trasa **nezávisí na poloze hráče**. Jediný vnější vliv je vyrušení hlukem (pravidlo 23).
 9. (P1) Když scéna nemá žádné POI (nebo žádný kandidát), použije se původní `pick_wander_target` v kruhu `tune_wander_radius` s minimální délkou úseku `tune_leg_min`. Hra se tak nikdy nezasekne bez bodů zájmu.
-10. (P1) Po návratu ze `SEARCH` do `WANDER` platí pravidlo 11 z 0.0.3 (`home` = aktuální pozice) a první úsek vede k nejbližšímu POI na navmesh, ne k náhodně vzdálenému.
+10. (P1) Po návratu ze `SEARCH` do `WANDER` platí pravidlo 11 z 0.0.3 (`home` = aktuální pozice) a první úsek vede k nejbližšímu POI na navmesh, ne k náhodně vzdálenému. *(0.0.3d, `zombie_honicka.md` pravidlo 21: `home` = střed hledání a prvních `tune_linger_time` s má domácí oblast poloměr `tune_linger_radius`.)*
 
 ### Tempo a pohyb
 
@@ -68,7 +68,7 @@ Priorita: **P1** = základ pro týden na aréně, **P2** = doplněk (jde odloži
 
 ### Zbytek automatu a ladění
 
-28. (P1) `INVESTIGATE`, `CHASE`, `SEARCH`, `ATTACK` a rychlosti mimo `WANDER` se nemění. Přerušený úsek se zahodí, paměť navštívených POI zůstává.
+28. (P1) `INVESTIGATE`, `CHASE`, `SEARCH`, `ATTACK` a rychlosti mimo `WANDER` se nemění. *(0.0.3d: `CHASE` a `SEARCH` mění `zombie_honicka.md`.)* Přerušený úsek se zahodí, paměť navštívených POI zůstává.
 29. (P1) F3 u zombie navíc ukáže: podstav (`WALK`, `PAUSE`, `LOOK`, `GLANCE`, `BACK`), čáru k cílovému POI, značky POI s věkem v paměti (čím čerstvější, tím tmavší), počet zaseknutí, počet pokrytých sektorů arény 3 × 3 a nejdelší souvislé stání (pro playtest).
 30. (P1) Funkce používá jen skupinu `player` (jen pro zrak jako dosud) a `Events.noise_emitted`. Žádné `get_node("../...")`.
 
