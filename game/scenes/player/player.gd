@@ -11,7 +11,8 @@ const Footsteps := preload("res://scripts/player/footsteps.gd")
 @export var tune_sprint_speed: float = 6.5
 @export var tune_sneak_speed: float = 1.6
 @export var tune_acceleration: float = 18.0
-@export var tune_turn_speed: float = 12.0
+## Rychlost natáčení ke kurzoru (kolo 2 obrany, pravidlo 39: 12 → 25).
+@export_range(10.0, 40.0, 0.5) var tune_turn_speed: float = 25.0
 ## Natočení kamery kolem osy Y (radiány). Nastavuje CameraRig.
 var camera_yaw: float = deg_to_rad(45.0)
 ## Stav staminy (viz Stamina). Čte ho debug overlay.
@@ -71,7 +72,9 @@ func _physics_process(delta: float) -> void:
 	if footstep["stepped"]:
 		Events.noise_emitted.emit(global_position, Footsteps.radius(current_mode))
 
-	var target_yaw: Variant = _target_yaw(direction)
+	# Od začátku úderu do zásahu je směr zamčený, tělo se za myší neotáčí (kolo 2, pravidlo 36).
+	var locked: bool = melee != null and melee.call("is_aim_locked")
+	var target_yaw: Variant = null if locked else _target_yaw(direction)
 	if target_yaw != null:
 		_visual.rotation.y = lerp_angle(_visual.rotation.y, target_yaw, tune_turn_speed * delta)
 		facing_yaw = _visual.rotation.y
@@ -80,15 +83,36 @@ func _physics_process(delta: float) -> void:
 ## Kam se má postava otočit: k myši (průsečík paprsku z kamery s rovinou země na výšce
 ## hráče). Bez kamery nebo myši (headless) se otáčí ve směru chůze, jinak zůstává.
 func _target_yaw(direction: Vector3) -> Variant:
-	var camera := get_viewport().get_camera_3d()
-	if camera != null and DisplayServer.get_name() != "headless":
-		var mouse := get_viewport().get_mouse_position()
-		var hit: Variant = ground_point(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse), global_position.y)
-		if hit != null:
-			return yaw_towards(global_position, hit)
+	var cursor: Variant = cursor_yaw()
+	if cursor != null:
+		return cursor
 	if direction.length_squared() > 0.001:
 		return atan2(-direction.x, -direction.z)
 	return null
+
+
+## Yaw od hráče k bodu kurzoru na zemi, nebo null (bez kamery, headless).
+func cursor_yaw() -> Variant:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or DisplayServer.get_name() == "headless":
+		return null
+	var mouse := get_viewport().get_mouse_position()
+	var hit: Variant = ground_point(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse), global_position.y)
+	if hit == null:
+		return null
+	return yaw_towards(global_position, hit)
+
+
+## Směr úderu (kolo 2 obrany, pravidlo 35): ke kurzoru, bez kurzoru směr natočení.
+func aim_yaw() -> float:
+	var cursor: Variant = cursor_yaw()
+	return float(cursor) if cursor != null else facing_yaw
+
+
+## Okamžitě otočí tělo do `yaw` bez plynulého natáčení (kolo 2 obrany, pravidlo 36).
+func face_now(yaw: float) -> void:
+	_visual.rotation.y = yaw
+	facing_yaw = yaw
 
 
 ## Zombie hráče chytila: znehybní ho na `duration` s a započítá chycení.

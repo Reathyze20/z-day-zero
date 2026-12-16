@@ -27,14 +27,15 @@ static func in_arc(origin: Vector3, facing_yaw: float, pos: Vector3, reach: floa
 	return absf(forward.angle_to(to)) <= deg_to_rad(arc_deg) * 0.5
 
 
-## Index cíle úderu (pravidlo 12): nejbližší v kuželu a dosahu, který nemá zeď mezi
-## (`blocked[i]`). -1 = máchnutí naprázdno.
+## Index cíle úderu (pravidlo 12, kolo 2 pravidlo 37): nejbližší v kuželu a do dosahu
+## + `tolerance`, který nemá zeď mezi (`blocked[i]`). -1 = máchnutí naprázdno.
 static func select_target(origin: Vector3, facing_yaw: float, positions: Array[Vector3], blocked: Array,
-		reach: float, arc_deg: float) -> int:
+		reach: float, arc_deg: float, tolerance: float = 0.0) -> int:
 	var best := -1
 	var best_d := INF
+	var limit := reach + maxf(tolerance, 0.0)
 	for i in positions.size():
-		if blocked[i] or not in_arc(origin, facing_yaw, positions[i], reach, arc_deg):
+		if blocked[i] or not in_arc(origin, facing_yaw, positions[i], limit, arc_deg):
 			continue
 		var d := _flat(origin, positions[i])
 		if d < best_d:

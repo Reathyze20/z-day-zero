@@ -34,8 +34,9 @@ const SHOVE_PUSH: float = 0.45
 @export_range(0.0, 4.0, 0.1) var tune_sharp_bonus: float = 2.0
 @export_range(0.0, 0.9, 0.05) var tune_face_spread: float = 0.6
 @export_range(0.5, 1.0, 0.01) var tune_reach_base: float = 0.7
-@export_range(45.0, 150.0, 1.0) var tune_hit_arc: float = 90.0
-@export_range(0.2, 1.0, 0.05) var tune_swing_move_slow: float = 0.5
+## Kolo 2 (pravidla 37 a 39): kužel 90 → 120°, zpomalení při švihu 0,5 → 0,7.
+@export_range(90.0, 150.0, 1.0) var tune_hit_arc: float = 120.0
+@export_range(0.4, 1.0, 0.05) var tune_swing_move_slow: float = 0.7
 @export_range(0.0, 10.0, 0.5) var tune_stamina_base: float = 3.0
 @export_range(2.0, 15.0, 0.5) var tune_stamina_per_inertia: float = 6.0
 @export_range(0.2, 1.0, 0.05) var tune_tired_damage: float = 0.5
@@ -57,6 +58,8 @@ const SHOVE_PUSH: float = 0.45
 @export_range(0.4, 1.5, 0.05) var tune_shove_cycle: float = 0.8
 @export_range(0.8, 3.0, 0.05) var tune_pickup_radius: float = 1.5
 @export_range(0.0, 1.5, 0.05) var tune_pickup_time: float = 0.4
+## Kolo 2 (pravidlo 37): rána zasáhne i kousek za dosahem předmětu, m.
+@export_range(0.0, 0.4, 0.01) var tune_reach_tolerance: float = 0.2
 
 
 ## Konstanty vzorců pro `WeaponStats` (klíče = jména `tune_*` bez prefixu).
@@ -85,6 +88,11 @@ var _t: float = 0.0
 var _profile: Dictionary = {}
 var _hit_done: bool = false
 var _buffered: bool = false
+## Směr úderu zamčený od začátku úderu do zásahu (kolo 2, pravidla 35–36).
+var _locked_yaw: float = 0.0
+## Směr ke kurzoru v okamžiku kliknutí (a zapamatovaného kliknutí).
+var _press_yaw: float = 0.0
+var _buffered_yaw: float = 0.0
 var _attack_pressed: bool = false
 var _interact_pressed: bool = false
 var _drop_pressed: bool = false
@@ -128,6 +136,8 @@ func _build_hand() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("attack"):
 		_attack_pressed = true
+		# Směr se bere v okamžiku kliknutí, ne až při zásahu (kolo 2, pravidlo 35).
+		_press_yaw = _player.aim_yaw()
 	elif event.is_action_pressed("interact"):
 		_interact_pressed = true
 	elif event.is_action_pressed("drop"):
@@ -150,17 +160,18 @@ func _physics_process(delta: float) -> void:
 			_update_swing_pose()
 			if _attack_pressed and Logic.accepts_buffered_click(float(_profile["cycle"]) - _t):
 				_buffered = true
+				_buffered_yaw = _press_yaw
 			if _t >= float(_profile["cycle"]):
 				_end_swing()
 				if _buffered:
-					_start_swing(p)
+					_start_swing(p, _buffered_yaw)
 		Action.PICKUP:
 			_t += delta
 			if _t >= tune_pickup_time:
 				_finish_pickup(p)
 	if _action == Action.NONE:
 		if _attack_pressed:
-			_start_swing(p)
+			_start_swing(p, _press_yaw)
 		elif _interact_pressed:
 			_start_pickup()
 		elif _drop_pressed:
@@ -175,6 +186,11 @@ func is_swinging() -> bool:
 
 func is_picking_up() -> bool:
 	return _action == Action.PICKUP
+
+
+## Je směr úderu zamčený (od začátku úderu do zásahu, kolo 2 pravidlo 36)? Hráč se pak neotáčí.
+func is_aim_locked() -> bool:
+	return _action == Action.SWING and not _hit_done
 
 
 ## Statistiky aktuálního úderu (předmět v ruce, nebo odstrčení).
@@ -199,7 +215,10 @@ func reset() -> void:
 
 # --- Úder --------------------------------------------------------------------
 
-func _start_swing(p: Dictionary) -> void:
+func _start_swing(p: Dictionary, yaw: float) -> void:
+	# Tělo se okamžitě otočí do směru kliknutí a do zásahu v něm zůstane (pravidla 35–36).
+	_locked_yaw = yaw
+	_player.face_now(yaw)
 	var stats := current_stats(p)
 	var cost := float(stats["stamina"])
 	var tired := not Stamina.can_afford(_player.stamina_state, cost)
@@ -220,12 +239,13 @@ func _end_swing() -> void:
 	_fist.visible = false
 
 
-## Zásah v okamžiku `hit_time` (pravidlo 12): nejbližší aktivní zombie v kuželu, bez zdi mezi.
+## Zásah v okamžiku `hit_time` (pravidlo 12, kolo 2 pravidlo 37): nejbližší aktivní zombie
+## v kuželu od zamčeného směru, do dosahu + `tune_reach_tolerance`, bez zdi mezi.
 func _resolve_hit(p: Dictionary) -> void:
 	_hit_done = true
 	var origin := _player.global_position
-	var yaw := _player.facing_yaw
-	var reach := float(_profile["reach"])
+	var yaw := _locked_yaw
+	var reach := float(_profile["reach"]) + tune_reach_tolerance
 	var zombies: Array[Node3D] = []
 	var positions: Array[Vector3] = []
 	var blocked: Array = []
@@ -238,6 +258,7 @@ func _resolve_hit(p: Dictionary) -> void:
 		# Paprsek jen pro zombie v kuželu (šetří fyziku).
 		var candidate := Logic.in_arc(origin, yaw, z.global_position, reach, tune_hit_arc)
 		blocked.append(candidate and _wall_between(origin, z.global_position))
+	# Tolerance je už v `reach` (kvůli kuželu i paprsku výše).
 	var idx := Logic.select_target(origin, yaw, positions, blocked, reach, tune_hit_arc)
 	_swing_serial += 1
 	last_swing = {"id": _swing_serial, "origin": origin, "yaw": yaw, "reach": reach, "arc": tune_hit_arc,

@@ -21,6 +21,20 @@ func test_select_target_picks_nearest_in_arc_and_reach() -> void:
 	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, behind, [false, false], 1.5, 150.0), 1, "širší kužel trefí")
 
 
+## Kolo 2, pravidlo 37: cíl do dosahu + tolerance (0,2 m) v kuželu 120°.
+func test_select_target_forgives_reach_with_tolerance() -> void:
+	# Nůž: dosah 1,0 m. Zombie 1,15 m před hráčem a 1,0 m 55° do strany.
+	var near_miss: Array[Vector3] = [Vector3(0, 0, -1.15)]
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, near_miss, [false], 1.0, 120.0), -1, "bez tolerance mine")
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, near_miss, [false], 1.0, 120.0, 0.2), 0, "s tolerancí trefí")
+	var too_far: Array[Vector3] = [Vector3(0, 0, -1.25)]
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, too_far, [false], 1.0, 120.0, 0.2), -1, "tolerance má mez")
+	var side := Vector3(-sin(deg_to_rad(55.0)), 0.0, -cos(deg_to_rad(55.0)))
+	var wide: Array[Vector3] = [side]
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, wide, [false], 1.0, 90.0, 0.2), -1, "90° nestačí")
+	assert_eq(Melee.select_target(Vector3.ZERO, 0.0, wide, [false], 1.0, 120.0, 0.2), 0, "120° stačí")
+
+
 ## Pravidlo 5: do poloměru má přednost nejbližší předmět ve směru natočení (±90°), jinak nejbližší.
 func test_choose_pickup_prefers_items_in_front() -> void:
 	# Hledí do -Z. Vzadu blíž (0,5 m), vpředu dál (1,2 m), mimo poloměr (2 m).
