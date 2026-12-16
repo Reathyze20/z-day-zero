@@ -50,3 +50,4 @@ Formát: `- YYYY-MM-DD [kdo] rozhodnutí – důvod`. Kdo = režisér | designé
 - 2026-12-16 [režisér] Zombie procházení: varianta B. Do roadmapy 0.0.3b (jen P1, 2–3 dny) po 0.0.3c, P2 se spojí s 0.0.4. Specifikace `zombie_prochazeni.md` čeká na schválení.
 - 2026-12-16 [režisér] Pluginy a addony jen se schválením režiséra (+ ADR a CHANGELOG). Změněno v `CLAUDE.md`. (Odpověď „Ano“ bez čísla čtena jako otázka 6.)
 - 2026-12-16 [režisér] Finální postavy a zombie, gamepad a přemapování kláves: NEROZHODNUTO – neimplementovat (roadmapa, sekce Odložená rozhodnutí).
+- 2026-12-16 [producent] Úrovně nejdřív ve 2D: plán je JSON v `docs/levels/`, `tools/level_plan.py` ho ověří a vyrobí samostatné HTML (SVG), příkaz `/level`. Důvod: připomínky režiséra levně před 3D. Podklad z OSM/RÚIAN přes volitelné `base_map` (výstup `prepare_city.py`, metry od středu); plánovaná OSM pipeline (0.0.4) se na stejné souřadnice napojí. Ukázkový plán: aréna 0.0.3.

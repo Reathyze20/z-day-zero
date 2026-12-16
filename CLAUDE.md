@@ -98,6 +98,14 @@ Navíc `/status` (stav na max 15 řádků), `/asset` (model), `/release` (vydán
    změna generátoru používaného víc assety, úprava pipeline, pokusy, které mohou
    rozbít hru. Hotové se mergne do `main`, nepovedené se zahodí.
 
+## Úrovně nejdřív ve 2D
+
+Úroveň se nestaví rovnou ve 3D. `/level <jméno a záměr>`: AI napíše `docs/levels/<jméno>.json`
+(zóny šíření, průchody, budovy otevřené / zamčené, loot, start hráče, místa první proměny),
+`python tools/level_plan.py <jméno>` z něj vyrobí `docs/levels/<jméno>.html`. Tomáš připomínkuje,
+až po schválení plánu vznikne 3D greybox v Godotu. Podklad z OSM/RÚIAN: `base_map` v plánu
+ukazuje na výstup `tools/prepare_city.py` (stejné souřadnice v metrech).
+
 ## Nejdřív zábava, grafika až potom
 
 Dokud milník **0.1.0** nepotvrdí, že je hra zábavná, **nevzniká žádná nová finální grafika

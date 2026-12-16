@@ -1,0 +1,181 @@
+"""2D plán úrovně: z `docs/levels/<jméno>.json` vyrobí `docs/levels/<jméno>.html` (samostatné SVG).
+
+Použití: python tools/level_plan.py <jméno | cesta k .json> [--no-base-map]
+Souřadnice jsou v metrech, střed úrovně je (0, 0), +x východ, +y jih (stejně jako
+`tools/prepare_city.py`, takže OSM/RÚIAN podklad sedí bez převodu). Plán je JSON, aby ho
+mohl upravovat tým i režisér; HTML je jen náhled k připomínkám, před 3D greyboxem v Godotu.
+
+Formát (všechny seznamy jsou volitelné, kromě `size`, `player_start`, `first_turn`):
+  size [š, v]; zones [{id, name, rect [x,y,š,v], spread_order}]; passages [{id, name, from, to, width}]
+  buildings [{id, name, rect, access: open|locked|barricaded|inaccessible, loot}]
+  loot [{id, at, kind}]; player_start {at}; first_turn [{id, at, note}];
+  base_map {file, offset [x,y]} – volitelný podklad z `prepare_city.py` (budovy z RÚIAN).
+"""
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import sys
+from pathlib import Path
+
+from zdz_paths import ROOT
+
+LEVELS = ROOT / "docs" / "levels"
+ACCESS = {"open": ("#7bc47f", "otevřená"), "locked": ("#e0a030", "zamčená"),
+          "barricaded": ("#d96a3a", "barikáda"), "inaccessible": ("#8a8a8a", "nepřístupná")}
+ZONE_COLORS = ["#cfe8ff", "#e1f5d0", "#fff1c2", "#f6d6ee", "#d6f0ef", "#ffe0cc"]
+
+
+def in_rect(p: list[float], r: list[float]) -> bool:
+    return r[0] <= p[0] <= r[0] + r[2] and r[1] <= p[1] <= r[1] + r[3]
+
+
+def validate(plan: dict) -> list[str]:
+    """Vrátí seznam chyb plánu (prázdný = v pořádku). Čistá funkce, testuje se."""
+    errors: list[str] = []
+    size = plan.get("size")
+    if not (isinstance(size, list) and len(size) == 2 and size[0] > 0 and size[1] > 0):
+        return ["size musí být [šířka, výška] v metrech"]
+    half = [size[0] / 2, size[1] / 2]
+
+    def inside(p: list[float]) -> bool:
+        return abs(p[0]) <= half[0] and abs(p[1]) <= half[1]
+
+    ids: set[str] = set()
+    for kind in ("zones", "passages", "buildings", "loot", "first_turn"):
+        for item in plan.get(kind, []):
+            iid = item.get("id")
+            if not iid:
+                errors.append(f"{kind}: položka bez id")
+            elif iid in ids:
+                errors.append(f"duplicitní id '{iid}'")
+            ids.add(iid)
+    for kind in ("zones", "buildings"):
+        for item in plan.get(kind, []):
+            r = item["rect"]
+            if not (inside([r[0], r[1]]) and inside([r[0] + r[2], r[1] + r[3]])):
+                errors.append(f"{kind} '{item['id']}' leží mimo plochu úrovně")
+    for item in plan.get("buildings", []):
+        if item.get("access") not in ACCESS:
+            errors.append(f"budova '{item['id']}': access musí být {', '.join(ACCESS)}")
+    for item in plan.get("passages", []):
+        if not (inside(item["from"]) and inside(item["to"])):
+            errors.append(f"průchod '{item['id']}' leží mimo plochu úrovně")
+    for item in plan.get("loot", []) + plan.get("first_turn", []):
+        if not inside(item["at"]):
+            errors.append(f"'{item['id']}' leží mimo plochu úrovně")
+    orders = [z["spread_order"] for z in plan.get("zones", []) if "spread_order" in z]
+    if len(orders) != len(set(orders)):
+        errors.append("zones: spread_order se opakuje (pořadí šíření musí být jednoznačné)")
+    start = plan.get("player_start", {}).get("at")
+    if not start:
+        errors.append("chybí player_start.at")
+    else:
+        if not inside(start):
+            errors.append("player_start leží mimo plochu úrovně")
+        for b in plan.get("buildings", []):
+            if b.get("access") in ("locked", "inaccessible") and in_rect(start, b["rect"]):
+                errors.append(f"player_start je uvnitř zamčené budovy '{b['id']}'")
+    if not plan.get("first_turn"):
+        errors.append("chybí first_turn (místo první proměny)")
+    return errors
+
+
+def load_base_map(plan: dict, enabled: bool = True) -> list[list[list[float]]]:
+    """Obrysy budov z RÚIAN podkladu (`prepare_city.py`), posunuté o offset. Chybějící soubor = žádný podklad."""
+    bm = plan.get("base_map")
+    if not (enabled and bm):
+        return []
+    path = ROOT / bm["file"]
+    if not path.exists():
+        print(f"[zdz-level] podklad {bm['file']} neexistuje (spusť tools/prepare_city.py), kreslím bez něj")
+        return []
+    ox, oy = bm.get("offset", [0, 0])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return [[[x + ox, y + oy] for x, y in b["ring"]] for b in data.get("buildings", [])]
+
+
+def render_svg(plan: dict, base: list | None = None, px_per_m: float | None = None) -> str:
+    w, h = plan["size"]
+    k = px_per_m or min(1100 / w, 800 / h)
+    pad = 30
+
+    def X(x: float) -> float: return (x + w / 2) * k + pad
+    def Y(y: float) -> float: return (y + h / 2) * k + pad
+    def R(r: list[float], **a: str) -> str:
+        attrs = " ".join(f'{n.replace("_", "-")}="{v}"' for n, v in a.items())
+        return f'<rect x="{X(r[0]):.1f}" y="{Y(r[1]):.1f}" width="{r[2] * k:.1f}" height="{r[3] * k:.1f}" {attrs}/>'
+    def T(x: float, y: float, s: str, size: int = 12, **a: str) -> str:
+        attrs = " ".join(f'{n.replace("_", "-")}="{v}"' for n, v in a.items())
+        return f'<text x="{X(x):.1f}" y="{Y(y):.1f}" font-size="{size}" {attrs}>{html.escape(s)}</text>'
+
+    o = [f'<rect x="{pad}" y="{pad}" width="{w * k:.1f}" height="{h * k:.1f}" fill="#fafaf5" stroke="#333"/>']
+    for ring in base or []:
+        pts = " ".join(f"{X(x):.1f},{Y(y):.1f}" for x, y in ring)
+        o.append(f'<polygon points="{pts}" fill="#dcdcdc" stroke="#bbb" stroke-width="0.5"/>')
+    for i, z in enumerate(plan.get("zones", [])):
+        o.append(R(z["rect"], fill=ZONE_COLORS[i % len(ZONE_COLORS)], fill_opacity="0.55", stroke="#7a8", stroke_dasharray="6 4"))
+        order = f" (šíření #{z['spread_order']})" if "spread_order" in z else ""
+        o.append(T(z["rect"][0] + 0.5, z["rect"][1] + 1.5, z["name"] + order, 12, fill="#456"))
+    for p in plan.get("passages", []):
+        (x1, y1), (x2, y2) = p["from"], p["to"]
+        o.append(f'<line x1="{X(x1):.1f}" y1="{Y(y1):.1f}" x2="{X(x2):.1f}" y2="{Y(y2):.1f}" '
+                 f'stroke="#9bb" stroke-width="{p.get("width", 1) * k:.1f}" stroke-linecap="butt" opacity="0.6"/>')
+        o.append(T((x1 + x2) / 2, (y1 + y2) / 2, p["name"], 11, fill="#255", text_anchor="middle"))
+    for b in plan.get("buildings", []):
+        color = ACCESS[b["access"]][0]
+        o.append(R(b["rect"], fill=color, fill_opacity="0.75", stroke="#333", stroke_width="1.5"))
+        label = f'{b["name"]} · {ACCESS[b["access"]][1]}' + (f' · loot {b["loot"]}' if b.get("loot") else "")
+        o.append(T(b["rect"][0] + b["rect"][2] / 2, b["rect"][1] + b["rect"][3] / 2, label, 11, text_anchor="middle", fill="#111"))
+    for l in plan.get("loot", []):
+        o.append(f'<rect x="{X(l["at"][0]) - 5:.1f}" y="{Y(l["at"][1]) - 5:.1f}" width="10" height="10" fill="#e6b800" stroke="#333"/>')
+        o.append(T(l["at"][0] + 0.4, l["at"][1] - 0.4, l.get("kind", "loot"), 10, fill="#640"))
+    for t in plan.get("first_turn", []):
+        x, y = X(t["at"][0]), Y(t["at"][1])
+        o.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="11" fill="#c0392b" fill-opacity="0.85" stroke="#fff" stroke-width="2"/>'
+                 f'<text x="{x:.1f}" y="{y + 4:.1f}" font-size="11" text-anchor="middle" fill="#fff">Z</text>')
+        o.append(T(t["at"][0] + 0.9, t["at"][1] + 0.3, t.get("note", "první proměna"), 11, fill="#900"))
+    s = plan["player_start"]["at"]
+    o.append(f'<polygon points="{X(s[0]):.1f},{Y(s[1]) - 12:.1f} {X(s[0]) + 10:.1f},{Y(s[1]) + 8:.1f} {X(s[0]) - 10:.1f},{Y(s[1]) + 8:.1f}" '
+             f'fill="#2060d0" stroke="#fff" stroke-width="2"/>')
+    o.append(T(s[0] + 0.9, s[1] + 0.5, "start hráče", 11, fill="#124", font_weight="bold"))
+    # Měřítko 10 m.
+    o.append(f'<line x1="{pad}" y1="{h * k + pad + 18:.1f}" x2="{pad + 10 * k:.1f}" y2="{h * k + pad + 18:.1f}" stroke="#000" stroke-width="3"/>'
+             f'<text x="{pad + 10 * k + 6:.1f}" y="{h * k + pad + 22:.1f}" font-size="11">10 m</text>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w * k + 2 * pad:.0f}" height="{h * k + 2 * pad + 30:.0f}" '
+            f'font-family="Segoe UI, Arial, sans-serif">' + "".join(o) + "</svg>")
+
+
+def render_html(plan: dict, base: list | None = None) -> str:
+    legend = "".join(f'<li><span style="background:{c}"></span>{n}</li>' for c, n in ACCESS.values())
+    return f"""<!doctype html><html lang="cs"><meta charset="utf-8"><title>Plán úrovně: {html.escape(plan.get('title', plan['name']))}</title>
+<style>body{{font-family:Segoe UI,Arial,sans-serif;margin:20px;color:#222}}ul{{list-style:none;padding:0;display:flex;gap:18px}}
+li span{{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:middle;border:1px solid #333}}</style>
+<h1>{html.escape(plan.get('title', plan['name']))}</h1><p>{html.escape(plan.get('note', ''))}</p>
+<ul>{legend}<li><span style="background:#e6b800"></span>loot</li><li><span style="background:#c0392b"></span>první proměna</li><li><span style="background:#2060d0"></span>start hráče</li></ul>
+{render_svg(plan, base)}
+<p><small>Generováno z docs/levels/{html.escape(plan['name'])}.json (tools/level_plan.py). Připomínky piš tomu, kdo plán vede, nebo přímo do JSON.</small></p></html>"""
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("level", help="jméno plánu (docs/levels/<jméno>.json) nebo cesta k .json")
+    ap.add_argument("--no-base-map", action="store_true")
+    args = ap.parse_args()
+    path = Path(args.level) if args.level.endswith(".json") else LEVELS / f"{args.level}.json"
+    plan = json.loads(path.read_text(encoding="utf-8"))
+    plan.setdefault("name", path.stem)
+    errors = validate(plan)
+    for e in errors:
+        print(f"[zdz-level] CHYBA: {e}")
+    if errors:
+        sys.exit(1)
+    out = path.with_suffix(".html")
+    out.write_text(render_html(plan, load_base_map(plan, not args.no_base_map)), encoding="utf-8")
+    print(f"[zdz-level] {path.name} → {out}")
+
+
+if __name__ == "__main__":
+    main()

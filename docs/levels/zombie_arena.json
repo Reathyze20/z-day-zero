@@ -1,0 +1,22 @@
+{
+  "name": "zombie_arena",
+  "title": "Aréna zombie (greybox 0.0.3, 30 × 30 m)",
+  "note": "Existující aréna z 0.0.3, slouží i jako plán pro 0.0.3c Proměna a útěk. Souřadnice odpovídají zombie_arena.gd (x = X, y = Z).",
+  "size": [30, 30],
+  "zones": [
+    {"id": "z_sever", "name": "Sever (otevřené místo)", "rect": [-15, -15, 30, 11], "spread_order": 1},
+    {"id": "z_jih", "name": "Jih (sloupy a auta)", "rect": [-15, -4, 30, 19], "spread_order": 2}
+  ],
+  "passages": [
+    {"id": "p_pricka", "name": "průchod příčkou (2 m)", "from": [3, -5], "to": [3, -3], "width": 2},
+    {"id": "p_mistnost", "name": "otvor do místnosti", "from": [-6, 6], "to": [-4, 6], "width": 2}
+  ],
+  "buildings": [
+    {"id": "b_mistnost", "name": "Místnost", "rect": [-13, 2, 8, 7], "access": "open", "loot": 0}
+  ],
+  "loot": [],
+  "player_start": {"at": [8, 12]},
+  "first_turn": [
+    {"id": "t_soused", "at": [-9, -9], "note": "soused se promění (0.0.3c)"}
+  ]
+}
