@@ -87,3 +87,73 @@ func test_debug_zombie_spawn_is_fixed_and_clear_of_walls() -> void:
 	f5.physical_keycode = KEY_F5
 	f5.pressed = true
 	assert_true(InputMap.event_is_action(f5, "debug_spawn_zombie"), "F5 = debug_spawn_zombie")
+
+
+## Hřiště (2026-12-16): greybox kryty mimo body zájmu, předměty, start hráče a ladicí spawn F5;
+## vysoké kryty (zídky, auta) zakrývají výhled (vrstva zdí), nízký plot ne.
+func test_playground_cover_is_clear_of_pois_items_and_start() -> void:
+	var cover: Array = ArenaScript.COVER
+	assert_true(cover.size() >= 4, "aspoň 2 zídky, auto a plot")
+	var spots: Array[Vector2] = [Vector2(8.0, 12.0), Vector2(ArenaScript.DEBUG_ZOMBIE_SPAWN.x, ArenaScript.DEBUG_ZOMBIE_SPAWN.z)]
+	for poi: Array in ArenaScript.POIS:
+		spots.append(Vector2(poi[0], poi[1]))
+	for it: Array in ArenaScript.ITEMS:
+		spots.append(Vector2(it[0], it[1]))
+	var clearance := 0.6
+	var low := 0
+	for c: Array in cover:
+		assert_true(absf(c[0]) + c[2] * 0.5 < ArenaScript.HALF and absf(c[1]) + c[3] * 0.5 < ArenaScript.HALF, "kryt %s v aréně" % [c])
+		if not ArenaScript.blocks_view(c[4]):
+			low += 1
+		for s in spots:
+			var inside: bool = absf(s.x - c[0]) < c[2] * 0.5 + clearance and absf(s.y - c[1]) < c[3] * 0.5 + clearance
+			assert_true(not inside, "kryt %s zasahuje k %s" % [c, s])
+	assert_eq(low, 1, "jeden nízký plot, který výhled nezakryje")
+
+
+func test_playground_cover_built_only_when_enabled() -> void:
+	var plain: Node3D = ArenaScript.new()
+	plain.call("build")
+	assert_eq(plain.find_children("Cover*", "StaticBody3D", true, false).size(), 0, "scénář bez krytů")
+	assert_eq((plain.call("level_walls") as Array).size(), ArenaScript.WALLS.size())
+	plain.free()
+	var arena: Node3D = ArenaScript.new()
+	arena.set("with_cover", true)
+	arena.call("build")
+	var bodies := arena.find_children("Cover*", "StaticBody3D", true, false)
+	assert_eq(bodies.size(), ArenaScript.COVER.size())
+	for i in bodies.size():
+		var body := bodies[i] as StaticBody3D
+		var c: Array = ArenaScript.COVER[int(String(body.name).trim_prefix("Cover"))]
+		var wall_bit := (body.collision_layer & ArenaScript.WALL_LAYER) != 0
+		assert_eq(wall_bit, ArenaScript.blocks_view(c[4]), "%s: vrstva zdí podle výšky" % body.name)
+		assert_true((body.collision_layer & ArenaScript.WORLD_LAYER) != 0, "%s: překáží v pohybu" % body.name)
+	assert_eq((arena.call("level_walls") as Array).size(), ArenaScript.WALLS.size() + ArenaScript.COVER.size())
+	arena.free()
+
+
+## Kryty nezablokují průchody: s kryty jsou všechny body zájmu dosažitelné ze startu hráče po mřížce
+## 0,25 m kolem kvádrů nafouknutých o poloměr navmesh agenta 0,5 m (vzor `test_zombie_wander`).
+func test_playground_cover_keeps_all_pois_reachable() -> void:
+	var cell := 0.25
+	var half: float = ArenaScript.HALF
+	var cells := int(2.0 * half / cell)
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(0, 0, cells + 1, cells + 1)
+	grid.cell_size = Vector2(cell, cell)
+	grid.offset = Vector2(-half, -half)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
+	var boxes: Array = ArenaScript.WALLS + ArenaScript.COVER
+	for gx in cells + 1:
+		for gz in cells + 1:
+			var x := -half + gx * cell
+			var z := -half + gz * cell
+			for w: Array in boxes:
+				if absf(x - float(w[0])) < float(w[2]) * 0.5 + 0.5 and absf(z - float(w[1])) < float(w[3]) * 0.5 + 0.5:
+					grid.set_point_solid(Vector2i(gx, gz))
+					break
+	var start := Vector2i(roundi((8.0 + half) / cell), roundi((12.0 + half) / cell))
+	for poi: Array in ArenaScript.POIS:
+		var id := Vector2i(roundi((float(poi[0]) + half) / cell), roundi((float(poi[1]) + half) / cell))
+		assert_true(not grid.get_point_path(start, id).is_empty(), "POI %s dosažitelný s kryty" % [poi])

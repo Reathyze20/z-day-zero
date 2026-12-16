@@ -335,22 +335,28 @@ func _build_ui() -> void:
 
 ## Obrana 12.5 (pravidlo 97): nápis uprostřed obrazovky, i mimo debug build, nezávislý na F3.
 func _build_caught_label() -> void:
+	_caught_label = make_caught_label(self)
+
+
+## Vrstva s nápisem „CHYCEN – F4 / Shift+F4“ (skrytým) pod `parent`. Sdílí ho hřiště (playground.gd).
+static func make_caught_label(parent: Node) -> Label:
 	var layer := CanvasLayer.new()
 	layer.name = "CaughtLayer"
-	add_child(layer)
-	_caught_label = Label.new()
-	_caught_label.name = "CaughtLabel"
-	_caught_label.text = "CHYCEN – F4 / Shift+F4"
-	_caught_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_caught_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_caught_label.add_theme_font_size_override("font_size", 48)
-	_caught_label.add_theme_color_override("font_color", Color(1.0, 0.25, 0.2))
-	_caught_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_caught_label.add_theme_constant_override("outline_size", 10)
-	_caught_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_caught_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_caught_label.visible = false
-	layer.add_child(_caught_label)
+	parent.add_child(layer)
+	var label := Label.new()
+	label.name = "CaughtLabel"
+	label.text = "CHYCEN – F4 / Shift+F4"
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 48)
+	label.add_theme_color_override("font_color", Color(1.0, 0.25, 0.2))
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_constant_override("outline_size", 10)
+	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.visible = false
+	layer.add_child(label)
+	return label
 
 
 static func _num(value: float) -> String:

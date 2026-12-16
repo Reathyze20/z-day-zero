@@ -336,12 +336,15 @@ func _on_note(text: String) -> void:
 
 
 ## Zdi z konstanty `WALLS` skriptu scény nebo jejího přímého potomka (v aréně uzel `Arena`).
+## Úroveň s metodou `level_walls()` (aréna, na hřišti i s kryty) má přednost.
 func _level_walls(scene: Node) -> Array:
 	if scene == null:
 		return []
 	var candidates: Array[Node] = [scene]
 	candidates.append_array(scene.get_children())
 	for node in candidates:
+		if node.has_method("level_walls"):
+			return node.call("level_walls") as Array
 		var script := node.get_script() as Script
 		if script != null and script.get_script_constant_map().has("WALLS"):
 			return script.get_script_constant_map()["WALLS"] as Array
