@@ -51,6 +51,25 @@ Co by přinesla: ověřené spojení mezi klientem, serverem a editorem (v3 posl
 běžící hry a krokování po snímcích přes `game_manage`, `test_run` v podsložkách,
 dotazy na navigaci. Pro milníky 0.0.3b–0.0.3d nic z toho nepotřebujeme.
 
+### Bezpečnostní upozornění (zjištění 2026-12-16)
+
+Na `hi-godot/godot-ai` vyšla 24. 10. čtyři upozornění (balíček `godot-ai`, pip). Verze 3.2.4
+se týkají dvě:
+
+- **GHSA-p5x8-v25q-qw69** (High, opraveno v 3.2.5): většina příkazů obchází `McpPathValidator`,
+  takže přes MCP jde zapisovat mimo projekt (`../`), načítat neověřené soubory a přepsat
+  `project.godot`.
+- **GHSA-57gf-8755-xc98** (Moderate, opraveno v 4.3.1): na Windows jde zákaz zápisu
+  (`project.godot`, `override.cfg`, `.godot/`) obejít jiným zápisem cesty.
+- GHSA-gw6h-44vw-g5rc a GHSA-pp3p-fhg5-f429 se nás netýkají (opraveno už v 2.7.0).
+
+Reálné riziko je nízké: MCP běží jen lokálně a zneužít ho jde jen přes agenta, kterého
+navede škodlivý text (prompt injection). Aktualizace na v4 je tím ale **potřebná, ne jen
+užitečná**. Režisér 2026-12-16 rozhodl: provést ji, až bude `exp/boj` sloučený do `main`
+a vedlejší pracovní kopie (`zdz-0.0.3b`, `zdz-0.0.3d`, `zdz-boj`) uklizené. Po migraci
+přijdou o MCP i ostatní projekty na počítači s pluginem 3.2.4 (`project_monster_fighter`,
+`monster-clash`, `TD Project`, `td-path`), dokud v nich někdo neklikne na Update.
+
 Postup, až na ni dojde: (1) větve milníků jsou sloučené v `main` a běží jen jedna pracovní
 kopie, (2) commit, zavřené ostatní session Claude Code, (3) Tomáš klikne na **Update**
 v docku, (4) ověřit `editor_state`, spuštění hry, logy a screenshot, upravit názvy
