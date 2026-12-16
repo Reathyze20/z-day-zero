@@ -199,6 +199,8 @@ Kamera je shora, ale hráč ví jen to, co by věděla jeho postava (viz Tón).
 - **Postavy (zombie, lidé) jsou vidět jen v zorném poli:** před postavou a periferně po
   stranách, s volným výhledem. Za zády hráč nevidí nic, i když tam zombie jsou. Uprostřed
   náměstí vidí, co má před sebou a vedle sebe, ne to, co se k němu blíží zezadu.
+- **Pohled jde za myší, pohyb je na klávesách.** Ohlédnout se je rozhodnutí, které něco
+  stojí: dokud se hráč dívá za sebe, nevidí, kam běží, a běží pomaleji.
 - **Co není vidět, jde slyšet.** Zvuk je druhá polovina vnímání: kroky, zombie, bouchání,
   sirény. V pilotu zástupné syntetické zvuky, finální až ve vertical slice.
 - Platí stejné pravidlo jako pro zombie: zorné pole, dosah, zeď v cestě, v noci kratší dohled.

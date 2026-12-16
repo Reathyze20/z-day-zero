@@ -18,7 +18,9 @@ na implementaci.
 „Doplněno revizí“. Režisér týž den rozhodl otázky 6–15 a 18 (sekce 6, log): nové pořadí
 stavby, časová osa oblouku, zástupný zvuk, zorné pole, zranění a smrt, pilot bez hladu,
 seznam věcí, papírová mapa, evakuace, karanténní uzávěra a kritéria G6. Roadmapa a GDD jsou
-podle toho upravené. Otevřené zůstávají otázky 9a, 16, 17 a 19.
+podle toho upravené. Týž den rozhodl i 9a, 16, 17 a 19: pohled za myší, 0.0.4 rozdělené na
+0.0.4a Smysly a 0.0.4b Město, hra je volnočasová aktivita bez termínu, výkon se měří i na
+slabším stroji. Sekce 6 nemá otevřené otázky.
 
 ---
 
@@ -27,7 +29,8 @@ podle toho upravené. Otevřené zůstávají otázky 9a, 16, 17 a 19.
 | Fáze | Milník | Délka (odhad) | Kumulativně | Rozhodovací bod na konci |
 |---|---|---|---|---|
 | A | Dokončit 0.0.3 (0.0.3b, c, d → release) | 1–1,5 týdne | ~1,5 | **G1** verdikt 0.0.3c + b, **G2** verdikt obrany |
-| B | 0.0.4 Procedurální město, zvuk a zorné pole | 1,5 týdne (otázka 19) | ~3 | **G3** zátěžový test Dobříše |
+| B | 0.0.4a Smysly: zvuk a zorné pole | do 3 dnů | ~2 | verdikt „napínavé a spravedlivé?“ |
+| B | 0.0.4b Procedurální město | 1 týden | ~3 | **G3** zátěžový test Dobříše |
 | B | 0.0.5a Interiéry: budovy a průhled | 1–1,5 týdne | ~4,5 | – |
 | B | 0.0.9a Šíření: zóny a fronta | 1 týden | ~5,5 | **G5** fronta je čitelná a výkon drží |
 | B | 0.0.5b Interiéry: vybavení | 1 týden | ~6,5 | **G4** 60 FPS s interiéry |
@@ -51,8 +54,10 @@ Verze se vydává po druhé části (0.0.5 po 0.0.5b, 0.0.9 po 0.0.9b).
 **Na čem odhad stojí (revize):** dny v plánu jsou dny týmu. Podle gitu ale 0.0.2 až 0.0.3d
 kolo 2A vznikly za dva dny (15.–16. 12.) a na hraní režiséra čekají čtyři milníky najednou.
 Kalendář pilotu tedy neurčuje programátor, ale počet sezení režiséra: každý milník chce 3–4
-(schválení specifikace, případně 2D plán, hraní, verdikt), celý pilot 30–40. Odhad v týdnech
-se přepočítá podle odpovědi na otázku 16. **Pravidlo (režisér 2026-12-16):** na hraní čeká
+(schválení specifikace, případně 2D plán, hraní, verdikt), celý pilot 30–40. **Otázka 16
+(režisér 2026-12-16):** do Nového roku má režisér volno a hra je volnočasová aktivita: žádný
+termín, sezení podle chuti. Kalendář se proto nepočítá, týdny v tabulce jsou práce týmu.
+Po Novém roce se tempo ověří znovu. **Pravidlo (režisér 2026-12-16):** na hraní čeká
 nejvýš jeden milník; tým mezitím připravuje specifikace a nástroje, ne další milník.
 
 ### Závislosti
@@ -62,7 +67,8 @@ graph LR
   B3c["0.0.3c + 0.0.3b<br/>hraní a verdikt (G1)"] --> M3[merge do main]
   D3["0.0.3d kolo 2<br/>verdikt (G2)"] --> M3
   M3 --> R3[release 0.0.3]
-  R3 --> C4["0.0.4 Město, zvuk, zorné pole (G3)"]
+  R3 --> C4a["0.0.4a Smysly<br/>zvuk a zorné pole"]
+  C4a --> C4["0.0.4b Město (G3)"]
   C4 --> C5a[0.0.5a Budovy a průhled]
   C5a --> C9a["0.0.9a Zóny a fronta (G5)"]
   C9a --> C5b["0.0.5b Vybavení (G4)"]
@@ -92,12 +98,14 @@ a příležitosti mizí s pádem zóny (0.0.9a).
   nezačíná, nejdřív `/vize` o jádru hry. Je to nejrizikovější otázka pilotu.
 - **G2 – verdikt obrany:** obrana nezabila strach ze zombie (pilíř 2). Rozhodne i o
   samostatné specifikaci házení věcí (log 2026-12-16).
-- **G3 – po 0.0.4:** zátěžový test celé Dobříše (FPS, paměť) a aspoň 3 hratelné seedy.
+- **G3 – po 0.0.4b:** zátěžový test celé Dobříše (FPS, paměť) a aspoň 3 hratelné seedy.
   Když výkon nestačí, LOD a slučování budov se přesunou dřív. **(revize)** Měří se i 30 zombie
   s plnou AI na navmeshi výřezu: o navigaci se rozhoduje tady, v 0.0.9a by bylo pozdě.
 - **G4 – po 0.0.5b:** 60 FPS na středním HW s interiéry a čitelný průhled do budov. **(revize)**
   Zombie dojde za hráčem dveřmi i do patra (ověřit už u verdiktu 0.0.5a) a stav budovy
-  přežije zahození interiéru. „Střední HW“ určí otázka 17.
+  přežije zahození interiéru. Kde se měří (otázka 17): průběžně na vývojovém počítači proti
+  120 FPS, jednou na integrované grafice jako dolní mez a před G4 na starším počítači,
+  který má režisér k dispozici.
 - **G5 – po 0.0.9a:** hráč vidí frontu přicházet (z ulice i oknem) a dá se přečkat; 20–30
   zombie drží FPS. Hraje se ještě bez barikád, noci a lootu, verdikt se ptá jen na frontu.
 - **G6 – playtest 0.1.0:** hraje režisér sám, rozhodnutí pokračovat / upravit / zahodit. Bez
@@ -170,12 +178,53 @@ potom s předměty (G2).
 
 ## 3. Fáze B – pilot
 
-### 0.0.4 Procedurální město
+### 0.0.4a Smysly: zvuk a zorné pole
+
+**Otázka / cíl:** je útěk napínavý a spravedlivý, když hráč za zády nic nevidí a co nevidí,
+jen slyší? Vlastní krátký milník (režisér 2026-12-16, otázka 19) na stávající aréně, do 3 dnů.
+Verze se nevydává zvlášť, 0.0.4 vyjde po 0.0.4b.
+
+**Závisí na:** release 0.0.3 (míření ke kurzoru a `synth.gd` z 0.0.3d, procházení z 0.0.3b).
+Na městě nezávisí.
+
+**Kroky:**
+1. `/zadani` smysly: směr pohledu, zorné pole hráče, zástupné zvuky. Schválení. (designér, režisér)
+2. **Pohled za myší (režisér 2026-12-16, otázka 9a, varianta b):** postava se dívá ke kurzoru
+   (převzít z 0.0.3d), pohyb zůstává na klávesách. Ohlédnutí stojí rychlost: čím víc se pohled
+   odklání od směru pohybu, tím pomaleji postava jde (`tune_*`, např. do 90° beze ztráty,
+   pozpátku ~70 %), a k tomu nevidí, kam běží. Zpomalení jako `static func` + test. ~0,5 dne.
+   (programátor)
+3. **Zorné pole (režisér 2026-12-16):** svět je vidět celý a bez mlhy, postavy (zombie, lidé)
+   jen tam, kam postava hráče vidí: přímo a periferně, s volným výhledem. Za zády nevidí nic.
+   Technicky stejná čistá funkce jako zrak zombie (`ZombieBrain.can_see`, úhel + dosah + zeď),
+   takže platí „vidím ji, když by ona mohla vidět mě“; postava mimo zorné pole plynule zmizí,
+   bez značky poslední polohy. `tune_view_half_angle`, `tune_view_peripheral_angle`,
+   `tune_view_sense_radius` (výchozí 0 = za zády opravdu nic, jde zvednout v F1 při hraní).
+   F3 ukáže zorné pole a skryté postavy. ~1,5 dne. (programátor)
+4. **Zvuk (režisér 2026-12-16, výjimka z „zvuky až ve vertical slice“):** zástupná vrstva
+   ze syntézy (`synth.gd` z 0.0.3d), žádné nahrávky. Kroky hráče a zombie podle režimu pohybu,
+   zombie při změně stavu, později páčení, bouchání a siréna u svých milníků. Zvuk je
+   prostorový (odkud a jak daleko), protože nese všechno, co hráč nevidí. ~1 den (zbytek
+   ve 0.0.4b na městě). (programátor)
+5. QA, hraní režiséra (útěk z 0.0.3c znovu, se zorným polem a zvuky), `/verdikt`.
+   (QA, režisér, producent)
+
+**Hotovo, když:** zombie mimo zorné pole nejsou vidět, zvuk prozradí směr a vzdálenost,
+ohlédnutí zpomalí, F3 ukáže zorné pole. Testy: zorné pole hráče, zpomalení podle úhlu.
+Režisér řekne verdikt „napínavé a spravedlivé / upravit / zahodit“.
+
+**Rizika:** „zabila mě zombie, kterou jsem neviděl ani neslyšel“ je frustrace, ne napětí.
+Páky: hlasitost a dosah kroků zombie, `tune_view_sense_radius`, šířka periferie.
+
+**Co vynechat, když se nestíhá:** zvuky změny stavu zombie (jen kroky); plynulé mizení
+(okamžité).
+
+### 0.0.4b Procedurální město
 
 **Otázka / cíl:** dá se z reálných dat postavit výřez Dobříše, ve kterém se dá hrát, a je
 město od začátku jen parametr? Bez toho pilíř 4 (známé místo) neexistuje.
 
-**Závisí na:** release 0.0.3. Podklady: [ADR 0003](decisions/0003-proceduralni-mesto-z-osm.md),
+**Závisí na:** 0.0.4a (smysly platí i ve městě). Podklady: [ADR 0003](decisions/0003-proceduralni-mesto-z-osm.md),
 [`osm-pipeline.md`](design/osm-pipeline.md) (§6 kroky), existující `tools/prepare_city.py`
 (dnes jen budovy z RÚIAN) a `tools/city_classify.py` (14 testů).
 
@@ -227,28 +276,17 @@ pro hraní.
   seznam zakázaných seedů i čerstvé seedy pro 0.1.0, které režisér neuvidí.
 - **Okraj výřezu (režisér 2026-12-16): karanténní uzávěra.** Zátarasy na ulicích, za nimi
   okolní město jako statické kvádry bez interiérů (zátěžový test je stejně staví).
-- **Zvuk (režisér 2026-12-16, výjimka z „zvuky až ve vertical slice“):** zástupná vrstva
-  ze syntézy (`synth.gd` z 0.0.3d), žádné nahrávky. Kroky hráče a zombie podle režimu pohybu,
-  zombie při změně stavu, později páčení, bouchání a siréna u svých milníků. Zvuk je
-  prostorový (odkud a jak daleko), protože nese všechno, co hráč nevidí. ~2 dny.
-- **Zorné pole (režisér 2026-12-16):** svět je vidět celý a bez mlhy, postavy (zombie, lidé)
-  jen tam, kam postava hráče vidí: přímo a periferně, s volným výhledem. Za zády nevidí nic.
-  Technicky stejná čistá funkce jako zrak zombie (`ZombieBrain.can_see`, úhel + dosah + zeď),
-  takže platí „vidím ji, když by ona mohla vidět mě“; postava mimo zorné pole plynule zmizí,
-  bez značky poslední polohy. `tune_view_half_angle`, `tune_view_peripheral_angle`,
-  `tune_view_sense_radius` (výchozí 0 = za zády opravdu nic, jde zvednout v F1 při hraní).
-  F3 ukáže zorné pole a skryté postavy. ~1,5 dne. Směr pohledu čeká na otázku 9a.
-- **Rozsah:** město samo je plný týden, se zvukem a zorným polem ~1,5 týdne. **Návrh
-  (otázka 19):** oddělit 0.0.4a Smysly (zvuk + zorné pole na stávající aréně, do 3 dnů,
-  vlastní hraní a verdikt) a 0.0.4b Město. Dokud režisér nerozhodne, jsou to první dva
-  kroky 0.0.4 a při skluzu se řeže podle „Co vynechat“.
+- **Zvuk a zorné pole** jsou z 0.0.4a. Tady jen zvuk prostředí města (zátarasy, auta
+  při nárazu) a ověření, že zorné pole s budovami a ploty drží výkon (G3).
+- **Rozsah:** město samo je plný týden; zvuk a zorné pole se proto oddělily do 0.0.4a
+  (režisér 2026-12-16, otázka 19).
 
 ### 0.0.5a + 0.0.5b Interiéry
 
 **Otázka / cíl:** dá se vejít do každé budovy a v interiéru se hráč neztratí? Interiéry jsou
 místo, kde se schovává, hledá loot a kde bude domov (pilíř 3).
 
-**Závisí na:** 0.0.4. Podklady: [ADR 0004](decisions/0004-generovani-interioru.md) včetně
+**Závisí na:** 0.0.4b. Podklady: [ADR 0004](decisions/0004-generovani-interioru.md) včetně
 aktualizace o vypáčení, [`budovy-a-interiery.md`](design/budovy-a-interiery.md) (kroky C1–C6).
 Nábytek je greybox kvádry, generátor `nabytek.py` až po 0.1.0 (log 2026-12-16).
 
@@ -309,7 +347,7 @@ nábytek); hladký přechod průhledu (okamžité skrytí místo ditheru u pater
 - **Co je vidět uvnitř (režisér 2026-12-16, 0.0.5a):** budovy zvenku jsou vidět vždy, dovnitř
   ne. Místnost se ukáže, až když v ní postava je; do sousední vidí otevřenými dveřmi nebo
   oknem jen to, kam dohlédne (výklad producenta, specifikace ho potvrdí). Postavy uvnitř
-  se řídí zorným polem z 0.0.4. Průhled z kroku 4 se tím zužuje na místnost hráče, test
+  se řídí zorným polem z 0.0.4a. Průhled z kroku 4 se tím zužuje na místnost hráče, test
   `visible_rooms(player_room, open_doors)`.
 - **Rozsah:** 0.0.5a je nejplnější milník pilotu (odhad 7–8 dní práce). Když se nevejde
   do týdne, odkládá se v tomto pořadí: hladký přechod průhledu (okamžité skrytí), schody
@@ -445,7 +483,7 @@ Milník je menší, ušetřený čas jde do 0.0.9.
 - **Noc se nepřeskakuje** (spánek v pilotu není), proto musí mít obsah: podle časové osy
   projde fronta ulicí právě v noci.
 - **Noc zkracuje i dohled hráče:** postavy jsou v noci vidět jen na krátkou vzdálenost nebo
-  ve světle (násobič dosahu zorného pole z 0.0.4). Tma tak nemusí být černá obrazovka,
+  ve světle (násobič dosahu zorného pole z 0.0.4a). Tma tak nemusí být černá obrazovka,
   svět zůstává čitelný a nejistota je v tom, kdo v něm je.
 
 ### 0.0.9a + 0.0.9b Šíření
@@ -453,7 +491,7 @@ Milník je menší, ušetřený čas jde do 0.0.9.
 **Otázka / cíl:** vidí hráč, jak se nákaza blíží, a dělá kvůli tomu rozhodnutí? Pilíř 1
 „šíření je hodiny hry“ a důvod jít ven (GDD „Proč jít ven“). **Nejrizikovější milník pilotu.**
 
-**Závisí na:** 0.0.9a jen na 0.0.4 (zóny, zvuk, zorné pole) a 0.0.5a (budovy, dveře, okna,
+**Závisí na:** 0.0.9a jen na 0.0.4a (zvuk, zorné pole), 0.0.4b (zóny) a 0.0.5a (budovy, dveře, okna,
 zombie uvnitř); staví se hned po 0.0.5a (režisér 2026-12-16). 0.0.9b na 0.0.5 (patra kvůli
 vodě) a 0.0.8 (světlo, noc), staví se po 0.0.8.
 
@@ -698,21 +736,17 @@ Režisér odpověděl „podle doporučení“, u otázky 9 vlastní variantou. 
 18. ~~Kritéria G6~~ **Rozhodnuto:** pět kritérií u 0.1.0, „pokračovat“ při aspoň 4 z 5,
     „upravit“ nejvýš 2 týdny a druhý playtest.
 
+9a. ~~Kam se postava dívá~~ **Rozhodnuto:** b) pohled za kurzorem myši, pohyb na klávesách.
+    Ohlédnutí stojí rychlost (čím víc pohled proti směru pohybu, tím pomaleji) a hráč při
+    něm nevidí, kam běží. Míra zpomalení je laditelná a ověří ji verdikt 0.0.4a.
+16. ~~Kolik sezení týdně~~ **Rozhodnuto:** do Nového roku volno, hra je volnočasová aktivita
+    bez termínu. Kalendář se nepočítá, po Novém roce se tempo ověří znovu.
+17. ~~Referenční počítač~~ **Rozhodnuto:** průběžně vývojový počítač proti 120 FPS, jednou
+    integrovaná grafika jako dolní mez, před G4 měření na starším počítači, který má režisér
+    k dispozici.
+19. ~~0.0.4a Smysly jako vlastní milník~~ **Rozhodnuto:** ano, 0.0.4a Smysly na aréně
+    (do 3 dnů, vlastní hraní a verdikt), potom 0.0.4b Město.
+
 ### Otevřené
 
-- **9a. Kam se postava dívá** (před specifikací zorného pole). Dnes se otáčí po směru pohybu,
-  v obraně (0.0.3d) míří ke kurzoru. Když za zády není vidět nic, rozhoduje směr pohledu
-  o všem. Varianty: a) pohled = směr pohybu: při útěku nikdy nevidíš, kdo tě honí; b) pohled
-  jde za kurzorem myši, pohyb zůstává na klávesách: ohlédnutí je vědomá akce a stojí pozornost
-  (vzor Project Zomboid); c) pohled = směr pohybu a ohlédnutí na klávesu. **Doporučení:** b.
-- **16. Kolik sezení týdně** máš na hru reálně (schválení, hraní, verdikt)? Pravidlo
-  „na hraní čeká nejvýš jeden milník“ platí, podle čísla se přepočítá kalendář.
-- **17. Referenční počítač.** Vývojový počítač je výrazně nad střední třídou, 60 FPS na něm
-  o středním HW nic neřekne. **Doporučení:** měřit na něm proti přísnějšímu cíli (120 FPS,
-  snímek do 8 ms) jako hrubou náhradu a před G4 udělat jedno skutečné měření na slabším
-  stroji, pokud nějaký máš.
-- **19. 0.0.4a Smysly jako vlastní krátký milník?** Zorné pole a zvuk mění pocit z útěku víc
-  než cokoli od 0.0.3c a na městě nezávisí. **Doporučení:** ano. 0.0.4a Smysly na stávající
-  aréně (do 3 dnů, vlastní hraní a verdikt „je útěk se zorným polem a zvukem napínavý
-  a spravedlivý?“), potom 0.0.4b Město. Cena: jedno sezení navíc. Bez rozdělení má 0.0.4
-  ~1,5 týdne a porušuje pravidlo týdne.
+Žádné. Nové otázky přinese až hraní G1 a G2.
