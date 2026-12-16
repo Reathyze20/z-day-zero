@@ -12,6 +12,8 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - `docs/godot-prohlidka.md`: prohlídka Godot editoru (12 kroků).
 - Devlog: `/devlog`, `docs/devlog/`, ve hře F12 (screenshot) a Shift+F12 (záznam snímků), `tools/capture.py gif`. 6 + 4 testy.
 - Specifikace 0.0.3c Proměna a útěk (`docs/design/promena_a_utek.md`): kousnutí, proměna do ~15 s. Plán úrovně umí body scénáře (`markers`).
+- CI hlídá i pracovní větve `exp/**` a instaluje Pillow pro test `tools/capture.py` (CI na `main` kvůli němu padalo).
+- Agent `gameplay-programmer` si API Godotu ověřuje v běžícím editoru (`mcp__godot-ai__api_manage`), nepíše ho z paměti.
 
 ### Postavy (0.0.3a, čeká na playtest)
 - Nové modely `postava_hrac` (456 trojúhelníků) a `zombie_zakladni` (652), ručně modelované generátory v Blenderu (ne AI), sdílená kostra 16 kostí, tuhý skinning; reference z `docs/references/` jsou jen podklad.
