@@ -31,6 +31,24 @@ pipeline se od začátku staví tak, aby město bylo jen parametr. Velká města
 dlaždice, streaming, slučování budov a zjednodušená simulace daleko od hráče
 (kamera shora ukazuje jen okolí). Low-poly k tomu dává výkonovou rezervu.
 
+### Svět jako sada nástrojů (simulace, ne skript)
+
+Hráč řeší problémy tím, co svět reálně nabízí, a hra mu v tom nebrání. Na jednu
+situaci má být víc řešení (zablokovat dveře skříní, zatlouct je, utéct oknem,
+odlákat hlukem) a hráč nad nimi přemýšlí.
+
+- **Bohaté interiéry:** byty a obchody jsou plné low-poly věcí, ne prázdné krabice.
+  Do 0.1.0 greybox kvádry, potom pár parametrických generátorů nábytku a drobností.
+- **Vzít jde, co člověk unese.** Kam se věc dostane, určí její velikost a hmotnost:
+  malá → batoh (sloty), velká (židle, televize) → jen do rukou a jen jedna, zpomalí
+  tě; těžká (skříň, lednice) → jde jen tlačit nebo táhnout.
+- **Užitek plyne z fyzikálních vlastností**, ne z ruční nálepky: boj, barikáda i hluk
+  se počítají z hmotnosti, materiálu a tvaru. Vzít jde skoro všechno, ale k boji
+  nebo do barikády se hodí jen málo věcí (polštář nic, skříň před dveřmi hodně).
+- **Barikády ze světa:** odtlačit nábytek před dveře, zatlouct okna, zablokovat
+  průchod. Hra nemá „povolená místa“ pro barikádu, platí fyzika a výdrž.
+- Při sporu se zábavou vyhrává zábava (viz Tón): žádné počítání kil v tabulce.
+
 ## Design pilíře
 
 Každá funkce musí podporovat aspoň jeden pilíř. Když nepodporuje žádný, nedělá se.
@@ -103,7 +121,8 @@ Záměr režiséra (2026-12-16):
   ve stoje 0 m, plížení 2 m (krok každých ~0,8 s), chůze 8 m (~0,55 s),
   sprint 18 m (~0,32 s). V co-opu přibude hlas (viz Co-op).
 - Potřeby (pilot): hlad, žízeň, stamina, zdraví. Později: spánek, zranění, infekce.
-- Inventář: **slotový**, 8 slotů v pilotu (rozhodnuto 2026-12-16). Váha se nepoužívá.
+- Inventář: **slotový**, 8 slotů v pilotu (rozhodnuto 2026-12-16). Batoh váhu nesčítá;
+  velká věc jde jen do rukou a zpomalí, těžká jen tlačit (viz Svět jako sada nástrojů).
 
 ## Pohled a styl
 
