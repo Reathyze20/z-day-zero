@@ -10,7 +10,7 @@ Stav: **B** = baseline (jde už teď), **H** = po `zombie_honicka`, **Z** = po o
 
 Cíle jsou ze specifikací (`docs/design/`). Kde cíl ještě není, je „—“ a doplní ho spec.
 
-**Bot umí (2026-12-16):** H1–H4, S1–S4, S8, S9, P1–P3, O1–O5, O1e, O2e, O4h, O7, V1, V2, R1 (25 scénářů v
+**Bot umí (2026-12-16):** H1–H4, S1–S4, S4g, S8, S9, P1–P3, O1–O5, O1e, O2e, O4h, O7, V1, V2, R1 (26 scénářů v
 `game/tests/bot_scenarios.json`). Chybí P6 (potřebuje vlastní geometrii), R1 zatím neměří
 pokrytí oktantů. Baseline před chytřejší honičkou:
 `docs/playtests/runs/bots/2026-12-16_15-26/vysledky.md`. Spuštění: `python tools/bot_runs.py`.
@@ -39,6 +39,7 @@ jsou to pokusy 3a. Rozbor po zombie_honicka P1: `docs/playtests/runs/bots/2026-1
 | S2 | `break_los_sneak` | za roh, pak se plíží pryč | totéž | únik 4/5 | B, H |
 | S3 | `hide_quiet` | schová se za zeď a stojí | jestli ho hledání najde | najde ≤ 10 % (cíl 0) | B, H |
 | S4 | `stand_open` | stojí volně ~4 m od místa ztráty | jestli ho hledání najde | najde ≥ 80 % | B, H |
+| S4g | `stand_after_grab` | nechá se chytit u sloupu a stojí (chycení z 0.0.3, `grab_ends_attempt: false`) | hledání bez směru útěku najde stojícího u středu (BUG-23) | najde ≥ 80 % | B, H |
 | S5 | `hide_then_move` | schová se, během hledání vyběhne | jestli ho prozradí kroky | — (pohyb = riziko) | H |
 | S6 | `listen_trap` | plíží se za zdí kolem poslouchající zombie | prozrazení do 1,5 m | jen do 1,5 m | H |
 | S7 | `linger_return` | uteče, po 20 s se vrátí na místo | potkání při potulování | — (riziko nezmizí hned) | H |

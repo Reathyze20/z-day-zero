@@ -4,7 +4,8 @@
     "Souřadnice [x, z] v metrech jako docs/levels/zombie_arena.json. Scénář: id, name, goal (cíl ze spec), limit (s).",
     "start: player [x, z] (jinak start arény [8, 12]), zombie [x, z] (jinak kam ji dá Shift+F4), zombie_state chase|wander",
     "(wander jen s hráčem dál než Neighbour.tune_turn_aware_radius 12 m od domova souseda [-9, -9], jinak ji vstání pošle honit),",
-    "zombie_face player|away. jitter = náhodný posun startu hráče (m, výchozí 0,3), end_on_outcome (výchozí true).",
+    "zombie_face player|away. jitter = náhodný posun startu hráče (m, výchozí 0,3), end_on_outcome (výchozí true),",
+    "grab_ends_attempt (výchozí true; false = chycení z 0.0.3, pustí po 2 s a hledá, obrana 12.5).",
     "Kroky (do): goto path [[x,z],…] mode walk|sprint|sneak stop loop; dance center radius [rx,rz] mode (drží překážku mezi sebou a zombií);",
     "stand time sneak until search|wander|lost|chase; pickup item (id předmětu); fight swings (max úderů) mode sigma reaction [min,max]",
     "click_dist [min,max] (klikne bez předstihu, když je zombie blíž než vzdálenost z rozmezí, jako člověk);",
@@ -56,6 +57,12 @@
       "start": {"player": [-8.0, 12.5], "zombie": [3.0, 13.2]},
       "steps": [{"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-14.1, 12.5], [-14.1, 1.0], [-13.0, 0.4], [-10.0, 0.4]]},
                 {"do": "stand"}]
+    },
+    {
+      "id": "S4g", "name": "stand_after_grab", "goal": "najde ≥ 80 % (BUG-23: 76 %)", "limit": 32,
+      "end_on_outcome": false, "grab_ends_attempt": false,
+      "start": {"player": [-0.6, -8.9], "zombie": [4.0, -9.0]},
+      "steps": [{"do": "stand"}]
     },
     {
       "id": "S8", "name": "gap_escape", "goal": "únik (ESCAPED) ve 4/5", "limit": 45,

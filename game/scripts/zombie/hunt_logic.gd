@@ -219,6 +219,20 @@ static func listen_looks(dir_yaw: float, has_dir: bool, body_yaw: float, offsets
 	return result
 
 
+## BUG-23 (zombie_honicka 16a): hledání bez směru útěku přidá na konec pohledů jeden pohled
+## z `from` ke středu hledání. Když zombie stojí blíž než `min_dist` od středu (směr nejde určit),
+## otočí se zpět (`body_yaw + PI`). Ke středu se dívá jen podle `last_known`, ne podle hráče.
+static func with_center_look(looks: Array[float], from: Vector3, center: Vector3, body_yaw: float,
+		min_dist: float) -> Array[float]:
+	var result: Array[float] = looks.duplicate()
+	var to_center := Vector3(center.x - from.x, 0.0, center.z - from.z)
+	if to_center.length() < min_dist:
+		result.append(body_yaw + PI)
+	else:
+		result.append(atan2(-to_center.x, -to_center.z))
+	return result
+
+
 ## Předpověď z kroků (pravidlo 10, P2): vodorovná rychlost hráče ze dvou posledních slyšených
 ## kroků. Kroky s odstupem nad `max_gap` s (nebo se stejným časem) odhad nedávají, rychlost
 ## se omezí na `cap` m/s.

@@ -113,6 +113,8 @@ func _start_rep() -> void:
 	var j := float(_scenario.get("jitter", DEFAULT_JITTER))
 	p += Vector2(_rng.randf_range(-j, j), _rng.randf_range(-j, j))
 	_scenario_node.set("player_start", Vector3(p.x, 0.1, p.y))
+	# Obrana 12.5: v aréně chycení drží do resetu; scénář ho smí vypnout (hledání po chycení, BUG-23).
+	_scenario_node.set("grab_ends_attempt", bool(_scenario.get("grab_ends_attempt", true)))
 	_scenario_node.call("restart", true)
 	var zombie := _main_zombie()
 	if zombie != null:

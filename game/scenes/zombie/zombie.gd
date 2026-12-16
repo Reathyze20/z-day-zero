@@ -1063,7 +1063,7 @@ func _begin_search_points() -> void:
 
 
 ## Naslouchání na bodu (`listening`, pravidla 16, 17) nebo rozhlížení po posledním bodu (18).
-## 1–2 pohledy, první na bodu míří ve směru útěku.
+## 1–2 pohledy, první na bodu míří ve směru útěku; bez směru útěku navíc pohled ke středu (16a).
 func _start_search_listen(listening: bool) -> void:
 	_ssub = SearchSub.LISTEN if listening else SearchSub.LOOK
 	_listen_total = tune_listen_time if listening else SEARCH_LOOK_ROUND
@@ -1072,6 +1072,10 @@ func _start_search_listen(listening: bool) -> void:
 	var dir_yaw := atan2(-_search_dir.x, -_search_dir.z) if has_dir else 0.0
 	var count := 1 + _rng.randi_range(0, 1)
 	_listen_looks = Hunt.listen_looks(dir_yaw, has_dir, facing_yaw, Wander.look_sequence(_rng, count, tune_look_angle))
+	if _search_dir == Vector3.ZERO:
+		# BUG-23 (zombie_honicka 16a): bez směru útěku se aspoň jednou podívá zpět ke středu.
+		_listen_looks = Hunt.with_center_look(_listen_looks, global_position, _search_center, facing_yaw,
+			SEARCH_DIR_MIN)
 	_has_target = false
 
 
