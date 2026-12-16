@@ -32,6 +32,30 @@ func test_choose_pickup_prefers_items_in_front() -> void:
 	assert_eq(Melee.choose_pickup(Vector3.ZERO, 0.0, far, 1.5), -1, "nic v dosahu")
 
 
+## BUG-18: předmět za zdí (příčkou) sebrat nejde, ani když je nejblíž.
+func test_choose_pickup_skips_items_behind_wall() -> void:
+	var positions: Array[Vector3] = [Vector3(0, 0, -0.6), Vector3(0.5, 0, -1.2)]
+	assert_eq(Melee.choose_pickup(Vector3.ZERO, 0.0, positions, 1.5, [true, false]), 1, "za zdí se přeskočí")
+	assert_eq(Melee.choose_pickup(Vector3.ZERO, 0.0, positions, 1.5, [true, true]), -1, "všechno za zdí")
+
+
+## BUG-18: upuštění jde na první volné místo (před hráčem, k nohám, kousek dozadu);
+## když není volné žádné, leží u nohou.
+func test_drop_point_avoids_walls() -> void:
+	var candidates := Melee.drop_candidates(Vector3(1, 0, 1), 0.0, 0.5)
+	assert_vec_almost_eq(candidates[0], Vector3(1, 0, 0.5), 0.001, "před hráčem")
+	assert_vec_almost_eq(candidates[1], Vector3(1, 0, 1), 0.001, "u nohou")
+	assert_true(candidates.size() >= 3, "aspoň jedno místo za zády")
+	assert_true(candidates[2].z > 1.0, "za zády = proti natočení")
+	assert_vec_almost_eq(Melee.pick_drop_point(candidates, [false, false, false]), candidates[0], 0.001, "volno")
+	assert_vec_almost_eq(Melee.pick_drop_point(candidates, [true, false, false]), candidates[1], 0.001, "zeď před")
+	assert_vec_almost_eq(Melee.pick_drop_point(candidates, [true, true, false]), candidates[2], 0.001, "i u nohou")
+	var all_blocked: Array = []
+	all_blocked.resize(candidates.size())
+	all_blocked.fill(true)
+	assert_vec_almost_eq(Melee.pick_drop_point(candidates, all_blocked), candidates[1], 0.001, "nic volného")
+
+
 ## Pravidla 14 a 18: unavený úder zraňuje méně a má delší cyklus; nic netušící zombie dostane víc.
 func test_swing_profile_tired_and_unaware_damage() -> void:
 	var stats := {"damage": 20.0, "cycle": 0.5, "hit_time": 0.3, "stamina": 7.0}

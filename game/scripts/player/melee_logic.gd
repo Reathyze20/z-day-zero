@@ -8,6 +8,8 @@ const PICKUP_FRONT_ARC: float = 180.0
 ## Kliknutí v posledních tolika s cyklu se zapamatuje (pravidlo 10).
 const CLICK_BUFFER: float = 0.15
 ## Předmět praská při výdrži ≤ tolika z plné (pravidlo 25).
+## Odstupy za zády hráče pro upuštění u zdi (BUG-18), m.
+const DROP_BACK_STEPS: Array[float] = [0.25, 0.5, 0.75]
 const CRACK_FRACTION: float = 0.25
 
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
@@ -43,14 +45,16 @@ static func select_target(origin: Vector3, facing_yaw: float, positions: Array[V
 
 ## Index předmětu k sebrání (pravidlo 5): do `radius` m má přednost nejbližší ve směru
 ## natočení (±90°), jinak nejbližší vůbec. -1 = nic v dosahu.
-static func choose_pickup(origin: Vector3, facing_yaw: float, positions: Array[Vector3], radius: float) -> int:
+## `blocked[i]` = mezi hráčem a předmětem je zeď (BUG-18), takový předmět sebrat nejde.
+static func choose_pickup(origin: Vector3, facing_yaw: float, positions: Array[Vector3], radius: float,
+		blocked: Array = []) -> int:
 	var front := -1
 	var front_d := INF
 	var any := -1
 	var any_d := INF
 	for i in positions.size():
 		var d := _flat(origin, positions[i])
-		if d > radius:
+		if d > radius or (i < blocked.size() and bool(blocked[i])):
 			continue
 		if d < any_d:
 			any_d = d
@@ -59,6 +63,25 @@ static func choose_pickup(origin: Vector3, facing_yaw: float, positions: Array[V
 			front_d = d
 			front = i
 	return front if front >= 0 else any
+
+
+## Místa, kam jde upustit předmět (BUG-18), v pořadí přednosti: `ahead` m před hráčem,
+## u nohou a pak kousek za zády (aby dlouhý předmět u zdi nestrčil do zdi).
+static func drop_candidates(origin: Vector3, facing_yaw: float, ahead: float) -> Array[Vector3]:
+	var forward := Vector3(-sin(facing_yaw), 0.0, -cos(facing_yaw))
+	var result: Array[Vector3] = [origin + forward * ahead, origin]
+	for back: float in DROP_BACK_STEPS:
+		result.append(origin - forward * back)
+	return result
+
+
+## První volné místo z `drop_candidates` (`blocked[i]` = zeď v cestě nebo předmět by byl ve zdi).
+## Když není volné žádné, leží u nohou hráče (druhé místo).
+static func pick_drop_point(candidates: Array[Vector3], blocked: Array) -> Vector3:
+	for i in candidates.size():
+		if i >= blocked.size() or not bool(blocked[i]):
+			return candidates[i]
+	return candidates[1] if candidates.size() > 1 else candidates[0]
 
 
 ## Statistiky jednoho úderu (pravidlo 14): unavený úder má poškození × `tired_damage`

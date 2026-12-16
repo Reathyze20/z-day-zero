@@ -9,7 +9,7 @@ var _enabled: bool = false
 var _mesh: ImmediateMesh
 var _instance: MeshInstance3D
 var _material: StandardMaterial3D
-var _shown: Dictionary = {}
+var _shown_id: int = -1
 var _age: float = INF
 
 
@@ -40,8 +40,9 @@ func _process(delta: float) -> void:
 		return
 	var melee := get_parent()
 	var swing: Dictionary = melee.get("last_swing")
-	if not swing.is_empty() and swing != _shown:
-		_shown = swing
+	# BUG-19: porovnává se pořadové číslo úderu, ne obsah (stejný úder má stejný slovník).
+	if not swing.is_empty() and int(swing["id"]) != _shown_id:
+		_shown_id = int(swing["id"])
 		_age = 0.0
 		_draw(swing)
 	_age += delta

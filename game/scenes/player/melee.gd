@@ -71,8 +71,10 @@ func params() -> Dictionary:
 
 ## Předmět v ruce (null = prázdné ruce, úder je odstrčení).
 var held: PickupItem = null
-## Poslední úder pro F3: {origin, yaw, reach, arc, hit, age}.
+## Poslední úder pro F3: {id, origin, yaw, reach, arc, hit}. `id` roste s každým úderem,
+## aby F3 poznal i opakovaný stejný úder (BUG-19).
 var last_swing: Dictionary = {}
+var _swing_serial: int = 0
 
 var _player: Player
 var _pivot: Node3D
@@ -237,7 +239,9 @@ func _resolve_hit(p: Dictionary) -> void:
 		var candidate := Logic.in_arc(origin, yaw, z.global_position, reach, tune_hit_arc)
 		blocked.append(candidate and _wall_between(origin, z.global_position))
 	var idx := Logic.select_target(origin, yaw, positions, blocked, reach, tune_hit_arc)
-	last_swing = {"origin": origin, "yaw": yaw, "reach": reach, "arc": tune_hit_arc, "hit": idx >= 0, "age": 0.0}
+	_swing_serial += 1
+	last_swing = {"id": _swing_serial, "origin": origin, "yaw": yaw, "reach": reach, "arc": tune_hit_arc,
+		"hit": idx >= 0}
 	if idx < 0:
 		# Máchnutí naprázdno: stamina už je pryč, ticho, předmět se neopotřebí.
 		Events.melee_swing.emit(_player, held, null, false, 0.0)
@@ -322,13 +326,18 @@ func _clear_presses() -> void:
 func _find_candidate() -> PickupItem:
 	var items: Array[PickupItem] = []
 	var positions: Array[Vector3] = []
+	var blocked: Array = []
+	var origin := _player.global_position
 	for node in get_tree().get_nodes_in_group("item"):
 		var item := node as PickupItem
 		if item == null or not item.is_available():
 			continue
 		items.append(item)
 		positions.append(item.global_position)
-	var idx := Logic.choose_pickup(_player.global_position, _player.facing_yaw, positions, tune_pickup_radius)
+		# BUG-18: přes zeď sebrat nejde. Paprsek jen pro předměty v dosahu (šetří fyziku).
+		var near := Logic._flat(origin, item.global_position) <= tune_pickup_radius
+		blocked.append(near and _wall_between(origin, item.global_position))
+	var idx := Logic.choose_pickup(origin, _player.facing_yaw, positions, tune_pickup_radius, blocked)
 	return items[idx] if idx >= 0 else null
 
 
@@ -377,12 +386,29 @@ func drop(p: Dictionary = {}) -> void:
 	var item := held
 	var noise := float(current_stats(p)["drop_noise"])
 	held = null
-	var forward := Vector3(-sin(_player.facing_yaw), 0.0, -cos(_player.facing_yaw))
-	var at := _player.global_position + forward * DROP_AHEAD
+	var at := _drop_point(item)
 	item.drop_at(at)
 	if noise > 0.0:
 		Events.noise_emitted.emit(at, noise)
 	Events.item_dropped.emit(_player, item)
+
+
+## BUG-18: první místo z `Logic.drop_candidates`, kam nevede zeď a kde předmět nebude ve zdi.
+func _drop_point(item: PickupItem) -> Vector3:
+	var origin := _player.global_position
+	var candidates := Logic.drop_candidates(origin, _player.facing_yaw, DROP_AHEAD)
+	var space := _player.get_world_3d().direct_space_state
+	var shape := BoxShape3D.new()
+	shape.size = (item.data.size if item.data != null else Vector3.ONE * 0.1) - Vector3.ONE * 0.01
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.collision_mask = WALL_MASK
+	var blocked: Array = []
+	for at in candidates:
+		query.transform = item.ground_transform(at)
+		var through_wall := at.distance_to(origin) > 0.001 and _wall_between(origin, at)
+		blocked.append(through_wall or not space.intersect_shape(query, 1).is_empty())
+	return Logic.pick_drop_point(candidates, blocked)
 
 
 # --- Debug (F3) ----------------------------------------------------------------
