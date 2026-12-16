@@ -7,6 +7,7 @@ extends CharacterBody3D
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 const Stamina := preload("res://scripts/player/stamina.gd")
 const Wander := preload("res://scripts/zombie/wander_logic.gd")
+const Turn := preload("res://scripts/neighbour/neighbour_brain.gd")
 
 ## Podstavy procházení (0.0.3b) uvnitř WANDER; automat `next_state` je nezná.
 ## BACK není samostatný podstav: je to WALK na úseku zpět na předchozí POI.
@@ -118,6 +119,23 @@ var _collision_layer_on: int = 0
 var _collision_mask_on: int = 0
 @onready var _visual: Node3D = $Visual
 
+## Kousač (0.0.3c): skriptovaný režim (příchod a odchod) a krmení. Skriptovaná zombie nevidí,
+## neslyší, hráče ignoruje a nemá kolizní vrstvu; jen běží po navigaci k cíli.
+signal scripted_arrived(zombie: Node3D)
+## Smysly při krmení (pravidla 12, 13); u zombie, která nežere, se neuplatní.
+@export_range(0.0, 1.0, 0.05) var tune_feed_sight_factor: float = 0.4
+@export_range(0.0, 1.0, 0.05) var tune_feed_hearing_factor: float = 0.4
+@export_range(1.0, 5.0, 0.1) var tune_feed_disturb_distance: float = 2.5
+var scripted: bool = false
+## Poslední příčina vyrušení z krmení (0 blízkost, 1 zrak, 2 hluk), -1 = nevyrušena.
+var disturb_cause: int = -1
+var _scripted_goal: Vector3 = Vector3.ZERO
+var _scripted_speed: float = 0.0
+var _scripted_reach: float = 0.0
+var _scripted_arrived_sent: bool = false
+var _feed_victim: Vector3 = Vector3.ZERO
+var _feed_elapsed: float = 0.0
+
 var _home: Vector3
 var _rng := RandomNumberGenerator.new()
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -226,6 +244,9 @@ func _physics_process(delta: float) -> void:
 	if _rise_left > 0.0:
 		_tick_rise(delta)
 		return
+	if scripted:
+		_tick_scripted(delta)
+		return
 	last_noise_age += delta
 	_burst_elapsed += delta
 	_since_last_burst += delta
@@ -258,6 +279,15 @@ func _physics_process(delta: float) -> void:
 	var distance := INF
 	if sees:
 		distance = _flat_distance(global_position, target.global_position)
+	var nearest: Node3D = null
+	var nearest_d := INF
+	if state == Brain.State.FEEDING:
+		_feed_elapsed += delta
+		for p in players:
+			var d := _flat_distance(global_position, p.global_position)
+			if d < nearest_d:
+				nearest_d = d
+				nearest = p
 	var inputs := {
 		"sees_target": sees,
 		"heard_noise": heard,
@@ -270,20 +300,33 @@ func _physics_process(delta: float) -> void:
 		"distance_to_target": distance,
 		"attack_distance": tune_attack_distance,
 		"attack_time_left": _attack_time_left,
+		"feed_player_distance": nearest_d,
+		"feed_disturb_distance": tune_feed_disturb_distance,
 	}
 	var previous := state
 	var result := Brain.next_state(state, inputs)
 	var next: Brain.State = result["state"]
+	var disturbed: int = result["disturbed"]
+	if disturbed != Brain.DISTURB_NONE:
+		# Vyrušená žeroucí zombie je normální zombie z 0.0.3, honí s úvodním sprintem.
+		disturb_cause = disturbed - 1
+		_since_last_burst = INF
+		if disturbed == Brain.DISTURB_PROXIMITY and target == null:
+			target = nearest
 	if heard and next == Brain.State.INVESTIGATE:
 		_update_investigate_target(_pending_noise)
 	if next != previous:
 		_enter_state(next, previous, target)
+		if disturbed != Brain.DISTURB_NONE:
+			Events.biter_disturbed.emit(self, disturb_cause)
 		if result["emit_caught"] and target != null:
 			_grab(target)
 	_pending_noise_valid = false
 
 	_move(delta, target)
 	_apply_gravity_and_slide(delta)
+	if state == Brain.State.FEEDING:
+		_apply_feed_pose()
 
 
 ## Hráči ve skupině `player` (co-op: žádný není „ten jediný“).
@@ -308,6 +351,9 @@ func _sense_players(players: Array[Node3D]) -> Dictionary:
 		if pl != null:
 			sneaking = pl.current_mode == Stamina.Mode.SNEAK
 		var range_m := Brain.sight_range(tune_sight_range, sneaking, tune_sight_sneak_factor)
+		if state == Brain.State.FEEDING:
+			range_m = Brain.feeding_sight_range(tune_sight_range, sneaking, tune_sight_sneak_factor,
+				tune_feed_sight_factor)
 		var target_eye := p.global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
 		var in_view := Brain.can_see(eye, view_yaw(), p.global_position, range_m,
 			deg_to_rad(tune_sight_half_angle), tune_sense_radius, false)
@@ -323,12 +369,17 @@ func _wall_between(from: Vector3, to: Vector3) -> bool:
 
 
 func _on_noise(noise_pos: Vector3, radius: float) -> void:
-	if radius <= 0.0 or state == Brain.State.ATTACK:
+	if radius <= 0.0 or state == Brain.State.ATTACK or scripted:
 		return
 	var eye := global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
 	var wall := _wall_between(eye, Vector3(noise_pos.x, global_position.y + SENSE_HEIGHT, noise_pos.z))
-	var effective := radius * tune_hearing_factor * (tune_wall_muffle if wall else 1.0)
-	if not Brain.can_hear(global_position, noise_pos, radius, tune_hearing_factor, wall, tune_wall_muffle):
+	var hearing := tune_hearing_factor
+	if state == Brain.State.FEEDING:
+		# Žeroucí zombie slyší zmenšený poloměr (pravidlo 12), zeď tlumí jako vždy.
+		radius = Brain.feeding_hear_radius(radius, tune_hearing_factor, tune_feed_hearing_factor)
+		hearing = 1.0
+	var effective := radius * hearing * (tune_wall_muffle if wall else 1.0)
+	if not Brain.can_hear(global_position, noise_pos, radius, hearing, wall, tune_wall_muffle):
 		# Pásmo „tuší“ (pravidlo 20) se vyhodnotí před návratem a `_pending_noise` nemění.
 		_maybe_glance(noise_pos, effective)
 		return
@@ -389,6 +440,9 @@ func _update_investigate_target(noise: Vector3) -> void:
 func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D) -> void:
 	state = next
 	_apply_color()
+	if previous == Brain.State.FEEDING and next != Brain.State.FEEDING:
+		_visual.rotation = Vector3.ZERO
+		_visual.position = Vector3.ZERO
 	if previous == Brain.State.WANDER and next != Brain.State.WANDER:
 		# BUG-9: vyrušení čekající na další snímek i zvýhodnění směru k hluku patří jen k procházení.
 		_glance_requested = false
@@ -492,6 +546,9 @@ func _move(delta: float, target: Node3D) -> void:
 			if target != null:
 				face_target = target.global_position
 				has_face_target = true
+		Brain.State.FEEDING:
+			face_target = _feed_victim
+			has_face_target = true
 	# Reakční doba: zombie zastaví a otočí se ke zjištěnému hráči.
 	if target != null and state != Brain.State.CHASE and state != Brain.State.ATTACK:
 		face_target = target.global_position
@@ -979,6 +1036,8 @@ func debug_timer() -> float:
 			return _search_time_left if _search_looking else 0.0
 		Brain.State.ATTACK:
 			return _attack_time_left
+		Brain.State.FEEDING:
+			return _feed_elapsed
 	return _notice_progress
 
 
@@ -999,6 +1058,7 @@ func deactivate() -> void:
 	collision_mask = 0
 	remove_from_group("zombie")
 	set_physics_process(false)
+	scripted = false
 	if Events.noise_emitted.is_connected(_on_noise):
 		Events.noise_emitted.disconnect(_on_noise)
 	_visual.rotation = Vector3.ZERO
@@ -1101,5 +1161,128 @@ func _reset_brain() -> void:
 	_burst_elapsed = INF
 	_since_last_burst = INF
 	_daze_left = 0.0
+	scripted = false
+	disturb_cause = -1
+	_scripted_goal = Vector3.ZERO
+	_scripted_speed = 0.0
+	_scripted_reach = 0.0
+	_scripted_arrived_sent = false
+	_feed_victim = Vector3.ZERO
+	_feed_elapsed = 0.0
 	_reset_wander()
 	_start_wander_pause()
+
+
+# --- Kousač: skriptovaný režim a krmení (0.0.3c, pravidla 4, 5, 12-14) -----
+
+## Objeví se na `at` ve skriptovaném režimu (bez vstávání, bez `risen`). Cíl dá `run_scripted`.
+func appear_scripted(at: Vector3, yaw: float) -> void:
+	global_position = at
+	facing_yaw = yaw
+	rotation.y = yaw
+	_home = Wander.wander_home(at, fixed_wander_home, wander_home)
+	_reset_brain()
+	active = true
+	visible = true
+	collision_mask = _collision_mask_on
+	add_to_group("zombie")
+	set_physics_process(true)
+	_rise_left = 0.0
+	_visual.rotation = Vector3.ZERO
+	_visual.position = Vector3.ZERO
+	if not Events.noise_emitted.is_connected(_on_noise):
+		Events.noise_emitted.connect(_on_noise)
+	_set_scripted()
+
+
+## Skriptovaný běh rychlostí `speed` po navigaci k `goal`; v dosahu `reach` zastaví a vyšle
+## `scripted_arrived` (jednou). Smysly vypnuté, hráč jí neblokuje cestu.
+func run_scripted(goal: Vector3, speed: float, reach: float) -> void:
+	if not active:
+		return
+	_set_scripted()
+	_scripted_goal = goal
+	_scripted_speed = speed
+	_scripted_reach = reach
+	_scripted_arrived_sent = false
+	_has_target = false
+	_set_target(goal)
+
+
+## Začne žrát oběť na `victim`: konec skriptovaného režimu, zmenšené smysly, stojí na místě.
+func start_feeding(victim: Vector3) -> void:
+	if not active:
+		return
+	scripted = false
+	collision_layer = _collision_layer_on
+	velocity = Vector3.ZERO
+	_has_target = false
+	_pending_noise_valid = false
+	_notice_progress = 0.0
+	_feed_victim = victim
+	_feed_elapsed = 0.0
+	disturb_cause = -1
+	facing_yaw = _yaw_to(victim)
+	rotation.y = facing_yaw
+	_enter_state(Brain.State.FEEDING, state, null)
+	_apply_feed_pose()
+
+
+## Je to žeroucí zombie (pro souseda a F3)?
+func is_feeding() -> bool:
+	return active and not scripted and state == Brain.State.FEEDING
+
+
+## Zbytek dosahu zraku, který zombie právě má (F3 kužel): při krmení zmenšený.
+func current_sight_range() -> float:
+	if state == Brain.State.FEEDING:
+		return Brain.feeding_sight_range(tune_sight_range, false, tune_sight_sneak_factor, tune_feed_sight_factor)
+	return tune_sight_range
+
+
+func _set_scripted() -> void:
+	scripted = true
+	collision_layer = 0
+	state = Brain.State.WANDER
+	_apply_color()
+	_pending_noise_valid = false
+	_notice_progress = 0.0
+	head_yaw = 0.0
+	_visual.rotation = Vector3.ZERO
+	_visual.position = Vector3.ZERO
+
+
+func _tick_scripted(delta: float) -> void:
+	var speed := 0.0
+	var move_dir := Vector3.ZERO
+	if _flat_distance(global_position, _scripted_goal) <= _scripted_reach:
+		if not _scripted_arrived_sent:
+			_scripted_arrived_sent = true
+			scripted_arrived.emit(self)
+	elif _has_target:
+		_ensure_path()
+		var next_pos := _scripted_goal
+		if _path_ready:
+			var waypoint: Variant = _advance_path()
+			if waypoint != null:
+				next_pos = waypoint
+		var flat := Vector3(next_pos.x - global_position.x, 0.0, next_pos.z - global_position.z)
+		if flat.length() > 0.01:
+			move_dir = flat.normalized()
+			speed = _scripted_speed
+	velocity.x = move_dir.x * speed
+	velocity.z = move_dir.z * speed
+	if move_dir != Vector3.ZERO:
+		# Běží rovnou za cílem, bez pomalého otáčení (skriptovaná scénka).
+		facing_yaw = atan2(-move_dir.x, -move_dir.z)
+	_wander_speed = Vector2(velocity.x, velocity.z).length()
+	rotation.y = facing_yaw
+	_apply_gravity_and_slide(delta)
+
+
+## Krmení čte hráč z kapsle: nakloněná nad oběť a rytmicky se zvedá a sklání (pravidlo 7).
+func _apply_feed_pose() -> void:
+	var bob := Turn.feed_bob(_feed_elapsed, Turn.FEED_BOB_AMPLITUDE, Turn.FEED_BOB_RATE)
+	# Hlava je ~1,3 m od kotníků v náklonu: výchylka v m na úhel.
+	_visual.rotation = Vector3(-(deg_to_rad(Turn.FEED_LEAN_DEG) + bob / 1.3), 0.0, 0.0)
+	_visual.position = Vector3.ZERO

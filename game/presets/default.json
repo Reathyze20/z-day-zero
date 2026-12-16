@@ -13,5 +13,8 @@
 	"Neighbour.tune_turn_aware_radius": 12.0,
 	"Neighbour.tune_unnoticed_timeout": 45.0,
 	"Neighbour.tune_watch_radius": 18.0,
-	"Neighbour.tune_sneak_past_distance": 5.0
+	"Neighbour.tune_sneak_past_distance": 5.0,
+	"Biter.tune_feed_sight_factor": 0.4,
+	"Biter.tune_feed_hearing_factor": 0.4,
+	"Biter.tune_feed_disturb_distance": 2.5
 }

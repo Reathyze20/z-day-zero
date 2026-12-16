@@ -27,6 +27,11 @@ const FEED_TIME_DEFAULT: float = 7.5
 const CONVULSION_TIME_DEFAULT: float = 2.5
 const COLLAPSE_TIME_DEFAULT: float = 2.5
 const RISE_TIME_DEFAULT: float = 1.0
+## Krmení (pravidlo 7): kousač se nakloní nad souseda o FEED_LEAN_DEG a rytmicky se zvedá
+## a sklání (FEED_BOB_RATE Hz, FEED_BOB_AMPLITUDE m). Soused trhne ve stejném rytmu.
+const FEED_LEAN_DEG: float = 50.0
+const FEED_BOB_RATE: float = 2.5
+const FEED_BOB_AMPLITUDE: float = 0.25
 ## Nejkratší ztuhnutí a nejkratší celkové varování (šok + krmení + křeče + ztuhnutí), s.
 const MIN_COLLAPSE_TIME: float = 2.0
 const MIN_WARNING_TIME: float = 4.0
