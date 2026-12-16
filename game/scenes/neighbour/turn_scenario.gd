@@ -1,0 +1,200 @@
+extends Node
+## Pokusy proměny (0.0.3c, pravidla 12–16 v docs/design/promena_a_utek.md). Jedno spuštění
+## scény = série pokusů. Pokus začíná startem nebo resetem (F4, jen debug build) a končí
+## CAUGHT / ESCAPED / UNNOTICED; hra ho sama nerestartuje. Měří vzdálenosti hráče od souseda
+## při kousnutí, na začátku ztuhnutí a při proměně, „viděl kousnutí“, „sledoval proměnu“,
+## „utíkal předem“ a čas od proměny do výsledku. Souhrn ukazuje F3.
+
+const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
+const ZombieBrain := preload("res://scripts/zombie/zombie_brain.gd")
+const NeighbourScript := preload("res://scenes/neighbour/neighbour.gd")
+
+## O kolik metrů se hráč při křečích vzdálí, aby to bylo „utíkal předem“ (pravidlo 15).
+const FLED_THRESHOLD: float = 3.0
+
+## Soused, jehož proměnu pokus sleduje.
+@export var neighbour_path: NodePath
+## Kam F4 vrátí hráče (start v docs/levels/zombie_arena.json).
+@export var player_start: Vector3 = Vector3(8.0, 0.1, 12.0)
+
+## Dokončené pokusy (Dictionary: outcome, dist_bite, dist_collapse, dist_turn, saw_bite,
+## watched_turn, fled_early, time_to_outcome).
+var attempts: Array[Dictionary] = []
+var attempt_index: int = 1
+var current: Dictionary = {}
+var outcome: Brain.Outcome = Brain.Outcome.RUNNING
+
+var _neighbour: NeighbourScript
+var _turned: bool = false
+var _caught: bool = false
+var _was_chase: bool = false
+var _since_turn: float = 0.0
+var _enabled: bool = false
+var _layer: CanvasLayer
+var _label: Label
+
+
+func _ready() -> void:
+	_neighbour = get_node_or_null(neighbour_path) as NeighbourScript
+	Events.neighbour_bitten.connect(_on_bitten)
+	Events.neighbour_state_changed.connect(_on_state_changed)
+	Events.neighbour_turned.connect(_on_turned)
+	Events.player_grabbed.connect(_on_player_grabbed)
+	_begin_attempt()
+	if OS.is_debug_build():
+		_build_ui()
+		_set_enabled(false)
+	else:
+		set_process_unhandled_input(false)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("scenario_restart"):
+		restart()
+	elif event.is_action_pressed("debug_overlay"):
+		_set_enabled(not _enabled)
+
+
+func _physics_process(delta: float) -> void:
+	if not _turned or outcome != Brain.Outcome.RUNNING or _neighbour == null:
+		return
+	_since_turn += delta
+	var zombie := _neighbour.zombie
+	var zombie_state: int = zombie.state if zombie != null else ZombieBrain.State.WANDER
+	if zombie_state == ZombieBrain.State.CHASE:
+		_was_chase = true
+	var back_to_wander := _was_chase and zombie_state == ZombieBrain.State.WANDER
+	var result := Brain.evaluate_attempt(_caught, _was_chase, back_to_wander, _since_turn,
+		_neighbour.tune_unnoticed_timeout)
+	if result != Brain.Outcome.RUNNING:
+		_finish(result)
+
+
+func _process(_delta: float) -> void:
+	if _enabled:
+		_label.text = summary_text()
+
+
+## Reset pokusu (F4): rozběhnutý pokus se nepočítá, soused zdravý, zombie spí, hráči na startu.
+func restart() -> void:
+	if outcome != Brain.Outcome.RUNNING:
+		attempt_index += 1
+	else:
+		print("[pokus %d] přerušen resetem, nepočítá se" % attempt_index)
+	for node in get_tree().get_nodes_in_group("neighbour"):
+		if node.has_method("reset"):
+			node.call("reset")
+	var offset := 0.0
+	for node in get_tree().get_nodes_in_group("player"):
+		if node.has_method("reset_to"):
+			# Víc hráčů (co-op) vedle sebe, ať nestojí v sobě.
+			node.call("reset_to", player_start + Vector3(offset, 0.0, 0.0))
+			offset += 1.0
+	_begin_attempt()
+
+
+func summary_text() -> String:
+	var lines: PackedStringArray = []
+	var status: String = "běží" if outcome == Brain.Outcome.RUNNING else Brain.Outcome.keys()[outcome]
+	lines.append("Pokus %d: %s   (F4 = nový pokus)" % [attempt_index, status])
+	if current.has("dist_bite"):
+		lines.append("  kousnutí %s m%s" % [_num(current["dist_bite"]), ", viděl" if current["saw_bite"] else ""])
+	if current.has("dist_collapse"):
+		lines.append("  ztuhnutí %s m%s" % [_num(current["dist_collapse"]),
+			", utíkal předem" if current["fled_early"] else ""])
+	if current.has("dist_turn"):
+		lines.append("  proměna %s m%s, od proměny %s s" % [_num(current["dist_turn"]),
+			", sledoval" if current["watched_turn"] else "", _num(_since_turn)])
+	var s := Brain.summarize(attempts)
+	lines.append("Souhrn %d: CAUGHT %d / ESCAPED %d / UNNOTICED %d" % [s["total"], s["caught"],
+		s["escaped"], s["unnoticed"]])
+	lines.append("viděl kousnutí %d, sledoval proměnu %d, utíkal předem %d" % [s["saw_bite"],
+		s["watched_turn"], s["fled_early"]])
+	return "\n".join(lines)
+
+
+# --- Měření ----------------------------------------------------------------------
+
+func _begin_attempt() -> void:
+	current = {}
+	outcome = Brain.Outcome.RUNNING
+	_turned = false
+	_caught = false
+	_was_chase = false
+	_since_turn = 0.0
+
+
+## Vzdálenost nejbližšího hráče od souseda a zda je mezi nimi zeď.
+func _player_view() -> Dictionary:
+	var p := _neighbour.nearest_player() if _neighbour != null else null
+	if p == null:
+		return {"dist": INF, "wall": true}
+	return {"dist": _neighbour.flat_distance_to(p), "wall": _neighbour.view_blocked(p)}
+
+
+func _on_bitten(neighbour: Node3D, _biter: Node3D) -> void:
+	if neighbour != _neighbour or outcome != Brain.Outcome.RUNNING:
+		return
+	var v := _player_view()
+	current["dist_bite"] = v["dist"]
+	current["saw_bite"] = Brain.watched(v["dist"], v["wall"], _neighbour.tune_watch_radius)
+
+
+func _on_state_changed(neighbour: Node3D, _old_state: int, new_state: int) -> void:
+	if neighbour != _neighbour or new_state != Brain.State.COLLAPSED:
+		return
+	var v := _player_view()
+	current["dist_collapse"] = v["dist"]
+	current["fled_early"] = Brain.fled_early(float(current.get("dist_bite", v["dist"])), v["dist"],
+		FLED_THRESHOLD)
+
+
+func _on_turned(neighbour: Node3D, _zombie: Node3D) -> void:
+	if neighbour != _neighbour:
+		return
+	var v := _player_view()
+	current["dist_turn"] = v["dist"]
+	current["watched_turn"] = Brain.watched(v["dist"], v["wall"], _neighbour.tune_watch_radius)
+	_turned = true
+	_since_turn = 0.0
+
+
+func _on_player_grabbed(_player: Node3D, zombie: Node3D) -> void:
+	if _turned and _neighbour != null and zombie == _neighbour.zombie:
+		_caught = true
+
+
+func _finish(result: Brain.Outcome) -> void:
+	outcome = result
+	current["outcome"] = result
+	current["time_to_outcome"] = _since_turn
+	attempts.append(current.duplicate())
+	Events.attempt_finished.emit(attempt_index, result)
+	print("[pokus %d] %s za %s s od proměny | kousnutí %s m (viděl %s), ztuhnutí %s m (utíkal %s), proměna %s m (sledoval %s)" % [
+		attempt_index, Brain.Outcome.keys()[result], _num(_since_turn),
+		_num(current.get("dist_bite", INF)), current.get("saw_bite", false),
+		_num(current.get("dist_collapse", INF)), current.get("fled_early", false),
+		_num(current.get("dist_turn", INF)), current.get("watched_turn", false)])
+
+
+# --- F3 --------------------------------------------------------------------------
+
+func _set_enabled(value: bool) -> void:
+	_enabled = value
+	_layer.visible = value
+
+
+func _build_ui() -> void:
+	_layer = CanvasLayer.new()
+	add_child(_layer)
+	_label = Label.new()
+	_label.position = Vector2(16, 16)
+	_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_label.add_theme_constant_override("outline_size", 6)
+	_layer.add_child(_label)
+
+
+static func _num(value: float) -> String:
+	if is_inf(value):
+		return "-"
+	return ("%.1f" % value).replace(".", ",")

@@ -1,0 +1,305 @@
+extends StaticBody3D
+## Soused (milník 0.0.3c Proměna a útěk, docs/design/promena_a_utek.md). Neutrální světle
+## modrá kapsle na `t_soused`. Když ho hráč vidí z `tune_trigger_radius` (nebo po pojistce),
+## přiběhne kousač, kousne ho a soused se za ~15 s promění: šok, křeče, ztuhnutí. V okamžiku
+## proměny zmizí a na jeho místě se aktivuje zombie z arény (uzel `Zombie`, nevytváří se znovu).
+## Rozhodování je v NeighbourBrain (čisté funkce), tady je jen scéna: paprsek, kousač, vzhled.
+## Hráče bere jen přes skupinu `player` (co-op).
+
+const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
+const ZombieScript := preload("res://scenes/zombie/zombie.gd")
+const BiterScript := preload("res://scenes/neighbour/biter.gd")
+const BiterScene := preload("res://scenes/neighbour/biter.tscn")
+
+## Fyzikální vrstva zdí (bit 2), stejná jako u zombie: „bez zdi“ = paprsek ji netrefí.
+const WALL_MASK: int = 2
+## Výška očí pro paprsek mezi hráčem a sousedem (sloupy a auta jsou vyšší).
+const SENSE_HEIGHT: float = 1.0
+## Kousač kousne, když je od souseda nejvýš takhle daleko (m).
+const BITE_REACH: float = 1.0
+## Jak rychle se zdravý soused otáčí k hráči (rad/s, schválně pomalu).
+const FACE_TURN_SPEED: float = 2.0
+## Délka záblesku při kousnutí a při proměně (s).
+const FLASH_TIME: float = 0.15
+## Prohnutí kapsle při šoku (rad, dozadu).
+const BITE_LEAN: float = 0.3
+## Za kolik s křečí padne soused do podřepu (výška na polovinu).
+const CROUCH_TIME: float = 1.0
+## Pulzování barvy ve ztuhnutí (Hz).
+const PULSE_RATE: float = 1.5
+## Poloměr kapsle: o tolik se ležící kapsle zvedne, aby nebyla v zemi.
+const LYING_LIFT: float = 0.35
+const FLASH_BITE := Color(0.95, 0.08, 0.06)
+const FLASH_TURN := Color(1.0, 1.0, 1.0)
+
+## Zombie, která se v okamžiku proměny aktivuje na místě souseda.
+@export var zombie_path: NodePath
+## Kde se objeví a kam zmizí kousač (`m_kousac` v docs/levels/zombie_arena.json).
+@export var biter_spawn: Vector3 = Vector3(-14.0, 0.0, -14.0)
+
+@export_range(8.0, 25.0, 0.5) var tune_trigger_radius: float = 15.0
+@export_range(20.0, 180.0, 1.0) var tune_start_delay: float = 60.0
+@export_range(2.0, 8.0, 0.1) var tune_biter_speed: float = 6.0
+@export_range(0.0, 3.0, 0.05) var tune_biter_linger: float = 0.6
+@export_range(1.0, 4.0, 0.1) var tune_shock_time: float = Brain.SHOCK_TIME_DEFAULT
+@export_range(3.0, 20.0, 0.5) var tune_convulsion_time: float = Brain.CONVULSION_TIME_DEFAULT
+@export_range(2.0, 6.0, 0.1) var tune_collapse_time: float = Brain.COLLAPSE_TIME_DEFAULT
+@export_range(0.3, 3.0, 0.1) var tune_rise_time: float = Brain.RISE_TIME_DEFAULT
+@export_range(4.0, 16.0, 0.5) var tune_convulsion_rate: float = 10.0
+@export_range(0.05, 0.6, 0.01) var tune_convulsion_amplitude: float = 0.25
+@export_range(0.0, 15.0, 0.5) var tune_face_player_radius: float = 8.0
+@export_range(0.0, 20.0, 0.5) var tune_turn_aware_radius: float = 12.0
+@export_range(15.0, 120.0, 1.0) var tune_unnoticed_timeout: float = 45.0
+@export_range(8.0, 30.0, 0.5) var tune_watch_radius: float = 18.0
+
+var state: Brain.State = Brain.State.HEALTHY
+## Zbytek aktuální fáze proměny (s).
+var state_time_left: float = 0.0
+## Kolik s uplynulo od proměny (zombie vstává a pak honí / bloudí).
+var since_turned: float = 0.0
+## Od startu pokusu (s), pro pojistku `tune_start_delay`.
+var elapsed: float = 0.0
+var zombie: ZombieScript
+
+var _home: Vector3
+var _biter: BiterScript
+var _triggered: bool = false
+var _bite_pending: bool = false
+var _bite_biter: Node3D
+var _flash_left: float = 0.0
+var _flash_color: Color = FLASH_BITE
+var _phase_time: float = 0.0
+var _material: StandardMaterial3D
+
+@onready var _visual: Node3D = $Visual
+@onready var _body: MeshInstance3D = $Visual/Body
+@onready var _shape: CollisionShape3D = $CollisionShape3D
+
+
+func _ready() -> void:
+	add_to_group("neighbour")
+	add_to_group("tunable")
+	_home = global_position
+	_material = StandardMaterial3D.new()
+	_body.material_override = _material
+	zombie = get_node_or_null(zombie_path) as ZombieScript
+	if zombie != null:
+		zombie.risen.connect(_on_zombie_risen)
+	_reset_self()
+
+
+func _physics_process(delta: float) -> void:
+	_flash_left = maxf(_flash_left - delta, 0.0)
+	_phase_time += delta
+	match state:
+		Brain.State.HEALTHY:
+			elapsed += delta
+			_face_player(delta)
+			if not _triggered and _should_trigger():
+				_spawn_biter()
+		Brain.State.BITTEN, Brain.State.CONVULSING, Brain.State.COLLAPSED:
+			state_time_left -= delta
+		Brain.State.TURNED:
+			since_turned += delta
+	var result := Brain.next_state(state, {"bitten": _bite_pending, "state_time_left": state_time_left})
+	_bite_pending = false
+	if result["changed"]:
+		_enter_state(result["state"])
+	_update_visual()
+
+
+## Reset pokusu (F4): soused zdravý na svém místě, kousač pryč, zombie spí.
+func reset() -> void:
+	if is_instance_valid(_biter):
+		_biter.queue_free()
+	_biter = null
+	if zombie != null:
+		zombie.deactivate()
+	_reset_self()
+
+
+## Nejbližší hráč ze skupiny `player` (co-op), nebo null.
+func nearest_player() -> Node3D:
+	var best: Node3D = null
+	var best_d := INF
+	for node in get_tree().get_nodes_in_group("player"):
+		var p := node as Node3D
+		if p == null:
+			continue
+		var d := flat_distance_to(p)
+		if d < best_d:
+			best_d = d
+			best = p
+	return best
+
+
+func flat_distance_to(target: Node3D) -> float:
+	return Vector2(target.global_position.x - _home.x, target.global_position.z - _home.z).length()
+
+
+## Je mezi sousedem a cílem zeď? Jeden paprsek ve výšce očí ve vrstvě zdí (jako zombie).
+func view_blocked(target: Node3D) -> bool:
+	var from := _home + Vector3(0.0, SENSE_HEIGHT, 0.0)
+	var to := target.global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(from, to, WALL_MASK)
+	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## Odpočet pro F3: uplynulo od kousnutí, celková doba a zbývá do proměny (s).
+func countdown() -> Dictionary:
+	return {
+		"since_bite": Brain.time_since_bite(state, state_time_left, tune_shock_time,
+			tune_convulsion_time, tune_collapse_time, since_turned),
+		"total": Brain.total_time(tune_shock_time, tune_convulsion_time, tune_collapse_time, tune_rise_time),
+		"to_turn": Brain.time_to_turn(state, state_time_left, tune_convulsion_time, tune_collapse_time),
+	}
+
+
+# --- Spouštěč a kousač ------------------------------------------------------
+
+func _should_trigger() -> bool:
+	var players := get_tree().get_nodes_in_group("player")
+	if players.is_empty():
+		return Brain.should_trigger_bite(INF, true, elapsed, tune_trigger_radius, tune_start_delay)
+	for node in players:
+		var p := node as Node3D
+		if p == null:
+			continue
+		var d := flat_distance_to(p)
+		# Paprsek jen pro hráče v poloměru (mimo poloměr by nic nezměnil).
+		var wall := d > tune_trigger_radius or view_blocked(p)
+		if Brain.should_trigger_bite(d, wall, elapsed, tune_trigger_radius, tune_start_delay):
+			return true
+	return false
+
+
+func _spawn_biter() -> void:
+	_triggered = true
+	_biter = BiterScene.instantiate() as BiterScript
+	# Kousač patří do scény, ne pod souseda: když soused zmizí, kousač musí doběhnout.
+	get_parent().add_child(_biter)
+	_biter.bit.connect(_on_biter_bit)
+	_biter.run(Vector3(biter_spawn.x, _home.y, biter_spawn.z), _home, tune_biter_speed,
+		tune_biter_linger, BITE_REACH)
+
+
+func _on_biter_bit(biter: Node3D) -> void:
+	if state == Brain.State.HEALTHY:
+		_bite_pending = true
+		_bite_biter = biter
+
+
+# --- Stavy ---------------------------------------------------------------------
+
+func _enter_state(next: Brain.State) -> void:
+	var old := state
+	state = next
+	_phase_time = 0.0
+	# Fáze na sebe navazují i s přesahem posledního snímku, aby součet seděl přesně.
+	match next:
+		Brain.State.BITTEN:
+			state_time_left = tune_shock_time
+			_flash(FLASH_BITE)
+		Brain.State.CONVULSING:
+			state_time_left += tune_convulsion_time
+		Brain.State.COLLAPSED:
+			state_time_left += tune_collapse_time
+		Brain.State.TURNED:
+			state_time_left = 0.0
+			since_turned = 0.0
+			_flash(FLASH_TURN)
+			_shape.set_deferred("disabled", true)
+			if zombie != null:
+				var yaw := rotation.y + _visual.rotation.y
+				zombie.activate(_home + Vector3(0.0, 0.1, 0.0), yaw, tune_rise_time)
+	Events.neighbour_state_changed.emit(self, old, next)
+	if next == Brain.State.BITTEN:
+		Events.neighbour_bitten.emit(self, _bite_biter)
+	elif next == Brain.State.TURNED:
+		Events.neighbour_turned.emit(self, zombie)
+
+
+## Zombie dovstávala: je-li hráč do `tune_turn_aware_radius`, jde rovnou do CHASE se sprintem.
+func _on_zombie_risen(_z: Node3D) -> void:
+	if state != Brain.State.TURNED:
+		return
+	var target := nearest_player()
+	if target != null and Brain.turn_awareness(flat_distance_to(target), tune_turn_aware_radius):
+		zombie.start_chase(target)
+
+
+func _reset_self() -> void:
+	var old := state
+	state = Brain.State.HEALTHY
+	state_time_left = 0.0
+	since_turned = 0.0
+	elapsed = 0.0
+	_phase_time = 0.0
+	_triggered = false
+	_bite_pending = false
+	_bite_biter = null
+	_flash_left = 0.0
+	global_position = _home
+	_visual.visible = true
+	_visual.position = Vector3.ZERO
+	_visual.rotation = Vector3.ZERO
+	_visual.scale = Vector3.ONE
+	_shape.set_deferred("disabled", false)
+	_update_visual()
+	if old != state:
+		Events.neighbour_state_changed.emit(self, old, state)
+
+
+# --- Vzhled (greybox: kapsle, barva, třesení, podřep, překlopení, záblesky) ------
+
+func _flash(color: Color) -> void:
+	_flash_color = color
+	_flash_left = FLASH_TIME
+
+
+func _face_player(delta: float) -> void:
+	var p := nearest_player()
+	if p == null or flat_distance_to(p) > tune_face_player_radius:
+		return
+	var to := p.global_position - _home
+	var wanted := atan2(-to.x, -to.z) - rotation.y
+	var diff := angle_difference(_visual.rotation.y, wanted)
+	var step := FACE_TURN_SPEED * delta
+	_visual.rotation.y += clampf(diff, -step, step)
+
+
+func _update_visual() -> void:
+	var colors := Brain.STATE_COLORS
+	var color: Color = colors[state]
+	var offset := Vector2.ZERO
+	var lift := 0.0
+	match state:
+		Brain.State.HEALTHY:
+			_visual.rotation.x = 0.0
+			_visual.scale = Vector3.ONE
+		Brain.State.BITTEN:
+			# Šok: ztuhne a prohne se dozadu, žádný pohyb z místa.
+			_visual.rotation.x = BITE_LEAN
+		Brain.State.CONVULSING:
+			# Křeče: prudké třesení, pád do podřepu, barva přechází do zelenošedé.
+			var crouch := clampf(_phase_time / CROUCH_TIME, 0.0, 1.0)
+			_visual.scale = Vector3(1.0, lerpf(1.0, 0.5, crouch), 1.0)
+			_visual.rotation.x = lerpf(BITE_LEAN, 0.0, crouch)
+			offset = Brain.convulsion_offset(_phase_time, tune_convulsion_amplitude, tune_convulsion_rate)
+			var k := clampf(_phase_time / maxf(tune_convulsion_time, 0.01), 0.0, 1.0)
+			color = (colors[Brain.State.BITTEN] as Color).lerp(colors[Brain.State.CONVULSING], k)
+		Brain.State.COLLAPSED:
+			# Ztuhnutí: leží vodorovně na zemi, třesení zmizí, barva tmavě pulzuje.
+			_visual.scale = Vector3.ONE
+			_visual.rotation.x = -PI * 0.5
+			lift = LYING_LIFT
+			var pulse := 0.5 + 0.5 * sin(TAU * PULSE_RATE * _phase_time)
+			color = (colors[Brain.State.CONVULSING] as Color).lerp(colors[Brain.State.COLLAPSED], pulse)
+		Brain.State.TURNED:
+			lift = LYING_LIFT
+			if _flash_left <= 0.0:
+				_visual.visible = false
+	_visual.position = Vector3(offset.x, lift, offset.y)
+	if _flash_left > 0.0:
+		color = _flash_color
+	_material.albedo_color = color
