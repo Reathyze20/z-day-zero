@@ -530,3 +530,23 @@ func test_arrive_factor() -> void:
 	assert_almost_eq(Hunt.arrive_factor(0.5, 2.0, 0.5, 0.3), 0.3, 0.001, "u cíle nejmenší")
 	assert_almost_eq(Hunt.arrive_factor(0.1, 2.0, 0.5, 0.3), 0.3, 0.001, "pod zastavením nejmenší")
 	assert_almost_eq(Hunt.arrive_factor(0.3, 0.0, 0.5, 0.3), 1.0, 0.001, "slow_r 0 = vypnuto")
+
+
+## Pravidlo 80 (upřesnění 2026-12-17): cesta k hráči není přímá, když některý další bod cesty navmeshe
+## leží víc než `min_offset` od přímky zombie → konec cesty (roh sloupu). Volné prostranství = přímá.
+func test_path_bends() -> void:
+	var straight := PackedVector3Array([Vector3(0, 0, 0), Vector3(1, 0, 0.02), Vector3(3, 0, 0)])
+	assert_true(not Hunt.path_bends(Vector3.ZERO, straight, 0, 0.15), "body na přímce")
+	var corner := PackedVector3Array([Vector3(0, 0, 0), Vector3(1, 0, 1), Vector3(2, 0, 0)])
+	assert_true(Hunt.path_bends(Vector3.ZERO, corner, 0, 0.15), "roh 1 m stranou")
+	assert_true(not Hunt.path_bends(Vector3(1, 0, 1), corner, 2, 0.15), "roh už prošla")
+	assert_true(not Hunt.path_bends(Vector3.ZERO, PackedVector3Array(), 0, 0.15), "bez cesty")
+
+
+## Pravidlo 83 (upřesnění 2026-12-17): v CHASE s cílem na dosah (`close_range` od posledního známého místa)
+## kroužení neobrací, kolem sloupu by to hráči pomohlo. V SEARCH a dál od cíle obrací.
+func test_loop_reverse_allowed() -> void:
+	assert_true(not Hunt.loop_reverse_allowed(true, 2.0, 2.5), "CHASE na dosah")
+	assert_true(Hunt.loop_reverse_allowed(true, 3.0, 2.5), "CHASE daleko")
+	assert_true(Hunt.loop_reverse_allowed(false, 1.0, 2.5), "SEARCH")
+	assert_true(Hunt.loop_reverse_allowed(true, 1.0, 0.0), "close_range 0 = vždy")

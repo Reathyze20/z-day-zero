@@ -92,6 +92,8 @@ const VOICE_HEIGHT: float = 1.6
 const STEP_AT_SOURCE: float = 0.05
 ## Obrácené obcházení (pravidlo 83): cíl o tolik rad po kruhu dál, nejmenší poloměr kruhu (m).
 const LOOP_STEP: float = 1.5
+## Pravidlo 80: bod cesty dál než tolik m od přímky k cíli = cesta není přímá (překážka mezi).
+const PATH_BEND_MIN: float = 0.05
 const LOOP_MIN_R: float = 1.0
 ## Bod hledání se přichytí na navmesh; když se posune víc, neplatí (navmesh tam není), m.
 const SEARCH_SNAP_TOLERANCE: float = 1.0
@@ -965,6 +967,9 @@ func _tick_loop(delta: float) -> void:
 	_loop_acc = res["acc"]
 	if not res["looped"] or tune_loop_reverse_time <= 0.0:
 		return
+	var dist := _flat_distance(global_position, last_known) if has_last_known else INF
+	if not Hunt.loop_reverse_allowed(state == Brain.State.CHASE, dist, tune_close_range):
+		return
 	var center: Vector2 = res["center"]
 	var dir := Hunt.orbit_dir(center, pos, Vector2(velocity.x, velocity.z))
 	if dir == 0:
@@ -1121,8 +1126,10 @@ func _clip_aim(origin: Vector3, aim: Vector3) -> Vector3:
 ## Zrychlení CHASE teď (pravidlo 80): vzdálenost od posledního známého místa, „vidí“ = zrakem, ne jen dotekem.
 func _chase_accel() -> float:
 	var dist := _flat_distance(global_position, last_known) if has_last_known else INF
-	return Hunt.chase_accel_now(dist, sees_target and not _touch_only, tune_close_range, tune_close_accel,
-		tune_chase_accel)
+	# Upřesnění 2026-12-17: přímo = cesta navmeshe k cíli nemá roh (u sloupu ho má i při výhledu).
+	var direct := not (_path_ready and Hunt.path_bends(global_position, _path, _path_i, PATH_BEND_MIN))
+	return Hunt.chase_accel_now(dist, sees_target and not _touch_only and direct, tune_close_range,
+		tune_close_accel, tune_chase_accel)
 
 
 func _chase_speed_now() -> float:

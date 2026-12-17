@@ -270,6 +270,9 @@ stabilní náhoda), Nystrom (stav × vstup, souběžné automaty, zdroj událost
     do `tune_close_range` (2,5 m), mění rychlost až o `tune_close_accel` (30 m/s²) místo `tune_chase_accel`.
     Kolem sloupu tedy neobíhá v kruhu. Když hráče vidí, platí `tune_chase_accel`, takže přestřelení podle
     pravidel 17 a 18 zůstává beze změny i zblízka.
+    *Upřesnění 2026-12-17:* ostré otáčení platí i když zombie hráče vidí, pokud mezi nimi stojí překážka:
+    cesta navmeshe k cíli má roh (bod cesty dál než 0,05 m od přímky zombie → cíl). Na volném prostranství
+    (přímá cesta) platí `tune_chase_accel` a přestřelení. Důvod: H1 0/5, zombie po zahlédnutí za rohem vyletěla ven.
 81. **Nadbíhání se vypne**, když paprsek k předpovězenému bodu (pravidlo 14) narazí do překážky, nebo když je
     hráč do `tune_close_range`. Zombie pak míří přímo na hráče nebo na jeho poslední známé místo.
 82. Kroky hráče slyšené do `tune_step_chase_range` (2,5 m) spustí CHASE, ne INVESTIGATE. Neplatí pro kroky
@@ -278,6 +281,9 @@ stabilní náhoda), Nystrom (stav × vstup, souběžné automaty, zdroj událost
     o víc než 360° a celou dobu zůstala v kruhu o poloměru `tune_loop_radius` (3 m), obrátí směr obcházení
     na `tune_loop_reverse_time` (1,5 s). Není to klička (pravidlo 15): spouští ji vlastní kroužení, ne hráč.
     Vrací funkci odstraněného `tune_circle_time` (K4), ale detekcí místo časovače.
+    *Upřesnění 2026-12-17:* v CHASE s posledním známým místem hráče do `tune_close_range` se neobrací (kolem
+    sloupu obrácení jen zahodí náskok a hráč ho zrcadlí). Obrací v SEARCH a v CHASE s cílem dál. Boti H1
+    po 20: bez výjimky 0/5, s výjimkou 18/20; výjimka „jen když vidí“ dala také 18/20, zvolena jednodušší.
 84. **Dojití (arrive):** ve WANDER, INVESTIGATE a SEARCH zombie od `tune_arrive_slow_radius` (2 m) před cílem
     zpomaluje úměrně vzdálenosti, nejvýš na `tune_arrive_min_factor` (0,3) své rychlosti. CHASE nezpomaluje nikdy.
 85. **Stabilní náhoda:** pád po přelezení (24) se losuje přesně jednou na přelezení, na jeho začátku, z generátoru

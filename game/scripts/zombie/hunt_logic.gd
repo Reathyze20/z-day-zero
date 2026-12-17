@@ -253,9 +253,10 @@ static func steer_velocity(current: Vector3, desired: Vector3, accel: float, del
 	return Vector3(flat.x, current.y, flat.z)
 
 
-## Zrychlení v CHASE (Tělo a útěk, pravidlo 80): zombie, která hráče nevidí (zná ho z hluku nebo
-## doteku) a je od něj do `close_range`, se otáčí ostře (`close_accel`), kolem sloupu neobíhá v kruhu.
-## Když vidí, platí `chase_accel` (přestřelení podle pravidel 17 a 18). Nikdy pomaleji než CHASE.
+## Zrychlení v CHASE (Tělo a útěk, pravidlo 80): zombie, která hráče nevidí přímo (zná ho z hluku nebo
+## doteku, nebo je mezi nimi překážka a cesta k němu není přímá) a je od něj do `close_range`, se otáčí
+## ostře (`close_accel`), kolem sloupu neobíhá v kruhu. Když vidí přímo (`sees`), platí `chase_accel`
+## (přestřelení podle pravidel 17 a 18). Nikdy pomaleji než CHASE.
 static func chase_accel_now(dist: float, sees: bool, close_range: float, close_accel: float,
 		chase_accel: float) -> float:
 	if sees or close_range <= 0.0 or dist > close_range:
@@ -330,3 +331,27 @@ static func arrive_factor(dist: float, slow_r: float, stop_r: float, min_f: floa
 		return 1.0
 	var t := clampf((dist - stop_r) / (slow_r - stop_r), 0.0, 1.0)
 	return lerpf(min_f, 1.0, t)
+
+
+## Cesta k hráči není přímá (pravidlo 80, upřesnění 2026-12-17): některý z bodů cesty od `from_i` do
+## předposledního leží vodorovně dál než `min_offset` m od úsečky `pos` → konec cesty. Navmesh cestu
+## zakřiví kolem rohu překážky i tehdy, když paprsek pohledu roh těsně mine.
+static func path_bends(pos: Vector3, path: PackedVector3Array, from_i: int, min_offset: float) -> bool:
+	if path.size() - from_i < 2:
+		return false
+	var a := Vector2(pos.x, pos.z)
+	var end := path[path.size() - 1]
+	var b := Vector2(end.x, end.z)
+	for i in range(maxi(from_i, 0), path.size() - 1):
+		var p := Vector2(path[i].x, path[i].z)
+		var closest := Geometry2D.get_closest_point_to_segment(p, a, b)
+		if p.distance_to(closest) > min_offset:
+			return true
+	return false
+
+
+## Smí zombie obrátit kroužení (pravidlo 83, upřesnění 2026-12-17)? Ne v CHASE, když je poslední známé
+## místo hráče do `close_range` (`dist`): kolem sloupu by obrácení jen zahodilo náskok a hráč by ho
+## zrcadlil. Obrací v SEARCH a v CHASE s cílem dál (zombie bloudí kolem překážky).
+static func loop_reverse_allowed(chasing: bool, dist: float, close_range: float) -> bool:
+	return not (chasing and close_range > 0.0 and dist <= close_range)
