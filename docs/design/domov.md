@@ -181,7 +181,7 @@ v kroku 0 (cíle v kap. 6).
 | `tune_block_depth` | 0.8 | m | 0.4–1.2 | Nábytek se počítá i dál od otvoru. |
 | `tune_block_items_max` | 3 | ks | 1–5 | Víc kusů na sobě, jeden otvor jde zatarasit skoro navždy. |
 | `tune_bang_interval` | 0.8 | s | 0.5–1.5 | (už existuje) Údery řidší, barikáda drží déle. |
-| `tune_bang_damage` | 0.5 | výdrž / úder | 0.25–1.5 | Barikády padají rychleji. |
+| `tune_bang_damage` | 0.35 | výdrž / úder | 0.25–1.5 | Barikády padají rychleji. (krok 0: 0,5 → 0,35) |
 | `tune_bang_spread` | 0.2 | ± podíl | 0–0.4 | Víc rozdílů mezi zombiemi, méně předvídatelný pád. |
 | `tune_bang_noise` | 15 | m | 8–20 | (už existuje) Úder slyší víc zombií (jen INVESTIGATE, útlum). |
 | `tune_door_bang_time` | 6 | s | 3–12 | (už existuje) Jeden hluk stojí víc výdrže, ticho chrání méně. |
@@ -195,6 +195,12 @@ v kroku 0 (cíle v kap. 6).
 Kontrola cíle (výchozí čísla): dveře + skříň + 3 prkna ≈ 79. Tři zombie bouchají 1,9 výdrže/s,
 tedy při nepřetržitém hluku hráče padne barikáda asi za 42 s. Jeden hlukový podnět (6 s) stojí
 asi 11 výdrže. Tichý hráč tedy přečká asi 7 podnětů.
+
+Krok 0 (`python tools/sim_barricade.py`, 200 běhů, příchod zombií 5–25 s): s úderem 0,5 povolí domov
+D1/D2 (dveře + skříň 42,9, okno + 2 prkna 28) při 3–10 zombiích už za 26 s, pod cílem D2 (30–90 s).
+S `tune_bang_damage` 0,35 vychází D2 při 3–10 zombiích 34–80 s ve všech bězích, D1 (1–3 podněty)
+nepovolí nikdy. Jedna osamělá zombie potřebuje 62–143 s. Dveře + skříň + 3 prkna (79) pak padnou
+při nepřetržitém hluku asi za 60 s.
 
 ## 5. Mimo rozsah
 

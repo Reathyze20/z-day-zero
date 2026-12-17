@@ -5,6 +5,10 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### 0.0.7 Domov (barikády)
+
+- Krok 0: simulace výdrže `tools/sim_barricade.py` (cíle botů D1/D2), `tune_bang_damage` 0,5 → 0,35.
+
 ### Pilot: výkon města (BUG-37)
 
 - LOD AI zombií: klidná bloudící zombie dál než `tune_ai_lod_radius` (35 m) od hráčů přemýšlí jen každý
