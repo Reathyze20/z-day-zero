@@ -1,0 +1,84 @@
+extends SceneTree
+## Smoke běh plochy šíření (není to unit test, runner ho nespouští: nezačíná `test_`).
+##   godot --headless --fixed-fps 60 --path game -s res://tests/sireni_smoke.gd
+## Pustí `sireni_plocha.tscn`, hráč stojí. Přetočí šíření na `SKIP_S` s (zóny kolem zdroje jsou v chaosu a
+## padlé), nechá běžet `DURATION` s a ověří: aspoň jedna zombie vznikla, každá nová vznikla aspoň
+## `tune_spawn_min_dist` od hráče a mimo domov, nikdy víc než `tune_max_active` uzlů a každý uzel má zónu.
+## Konec: „[sireni-smoke] OK“, jinak „[sireni-smoke] FAIL …“ a kód 1.
+
+const SCENE := "res://scenes/level/sireni_plocha.tscn"
+const DURATION := 20.0
+const SKIP_S := 600.0
+
+var _scene: Node
+var _player: Node3D
+var _director: Node
+var _t: float = 0.0
+var _was_active: Dictionary = {}
+var _spawned: int = 0
+var _failed: PackedStringArray = []
+var _done: bool = false
+var _started: bool = false
+var _max_seen: int = 0
+
+
+func _initialize() -> void:
+	_scene = (load(SCENE) as PackedScene).instantiate()
+	_scene.get_node("RunRecorder").set("output_dir", "user://runs_smoke")
+	root.add_child(_scene)
+	current_scene = _scene
+	_player = _scene.get_node("Player") as Node3D
+	_director = _scene.get_node("SpreadDirector")
+
+
+func _physics_process(delta: float) -> bool:
+	if _done:
+		return false
+	if not _started:
+		_started = true
+		_director.call("restart", 3)
+		_director.call("fast_forward", SKIP_S)
+		return false
+	_t += delta
+	var min_dist: float = float(_director.get("tune_spawn_min_dist"))
+	var active: int = 0
+	for z: Node3D in _director.get("pool"):
+		var on: bool = bool(z.get("active")) and not bool(z.get("dead"))
+		if on:
+			active += 1
+			if String(z.get("zone_id")) == "":
+				_check(false, "%s nemá zónu" % z.name)
+		if on and not bool(_was_active.get(z, false)):
+			_spawned += 1
+			var d := Vector2(z.global_position.x - _player.global_position.x, z.global_position.z - _player.global_position.z).length()
+			_check(d >= min_dist - 0.5, "%s vznikla jen %.1f m od hráče" % [z.name, d])
+			_check(not _in_home(z.global_position), "%s vznikla v domově" % z.name)
+		_was_active[z] = on
+	_max_seen = maxi(_max_seen, active)
+	_check(active <= int(_director.get("tune_max_active")), "uzlů %d > rozpočet" % active)
+	if _t >= DURATION:
+		_check(_spawned > 0, "žádná zombie nevznikla")
+		print("[sireni-smoke] vzniklo %d zombií, nejvíc naráz %d" % [_spawned, _max_seen])
+		print(_director.call("summary_text"))
+		_done = true
+		if _failed.is_empty():
+			print("[sireni-smoke] OK")
+			quit(0)
+		else:
+			for f in _failed:
+				print("[sireni-smoke] FAIL %s" % f)
+			quit(1)
+	return false
+
+
+func _in_home(p: Vector3) -> bool:
+	for n in get_nodes_in_group("safe_home"):
+		var rect: Rect2 = n.get_meta("rect", Rect2())
+		if rect.has_point(Vector2(p.x, p.z)):
+			return true
+	return false
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok and not _failed.has(message):
+		_failed.append(message)

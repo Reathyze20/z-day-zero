@@ -1,0 +1,5 @@
+{
+	"SpreadDirector.tune_spread_speed": 2.0,
+	"SpreadDirector.tune_capacity_max": 10.0,
+	"SpreadDirector.tune_active_radius": 40.0
+}

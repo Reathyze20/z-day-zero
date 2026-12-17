@@ -5,6 +5,12 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Přidáno (0.0.9a Šíření, krok 2)
+- Plán `docs/levels/sireni_plocha.json` (+ HTML `sireni_plocha.html`): greybox plocha 180 × 120 m, 3 × 2 zóny po 60 m, ulice, 9 domů s dveřmi, domov hráče (`safe_home`).
+- Scéna `game/scenes/level/sireni_plocha.tscn` (jen kvádry a plochy) a `SpreadDirector`: model zón, pool zombií, kvóty podle plochy v aktivní oblasti, pravidla vzniku (mimo zorné pole, domov, `tune_spawn_min_dist`, dveře a POI zóny), vracení do čísel, rozpočet `tune_max_active`; F3 vybarví zóny podle stavu a vypíše `p`, cíl, kvótu, uzly. Všechna `tune_*` v F1, preset `game/presets/sireni_plocha.json`.
+- Zombie: `zone_id` (POI jen z vlastní zóny), `slow_speed` (pomalá je tmavší, nakloněná a bez výpadů), háčky člena fronty.
+- Testy `test_sireni_plocha.gd`, smoke `tests/sireni_smoke.gd` a plocha v `tools/smoke_test.py`.
+
 ### Přidáno (0.0.9a Šíření, krok 1)
 - Čistá logika šíření nákazy v `game/scripts/spread/`: `ZoneGraph` (zóny z polygonu), `SpreadModel` (míra nákazy a stavy s hysterezí), `FrontLogic`, `SpreadSim`, `SpawnBudget`, `IntensityLogic`; testy `test_zone_graph`, `test_spread`, `test_front`, `test_spawn_budget`, `test_intensity`.
 - `python tools/sim_spread.py --seeds 1-10` – simulace osy šíření mimo hru, HTML `docs/sim/sireni.html`.

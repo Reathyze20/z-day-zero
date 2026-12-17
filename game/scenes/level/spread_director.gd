@@ -1,0 +1,546 @@
+extends Node3D
+## Ředitel šíření (0.0.9a, docs/design/sireni.md): drží model zón (`SpreadModel`, `SpreadSim`), vyrábí a
+## vrací zombie podle rozpočtu (`SpawnBudget`) a kreslí F3 vrstvu zón. Zombie jsou předvytvořené v poolu
+## (`tune_max_active` uzlů), aktivní oblast kolem hráče určuje, které z čísel zóny jsou uzly.
+## Hodnoty `tune_*` jsou laditelné v F1 (uzel „SpreadDirector“ ve skupině `tunable`); preset
+## `game/presets/sireni_plocha.json`. Čistá pravidla jsou v `game/scripts/spread/`.
+
+const ZoneGraph := preload("res://scripts/spread/zone_graph.gd")
+const Model := preload("res://scripts/spread/spread_model.gd")
+const Sim := preload("res://scripts/spread/spread_sim.gd")
+const Budget := preload("res://scripts/spread/spawn_budget.gd")
+const Brain := preload("res://scripts/zombie/zombie_brain.gd")
+const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
+
+## Jak často se vyhodnocuje aktivní oblast (s).
+const MANAGE_INTERVAL: float = 0.25
+## Zorné pole pro pravidlo 22 (výseč kamery při pohledu shora), stupně.
+const VIEW_FOV_DEG: float = 120.0
+const EYE_HEIGHT: float = 1.0
+const WALL_MASK: int = 2
+## Nejvýš takhle daleko od bodu smí ležet nejbližší bod navmesh, m.
+const NAV_SNAP: float = 1.5
+## Nejmenší odstup nové zombie od jiné, m.
+const SPAWN_SPACING: float = 3.0
+const STATE_COLORS: Array = [Color(0.3, 0.8, 0.3, 0.22), Color(0.95, 0.85, 0.2, 0.28),
+	Color(0.95, 0.5, 0.1, 0.32), Color(0.8, 0.1, 0.1, 0.38)]
+const STATE_NAMES: Array = ["klid", "nervozita", "chaos", "padlá"]
+## Stavy, ve kterých je zombie „lovící“: nevrací se do čísel (pravidlo 24).
+const HUNTING_STATES: Array = [Brain.State.CHASE, Brain.State.INVESTIGATE, Brain.State.SEARCH, Brain.State.ATTACK]
+
+## Uzel úrovně s metodou `level_plan()` (zóny jako v plánu JSON).
+@export var level_path: NodePath
+## Seed šíření (0 = náhodný při každém startu). Zdroj vypuknutí i pořadí zón se řídí jím.
+@export var tune_seed: int = 0
+## Šíření: násobek rychlosti celé osy (hlavní knoflík obtížnosti).
+@export_range(0.5, 3.0, 0.05) var tune_spread_speed: float = 1.0
+## Zdroj roste o tolik p za minutu.
+@export_range(0.02, 0.15, 0.005) var tune_spread_rate: float = 0.05
+## Ostatní zóny rostou o tolik p za minutu na p sousedů.
+@export_range(0.05, 0.5, 0.01) var tune_spread_neighbour: float = 0.2
+## Počáteční p zdroje.
+@export_range(0.1, 0.6, 0.01) var tune_seed_start: float = 0.35
+## Strop p zóny, která není zdroj (padne vstupem fronty).
+@export_range(0.6, 0.79, 0.01) var tune_spread_cap: float = 0.75
+## Pojistka: zóna na stropu padne tolik sekund po vyražení fronty.
+@export_range(60.0, 600.0, 10.0) var tune_fall_timeout_s: float = 360.0
+## Práh p pro nervozitu.
+@export_range(0.02, 0.2, 0.01) var tune_th_nervous: float = 0.05
+## Práh p pro chaos.
+@export_range(0.2, 0.5, 0.01) var tune_th_chaos: float = 0.3
+## Práh p pro padlou zónu.
+@export_range(0.7, 0.95, 0.01) var tune_th_fallen: float = 0.8
+## Pásmo hystereze stavů.
+@export_range(0.0, 0.05, 0.005) var tune_state_band: float = 0.02
+## Nejmenší odstup dvou změn stavu zóny.
+@export_range(10.0, 60.0, 1.0) var tune_signal_min_s: float = 20.0
+## Krok modelu šíření.
+@export_range(0.5, 5.0, 0.5) var tune_spread_tick_s: float = 1.0
+## Zombií na byt.
+@export_range(0.02, 0.2, 0.005) var tune_capacity_per_dwelling: float = 0.05
+## Nejmenší kapacita zóny.
+@export_range(0.0, 10.0, 1.0) var tune_capacity_min: float = 6.0
+## Největší kapacita zóny.
+@export_range(20.0, 80.0, 1.0) var tune_capacity_max: float = 40.0
+## Podíl kapacity v nervozitě.
+@export_range(0.0, 0.1, 0.01) var tune_share_nervous: float = 0.0
+## Podíl kapacity v chaosu.
+@export_range(0.1, 0.5, 0.01) var tune_share_chaos: float = 0.25
+## Podíl kapacity v padlé zóně.
+@export_range(0.2, 1.0, 0.01) var tune_share_fallen: float = 0.5
+## Poloměr aktivní oblasti kolem hráče, m.
+@export_range(30.0, 90.0, 1.0) var tune_active_radius: float = 50.0
+## Hystereze mizení na okraji aktivní oblasti, m.
+@export_range(5.0, 25.0, 1.0) var tune_active_hysteresis: float = 10.0
+## Nejmenší vzdálenost vzniku od hráče, m.
+@export_range(12.0, 40.0, 1.0) var tune_spawn_min_dist: float = 20.0
+## Podíl pomalých zombií.
+@export_range(0.0, 0.5, 0.01) var tune_slow_share: float = 0.2
+## Rychlost honičky pomalé zombie, m/s.
+@export_range(1.5, 3.4, 0.1) var tune_slow_chase_speed: float = 2.5
+## Sběr fronty po pádu zdroje, s.
+@export_range(0.0, 180.0, 5.0) var tune_front_gather_s: float = 90.0
+## Velikost fronty.
+@export_range(6.0, 24.0, 1.0) var tune_front_size: float = 14.0
+## Tempo hlavy fronty, m/s.
+@export_range(0.7, 1.6, 0.05) var tune_front_speed: float = 1.0
+## Šířka fronty, m.
+@export_range(4.0, 16.0, 0.5) var tune_front_width: float = 8.0
+## Dosah, v němž hluk přivede rezidenta k frontě, m (0 = pevná).
+@export_range(0.0, 30.0, 1.0) var tune_front_pull_radius: float = 15.0
+## Do jaké vzdálenosti od hlavy se odpadlý vrací, m.
+@export_range(10.0, 50.0, 1.0) var tune_front_rejoin_dist: float = 25.0
+## Podíl členů, které fronta nechá v zóně.
+@export_range(0.0, 0.6, 0.01) var tune_front_drop_share: float = 0.3
+## Dosah zástupného zvuku fronty, m.
+@export_range(60.0, 200.0, 5.0) var tune_front_audio_radius: float = 120.0
+## Blíž než tohle se zastaví běžné doplňování, m.
+@export_range(40.0, 150.0, 5.0) var tune_front_warn_dist: float = 80.0
+## Intenzita, od které začíná vrchol.
+@export_range(0.5, 0.9, 0.01) var tune_peak_threshold: float = 0.7
+## Intenzita, pod kterou končí doznění.
+@export_range(0.1, 0.4, 0.01) var tune_calm_threshold: float = 0.25
+## Délka oddechu po vrcholu, s.
+@export_range(30.0, 45.0, 1.0) var tune_relax_s: float = 35.0
+## Délka oddechu po průchodu fronty, s.
+@export_range(30.0, 120.0, 5.0) var tune_relax_after_front_s: float = 60.0
+## Nejmenší odstup rozhlasových hlášení, s.
+@export_range(20.0, 120.0, 5.0) var tune_broadcast_gap_s: float = 45.0
+## Poloměr podrobného rozhodování zombií, m.
+@export_range(15.0, 40.0, 1.0) var tune_detail_radius: float = 25.0
+## Interval rozhodování vzdálených zombií, s.
+@export_range(0.2, 0.5, 0.05) var tune_far_think_interval: float = 0.3
+## Nejvíc uzlů zombie najednou.
+@export_range(15, 40, 1) var tune_max_active: int = 30
+## Nejvíc civilistů v aktivní oblasti.
+@export_range(0, 4, 1) var tune_civilians_max: int = 2
+## Kolik cest se přepočítá za snímek.
+@export_range(2, 8, 1) var tune_paths_per_frame: int = 4
+
+var graph: Dictionary = {}
+var model: Dictionary = {}
+var seed_value: int = 0
+var start_zone: StringName = &""
+## Zombie zabité v zóně (snižují cílový počet, pravidlo 18).
+var killed: Dictionary = {}
+var pool: Array[Node3D] = []
+## Pro F3 a testy: cílový počet, kvóta a počet uzlů zóny.
+var targets: Dictionary = {}
+var quotas: Dictionary = {}
+var node_counts: Dictionary = {}
+
+var _level: Node
+var _p: Dictionary = {}
+var _rng := RandomNumberGenerator.new()
+var _tick_acc: float = 0.0
+var _manage_acc: float = 0.0
+var _clock: float = 0.0
+var _layer: CanvasLayer
+var _label: Label
+var _zone_planes: Dictionary = {}
+var _overlay_on: bool = false
+var _source_override: StringName = &""
+
+
+func _ready() -> void:
+	add_to_group("tunable")
+	_level = get_node_or_null(level_path)
+	graph = ZoneGraph.from_level(_level.call("level_plan"))
+	_build_overlay()
+	Events.zombie_killed.connect(_on_zombie_killed)
+	restart(tune_seed)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("debug_overlay"):
+		_set_overlay(not _overlay_on)
+
+
+## Nový běh šíření: seed 0 = náhodný, `source` (neprázdný) vynutí zdroj vypuknutí.
+func restart(seed_arg: int = 0, source: StringName = &"") -> void:
+	seed_value = seed_arg if seed_arg != 0 else _rng.randi_range(1, 2147483646)
+	_rng.seed = seed_value
+	_source_override = source
+	_refresh_params()
+	var player := _primary_player()
+	start_zone = ZoneGraph.zone_of(graph, Vector2(player.global_position.x, player.global_position.z)) \
+		if player != null else (ZoneGraph.ids(graph)[0] as StringName)
+	model = Model.new_model(graph, seed_value, start_zone, _p, source)
+	killed.clear()
+	_tick_acc = 0.0
+	_manage_acc = 0.0
+	_clock = 0.0
+	_ensure_pool()
+	for z in pool:
+		_release(z)
+	print("[šíření] seed %d, zdroj %s, start %s" % [seed_value, model["source"], start_zone])
+
+
+## Posune šíření o `seconds` bez zombií ve scéně (scénáře F6: „fronta za 60 s“). Události se vyšlou.
+func fast_forward(seconds: float) -> void:
+	_refresh_params()
+	var step: float = float(_p["tune_spread_tick_s"])
+	var t: float = 0.0
+	while t < seconds:
+		t += step
+		_apply_events(Sim.tick(model, graph, step, _p))
+
+
+func _physics_process(delta: float) -> void:
+	_clock += delta
+	_tick_acc += delta
+	var step: float = maxf(0.1, tune_spread_tick_s)
+	if _tick_acc >= step:
+		_refresh_params()
+		while _tick_acc >= step:
+			_tick_acc -= step
+			_apply_events(Sim.tick(model, graph, step, _p))
+	_manage_acc += delta
+	if _manage_acc >= MANAGE_INTERVAL:
+		_manage_acc = 0.0
+		_refresh_params()
+		_manage_nodes()
+		if _overlay_on:
+			_update_overlay()
+
+
+## Hodnoty `tune_*` jako Dictionary pro čistou logiku (`SpreadModel`, `SpawnBudget`, …).
+func _refresh_params() -> void:
+	_p = Model.default_params()
+	for prop: Dictionary in get_property_list():
+		var n: String = prop["name"]
+		if n.begins_with("tune_") and n != "tune_seed":
+			_p[n] = float(get(n))
+
+
+func params() -> Dictionary:
+	return _p
+
+
+# --- Události modelu ---------------------------------------------------------
+
+func _apply_events(events: Array) -> void:
+	for e: Dictionary in events:
+		match String(e["type"]):
+			"state":
+				print("[šíření %.0f s] zóna %s: %s" % [model["t"], e["zone"], STATE_NAMES[int(e["state"])]])
+				Events.zone_state_changed.emit(e["zone"], int(e["state"]))
+
+
+# --- Pool a aktivní oblast ---------------------------------------------------
+
+func _ensure_pool() -> void:
+	var want: int = tune_max_active
+	while pool.size() < want:
+		var z := ZombieScene.instantiate() as Node3D
+		z.name = "Zombie" if pool.is_empty() else "Resident%d" % pool.size()
+		z.set("start_active", false)
+		add_child(z)
+		if not pool.is_empty():
+			z.remove_from_group("tunable")  # v F1 je jen první, ostatní od ní přebírají hodnoty
+		pool.append(z)
+
+
+func _primary_player() -> Node3D:
+	return get_tree().get_first_node_in_group("player") as Node3D
+
+
+func _players() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for n in get_tree().get_nodes_in_group("player"):
+		out.append(n as Node3D)
+	return out
+
+
+static func flat_distance(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+func _nearest_dist(pos: Vector3) -> float:
+	var best: float = INF
+	for pl in _players():
+		best = minf(best, flat_distance(pos, pl.global_position))
+	return best
+
+
+func _camera() -> Camera3D:
+	return get_viewport().get_camera_3d()
+
+
+func _view_dir() -> Vector3:
+	var cam := _camera()
+	if cam == null:
+		return Vector3(0.0, 0.0, -1.0)
+	var f := -cam.global_basis.z
+	f.y = 0.0
+	return f.normalized() if f.length() > 0.001 else Vector3(0.0, 0.0, -1.0)
+
+
+func _has_los(from: Vector3, to: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(from + Vector3(0.0, EYE_HEIGHT, 0.0),
+		to + Vector3(0.0, EYE_HEIGHT, 0.0), WALL_MASK)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+## Vidí hráč bod na obrazovce a bez zdi mezi sebou?
+func _seen(pos: Vector3) -> bool:
+	var cam := _camera()
+	if cam == null or not cam.is_position_in_frustum(pos + Vector3(0.0, EYE_HEIGHT, 0.0)):
+		return false
+	var pl := _primary_player()
+	return pl == null or _has_los(pl.global_position, pos)
+
+
+func _in_home(pos: Vector3) -> bool:
+	for n in get_tree().get_nodes_in_group("safe_home"):
+		var rect: Rect2 = n.get_meta("rect", Rect2())
+		if rect.has_point(Vector2(pos.x, pos.z)):
+			return true
+	return false
+
+
+func _is_active_node(z: Node3D) -> bool:
+	return bool(z.get("active")) and not bool(z.get("dead"))
+
+
+func _active_count() -> int:
+	var n: int = 0
+	for z in pool:
+		if _is_active_node(z):
+			n += 1
+	return n
+
+
+## Cílový počet zombie zóny (pravidlo 18) bez zabitých.
+func zone_target(id: StringName) -> int:
+	var cap: int = Model.capacity(int(graph["zones"][id]["dwellings"]), _p)
+	var share: float = Model.state_share(int(model["state"][id]), _p)
+	return maxi(0, int(roundf(float(cap) * share)) - int(killed.get(id, 0)))
+
+
+func _manage_nodes() -> void:
+	var player := _primary_player()
+	if player == null or model.is_empty():
+		return
+	var ppos: Vector3 = player.global_position
+	var radius: float = float(_p["tune_active_radius"])
+	var p2 := Vector2(ppos.x, ppos.z)
+	var raw: Dictionary = {}
+	targets.clear()
+	for id: StringName in ZoneGraph.ids(graph):
+		targets[id] = zone_target(id)
+		var share: float = ZoneGraph.area_share_in_circle(graph["zones"][id]["polygon"], p2, radius)
+		raw[id] = Budget.zone_quota(int(targets[id]), share)
+	var max_active: int = mini(tune_max_active, pool.size())
+	quotas = Budget.fit_quotas(raw, max_active)
+	node_counts.clear()
+	for id: StringName in ZoneGraph.ids(graph):
+		node_counts[id] = 0
+	# Vrácení do čísel (pravidlo 24) a mrtvoly.
+	for z in pool:
+		if not bool(z.get("active")):
+			continue
+		var d: float = _nearest_dist(z.global_position)
+		var far: bool = d > radius + float(_p["tune_active_hysteresis"])
+		if bool(z.get("dead")):
+			if far and not _seen(z.global_position):
+				_release(z)
+			continue
+		var hunting: bool = HUNTING_STATES.has(z.get("state"))
+		if Budget.should_despawn(d, _seen(z.global_position), hunting, _p):
+			_release(z)
+			continue
+		var zid := StringName(String(z.get("zone_id")))
+		node_counts[zid] = int(node_counts.get(zid, 0)) + 1
+	_refill(ppos, max_active)
+
+
+## Doplní nejvýš jednu zombie za vyhodnocení (pravidla 20–23); při plném rozpočtu uvolní místo (21).
+func _refill(ppos: Vector3, max_active: int) -> void:
+	if not _refill_allowed():
+		return
+	for id: StringName in ZoneGraph.ids(graph):
+		if int(node_counts[id]) >= int(quotas[id]):
+			continue
+		if not Budget.can_spawn(_active_count(), max_active):
+			_evict_one(ppos)
+			return
+		var at: Variant = _find_spawn(id, ppos)
+		if at == null:
+			continue
+		_spawn(id, at)
+		node_counts[id] = int(node_counts[id]) + 1
+		return
+
+
+## Místo pro krok doplňování (rytmus intenzity ho v kroku 4 omezuje).
+func _refill_allowed() -> bool:
+	return true
+
+
+## Nejvzdálenější rezident, kterého hráč nevidí, se vrátí do čísel (pravidlo 21).
+func _evict_one(ppos: Vector3) -> void:
+	var nodes: Array = []
+	var refs: Array[Node3D] = []
+	for z in pool:
+		if not _is_active_node(z):
+			continue
+		var kind: int = Budget.Kind.HUNTING if HUNTING_STATES.has(z.get("state")) else Budget.Kind.RESIDENT
+		if bool(z.get("front_member")):
+			kind = Budget.Kind.FRONT
+		nodes.append({"kind": kind, "dist": flat_distance(z.global_position, ppos), "visible": _seen(z.global_position)})
+		refs.append(z)
+	var i: int = Budget.eviction_index(nodes)
+	if i >= 0:
+		_release(refs[i])
+
+
+func _release(z: Node3D) -> void:
+	z.set("front_member", false)
+	z.set("slow_speed", 0.0)
+	z.call("deactivate")
+
+
+func _free_slot() -> Node3D:
+	for z in pool:
+		if not bool(z.get("active")):
+			return z
+	return null
+
+
+## Místo vzniku v zóně: dveře budov, POI zóny a okraj aktivní oblasti (pravidlo 23); nikdy volný prostor.
+func _find_spawn(zone: StringName, ppos: Vector3) -> Variant:
+	var cands: Array[Vector3] = []
+	for n in get_tree().get_nodes_in_group("zombie_spawn"):
+		if String(n.get_meta("zone_id", "")) == String(zone):
+			cands.append((n as Node3D).global_position)
+	for n in get_tree().get_nodes_in_group("wander_poi"):
+		if String(n.get_meta("zone_id", "")) == String(zone):
+			cands.append((n as Node3D).global_position)
+	var radius: float = float(_p["tune_active_radius"])
+	var map := get_world_3d().navigation_map
+	var a0: float = _rng.randf() * TAU
+	for i in 12:
+		var ang: float = a0 + float(i) * TAU / 12.0
+		var ring := ppos + Vector3(cos(ang), 0.0, sin(ang)) * radius * 0.9
+		if ZoneGraph.zone_of(graph, Vector2(ring.x, ring.z)) != zone:
+			continue
+		var snapped := NavigationServer3D.map_get_closest_point(map, ring)
+		if flat_distance(snapped, ring) <= NAV_SNAP:
+			cands.append(snapped)
+	# Fisher–Yates se seedem (deterministický výběr).
+	for i in range(cands.size() - 1, 0, -1):
+		var j: int = _rng.randi() % (i + 1)
+		var tmp: Vector3 = cands[i]
+		cands[i] = cands[j]
+		cands[j] = tmp
+	for c in cands:
+		if flat_distance(c, ppos) <= radius and _spawn_ok(c):
+			return c
+	return null
+
+
+func _spawn_ok(point: Vector3) -> bool:
+	var cam := _camera()
+	if cam != null and cam.is_position_in_frustum(point + Vector3(0.0, EYE_HEIGHT, 0.0)):
+		return false
+	var in_home: bool = _in_home(point)
+	for pl in _players():
+		var ok: bool = Budget.is_valid_spawn(point, pl.global_position, _view_dir(), VIEW_FOV_DEG,
+			_has_los(pl.global_position, point), in_home, _p)
+		if not ok:
+			return false
+	for z in pool:
+		if _is_active_node(z) and flat_distance(z.global_position, point) < SPAWN_SPACING:
+			return false
+	return true
+
+
+func _spawn(zone: StringName, at: Vector3) -> void:
+	var z := _free_slot()
+	if z == null:
+		return
+	_sync_tune(z)
+	z.set("zone_id", String(zone))
+	z.set("front_member", false)
+	z.set("slow_speed", float(_p["tune_slow_chase_speed"]) if Budget.is_slow(_rng.randf(), _p) else 0.0)
+	z.call("activate", at + Vector3(0.0, 0.1, 0.0), _rng.randf() * TAU, 0.0)
+
+
+## Ostatní zombie přebírají `tune_*` od první (F1 ladí jen ji).
+func _sync_tune(z: Node3D) -> void:
+	if pool.is_empty() or z == pool[0]:
+		return
+	for prop: Dictionary in pool[0].get_property_list():
+		var n: String = prop["name"]
+		if n.begins_with("tune_"):
+			z.set(n, pool[0].get(n))
+
+
+func _on_zombie_killed(zombie: Node3D, _attacker: Node3D) -> void:
+	if pool.has(zombie):
+		var zid := StringName(String(zombie.get("zone_id")))
+		killed[zid] = int(killed.get(zid, 0)) + 1
+
+
+# --- F3: zóny a rozpočet -----------------------------------------------------
+
+func _build_overlay() -> void:
+	for id: StringName in ZoneGraph.ids(graph):
+		var poly: PackedVector2Array = graph["zones"][id]["polygon"]
+		var rect := Rect2(poly[0], Vector2.ZERO)
+		for pt in poly:
+			rect = rect.expand(pt)
+		var mesh := PlaneMesh.new()
+		mesh.size = rect.size - Vector2(0.6, 0.6)
+		var mat := StandardMaterial3D.new()
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = STATE_COLORS[0]
+		var mi := MeshInstance3D.new()
+		mi.name = "ZonePlane_%s" % id
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.position = Vector3(rect.get_center().x, 0.06, rect.get_center().y)
+		mi.visible = false
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		_zone_planes[id] = mi
+	_layer = CanvasLayer.new()
+	_layer.visible = false
+	add_child(_layer)
+	_label = Label.new()
+	_label.position = Vector2(16.0, 120.0)
+	_label.add_theme_color_override("font_color", Color.WHITE)
+	_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_label.add_theme_constant_override("outline_size", 4)
+	_layer.add_child(_label)
+
+
+func _set_overlay(on: bool) -> void:
+	_overlay_on = on
+	_layer.visible = on
+	for id: StringName in _zone_planes:
+		(_zone_planes[id] as Node3D).visible = on
+	if on:
+		_update_overlay()
+
+
+func _update_overlay() -> void:
+	for id: StringName in _zone_planes:
+		var mat := ((_zone_planes[id] as MeshInstance3D).material_override as StandardMaterial3D)
+		mat.albedo_color = STATE_COLORS[int(model["state"][id])]
+	_label.text = summary_text()
+
+
+## Text pro F3: zóny (stav, p, cíl / kvóta / uzly) a rozpočet.
+func summary_text() -> String:
+	var lines: PackedStringArray = []
+	lines.append("šíření t=%.0f s, seed %d, zdroj %s" % [float(model["t"]), seed_value, model["source"]])
+	for id: StringName in ZoneGraph.ids(graph):
+		var mark := "*" if id == start_zone else " "
+		lines.append("%s%s %-9s p %3d %%  cíl %d  kvóta %d  uzlů %d" % [mark, id,
+			STATE_NAMES[int(model["state"][id])], int(roundf(float(model["p"][id]) * 100.0)),
+			int(targets.get(id, 0)), int(quotas.get(id, 0)), int(node_counts.get(id, 0))])
+	lines.append("rozpočet %d / %d" % [_active_count(), tune_max_active])
+	return "\n".join(lines)
