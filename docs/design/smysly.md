@@ -279,6 +279,7 @@ bez prozrazení; režisér řekne, která víc „drží napětí a je fér“.
 | Rogers kap. 11: rozestupy v sekundách | Kritérium 2 a 6 jsou v sekundách reakce. |
 | Odchylka: periferie hráče vidí i stojící postavy | Zombie jen pohyb (`periferni_videni.md`); hráč musí číst scénu z izometrie, kompromis čitelnosti. |
 | Čitelnost (Norman, Schell čočka 41, principy 1 a 5): hráč musí chápat, proč něco nevidí | Ztmavení mimo pohled ukazuje hranici zorného pole a obrys poslední polohy říká „tam byla“, bez značky či ikony (28–36). |
+| Millington (kap. 10, zrak i sluch jako podnět se směrem a silou); Swink: vjem se ukazuje tam, kde je pozornost | Ztmavení respektuje překážky (zrak a stín ze stejných obrysů, 37–41). Slyšené a neviděné zvuky mají oblouček u hráče se směrem a hrubou silou, rozmazaný, bez polohy (42–49): sluch dostane směr, který reproduktory shora nedávají, a pořád jen „tuší“, ne „ví“ (princip 2). |
 
 ## 11. Otevřené otázky pro režiséra (max 2)
 
@@ -358,3 +359,109 @@ memory 4 s, sense 2,0) a `smysly_prisne.json` (shade 0,5, memory 1,5 s, sense 0,
   mizení (permutace), alfa v čase (všechny na začátku, žádná na konci, monotónně ubývá počet).
 
 Mimo rozsah: rozpoznatelný „typ“ postavy v obrysu, zvuková stopa obrysu, ztmavení zdí a stropů (až s interiéry 0.0.5a).
+
+## 13. Překážky a slyšené směry (doplněk 2, 2026-12-17)
+
+> Zadání režiséra po hraní (F2, 17:16): „překážky by měly viditelně omezovat výhled – takhle to vypadá, že mám vidět něco,
+> co nevidím, protože je to za překážkou“ a „sluch moc nepomůže, z tohoto pohledu se nedá určit, jestli je zvuk vlevo
+> nebo vpravo“. Schváleno (log 2026-12-17): ztmavení se zakrytím překážkami a obloučky slyšených, neviděných zvuků.
+> Vizuální jazyk: co vidíš = plné, co víš nebo tušíš = kuličky a obloučky. Výkonová pravidla §12 platí dál: žádný
+> postprocess, stínový průchod, shader ani `SubViewport`. Kompromis „ztmavuje se země, ne objemy“ (30) platí i tady.
+
+### A. Ztmavení za překážkami
+
+37. **Překážky = vrstva zdí zraku (2).** Z oka hráče (výška `View.EYE_HEIGHT` 1 m) se v rovině země spočítá viditelnostní
+    polygon z **půdorysů kolizních tvarů ve vrstvě 2**, které leží do dosahu `max(tune_view_range, tune_view_peripheral_range)`
+    a svisle sahají přes výšku očí. Dnes to jsou: aréna a hřiště (obvodové zdi, příčka, místnost, sloupy, auta, na hřišti
+    navíc zídky a vysoká auta ≥ 1,2 m) a hřiště pohybu (obvod, sloupy, řada aut). **Nízký plot** (0,9 m) ve vrstvě 2 není:
+    přes něj je vidět, nestíní a postava za ním se kreslí (beze změny proti dnešku). Půdorys tvaru = konvexní obal průmětu
+    jeho rohů (Box: 8 rohů; jiný tvar: vrcholy `get_debug_mesh`), ve vlastní mezipaměti, přepočte se jen při změně
+    transformace (dveře, které se pohnou, se tak promítnou samy).
+38. **Za překážkou stejné ztmavení jako mimo pohled** (stejná barva `tune_view_shade_color` a alfa `tune_view_shade_alpha`,
+    stejná jedna plocha z §12, 30). Vnitřní poloměr ztmavení v každém směru = menší z hranice pohledu (28) a vzdálenosti
+    k první překážce. Za lícem překážky naroste ztmavení do plné síly za `tune_view_shadow_soft` (0,5 m), hranice pohledu
+    si nechává `tune_view_shade_soft`. Boční hrana stínu (paprsek přes roh) je **ostrá**: je to čára „odsud nevidíš“ a sedí
+    přesně na pravidlo 39. Plocha má kromě rovnoměrných 96 směrů i směry přesně na rozích překážek (± 0,0005 rad), takže
+    hrana stínu leží na rohu a při pohybu necuká.
+39. **Jeden zdroj pravdy:** postava je skrytá za překážkou (důvod `ZEĎ`, pravidlo 10) právě tehdy, když úsečka oko–postava
+    v rovině protne hranu ze **stejných půdorysů**, ze kterých je stín. Fyzikální paprsek zraku **hráče** se tím nahrazuje
+    (zrak zombie zůstává na svém paprsku, `periferni_videni.md`). Postava ve stínu je skrytá, ve světle vidět; rozdíl je jen
+    v měkkém pásu za lícem (`tune_view_shadow_soft`), kde je zem už tmavší, ale postava za překážkou je skrytá vždy.
+40. **Přepočet:** stín se přepočítá `tune_view_shadow_rate` (60 Hz) krát za sekundu, ale **jen když** se hráč posunul
+    o > 2 cm, otočil pohled, nebo se změnily půdorysy. Plocha leží tam, odkud byla spočítána (stín se mezi přepočty neposouvá
+    s hráčem). Seznam tvarů v dosahu se obnoví dotazem tvaru (koule dosah + 2 m) při posunu o > 1 m nebo 4×/s.
+    Zorné pole postav (15) běží dál na `tune_view_update_rate`, ale proti aktuálním půdorysům.
+41. **Háček pro interiéry (0.0.5a, exp/interiery):** (1) zdi interiéru stačí dát do vrstvy 2, stín i zrak je převezmou samy;
+    (2) `ViewField.sees_point(world_pos) -> bool` odpoví „vidí hráč toto místo“ ze stejných půdorysů a zorného pole (kryt
+    místnosti se rozhodne, zda místnost odkrýt); (3) nefyzikální zakrytí (např. zavřené dveře bez kolize, střecha)
+    přidá později uzel ve skupině `view_occluder` s metodou `view_polygons(eye: Vector3) -> Array[PackedVector2Array]`, kterou
+    `ViewField` přičte k půdorysům. Bod (3) se teď nestaví, jen se drží tvar rozhraní (čistá logika bere libovolné polygony).
+
+### B. Obloučky slyšených zvuků
+
+42. **Kdy:** zvuk zombie, který hráč **slyší** podle pravidel SoundScape, a zombie přitom **není vidět** (`ViewField.is_shown`):
+    přehraný krok (20, pool SoundScape), řev ohlášení výpadu (`burst_audible`, 25) a zachrčení (do `tune_alert_sound_range`
+    zombie, akustická zeď dosah zkrátí jako u kroků). Vlastní kroky hráče, viditelné zombie a hluk boje oblouček nemají.
+43. **Kde:** na kružnici kolem hráče o poloměru `tune_sound_cue_radius` (2,5 m), těsně nad zemí, ve směru zdroje ve světě.
+    Ne okraj obrazovky: pozornost je při útěku u postavy, kruh je ve stejném prostoru jako obrys z kuliček (31), směr
+    na zemi platí i po otočení kamery (Q/R) a okraj obrazovky by byl HUD, tedy berlička. 2,5 m leží za blízkým dotekem
+    (1,5 m), takže oblouček nepřekryje postavu u hráče.
+44. **Tvar a síla:** oblouček z kuliček (stejné kuličky jako obrys, tlumená šedá). Krok: 3 malé kuličky, oblouk 12°;
+    zachrčení: 5 kuliček, 22°; řev výpadu: 9 větších kuliček, 40°. Síla = základ druhu (krok 0,35, zachrčení 0,65, řev 1,0)
+    × √(1 − vzdálenost / dosah), za akustickou zdí × 0,6, nejméně 0,15 (slyšený zvuk je vždy aspoň trochu vidět). Alfa =
+    `tune_sound_cue_alpha` × síla, délka oblouku × (0,6 + 0,4 × síla). Hrubou vzdálenost tak nese jen síla.
+45. **Rozmazání:** směr obloučku se posune o náhodný úhel v rozmezí ± `tune_sound_cue_spread` × (0,5 + 0,5 × vzdálenost / dosah),
+    každý zvuk znovu (kroky téže zombie se chvějí kolem skutečného směru). Ukazuje jen směr a „blízko / daleko“,
+    nikdy polohu.
+46. **Čas:** oblouček žije `tune_sound_cue_time` (0,8 s), řev 1,5×: náběh 0,08 s, pak lineárně vyhasne. Nový krok téže zombie
+    **nahradí** její krokový oblouček (nesčítají se), zachrčení a řev mají vlastní.
+47. **Limit:** nejvýš 8 obloučků najednou. Při přetečení se nahradí nejslabší z obloučků se **stejnou nebo nižší** prioritou
+    (řev > zachrčení > krok), jinak se nový zahodí. Řev se kvůli krokům nikdy nezahodí.
+48. **Vykreslení:** jeden `MultiMeshInstance3D` (kuličky `SphereMesh` o 4 úsecích, bez stínů, unshaded) nad plochou ztmavení,
+    stav na CPU, `visible_instance_count`. `tune_sound_cue_alpha` 0 = vypnuto.
+49. **Bez navádění:** oblouček nesleduje zombii, po vzniku se nehýbe (jen hráč se posune, kruh jde s ním), nezobrazí se
+    pro viditelné zombie a zmizí sám. Není to šipka ani ikona (GDD „žádné herní berličky“), je to doznívající vjem jako obrys.
+
+### C. Laditelná čísla a presety
+
+| Název | Výchozí | Jednotka | Rozmezí | Když zvětším |
+|---|---|---|---|---|
+| `tune_view_shadow_soft` | 0,5 | m | 0–3 | Stín za překážkou nabíhá pozvolněji; 0 = ostrá hrana na lícu. |
+| `tune_view_shadow_rate` | 60 | Hz | 15–60 | Stín přesněji sleduje pohyb; víc práce CPU (přepočet jen při pohybu). |
+| `tune_sound_cue_radius` | 2,5 | m | 1,5–5 | Obloučky dál od postavy: méně překážejí, hůř se sledují při útěku. |
+| `tune_sound_cue_time` | 0,8 | s | 0,3–2 | Oblouček doznívá déle, víc „paměti“ zvuku, víc šumu na obrazovce. |
+| `tune_sound_cue_spread` | 20 | ° | 0–45 | Směr je nepřesnější (víc „tuším“, méně „vím“); 0 = přesný směr. |
+| `tune_sound_cue_alpha` | 0,6 | – | 0–1 | Obloučky výraznější; 0 = vypnuto. |
+
+Vše na `Player` (skupina `tunable`, panel F1), stejně jako §12. Presety: `default.json`, `feel_p1.json`, `feel_p2.json`
+dostanou nové klíče se stejnými hodnotami (P1 a P2 se liší dál jen v `Melee.tune_hit_ends_swing`). `smysly_mirne.json`:
+shadow_soft 1,0, cue_alpha 0,8, cue_time 1,2, cue_spread 10. `smysly_prisne.json`: shadow_soft 0,3, cue_alpha 0,4,
+cue_time 0,5, cue_spread 30.
+
+### D. Jak poznáme, že to funguje
+
+- Hráč na otázku „proč nevidíš zombie za autem?“ odpoví „je za autem, tam je stín“ (F2 poznámka), ne „je duch“.
+- Hráč u zombie mimo pohled řekne, zda jde zleva, nebo zprava, a ohlédne se správným směrem (F2; v záznamu pokusů
+  kritérium 4 v §6: změna směru nebo ohlédnutí do 1,5 s po slyšeném zdroji ≥ 70 %).
+- Spravedlnost beze změny: víc než jedno „to nebylo fér“ za pokus = `smysly_mirne`.
+- Výkon (hřiště, aréna, hřiště pohybu): přepočet stínu a obloučků **průměr ≤ 0,5 ms za snímek, žádná špička nad 2 ms**,
+  jen 1 nový draw call (MultiMesh obloučků; stín je ve stávající ploše ztmavení).
+- Testy: půdorys boxu (otočený, posunutý, mimo výšku očí), hrany čelem k oku, poloměr ve směru (volno, zeď, roh),
+  směry na rozích, zakrytí bodu (za zdí, vedle zdi, uvnitř tvaru), shoda stínu a zakrytí pro mřížku bodů, mesh (počty
+  vrcholů, alfa). Obloučky: kdy vzniknou, síla (druh, vzdálenost, zeď), rozmazání v mezích a deterministické ze seedu,
+  počet a délka oblouku, alfa v čase, nahrazení kroku téže zombie, limit s prioritou.
+
+### E. Kompromisy
+
+- **Půdorysy tvarů, ne vějíř paprsků.** Vějíř 180–360 fyzikálních paprsků při 15 Hz je 2 700–5 400 dotazů/s, každý s režií
+  GDScriptu (parametry, slovník výsledku), a hrana stínu by skákala po 1–2° (při 15 m to je 25–50 cm), tedy cukala při
+  pohybu. Půdorysy: jeden dotaz tvaru za čas, půdorys v mezipaměti, pak jen geometrie hran v dosahu (desítky), přesná
+  hrana na rohu. Cena: počítá se v 2D (výška jen jako filtr „sahá přes oči“), konkávní tvar (trimesh) se bere jako konvexní
+  obal (přecení zakrytí). Ve městě (0.0.4b) jsou budovy a auta boxy, takže to nevadí; kdyby ne, rozdělí se na konvexní kusy.
+- **Zrak hráče přechází z fyzikálního paprsku na 2D půdorysy** (39), aby stín a viditelnost postav nikdy neřekly něco jiného.
+  Rozdíl proti paprsku je jen u tvarů, které nesahají přes výšku očí (ve vrstvě 2 dnes nejsou žádné).
+- **Ostrá boční hrana stínu:** měkký okraj jen radiálně za lícem. Měkká boční hrana by ukazovala „napůl vidím“, které
+  pravidla zraku neznají.
+- **Obloučky dávají směr, který stereo shora nedává.** Je to informace navíc (zmírní strach), proto rozmazání, síla jen
+  hrubá a vše na F1 s přísnou variantou. Kdyby hráč přestal poslouchat a jen koukal na obloučky, zvětšit spread a ztlumit
+  alfu (`smysly_prisne`).
