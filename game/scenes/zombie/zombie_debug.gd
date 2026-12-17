@@ -363,18 +363,13 @@ func _update_wander() -> void:
 			material.albedo_color = Color(v, v, v, 0.9)
 
 
-## Řádek honičky a hledání (pravidlo 27): stopa, přehození strany, hledání, naslouchání, dohledávání.
+## Řádek honičky a hledání (pravidlo 27): stopa, hledání, naslouchání, dohledávání.
 func _hunt_line(hunt: Dictionary) -> String:
 	match _zombie.state:
 		Brain.State.CHASE:
-			var line := "strana ×%d" % int(hunt["side_flips"])
 			if bool(hunt["tracking"]):
-				line = "STOPA %.1f s  %s" % [float(hunt["track_left"]), line]
-			elif int(hunt["overrun"]) == 1:
-				line = "DOBÍHÁ  %s" % line
-			if float(hunt["feint_left"]) > 0.0:
-				line = "FINTA %.1f s  %s" % [float(hunt["feint_left"]), line]
-			return line
+				return "STOPA %.1f s" % float(hunt["track_left"])
+			return ""
 		Brain.State.SEARCH:
 			var points: Array = hunt["points"]
 			if not bool(hunt["search_started"]):

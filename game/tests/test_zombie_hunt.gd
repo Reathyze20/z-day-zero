@@ -48,20 +48,6 @@ func test_pillar_no_track_behind_wall_with_long_detour() -> void:
 	assert_true(not Hunt.can_track(0.1, path, 1.5, 5.0, false), "rozhoduje cesta po navmesh")
 
 
-func test_side_flip_is_more_than_90_degrees_and_waits_for_commit() -> void:
-	var north := Vector3(0.0, 0.0, -1.0)
-	assert_true(not Hunt.side_flipped(north, Vector3(1.0, 0.0, -1.0)), "45° není přehození")
-	assert_true(not Hunt.side_flipped(north, Vector3(1.0, 0.0, 0.0)), "přesně 90° není přehození")
-	assert_true(Hunt.side_flipped(north, Vector3(1.0, 0.0, 0.2)), "přes 90° je")
-	assert_true(Hunt.side_flipped(north, Vector3(0.0, 0.0, 1.0)), "opačný směr je")
-	assert_true(not Hunt.side_flipped(Vector3.ZERO, Vector3(0.0, 0.0, 1.0)), "bez dosavadní cesty nic")
-	assert_true(not Hunt.side_flipped(north, Vector3.ZERO), "bez nové cesty nic")
-	assert_true(Hunt.accept_path(false, 0.0, 0.8), "bez přehození vždy")
-	assert_true(not Hunt.accept_path(true, 0.5, 0.8), "přehození do commit drží starou cestu")
-	assert_true(Hunt.accept_path(true, 0.8, 0.8), "po commit přijme")
-	assert_true(Hunt.accept_path(true, INF, 0.8), "první přehození hned")
-
-
 func test_search_dir_from_escape_then_from_zombie_then_none() -> void:
 	var center := Vector3(5.0, 0.0, 0.0)
 	assert_vec_almost_eq(Hunt.search_dir(Vector3(0.0, 0.3, 2.0), Vector3.ZERO, center, 1.0), Vector3(0.0, 0.0, 1.0),
@@ -247,34 +233,6 @@ func test_noise_velocity_from_two_steps_capped_and_only_close_in_time() -> void:
 		Vector3.ZERO, 0.0001, "stejný čas = bez odhadu")
 
 
-func test_mirror_waypoint_reflects_first_corner_across_zombie_player_line() -> void:
-	var z := Vector3(0.0, 0.0, 0.0)
-	var p := Vector3(10.0, 0.0, 0.0)
-	assert_vec_almost_eq(Hunt.mirror_waypoint(z, p, Vector3(5.0, 0.3, 2.0)), Vector3(5.0, 0.3, -2.0), 0.0001,
-		"zatáčka na druhou stranu spojnice")
-	assert_vec_almost_eq(Hunt.mirror_waypoint(z, Vector3(4.0, 0.0, 4.0), Vector3(0.0, 0.0, 2.0)),
-		Vector3(2.0, 0.0, 0.0), 0.0001, "šikmá spojnice")
-	assert_vec_almost_eq(Hunt.mirror_waypoint(z, p, Vector3(3.0, 0.0, 0.0)), Vector3(3.0, 0.0, 0.0), 0.0001,
-		"bod na spojnici zůstane")
-	assert_vec_almost_eq(Hunt.mirror_waypoint(z, z, Vector3(1.0, 0.0, 2.0)), Vector3(1.0, 0.0, 2.0), 0.0001,
-		"bez spojnice beze změny")
-
-
-func test_circle_tick_counts_only_detours_without_progress() -> void:
-	assert_true(Hunt.is_detour(6.6, 5.0), "cesta o víc než 30 % delší = obíhání")
-	assert_true(not Hunt.is_detour(6.4, 5.0), "do 30 % ne")
-	assert_true(not Hunt.is_detour(INF, 5.0), "bez cesty ne")
-	var c := Hunt.circle_tick(0.0, 5.0, 4.5, true, 1.0)
-	assert_almost_eq(float(c["elapsed"]), 1.0, 0.0001, "vzdálenost klesla o méně než 1 m: počítá")
-	assert_almost_eq(float(c["ref"]), 5.0, 0.0001, "měří se od vzdálenosti na začátku")
-	c = Hunt.circle_tick(2.5, 5.0, 3.9, true, 1.0)
-	assert_almost_eq(float(c["elapsed"]), 0.0, 0.0001, "přiblížila se o 1 m: od začátku")
-	assert_almost_eq(float(c["ref"]), 3.9, 0.0001, "nová výchozí vzdálenost")
-	c = Hunt.circle_tick(2.5, 5.0, 5.0, false, 1.0)
-	assert_almost_eq(float(c["elapsed"]), 0.0, 0.0001, "bez obchůzky se nepočítá")
-	assert_almost_eq(float(c["ref"]), 5.0, 0.0001, "výchozí = aktuální")
-
-
 ## Nález z playtestu 2026-12-16 15:55: zombie po chycení stojí u hráče a hluk úderů a kroků ji
 ## přepíná SEARCH ↔ INVESTIGATE až 6× za sekundu. Hluk v každém druhém kroku po 0,05 s a „došla“ hned:
 ## během 1 s nejvýš 2 přechody (minimální doba ve stavu `tune_state_min_time` 0,5 s).
@@ -423,3 +381,37 @@ func _clear_line(a: Vector3, b: Vector3) -> bool:
 			if Geometry2D.segment_intersects_segment(p, q, corners[i], corners[(i + 1) % 4]) != null:
 				return false
 	return true
+
+
+## Tělo a útěk, pravidlo 16: rychlost se mění nejvýš o `accel × delta` (move_toward na vektoru).
+func test_steer_velocity_changes_at_most_accel_per_second() -> void:
+	var v := Hunt.steer_velocity(Vector3(4.5, 0.0, 0.0), Vector3(0.0, 0.0, 4.5), 8.0, 0.1)
+	assert_almost_eq((v - Vector3(4.5, 0.0, 0.0)).length(), 0.8, 0.0001)
+	assert_vec_almost_eq(Hunt.steer_velocity(Vector3(4.4, 0.0, 0.0), Vector3(4.5, 0.0, 0.0), 8.0, 0.1),
+		Vector3(4.5, 0.0, 0.0), 0.0001, "blízko cíle ho nepřestřelí")
+	var y := Hunt.steer_velocity(Vector3(1.0, -3.0, 0.0), Vector3(2.0, 0.0, 0.0), 8.0, 1.0)
+	assert_almost_eq(y.y, -3.0, 0.0001, "svislá složka (gravitace) se nemění")
+
+
+## Pravidla 17 a 18: při obratu požadovaného směru o 90° zombie přestřelí v původním směru
+## v² / (√2 · a): CHASE 4,5 m/s při 8 m/s² asi 1,8 m, výpad 6 m/s skoro dvakrát tolik.
+func test_steer_velocity_overruns_on_90_degree_turn() -> void:
+	var chase := _overrun_x(4.5, 8.0)
+	assert_almost_eq(chase, 4.5 * 4.5 / (sqrt(2.0) * 8.0), 0.05)
+	assert_true(chase > 1.0 and chase < 2.0, "CHASE %.2f m" % chase)
+	var burst := _overrun_x(6.0, 8.0)
+	assert_true(burst > chase * 1.6, "výpad přestřelí víc (%.2f m)" % burst)
+	assert_true(_overrun_x(4.5, 14.0) < chase, "vyšší zrychlení = menší přestřelení")
+
+
+## Jak daleko v +X dojede zombie, která běží `speed` v +X a chce náhle stejně rychle v +Z.
+func _overrun_x(speed: float, accel: float) -> float:
+	var dt := 1.0 / 60.0
+	var v := Vector3(speed, 0.0, 0.0)
+	var x := 0.0
+	for i in 600:
+		v = Hunt.steer_velocity(v, Vector3(0.0, 0.0, speed), accel, dt)
+		if v.x <= 0.0:
+			break
+		x += v.x * dt
+	return x
