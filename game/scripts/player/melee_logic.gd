@@ -113,6 +113,35 @@ static func hit_damage(damage: float, unaware: bool, unaware_mult: float) -> flo
 	return damage * unaware_mult if unaware else damage
 
 
+## Pilíř 2 (obrana, pravidlo 70): nejkratší čistý čas zabití vědomé zombie (s). Pevná mez, ne ladění.
+const PILLAR_MIN_KILL_TIME: float = 2.0
+
+
+## Pravidlo 102: kolik ran do trupu vědomé zombie má potřebovat lehká zbraň. Nejméně `min_hits`,
+## a aspoň tolik, aby čistý čas zabití ((rány − 1) × cyklus + čas do zásahu) nespadl pod pilíř 2.
+## Rychlá zbraň tak dostane víc ran, pomalá méně.
+static func light_hits(cycle: float, hit_time: float, min_hits: int) -> int:
+	var by_time := ceili((PILLAR_MIN_KILL_TIME - hit_time) / maxf(cycle, 0.001) - 0.000001) + 1
+	return maxi(min_hits, by_time)
+
+
+## Rezerva v počtu ran (pravidlo 102): poškození = zdraví / (rány − rezerva), takže zaokrouhlení vyjde
+## přesně na `light_hits` a rána do hlavy nože (× 1,1) nezabije o ránu dřív.
+const LIGHT_HITS_MARGIN: float = 0.2
+
+
+## Poškození rány do trupu bez zóny a únavy (pravidlo 102). Lehká zbraň (`stats.light`) zabije vědomou
+## zombii s `params.health` za `light_hits(...)` ran, `params.light_hits` 0 = vypnuto. Silnější ránu
+## nesnižuje, ostatní zbraně vrací `stats.damage` beze změny.
+static func light_damage(stats: Dictionary, params: Dictionary) -> float:
+	var damage := float(stats["damage"])
+	var min_hits := int(params.get("light_hits", 0))
+	if min_hits <= 0 or not bool(stats.get("light", false)):
+		return damage
+	var hits := light_hits(float(stats["cycle"]), float(stats["hit_time"]), min_hits)
+	return maxf(damage, float(params["health"]) / (float(hits) - LIGHT_HITS_MARGIN))
+
+
 ## Násobič poškození do hlavy (pravidlo 50): 1 + `head_bonus` × (1 − s). Tupé věci víc, nůž málo.
 static func head_multiplier(sharpness: float, params: Dictionary) -> float:
 	return 1.0 + float(params["head_bonus"]) * (1.0 - clampf(sharpness, 0.0, 1.0))
@@ -124,7 +153,7 @@ static func head_multiplier(sharpness: float, params: Dictionary) -> float:
 ## Vrací {damage, stagger, knockback, limp_step}. Podražení a sražení rozhoduje zombie (`knocks_down`).
 static func zone_hit(stats: Dictionary, zone: int, sharpness: float, unaware: bool, tired: bool,
 		params: Dictionary) -> Dictionary:
-	var damage := float(stats["damage"])
+	var damage := light_damage(stats, params)
 	var stagger := float(stats["stagger"])
 	var knockback := float(stats["knockback"])
 	var limp_step := 0.0

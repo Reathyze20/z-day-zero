@@ -53,6 +53,10 @@ const ZONE_NAMES: PackedStringArray = ["NOHY", "TRUP", "HLAVA"]
 @export_range(0.1, 0.6, 0.01) var tune_damage_scale: float = 0.18
 @export_range(0.0, 4.0, 0.1) var tune_sharp_bonus: float = 2.0
 @export_range(0.0, 0.9, 0.05) var tune_face_spread: float = 0.6
+## Pravidlo 102 (telo_a_utek.md, kratší souboj): lehká zbraň (štítek `light_weapon`: nůž, lať, láhev)
+## zabije vědomou zombii do trupu nejméně za tolik ran, a aspoň za tolik, aby čas zabití držel pilíř 2
+## (nůž a láhev 6, lať 3). 0 = vypnuto (fyzikální poškození: nůž 9, lať 14, láhev 21 ran).
+@export_range(0.0, 5.0, 1.0) var tune_light_hits: float = 3.0
 @export_range(0.5, 1.0, 0.01) var tune_reach_base: float = 0.7
 ## Kolo 2 (pravidla 37 a 39): kužel 90 → 120°, zpomalení při švihu 0,5 → 0,7.
 ## Pravidlo 100 (telo_a_utek.md): úder hráče nezasekne, zpomalení při švihu 0,7 → 0,85.
@@ -838,7 +842,10 @@ func _show_pickup_label(p: Dictionary) -> void:
 	if held == null or held.data == null or tune_pickup_label_time <= 0.0 or _label == null:
 		return
 	var stats := current_stats(p).duplicate()
-	var frac := Stats.strength_fraction(float(stats["damage"]), _zombie_health())
+	# Síla podle skutečné rány do trupu (pravidlo 102 zvedá lehké zbraně).
+	var lp := p.duplicate()
+	lp["health"] = _zombie_health()
+	var frac := Stats.strength_fraction(Logic.light_damage(stats, lp), _zombie_health())
 	# Křehkost (pravidlo 91) podle zbývající výdrže, ne plné.
 	stats["durability"] = held.durability_left(int(stats["durability"]))
 	_label.text = Stats.pickup_label(held.data.display_name, Stats.strength_word(frac, p), Stats.item_traits(stats))

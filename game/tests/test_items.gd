@@ -355,16 +355,19 @@ func test_drop_noise_grows_with_mass_and_resonance() -> void:
 
 ## Sekce 12.4, pravidlo 90: slovo síly z podílu poškození do trupu vědomé zombie a `tune_health`.
 ## Po kole 2B (pravidlo 101, poškození × 0,6) se slova přepočítala sama, páčidlo zůstalo „velká“.
+## Pravidlo 102 (telo_a_utek.md): slovo podle skutečné rány do trupu včetně `Logic.light_damage`,
+## takže lať (3 rány) je „velká“ a láhev (6 ran) „střední“ (dřív obě „malá“).
 func test_strength_word_follows_table() -> void:
-	var expected := {"crowbar": "velká", "hammer": "střední", "knife": "střední", "lath": "malá",
-		"pan": "malá", "chair": "malá", "bottle": "malá", "bucket": "skoro žádná"}
+	var expected := {"crowbar": "velká", "hammer": "střední", "knife": "střední", "lath": "velká",
+		"pan": "malá", "chair": "malá", "bottle": "střední", "bucket": "skoro žádná"}
 	var zombie: Node = preload("res://scenes/zombie/zombie.gd").new()
 	var health: float = zombie.get("tune_health")
 	zombie.free()
 	var p := _params()
+	p["health"] = health
 	var all := _all_stats()
 	for id: StringName in all:
-		var frac := Stats.strength_fraction(float(all[id]["damage"]), health)
+		var frac := Stats.strength_fraction(Logic.light_damage(all[id], p), health)
 		assert_eq(Stats.strength_word(frac, p), expected[String(id)], "%s (%.3f)" % [id, frac])
 	assert_eq(Stats.strength_word(0.2, p), "velká", "hranice")
 	assert_eq(Stats.strength_word(0.0, p), "skoro žádná")
@@ -396,3 +399,20 @@ func test_item_traits_follow_table() -> void:
 	for id: StringName in all:
 		var want := PackedStringArray(expected[String(id)])
 		assert_eq(Stats.item_traits(all[id]), want, String(id))
+
+
+## Pravidlo 102 (kratší souboj): lehké zbraně (nůž, lať, láhev, štítek `light_weapon`) zabijí vědomou
+## zombii ranami do trupu nejmenším počtem, který drží pilíř 2: rychlý nůž a láhev 6 (5 ran by bylo
+## pod 2 s), pomalá lať 3. Ostatní předměty beze změny. Pilíř 2 hlídá `test_pillar_two_with_zones`.
+func test_rule_102_light_weapons_kill_in_fewest_hits_pillar_allows() -> void:
+	var p := _pillar_params()
+	var health := float(p["health"])
+	var items := _arena_items()
+	var all := _all_stats()
+	var expected := {&"knife": 6, &"bottle": 6, &"lath": 3, &"crowbar": 4, &"hammer": 9, &"pan": 17,
+		&"chair": 19, &"bucket": 129}
+	for id: StringName in expected:
+		var torso := float(Logic.zone_hit(all[id], Logic.Zone.TORSO, (items[id] as ItemData).sharpness, false,
+			false, p)["damage"])
+		assert_eq(Stats.hits_to_kill(torso, health), int(expected[id]), "%s do trupu" % id)
+	assert_true(bool(all[&"knife"]["light"]) and not bool(all[&"hammer"]["light"]), "štítek light_weapon")

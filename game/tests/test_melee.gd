@@ -515,3 +515,31 @@ func test_strike_slows_player_only_a_little() -> void:
 	assert_almost_eq(float(melee.get("tune_swing_move_slow")), 0.85, 0.0001, "švih")
 	assert_almost_eq(float(melee.get("tune_aim_move_slow")), 0.95, 0.0001, "nápřah")
 	melee.free()
+
+
+## Pravidlo 102: lehká zbraň zabije nejmenším počtem ran do trupu, který drží pilíř 2 (aspoň `min_hits`
+## a čistý čas zabití ≥ 2 s). Rychlý nůž (cyklus 0,38 s) tak dostane 6 ran, pomalá lať (0,84 s) 3.
+func test_light_hits_is_the_fewest_hits_pillar_two_allows() -> void:
+	assert_eq(Melee.light_hits(0.38, 0.28, 3), 6, "nůž: 5 ran by bylo 1,80 s < 2 s")
+	assert_eq(Melee.light_hits(0.40, 0.28, 3), 6, "láhev")
+	assert_eq(Melee.light_hits(0.84, 0.35, 3), 3, "lať: 3 rány = 2,03 s")
+	assert_eq(Melee.light_hits(2.0, 0.5, 3), 3, "pomalá věc nikdy pod min_hits")
+	assert_eq(Melee.light_hits(0.84, 0.35, 4), 4, "min_hits zvedne počet")
+
+
+## Pravidlo 102: lehká zbraň (`light` ve statistikách) dostane poškození do trupu tak, aby zabila za
+## `light_hits` ran; silnější rána se nesnižuje, `light_hits` 0 = vypnuto, ostatní zbraně beze změny.
+func test_light_damage_floors_light_weapons_only() -> void:
+	var knife := {"damage": 11.3, "cycle": 0.38, "hit_time": 0.28, "light": true}
+	var lath := {"damage": 7.3, "cycle": 0.84, "hit_time": 0.35, "light": true}
+	var p := {"light_hits": 3, "health": 100.0}
+	assert_eq(Stats.hits_to_kill(Melee.light_damage(knife, p), 100.0), 6, "nůž 6 ran")
+	assert_eq(Stats.hits_to_kill(Melee.light_damage(lath, p), 100.0), 3, "lať 3 rány")
+	assert_eq(Stats.hits_to_kill(Melee.light_damage(lath, {"light_hits": 3, "health": 200.0}), 200.0), 3,
+		"podle zdraví zombie")
+	var heavy := {"damage": 28.3, "cycle": 1.02, "hit_time": 0.37, "light": false}
+	assert_almost_eq(Melee.light_damage(heavy, p), 28.3, 0.0001, "páčidlo beze změny")
+	assert_almost_eq(Melee.light_damage(knife, {"light_hits": 0, "health": 100.0}), 11.3, 0.0001, "vypnuto")
+	var strong := {"damage": 45.0, "cycle": 0.84, "hit_time": 0.35, "light": true}
+	assert_almost_eq(Melee.light_damage(strong, p), 45.0, 0.0001, "silnější ránu nesnižuje")
+	assert_almost_eq(Melee.light_damage({"damage": 5.0}, p), 5.0, 0.0001, "bez klíče light")

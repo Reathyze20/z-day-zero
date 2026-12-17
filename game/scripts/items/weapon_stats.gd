@@ -30,7 +30,8 @@ static func material_constants(kind: Item.MaterialKind) -> Dictionary:
 ## Statistiky předmětu (sekce 4b). `material` = `material_constants(item.material)` (test může
 ## podstrčit jiný), `params` = konstanty vzorců z uzlu `Melee` (`Melee.params()`).
 ## Vrací: damage, reach, hit_time, cycle, stamina, stagger, knockback, hit_noise, durability (int),
-## drop_noise a mezivýsledky inertia, inertia_total (+ setrvačnost paže), omega, energy, momentum.
+## drop_noise, light (štítek `light_weapon`, pravidlo 102) a mezivýsledky inertia, inertia_total
+## (+ setrvačnost paže), omega, energy, momentum.
 static func compute(item: ItemData, material: Dictionary, params: Dictionary) -> Dictionary:
 	var m := item.mass
 	var length := item.length()
@@ -68,6 +69,8 @@ static func compute(item: ItemData, material: Dictionary, params: Dictionary) ->
 		"omega": omega,
 		"energy": energy,
 		"momentum": momentum,
+		# Pravidlo 102: lehká zbraň, poškození do trupu zvedá `Logic.light_damage`.
+		"light": item.tags.has("light_weapon"),
 	}
 
 
