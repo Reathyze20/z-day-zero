@@ -69,18 +69,22 @@ const HUNTING_STATES: Array = [Brain.State.CHASE, Brain.State.INVESTIGATE, Brain
 @export_range(10.0, 60.0, 1.0) var tune_signal_min_s: float = 20.0
 ## Krok modelu šíření.
 @export_range(0.5, 5.0, 0.5) var tune_spread_tick_s: float = 1.0
-## Zombií na byt.
-@export_range(0.02, 0.2, 0.005) var tune_capacity_per_dwelling: float = 0.05
-## Nejmenší kapacita zóny.
-@export_range(0.0, 10.0, 1.0) var tune_capacity_min: float = 6.0
-## Největší kapacita zóny.
-@export_range(20.0, 80.0, 1.0) var tune_capacity_max: float = 40.0
-## Podíl kapacity v nervozitě.
-@export_range(0.0, 0.1, 0.01) var tune_share_nervous: float = 0.0
-## Podíl kapacity v chaosu.
-@export_range(0.1, 0.5, 0.01) var tune_share_chaos: float = 0.25
-## Podíl kapacity v padlé zóně.
-@export_range(0.2, 1.0, 0.01) var tune_share_fallen: float = 0.5
+## Rezidentů v kruhu 50 m v nervozitě při referenční zástavbě (pravidlo 47; dočasně 1, otázka záměru 2).
+@export_range(0.0, 2.0, 0.5) var tune_circle_nervous: float = 1.0
+## Rezidentů v kruhu 50 m v chaosu.
+@export_range(1.0, 5.0, 0.5) var tune_circle_chaos: float = 3.0
+## Rezidentů v kruhu 50 m v padlé zóně (dočasně 5, otázka záměru 1).
+@export_range(3.0, 8.0, 0.5) var tune_circle_fallen: float = 5.0
+## Referenční zástavba, bytů na ha (f = 1). 20 = medián zón Dobříše (spec 40, log 2026-12-17); preset plochy ~360.
+@export_range(15.0, 500.0, 5.0) var tune_ref_dwellings_ha: float = 20.0
+## Dolní mez zástavby f (řídká zástavba, zóna bez bytů).
+@export_range(0.25, 1.0, 0.05) var tune_density_min: float = 0.5
+## Horní mez zástavby f (sídliště, centrum).
+@export_range(1.0, 2.0, 0.05) var tune_density_max: float = 1.5
+## Hlava blíž než tolik od hráče = fronta je v jeho ulici (`front_at_street`), m (pravidlo 57).
+@export_range(15.0, 50.0, 1.0) var tune_front_pass_dist: float = 30.0
+## Jak daleko jde fronta za kotvou dál po téže ulici, m (pravidlo 55).
+@export_range(20.0, 80.0, 1.0) var tune_front_overshoot: float = 40.0
 ## Poloměr aktivní oblasti kolem hráče, m.
 @export_range(30.0, 90.0, 1.0) var tune_active_radius: float = 50.0
 ## Hystereze mizení na okraji aktivní oblasti, m.
@@ -137,8 +141,9 @@ var start_zone: StringName = &""
 ## Zombie zabité v zóně (snižují cílový počet, pravidlo 18).
 var killed: Dictionary = {}
 var pool: Array[Node3D] = []
-## Pro F3 a testy: cílový počet, kvóta a počet uzlů zóny.
+## Pro F3 a testy: číslo zóny (zombie celkem), zástavba f, kvóta a počet uzlů zóny.
 var targets: Dictionary = {}
+var zone_fs: Dictionary = {}
 var quotas: Dictionary = {}
 var node_counts: Dictionary = {}
 
@@ -480,11 +485,14 @@ func _active_count() -> int:
 	return n
 
 
-## Cílový počet zombie zóny (pravidlo 18) bez zabitých.
-func zone_target(id: StringName) -> int:
-	var cap: int = Model.capacity(int(graph["zones"][id]["dwellings"]), _p)
-	var share: float = Model.state_share(int(model["state"][id]), _p)
-	return maxi(0, int(roundf(float(cap) * share)) - int(killed.get(id, 0)) + int(bonus.get(id, 0)))
+## Číslo zóny (pravidla 48 a 50): hustota × plocha polygonu bez zabitých. Rezidenti, které nechala fronta,
+## se do něj počítají; když jich je víc, číslo je jejich počet (nic se nedoplňuje).
+## Necelé číslo, ať se hustota malé zóny (plocha 0,36 ha) zaokrouhlením neztratí; zaokrouhlí se až kvóty.
+func zone_target(id: StringName) -> float:
+	var poly: PackedVector2Array = graph["zones"][id]["polygon"]
+	var area: float = ZoneGraph.polygon_area(poly)
+	var base: float = Model.zone_density(int(model["state"][id]), int(graph["zones"][id]["dwellings"]), area, _p) * area
+	return maxf(0.0, maxf(base, float(bonus.get(id, 0))) - float(killed.get(id, 0)))
 
 
 func _manage_nodes() -> void:
@@ -494,14 +502,18 @@ func _manage_nodes() -> void:
 	var ppos: Vector3 = player.global_position
 	var radius: float = float(_p["tune_active_radius"])
 	var p2 := Vector2(ppos.x, ppos.z)
-	var raw: Dictionary = {}
+	var expected: Dictionary = {}
 	targets.clear()
 	for id: StringName in ZoneGraph.ids(graph):
+		var poly: PackedVector2Array = graph["zones"][id]["polygon"]
+		var area: float = ZoneGraph.polygon_area(poly)
 		targets[id] = zone_target(id)
-		var share: float = ZoneGraph.area_share_in_circle(graph["zones"][id]["polygon"], p2, radius)
-		raw[id] = Budget.zone_quota(int(targets[id]), share)
+		zone_fs[id] = Model.zone_f(int(graph["zones"][id]["dwellings"]), area, _p)
+		# Kvóta = hustota (číslo / plocha) × plocha průniku s aktivní oblastí (pravidlo 49).
+		expected[id] = float(targets[id]) / maxf(1.0, area) * ZoneGraph.area_in_circle(poly, p2, radius)
+		targets[id] = roundi(float(targets[id]))
 	var max_active: int = mini(tune_max_active, pool.size())
-	quotas = Budget.fit_quotas(raw, max_active)
+	quotas = Budget.fit_quotas(Budget.circle_quotas(expected), max_active)
 	node_counts.clear()
 	for id: StringName in ZoneGraph.ids(graph):
 		node_counts[id] = 0
@@ -1045,9 +1057,9 @@ func summary_text() -> String:
 	lines.append("šíření t=%.0f s, seed %d, zdroj %s" % [float(model["t"]), seed_value, model["source"]])
 	for id: StringName in ZoneGraph.ids(graph):
 		var mark := "*" if id == start_zone else " "
-		lines.append("%s%s %-9s p %3d %%  cíl %d  kvóta %d  uzlů %d" % [mark, id,
+		lines.append("%s%s %-9s p %3d %%  f %.2f  číslo %d  kvóta %d  uzlů %d" % [mark, id,
 			STATE_NAMES[int(model["state"][id])], int(roundf(float(model["p"][id]) * 100.0)),
-			int(targets.get(id, 0)), int(quotas.get(id, 0)), int(node_counts.get(id, 0))])
+			float(zone_fs.get(id, 1.0)), int(targets.get(id, 0)), int(quotas.get(id, 0)), int(node_counts.get(id, 0))])
 	if front_live and not (model["front"] as Dictionary).is_empty():
 		var fr: Dictionary = model["front"]
 		var h: Vector2 = fr["head"]

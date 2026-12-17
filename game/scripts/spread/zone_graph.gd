@@ -148,24 +148,22 @@ static func polygon_centroid(poly: PackedVector2Array) -> Vector2:
 	return sum / maxf(1.0, float(poly.size()))
 
 
-## Podíl plochy polygonu uvnitř kruhu (pravidlo 20). Vzorkování mřížkou 32 × 32 přes obal polygonu.
-static func area_share_in_circle(poly: PackedVector2Array, c: Vector2, radius: float) -> float:
-	var lo := poly[0]
-	var hi := poly[0]
-	for p in poly:
-		lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.y))
-		hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.y))
-	var total: int = 0
-	var inside: int = 0
-	var n: int = 32
-	for iy in n:
-		for ix in n:
-			var pt := Vector2(lerpf(lo.x, hi.x, (ix + 0.5) / n), lerpf(lo.y, hi.y, (iy + 0.5) / n))
-			if Geometry2D.is_point_in_polygon(pt, poly):
-				total += 1
-				if pt.distance_to(c) <= radius:
-					inside += 1
-	return float(inside) / float(total) if total > 0 else 0.0
+## Plocha průniku polygonu s kruhem, m² (pravidlo 49). Kruh je 64úhelník se stejnou plochou jako kruh,
+## takže celý kruh uvnitř polygonu dá přesně πr².
+static func area_in_circle(poly: PackedVector2Array, c: Vector2, radius: float) -> float:
+	if poly.size() < 3 or radius <= 0.0:
+		return 0.0
+	var n: int = 64
+	var r: float = radius * sqrt(PI / (0.5 * float(n) * sin(TAU / float(n))))
+	var circle := PackedVector2Array()
+	for i in n:
+		var a: float = TAU * float(i) / float(n)
+		circle.append(c + Vector2(cos(a), sin(a)) * r)
+	var total: float = 0.0
+	# Průnik jednoduchého polygonu s konvexním kruhem nemá díry, části se jen sečtou.
+	for part: PackedVector2Array in Geometry2D.intersect_polygons(poly, circle):
+		total += polygon_area(part)
+	return total
 
 
 ## Sdílený úsek hran (2 body) nebo prázdné pole.

@@ -1,6 +1,6 @@
 {
 	"SpreadDirector.tune_spread_speed": 2.0,
-	"SpreadDirector.tune_capacity_max": 10.0,
+	"SpreadDirector.tune_ref_dwellings_ha": 360.0,
 	"SpreadDirector.tune_active_radius": 50.0,
 	"SpreadDirector.tune_front_pull_radius": 30.0
 }

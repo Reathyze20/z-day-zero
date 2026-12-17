@@ -84,8 +84,10 @@ func test_shared_edge_mid_and_from_level() -> void:
 	assert_true(not Graph.neighbors(gl, &"z_0_0").has(&"z_1_1"), "diagonála nesousedí")
 
 
-func test_area_share_in_circle() -> void:
-	var poly := PackedVector2Array([Vector2(0, 0), Vector2(100, 0), Vector2(100, 100), Vector2(0, 100)])
-	assert_almost_eq(Graph.area_share_in_circle(poly, Vector2(50, 50), 500.0), 1.0, 0.001)
-	assert_almost_eq(Graph.area_share_in_circle(poly, Vector2(-500, 50), 10.0), 0.0, 0.001)
-	assert_almost_eq(Graph.area_share_in_circle(poly, Vector2(0, 50), 1000.0 * 0 + 50.0), 0.39, 0.05, "půlkruh ~ 0,39")
+func test_area_in_circle_exact() -> void:
+	var poly := PackedVector2Array([Vector2(0, 0), Vector2(200, 0), Vector2(200, 200), Vector2(0, 200)])
+	var full: float = PI * 50.0 * 50.0
+	assert_almost_eq(Graph.area_in_circle(poly, Vector2(100, 100), 50.0), full, full * 0.001, "celý kruh uvnitř")
+	assert_almost_eq(Graph.area_in_circle(poly, Vector2(0, 100), 50.0), full * 0.5, full * 0.002, "půlkruh")
+	assert_almost_eq(Graph.area_in_circle(poly, Vector2(0, 0), 50.0), full * 0.25, full * 0.002, "čtvrtkruh v rohu")
+	assert_almost_eq(Graph.area_in_circle(poly, Vector2(-100, 0), 50.0), 0.0, 0.0001, "mimo")

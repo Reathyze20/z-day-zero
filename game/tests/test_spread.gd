@@ -11,13 +11,23 @@ func _graph(cols: int = 2, rows: int = 2, size: float = 200.0) -> Dictionary:
 	return Graph.from_zones(ZoneTests.grid_zones(cols, rows, size))
 
 
-func test_capacity_from_dwellings() -> void:
+func test_density_from_dwellings_per_hectare() -> void:
 	var p := Model.default_params()
-	assert_eq(Model.capacity(412, p), 21, "412 × 0,05")
-	assert_eq(Model.capacity(10, p), 6, "dolní mez")
-	assert_eq(Model.capacity(5000, p), 40, "horní mez")
-	p["tune_capacity_max"] = 10.0
-	assert_eq(Model.capacity(412, p), 10, "preset plochy")
+	p["tune_ref_dwellings_ha"] = 40.0
+	# 40 bytů/ha = referenční zástavba, f = 1; zóna 200 m = 4 ha.
+	assert_almost_eq(Model.zone_f(160, 40000.0, p), 1.0, 0.0001, "160 bytů na 4 ha")
+	assert_almost_eq(Model.zone_f(0, 40000.0, p), 0.5, 0.0001, "bez bytů = tune_density_min")
+	assert_almost_eq(Model.zone_f(5000, 40000.0, p), 1.5, 0.0001, "horní mez")
+	assert_almost_eq(Model.zone_f(10, 0.0, p), 0.5, 0.0001, "nulová plocha nespadne")
+	# Hustota: cíl stavu v kruhu 50 m × f / plocha kruhu.
+	var circle: float = PI * Model.REF_RADIUS * Model.REF_RADIUS
+	assert_almost_eq(Model.zone_density(Model.ZoneState.FALLEN, 160, 40000.0, p) * circle, 5.0, 0.0001, "padlá 5 v kruhu")
+	assert_almost_eq(Model.zone_density(Model.ZoneState.CHAOS, 160, 40000.0, p) * circle, 3.0, 0.0001)
+	assert_almost_eq(Model.zone_density(Model.ZoneState.NERVOUS, 160, 40000.0, p) * circle, 1.0, 0.0001)
+	assert_almost_eq(Model.zone_density(Model.ZoneState.CALM, 160, 40000.0, p), 0.0, 0.0000001, "klid nikdo")
+	assert_almost_eq(Model.zone_density(Model.ZoneState.FALLEN, 0, 40000.0, p) * circle, 2.5, 0.0001, "řídká zástavba × 0,5")
+	# Číslo zóny = hustota × plocha polygonu (4 ha padlé zóny s f 1 = 5 / 0,785 × 4 = 25,5).
+	assert_almost_eq(Model.zone_density(Model.ZoneState.FALLEN, 160, 40000.0, p) * 40000.0, 25.46, 0.01)
 
 
 func test_next_state_needs_band_and_min_time() -> void:

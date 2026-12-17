@@ -6,6 +6,8 @@ extends RefCounted
 enum ZoneState { CALM, NERVOUS, CHAOS, FALLEN }
 
 const LONG_AGO: float = -1.0e9
+## Referenční kruh hustoty, m (pravidlo 47). Na `tune_active_radius` nezávisí.
+const REF_RADIUS: float = 50.0
 
 
 ## Výchozí laditelné hodnoty (sireni.md kap. 4). Klíče = názvy `tune_*` na SpreadDirectoru.
@@ -15,30 +17,41 @@ static func default_params() -> Dictionary:
 		"tune_seed_start": 0.35, "tune_spread_cap": 0.75, "tune_fall_timeout_s": 360.0,
 		"tune_th_nervous": 0.05, "tune_th_chaos": 0.3, "tune_th_fallen": 0.8,
 		"tune_state_band": 0.02, "tune_signal_min_s": 20.0, "tune_spread_tick_s": 1.0,
-		"tune_capacity_per_dwelling": 0.05, "tune_capacity_min": 6.0, "tune_capacity_max": 40.0,
-		"tune_share_nervous": 0.0, "tune_share_chaos": 0.25, "tune_share_fallen": 0.5,
+		"tune_circle_nervous": 1.0, "tune_circle_chaos": 3.0, "tune_circle_fallen": 5.0,
+		"tune_ref_dwellings_ha": 20.0, "tune_density_min": 0.5, "tune_density_max": 1.5,
+		"tune_front_pass_dist": 30.0, "tune_front_overshoot": 40.0,
 		"tune_front_gather_s": 90.0, "tune_front_size": 14.0, "tune_front_speed": 1.0,
 		"tune_front_width": 8.0, "tune_front_pull_radius": 15.0, "tune_front_rejoin_dist": 25.0,
 		"tune_front_drop_share": 0.3, "tune_front_audio_radius": 120.0, "tune_front_warn_dist": 80.0,
 	}
 
 
-## Kapacita zóny (pravidlo 1, kap. 10).
-static func capacity(dwellings: int, params: Dictionary) -> int:
-	var raw: float = roundf(float(dwellings) * float(params["tune_capacity_per_dwelling"]))
-	return int(clampf(raw, float(params["tune_capacity_min"]), float(params["tune_capacity_max"])))
-
-
-## Podíl kapacity v daném stavu (pravidlo 18).
-static func state_share(state: int, params: Dictionary) -> float:
+## Cíl stavu: rezidentů v referenčním kruhu 50 m při referenční zástavbě (pravidlo 47).
+static func circle_target(state: int, params: Dictionary) -> float:
 	match state:
 		ZoneState.NERVOUS:
-			return float(params["tune_share_nervous"])
+			return float(params["tune_circle_nervous"])
 		ZoneState.CHAOS:
-			return float(params["tune_share_chaos"])
+			return float(params["tune_circle_chaos"])
 		ZoneState.FALLEN:
-			return float(params["tune_share_fallen"])
+			return float(params["tune_circle_fallen"])
 	return 0.0
+
+
+## Zástavba zóny `f` z bytů na hektar proti `tune_ref_dwellings_ha`, v mezích `tune_density_*` (pravidlo 48).
+## Zóna bez bytů (náměstí, průmysl) dostane dolní mez.
+static func zone_f(dwellings: int, area_m2: float, params: Dictionary) -> float:
+	var lo: float = float(params["tune_density_min"])
+	var hi: float = float(params["tune_density_max"])
+	if area_m2 <= 0.0 or float(params["tune_ref_dwellings_ha"]) <= 0.0:
+		return lo
+	var per_ha: float = float(dwellings) / (area_m2 / 10000.0)
+	return clampf(per_ha / float(params["tune_ref_dwellings_ha"]), lo, hi)
+
+
+## Hustota zóny v zombiích na m² (pravidlo 48): cíl stavu × f / plocha referenčního kruhu.
+static func zone_density(state: int, dwellings: int, area_m2: float, params: Dictionary) -> float:
+	return circle_target(state, params) * zone_f(dwellings, area_m2, params) / (PI * REF_RADIUS * REF_RADIUS)
 
 
 ## Další stav automatu: nejvýš o stupeň výš, až když `p` přesáhne práh o pásmo hystereze a od poslední

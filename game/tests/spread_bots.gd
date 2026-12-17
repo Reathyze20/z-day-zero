@@ -10,6 +10,7 @@ extends SceneTree
 const SCENE := "res://scenes/level/sireni_plocha.tscn"
 const CITY_SCENE := "res://scenes/level/city_spread.tscn"
 const BotPlan := preload("res://scripts/debug/bot_plan.gd")
+const SpreadGraph := preload("res://scripts/spread/zone_graph.gd")
 const SPEED: float = 2.0
 const MAX_MODEL_S: float = 1500.0
 const AFTER_PASS_S: float = 25.0
@@ -108,8 +109,8 @@ func _physics_process(delta: float) -> bool:
 	if t >= _progress_at:
 		# Průběh pro `spread_bots.py` (při vypršení času je vidět, kam běh došel).
 		_progress_at += 60.0
-		print("[bot-progress] model %.0f s, reálně %.0f s, fronta %s, průchod %.0f, cíle %s, kvóty %s, uzly %s" % [t,
-			float(Time.get_ticks_msec()) / 1000.0, str(_director.get("front_live")), _passed,
+		print("[bot-progress] model %.0f s, reálně %.0f s, fronta %s, průchod %.0f, f %s, čísla %s, kvóty %s, uzly %s" % [t,
+			float(Time.get_ticks_msec()) / 1000.0, str(_director.get("front_live")), _passed, _f_text(),
 			str(_director.get("targets")), str(_director.get("quotas")), str(_director.get("node_counts"))])
 	var nodes: int = 0
 	var hunted: int = 0
@@ -223,3 +224,15 @@ func _finish(t: float, timed_out: bool = false) -> void:
 	}
 	print("[bot] " + JSON.stringify(res))
 	quit(0)
+
+
+## Zástavba f a byty na ha zón (spec 15.9 krok 1: výpis pro ladění `tune_ref_dwellings_ha`).
+func _f_text() -> String:
+	var graph: Dictionary = _director.get("graph")
+	var fs: Dictionary = _director.get("zone_fs")
+	var parts: PackedStringArray = []
+	for id: StringName in graph.get("order", []):
+		var z: Dictionary = graph["zones"][id]
+		var ha: float = SpreadGraph.polygon_area(z["polygon"]) / 10000.0
+		parts.append("%s %.0f/ha f %.2f" % [id, float(z["dwellings"]) / maxf(0.0001, ha), float(fs.get(id, 1.0))])
+	return "{" + ", ".join(parts) + "}"
