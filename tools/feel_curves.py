@@ -568,8 +568,8 @@ def render_html(title: str, sources: list[dict], summary: dict[tuple[str, str], 
         g = src["game"]
         parts.append(f"<tr><td>{html.escape(src['name'])}</td><td>{_ms(g['t_run90'])}</td>"
                      f"<td>{_ms(g['t_sprint90'])}</td><td>{_m(g['brake_sprint'])}</td><td>{_ms(g['t_turn180'])}</td></tr>")
-    parts.append("</table><p class='legend'>Pozor: „z klidu na 90 % běhu“ měří 90 % rychlosti <b>běhu</b>. "
-                 "Kdo z klidu jen jde, běhu nedosáhne, a čas pak obsahuje i chvíli, než hráč zmáčkl Shift.</p>")
+    parts.append("</table><p class='legend'>„Z klidu na 90 % běhu“ hra počítá jen z čistého rozjezdu do běhu "
+                 "(Shift už při prvním kroku z klidu). Kdo z klidu jde a Shift zmáčkne později, má tu „–“.</p>")
     parts.append("</body></html>")
     return "\n".join(parts)
 
