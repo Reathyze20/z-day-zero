@@ -211,3 +211,5 @@ Hotovo, 447 testů zelených, smoke ok. Boti (20 opakování, semínka 1001–10
 ## Stav po implementaci (krok 2, pravidla 113–117)
 
 Hotovo: 114 (`Logic.kick_holds_lunge` v `Zombie.take_hit`), 115 (`Logic.kick_cycle`), 116 (test), 117 beze změny kódu (využívá existující systémy). Tabulka akcí (113) je v této specifikaci, hlídají ji boti. Boti O1v a O1vk (20 opakování): klik přeruší výpad 20/20, kop 0/20 (kop zasáhl 14/20, 6 minul). Zombie po přerušení začne výpad znovu, bot odpovídá jen jednou, proto jsou oba pokusy CHYCEN. Výsledky: `docs/playtests/runs/bots/2026-12-17_103/krok2/`.
+
+Oprava po rozhodnutí producenta: `miss_cycle` lehkých zbraní sedí na tabulku (nůž 0,52, láhev 0,55, lať 0,82, páčidlo 1,32 s), test `test_miss_cycle_matches_spec_table`. Odchylka lati 0,99 s výše je tím neplatná. Nesplněno beze změny: O2 a O2e chycen 20/20 (stejné bez 103, vyhodnotit po rvačce), dokročení bot neměří. Po opravě O1z KILLED 5/20 (25 %), tedy pod cílem 40–60 %; bot O1z byl rozbitý už dřív (baseline 20 C / 0 K).

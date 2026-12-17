@@ -133,3 +133,11 @@ func test_kick_trips_even_while_stagger_immune() -> void:
 	var trip := float(ItemsTest._pillar_params()["trip_impulse"])
 	assert_true(Logic.knocks_down(Logic.Zone.LEGS, imp, trip, 99.0, false, 0.0), "kop podrazí (imunita zapotácení se do rozhodnutí nepočítá)")
 	assert_true(not Logic.knocks_down(Logic.Zone.LEGS, imp, trip, 99.0, true, 0.0), "ležící se nepodráží")
+
+
+## Producent 2026-12-17: cyklus minutí podle tabulky specifikace (nůž 0,52, láhev 0,55, lať 0,82, páčidlo 1,32 s).
+func test_miss_cycle_matches_spec_table() -> void:
+	var all := ItemsTest._all_stats()
+	var table := {&"knife": 0.52, &"bottle": 0.55, &"lath": 0.82, &"crowbar": 1.32}
+	for id: StringName in table:
+		assert_almost_eq(float(all[id]["miss_cycle"]), float(table[id]), 0.02, "%s miss_cycle" % id)

@@ -63,7 +63,13 @@ static func compute(item: ItemData, material: Dictionary, params: Dictionary) ->
 		if light:
 			rearm = float(params["rearm_light"]) + float(params["rearm_light_per_inertia"]) * inertia
 		rearm = maxf(rearm, float(params["hit_rebound"]))
-		miss_cycle = old_cycle + float(params["miss_recovery"])
+		# Tabulka specifikace (nůž 0,52, láhev 0,55, lať 0,82, páčidlo 1,32 s): u lehkých zbraní oblouk tam a zpět
+		# + zotavení z inertie jako u připravenosti (`rearm_light_per_inertia`) + `miss_recovery`.
+		var arc_back := windup + 2.0 * arc / omega
+		if light:
+			miss_cycle = arc_back + float(params["rearm_light_per_inertia"]) * inertia + float(params["miss_recovery"])
+		else:
+			miss_cycle = old_cycle + float(params["miss_recovery"])
 	return {
 		"damage": float(params["damage_scale"]) * impact * (1.0 + float(params["sharp_bonus"]) * s)
 			* (1.0 - float(params["face_spread"]) * f),
