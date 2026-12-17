@@ -49,6 +49,11 @@ const DEAD_COLOR: Color = Color(0.45, 0.45, 0.45)
 ## Výpad před chycením (BUG-17): předklon `Visual` (rad) a natažení dopředu (m) na konci nápřahu.
 const LUNGE_TILT: float = 0.45
 const LUNGE_REACH_OUT: float = 0.25
+## Ohlášení výpadu (pravidlo 20): předklon `Visual` (rad) a barva greyboxu.
+const BURST_TELEGRAPH_TILT: float = 0.3
+const BURST_TELEGRAPH_COLOR: Color = Color(1.0, 0.85, 0.75)
+## Kratší přestřelení F3 neukazuje (m), jde o běžné dorovnávání za pohybujícím se hráčem.
+const OVERRUN_MIN: float = 0.3
 ## Kolo 2B (pravidla 61, 62, 72): podlomení nohy (rad kolem Z, s), kymácení při kulhání
 ## (rad na 1 − kulhání), délka kroku pro rytmus kymácení (m) a jak dlouho F3 ukazuje zónu (s).
 const BUCKLE_TILT: float = 0.2
@@ -128,9 +133,13 @@ const TRACK_RECENT: float = 2.0
 ## Setrvačnost v CHASE (Tělo a útěk, pravidla 16–18): o kolik m/s za s se smí změnit vektor rychlosti.
 ## Menší = zombie víc přestřeluje v zatáčkách a útěk je snazší.
 @export_range(5.0, 14.0, 0.5) var tune_chase_accel: float = 8.0
-@export_range(4.5, 6.5, 0.05) var tune_burst_speed: float = 6.0
-@export_range(1.0, 5.0, 0.1) var tune_burst_duration: float = 3.0
-@export_range(2.0, 15.0, 0.5) var tune_burst_cooldown: float = 6.0
+## Opakovaný výpad v CHASE (Tělo a útěk, pravidla 19–21): rychlost, délka, rozestup dvou výpadů
+## (od konce jednoho do začátku dalšího), ohlášení před výpadem a do jaké vzdálenosti od viděného hráče se spustí.
+@export_range(5.5, 7.0, 0.05) var tune_burst_speed: float = 6.0
+@export_range(1.5, 3.5, 0.1) var tune_burst_duration: float = 2.5
+@export_range(5.0, 12.0, 0.5) var tune_burst_cooldown: float = 7.0
+@export_range(0.25, 0.6, 0.05) var tune_burst_telegraph: float = 0.4
+@export_range(6.0, 14.0, 0.5) var tune_burst_trigger_distance: float = 10.0
 @export_range(0.0, 1.0, 0.05) var tune_notice_time: float = 0.35
 @export_range(0.5, 6.0, 0.1) var tune_lose_sight_time: float = 2.5
 ## Hledání od příchodu do středu (zombie_honicka: 18 s, dřív 6).
@@ -286,8 +295,12 @@ var _search_time_left: float = 0.0
 ## Běží čas hledání (zombie došla do středu)?
 var _search_looking: bool = false
 var _attack_time_left: float = 0.0
-var _burst_elapsed: float = INF
-var _since_last_burst: float = INF
+## Fáze opakovaného výpadu (`Brain.burst_step`).
+var _burst: Dictionary = Brain.burst_initial()
+## Setrvačnost (F3, pravidlo 17): požadovaná rychlost v CHASE, rozběhnuté a poslední dokončené přestřelení (m).
+var _desired_velocity: Vector3 = Vector3.ZERO
+var _overrun_acc: float = 0.0
+var _last_overrun: float = 0.0
 var _daze_left: float = 0.0
 ## Obrana 12.5: arénový scénář chtěl, ať chycení drží až do resetu (`hold_grab`).
 var _grab_hold: bool = false
@@ -509,8 +522,6 @@ func _physics_process(delta: float) -> void:
 		_tick_scripted(delta)
 		return
 	last_noise_age += delta
-	_burst_elapsed += delta
-	_since_last_burst += delta
 	_daze_left = maxf(_daze_left - delta, 0.0)
 	_clock += delta
 	_glance_cooldown_left = maxf(_glance_cooldown_left - delta, 0.0)
@@ -546,6 +557,7 @@ func _physics_process(delta: float) -> void:
 	var distance := INF
 	if sees:
 		distance = _flat_distance(global_position, target.global_position)
+	_tick_burst(sees, distance, delta)
 	var nearest: Node3D = null
 	var nearest_d := INF
 	if state == Brain.State.FEEDING:
@@ -589,7 +601,7 @@ func _physics_process(delta: float) -> void:
 	if disturbed != Brain.DISTURB_NONE:
 		# Vyrušená žeroucí zombie je normální zombie z 0.0.3, honí s úvodním sprintem.
 		disturb_cause = disturbed - 1
-		_since_last_burst = INF
+		_burst = Brain.burst_initial()
 		if disturbed == Brain.DISTURB_PROXIMITY and target == null:
 			target = nearest
 	if heard and next == Brain.State.INVESTIGATE:
@@ -951,10 +963,41 @@ func _clip_aim(origin: Vector3, aim: Vector3) -> Vector3:
 
 
 func _chase_speed_now() -> float:
-	return Brain.chase_speed(_burst_elapsed, {
-		"burst_speed": tune_burst_speed, "burst_duration": tune_burst_duration,
-		"chase_speed": tune_chase_speed,
-	})
+	return Brain.burst_speed(_burst, tune_chase_speed, tune_burst_speed)
+
+
+## Krok výpadu (pravidla 19–21). Ohlášení zavrčí, předkloní a přebarví zombie a vyšle
+## `Events.zombie_burst_telegraphed`; konec výpadu vyšle `zombie_burst_ended` (minul = nechytil).
+func _tick_burst(sees: bool, distance: float, delta: float) -> void:
+	var before: int = _burst["phase"]
+	_burst = Brain.burst_step(_burst, state == Brain.State.CHASE, sees, distance, delta, burst_tune())
+	var after: int = _burst["phase"]
+	if after == before:
+		return
+	if after == Brain.Burst.TELEGRAPH:
+		if _voice != null:
+			_voice.growl(tune_alert_sound_range)
+		Events.zombie_burst_telegraphed.emit(self)
+	elif after == Brain.Burst.BURST:
+		Events.zombie_burst_started.emit(self)
+	elif before == Brain.Burst.BURST:
+		Events.zombie_burst_ended.emit(self, state != Brain.State.ATTACK)
+	_apply_color()
+
+
+## Laditelná čísla výpadu pro `Brain.burst_step`.
+func burst_tune() -> Dictionary:
+	return Brain.burst_tune(tune_burst_telegraph, tune_burst_duration, tune_burst_cooldown,
+		tune_burst_trigger_distance)
+
+
+## Fáze výpadu (`Brain.Burst`) a čas v ní, pro F3 a záznam.
+func burst_phase() -> int:
+	return _burst["phase"]
+
+
+func burst_phase_time() -> float:
+	return _burst["t"]
 
 
 ## Cíl v CHASE: vždy nejkratší cesta k předpovědi (Tělo a útěk, K5). Hystereze strany je pryč,
@@ -1029,9 +1072,6 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, aler
 				last_known = target.global_position
 				has_last_known = true
 				_set_target(last_known)
-			if Brain.burst_ready(_since_last_burst, tune_burst_cooldown):
-				_since_last_burst = 0.0
-				_burst_elapsed = 0.0
 		Brain.State.SEARCH:
 			# Pravidlo 13: střed = `last_known`, směr útěku `last_dir`, jinak od zombie ke středu.
 			_search_looking = false
@@ -1143,10 +1183,17 @@ func _move(delta: float, target: Node3D) -> void:
 				move_dir = flat.normalized()
 	if state == Brain.State.CHASE:
 		# Setrvačnost (pravidlo 16): k požadované rychlosti nejvýš o `tune_chase_accel` m/s za s.
-		var steered := Hunt.steer_velocity(velocity, move_dir * speed * limp, tune_chase_accel, delta)
+		_desired_velocity = move_dir * speed * limp
+		var steered := Hunt.steer_velocity(velocity, _desired_velocity, tune_chase_accel, delta)
 		velocity.x = steered.x
 		velocity.z = steered.z
+		var over := Hunt.overrun_step(_overrun_acc, velocity, _desired_velocity, delta)
+		_overrun_acc = over["acc"]
+		if float(over["finished"]) >= OVERRUN_MIN:
+			_last_overrun = over["finished"]
 	else:
+		_desired_velocity = Vector3.ZERO
+		_overrun_acc = 0.0
 		velocity.x = move_dir.x * speed
 		velocity.z = move_dir.z * speed
 
@@ -1733,6 +1780,8 @@ func _apply_color() -> void:
 	if _material == null:
 		return  # mimo scénu (testy)
 	_material.albedo_color = Brain.STATE_COLORS[state]
+	if state == Brain.State.CHASE and int(_burst["phase"]) == Brain.Burst.TELEGRAPH:
+		_material.albedo_color = BURST_TELEGRAPH_COLOR
 
 
 ## Záznam pokusů: jak dlouho v CHASE nevidí hráče (s).
@@ -1769,6 +1818,12 @@ func debug_hunt() -> Dictionary:
 		"linger_left": _linger_left,
 		"linger_radius": tune_linger_radius,
 		"home": _home,
+		"velocity": Vector3(velocity.x, 0.0, velocity.z),
+		"desired": _desired_velocity,
+		"burst_phase": int(_burst["phase"]),
+		"burst_t": float(_burst["t"]),
+		"overrun": _overrun_acc,
+		"last_overrun": _last_overrun,
 	}
 
 
@@ -1867,7 +1922,7 @@ func start_chase(target: Node3D) -> void:
 	if not active or target == null:
 		return
 	_daze_left = 0.0
-	_since_last_burst = INF
+	_burst = Brain.burst_initial()
 	_notice_progress = tune_notice_time
 	_enter_state(Brain.State.CHASE, state, target)
 
@@ -1939,8 +1994,7 @@ func _reset_brain() -> void:
 	_search_looking = false
 	_attack_time_left = 0.0
 	_reset_hunt()
-	_burst_elapsed = INF
-	_since_last_burst = INF
+	_burst = Brain.burst_initial()
 	_daze_left = 0.0
 	scripted = false
 	disturb_cause = -1
@@ -2243,6 +2297,8 @@ func _apply_lunge_pose() -> void:
 	if _lunge_left > 0.0 and tune_grab_windup > 0.0:
 		k = clampf(1.0 - _lunge_left / tune_grab_windup, 0.0, 1.0)
 	_pose_tilt = -LUNGE_TILT * k
+	if int(_burst["phase"]) == Brain.Burst.TELEGRAPH and state == Brain.State.CHASE:
+		_pose_tilt = minf(_pose_tilt, -BURST_TELEGRAPH_TILT)
 	_apply_tilt()
 	_visual.position.z = -LUNGE_REACH_OUT * k
 

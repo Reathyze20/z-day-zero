@@ -415,3 +415,24 @@ func _overrun_x(speed: float, accel: float) -> float:
 			break
 		x += v.x * dt
 	return x
+
+
+## F3 (pravidla 17 a 57): přestřelení = dráha napříč požadovaným směrem, dokud se rychlost nesrovná
+## pod `Hunt.OVERRUN_ANGLE`. Při 90° obratu odpovídá dráze v původním směru.
+func test_overrun_step_measures_distance_across_desired_direction() -> void:
+	var dt := 1.0 / 60.0
+	var v := Vector3(4.5, 0.0, 0.0)
+	var desired := Vector3(0.0, 0.0, 4.5)
+	var acc := 0.0
+	var finished := -1.0
+	for i in 600:
+		v = Hunt.steer_velocity(v, desired, 8.0, dt)
+		var r := Hunt.overrun_step(acc, v, desired, dt)
+		acc = float(r["acc"])
+		if float(r["finished"]) >= 0.0:
+			finished = float(r["finished"])
+			break
+	assert_true(finished > 1.5 and finished < 1.85, "přestřelení %.2f m" % finished)
+	var straight := Hunt.overrun_step(0.0, Vector3(4.5, 0.0, 0.0), Vector3(4.5, 0.0, 0.3), dt)
+	assert_almost_eq(float(straight["acc"]), 0.0, 0.0001, "malá odchylka se nepočítá")
+	assert_almost_eq(float(straight["finished"]), -1.0, 0.0001, "nic neskončilo")

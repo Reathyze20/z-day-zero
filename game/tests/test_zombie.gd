@@ -66,18 +66,64 @@ func test_lose_timer_resets_on_sight_or_noise_and_grows_in_silence() -> void:
 	assert_almost_eq(Brain.update_lose_timer(1.5, false, false, 0.1), 1.6)
 
 
-func test_chase_speed_burst_then_base() -> void:
-	var tune := {"burst_speed": 6.0, "burst_duration": 3.0, "chase_speed": 4.5}
-	assert_almost_eq(Brain.chase_speed(0.0, tune), 6.0)
-	assert_almost_eq(Brain.chase_speed(2.9, tune), 6.0)
-	assert_almost_eq(Brain.chase_speed(3.0, tune), 4.5)
-	assert_almost_eq(Brain.chase_speed(10.0, tune), 4.5)
+## Výpad (Tělo a útěk, pravidla 19–21): READY čeká, až zombie v CHASE vidí hráče do vzdálenosti spouštění.
+func test_burst_ready_waits_for_sight_within_trigger_distance() -> void:
+	var t := _burst_tune()
+	var b := Brain.burst_initial()
+	assert_eq(int(b["phase"]), Brain.Burst.READY)
+	assert_eq(int(Brain.burst_step(b, true, false, 5.0, 0.1, t)["phase"]), Brain.Burst.READY, "nevidí")
+	assert_eq(int(Brain.burst_step(b, true, true, 10.5, 0.1, t)["phase"]), Brain.Burst.READY, "moc daleko")
+	assert_eq(int(Brain.burst_step(b, false, true, 5.0, 0.1, t)["phase"]), Brain.Burst.READY, "mimo CHASE")
+	var started := Brain.burst_step(b, true, true, 10.0, 0.1, t)
+	assert_eq(int(started["phase"]), Brain.Burst.TELEGRAPH)
+	assert_almost_eq(float(started["t"]), 0.0)
 
 
-func test_burst_ready_after_cooldown_since_last_start() -> void:
-	assert_true(not Brain.burst_ready(5.9, 6.0))
-	assert_true(Brain.burst_ready(6.0, 6.0))
-	assert_true(Brain.burst_ready(INF, 6.0), "první sprint")
+## Pravidla 20 a 21: ohlášení 0,4 s běží rychlostí CHASE, pak výpad 2,5 s rychlostí výpadu, pak cooldown.
+func test_burst_telegraph_then_burst_then_cooldown_then_ready() -> void:
+	var t := _burst_tune()
+	var b := {"phase": Brain.Burst.TELEGRAPH, "t": 0.0}
+	assert_almost_eq(Brain.burst_speed(b, 4.5, 6.0), 4.5, 0.0001, "ohlášení = rychlost CHASE")
+	b = _run_burst(b, 0.35, t)
+	assert_eq(int(b["phase"]), Brain.Burst.TELEGRAPH)
+	b = _run_burst(b, 0.1, t)
+	assert_eq(int(b["phase"]), Brain.Burst.BURST)
+	assert_almost_eq(Brain.burst_speed(b, 4.5, 6.0), 6.0, 0.0001)
+	b = _run_burst(b, 2.4, t)
+	assert_eq(int(b["phase"]), Brain.Burst.BURST)
+	b = _run_burst(b, 0.15, t)
+	assert_eq(int(b["phase"]), Brain.Burst.COOLDOWN)
+	assert_almost_eq(Brain.burst_speed(b, 4.5, 6.0), 4.5, 0.0001)
+	b = _run_burst(b, 6.9, t)
+	assert_eq(int(b["phase"]), Brain.Burst.COOLDOWN, "dva výpady dělí aspoň cooldown")
+	b = _run_burst(b, 0.15, t)
+	assert_eq(int(b["phase"]), Brain.Burst.READY)
+
+
+## Mimo CHASE (útok, hledání, sražení) se ohlášení zruší a výpad skončí do cooldownu; cooldown běží dál.
+func test_burst_leaving_chase_cancels_telegraph_and_ends_burst() -> void:
+	var t := _burst_tune()
+	var tele := Brain.burst_step({"phase": Brain.Burst.TELEGRAPH, "t": 0.2}, false, false, INF, 0.05, t)
+	assert_eq(int(tele["phase"]), Brain.Burst.READY)
+	var burst := Brain.burst_step({"phase": Brain.Burst.BURST, "t": 1.0}, false, true, 1.0, 0.05, t)
+	assert_eq(int(burst["phase"]), Brain.Burst.COOLDOWN)
+	assert_almost_eq(float(burst["t"]), 0.0)
+	var cool := Brain.burst_step({"phase": Brain.Burst.COOLDOWN, "t": 6.98}, false, false, INF, 0.05, t)
+	assert_eq(int(cool["phase"]), Brain.Burst.READY, "cooldown běží i mimo CHASE")
+
+
+## Zombie, která honí a vidí hráče blízko, `seconds` s po krocích 0,05 s.
+func _run_burst(b: Dictionary, seconds: float, t: Dictionary) -> Dictionary:
+	var left := seconds
+	while left > 0.0001:
+		var dt := minf(0.05, left)
+		b = Brain.burst_step(b, true, true, 5.0, dt, t)
+		left -= dt
+	return b
+
+
+func _burst_tune() -> Dictionary:
+	return Brain.burst_tune(0.4, 2.5, 7.0, 10.0)
 
 
 func test_speeds_are_ordered() -> void:

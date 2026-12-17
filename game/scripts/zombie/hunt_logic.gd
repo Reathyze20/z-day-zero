@@ -251,3 +251,22 @@ static func chase_on_hit(state: int, rising: bool, dead: bool) -> bool:
 static func steer_velocity(current: Vector3, desired: Vector3, accel: float, delta: float) -> Vector3:
 	var flat := Vector3(current.x, 0.0, current.z).move_toward(Vector3(desired.x, 0.0, desired.z), accel * delta)
 	return Vector3(flat.x, current.y, flat.z)
+
+
+## Úhel mezi rychlostí a požadovaným směrem, od kterého se počítá přestřelení (rad, 15°).
+const OVERRUN_ANGLE: float = 0.2618
+
+
+## Měření přestřelení pro F3 (pravidla 17 a 57): dokud rychlost míří víc než `OVERRUN_ANGLE`
+## mimo požadovaný směr, sčítá se dráha napříč ním (`acc`, m). Když se srovná, vrátí dokončené
+## přestřelení ve `finished` (m), jinak `finished` = -1.
+static func overrun_step(acc: float, velocity: Vector3, desired: Vector3, delta: float) -> Dictionary:
+	var v := Vector2(velocity.x, velocity.z)
+	var d := Vector2(desired.x, desired.z)
+	if v.length_squared() < 0.0001 or d.length_squared() < 0.0001:
+		return {"acc": 0.0, "finished": acc if acc > 0.0 else -1.0}
+	if absf(v.angle_to(d)) > OVERRUN_ANGLE:
+		var dn := d.normalized()
+		var across := v - dn * v.dot(dn)
+		return {"acc": acc + across.length() * delta, "finished": -1.0}
+	return {"acc": 0.0, "finished": acc if acc > 0.0 else -1.0}

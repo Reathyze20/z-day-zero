@@ -121,3 +121,14 @@ signal zombie_glimpsed(zombie: Node3D, player: Node3D, angle_deg: float, distanc
 ## `source` = &"noise" | &"glimpse" | &"glance", `at` = kam se otáčí.
 @warning_ignore("unused_signal")
 signal zombie_alerted(zombie: Node3D, source: StringName, at: Vector3)
+
+## Tělo a útěk (pravidla 19–21, 56): zombie ohlásila výpad (vrčení, předklon, barva), výpad začal
+## a výpad skončil (`missed` = nechytila, výpad minul).
+@warning_ignore("unused_signal")
+signal zombie_burst_telegraphed(zombie: Node3D)
+
+@warning_ignore("unused_signal")
+signal zombie_burst_started(zombie: Node3D)
+
+@warning_ignore("unused_signal")
+signal zombie_burst_ended(zombie: Node3D, missed: bool)

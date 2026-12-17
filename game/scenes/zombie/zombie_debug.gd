@@ -47,6 +47,11 @@ const POINT_NEXT_COLOR: Color = Color(1.0, 0.55, 0.1, 0.9)
 const POINT_DONE_COLOR: Color = Color(0.5, 0.5, 0.5, 0.8)
 const POINT_TODO_COLOR: Color = Color(1.0, 0.85, 0.4, 0.8)
 var _aim_line: MeshInstance3D
+# Tělo a útěk: rychlost a požadovaná rychlost v CHASE.
+const VELOCITY_COLOR: Color = Color(0.2, 0.95, 1.0)
+const DESIRED_COLOR: Color = Color(1.0, 1.0, 1.0)
+var _velocity_line: MeshInstance3D
+var _velocity_mesh: ImmediateMesh
 var _aim_line_mesh: ImmediateMesh
 var _aim_sphere: MeshInstance3D
 var _search_lines: MeshInstance3D
@@ -125,6 +130,7 @@ func _process(_delta: float) -> void:
 	_update_ring()
 	_update_wander()
 	_update_hunt(hunt)
+	_update_velocity(hunt)
 	_update_feeding()
 
 
@@ -165,6 +171,10 @@ func _build() -> void:
 	_poi_mesh.height = 0.1
 	_poi_mesh.radial_segments = 12
 
+	_velocity_mesh = ImmediateMesh.new()
+	var vel_material := _unshaded(Color.WHITE)
+	vel_material.vertex_color_use_as_albedo = true
+	_velocity_line = _mesh_node(_velocity_mesh, vel_material)
 	_aim_line_mesh = ImmediateMesh.new()
 	_aim_line = _mesh_node(_aim_line_mesh, _unshaded(AIM_COLOR))
 	var aim_mesh := SphereMesh.new()
@@ -367,9 +377,10 @@ func _update_wander() -> void:
 func _hunt_line(hunt: Dictionary) -> String:
 	match _zombie.state:
 		Brain.State.CHASE:
+			var line := _body_line(hunt)
 			if bool(hunt["tracking"]):
-				return "STOPA %.1f s" % float(hunt["track_left"])
-			return ""
+				line = "STOPA %.1f s\n%s" % [float(hunt["track_left"]), line]
+			return line
 		Brain.State.SEARCH:
 			var points: Array = hunt["points"]
 			if not bool(hunt["search_started"]):
@@ -383,6 +394,45 @@ func _hunt_line(hunt: Dictionary) -> String:
 			if float(hunt["linger_left"]) > 0.0:
 				return "DOHLEDÁVÁ %.0f s" % float(hunt["linger_left"])
 	return ""
+
+
+## Řádek těla v CHASE (Tělo a útěk, pravidla 17 a 57): rychlost, fáze výpadu a přestřelení.
+func _body_line(hunt: Dictionary) -> String:
+	var v: Vector3 = hunt["velocity"]
+	var phase := int(hunt["burst_phase"])
+	var t := float(hunt["burst_t"])
+	var tune: Dictionary = _zombie.burst_tune()
+	var burst := ""
+	match phase:
+		Brain.Burst.READY:
+			burst = "výpad připraven"
+		Brain.Burst.TELEGRAPH:
+			burst = "OHLÁŠENÍ %.1f s" % maxf(float(tune["telegraph"]) - t, 0.0)
+		Brain.Burst.BURST:
+			burst = "VÝPAD %.1f s" % maxf(float(tune["duration"]) - t, 0.0)
+		Brain.Burst.COOLDOWN:
+			burst = "pauza výpadu %.1f s" % maxf(float(tune["cooldown"]) - t, 0.0)
+	return "%.1f m/s · %s\npřestřelení %.1f m (poslední %.1f m)" % [v.length(), burst, float(hunt["overrun"]),
+		float(hunt["last_overrun"])]
+
+
+## Azurová čára = rychlost zombie (délka za 0,5 s), bílá = požadovaná rychlost (pravidlo 57).
+func _update_velocity(hunt: Dictionary) -> void:
+	var chasing := _zombie.state == Brain.State.CHASE
+	_velocity_line.visible = chasing
+	if not chasing:
+		return
+	var base := _zombie.global_position + Vector3(0.0, 0.3, 0.0)
+	_velocity_line.global_transform = Transform3D.IDENTITY
+	_velocity_mesh.clear_surfaces()
+	_velocity_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	_velocity_mesh.surface_set_color(VELOCITY_COLOR)
+	_velocity_mesh.surface_add_vertex(base)
+	_velocity_mesh.surface_add_vertex(base + (hunt["velocity"] as Vector3) * 0.5)
+	_velocity_mesh.surface_set_color(DESIRED_COLOR)
+	_velocity_mesh.surface_add_vertex(base + Vector3(0.0, 0.05, 0.0))
+	_velocity_mesh.surface_add_vertex(base + Vector3(0.0, 0.05, 0.0) + (hunt["desired"] as Vector3) * 0.5)
+	_velocity_mesh.surface_end()
 
 
 ## Fialová čára a koule k předpovězenému cíli, body hledání s pořadím, křížek ve středu

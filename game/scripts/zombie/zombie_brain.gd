@@ -80,17 +80,50 @@ static func update_lose_timer(lost: float, sees: bool, heard: bool, delta: float
 	return lost + delta
 
 
-## Rychlost v pronásledování. `time_since_burst_start` = s od začátku sprintu;
-## `tune` = {burst_speed, burst_duration, chase_speed}.
-static func chase_speed(time_since_burst_start: float, tune: Dictionary) -> float:
-	if time_since_burst_start < float(tune["burst_duration"]):
-		return float(tune["burst_speed"])
-	return float(tune["chase_speed"])
+## Fáze opakovaného výpadu v CHASE (Tělo a útěk, pravidla 19–21).
+enum Burst { READY, TELEGRAPH, BURST, COOLDOWN }
 
 
-## Smí se spustit nový sprint? Od posledního startu musí uplynout `cooldown` s.
-static func burst_ready(time_since_last_burst: float, cooldown: float) -> bool:
-	return time_since_last_burst >= cooldown
+## Laditelná čísla výpadu pro `burst_step` (s, s, s, m).
+static func burst_tune(telegraph: float, duration: float, cooldown: float, trigger_distance: float) -> Dictionary:
+	return {"telegraph": telegraph, "duration": duration, "cooldown": cooldown, "trigger_distance": trigger_distance}
+
+
+## Výchozí stav výpadu: připravený (první výpad nečeká na cooldown). `t` = s ve fázi.
+static func burst_initial() -> Dictionary:
+	return {"phase": Burst.READY, "t": 0.0}
+
+
+## Jeden krok výpadu. `chasing` = zombie je v CHASE, `sees` = vidí hráče, `distance` = m k hráči.
+## Vrací nový stav {phase, t}, vstup nemění.
+static func burst_step(state: Dictionary, chasing: bool, sees: bool, distance: float, delta: float,
+		tune: Dictionary) -> Dictionary:
+	var phase: int = state["phase"]
+	var t: float = float(state["t"]) + delta
+	if not chasing:
+		if phase == Burst.TELEGRAPH:
+			return {"phase": Burst.READY, "t": 0.0}
+		if phase == Burst.BURST:
+			return {"phase": Burst.COOLDOWN, "t": 0.0}
+	match phase:
+		Burst.READY:
+			if chasing and sees and distance <= float(tune["trigger_distance"]):
+				return {"phase": Burst.TELEGRAPH, "t": 0.0}
+		Burst.TELEGRAPH:
+			if t >= float(tune["telegraph"]):
+				return {"phase": Burst.BURST, "t": 0.0}
+		Burst.BURST:
+			if t >= float(tune["duration"]):
+				return {"phase": Burst.COOLDOWN, "t": 0.0}
+		Burst.COOLDOWN:
+			if t >= float(tune["cooldown"]):
+				return {"phase": Burst.READY, "t": 0.0}
+	return {"phase": phase, "t": t}
+
+
+## Rychlost v CHASE podle fáze výpadu: jen BURST běží `burst_speed`, ohlášení běží rychlostí CHASE.
+static func burst_speed(state: Dictionary, chase_speed: float, burst: float) -> float:
+	return burst if int(state["phase"]) == Burst.BURST else chase_speed
 
 
 ## Dosah zraku žeroucí zombie (pravidlo 12): běžný dosah (po plížení) × `feed_factor`.
