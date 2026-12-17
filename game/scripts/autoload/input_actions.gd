@@ -26,6 +26,8 @@ const ACTIONS: Dictionary = {
 	"debug_overlay": [KEY_F3],
 	# Reset pokusu scénáře proměny (0.0.3c), funguje jen v debug buildu.
 	"scenario_restart": [KEY_F4],
+	# Menu scénářů pro hraní (skok rovnou do situace), jen debug build.
+	"debug_scenarios": [KEY_F6],
 	# Rychlý reset do boje (0.0.3d): jako F4, ale zombie je hned proměněná a honí. Jen debug build.
 	"scenario_quick_restart": [KEY_F4 | KEY_MASK_SHIFT],
 	# Ladicí druhá zombie (0.0.3d, P2), funguje jen v debug buildu.

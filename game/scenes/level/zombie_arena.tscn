@@ -55,9 +55,16 @@ start_active = false
 fixed_wander_home = true
 wander_home = Vector3(0, 0, 0)
 
+[node name="Biter" parent="." instance=ExtResource("7_zombie")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0.1, -14)
+start_active = false
+fixed_wander_home = true
+wander_home = Vector3(0, 0, 0)
+
 [node name="Neighbour" parent="." instance=ExtResource("9_neighbour")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 0, -9)
 zombie_path = NodePath("../Zombie")
+biter_path = NodePath("../Biter")
 
 [node name="TurnScenario" type="Node" parent="."]
 script = ExtResource("10_scenario")

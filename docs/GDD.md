@@ -4,8 +4,85 @@
 
 ## Vize (jedna věta)
 
-Zažij první dny zombie apokalypsy v malém českém městě a přežij, zatímco
-se nákaza šíří ulici po ulici kolem tebe.
+Zažij první dny zombie apokalypsy v Československu, které nikdy nepadlo, v malém
+městě a přežij, zatímco se nákaza šíří ulici po ulici kolem tebe a rozhlas hlásí,
+že je všechno v pořádku.
+
+### Tón: survival, zábavný, ale uvěřitelný
+
+Realismus znamená, že pravidla světa dávají smysl a činy mají důsledky. Neznamená to
+realistickou grafiku (ta zůstává low-poly podle `art-style.md`) ani simulaci kvůli simulaci.
+
+- **Důsledky:** zranění, hlad, žízeň a únava omezují schopnosti, nejsou jen čísla.
+  Smrt je konec (podrobnosti rozhodne specifikace smrti hráče).
+- **Nedostatek:** jídlo, léky a materiál docházejí, každý výlet ven je riziko a rozhodnutí.
+- **Uvěřitelný svět:** lidé i zombie se chovají věrohodně, jejich pravidla jsou pevná
+  a čitelná. Hráč chápe, proč ho něco chytilo.
+- **Žádné herní berličky:** žádné šipky k cíli, ukazatele zombie přes zdi ani magické
+  léčení. Hráč ví jen to, co vidí a slyší. (F1–F4 jsou ladicí nástroje, ne hra.)
+- **Když se realismus bije se zábavou, vyhrává zábava.** Zábava ale vzniká z napětí
+  a rozhodování, ne z odpouštění chyb.
+
+### Svět: Československo, které nepadlo (rozhodnuto 2026-12-16)
+
+- **Alternativní současnost:** socialismus v roce 1989 nepadl. Domy, ulice a tvoje adresa
+  jsou dnešní (OSM, RÚIAN), ale obchody, nápisy, úřady, rozhlas a ekonomika jsou
+  socialistické. Dnešní stavby se „převlékají“ (supermarket → samoobsluha Jednota).
+- **Satira z kontrastu:** režim tvrdí, že je vše v pořádku, hráč vidí opak. Vtip je
+  ve slovech světa (rozhlas, plakáty, nápisy), herní situace zůstávají vážné (pilíř 2).
+- **Příběh vypráví svět, ne kampaň:** hlášení obecního rozhlasu se mění se stavem zóny
+  („cvičení Civilní obrany“ → „poplašné zprávy nepřátelských vysílačů“ → ticho → dech
+  v mikrofonu), k tomu plakáty, nápisy, tranzistorák. Šablony s dosazeným jménem města,
+  takže fungují v každém městě.
+- **Nedostatek je normál, ne apokalypsa:** samozřejmé místo je prázdné, chytré místo je
+  plné. Obchody jsou vybrakované už před nákazou; zásoby jsou ve sklepech (zavařeniny),
+  garážích kutilů, skladech za obchodem, na chatách a v krytech Civilní obrany.
+  Kdo přemýšlí jako člověk té doby, najde víc.
+
+### Tvoje město, tvůj dům
+
+Pořadí (rozhodnuto 2026-12-16): pilot v Dobříši → **naše kurátorovaná města**
+(postupně odemykaná: Dobříš → větší město → výřez velkoměsta) → v budoucnu **jakékoli
+město** podle hráče, start u vlastní adresy, takže pozná svůj dům, ulici a hospodu za
+rohem. Proto musí budovy sedět (půdorys, počet pater, typ podle RÚIAN). Naše města
+vznikají stejnou pipeline, město je od začátku jen parametr. Velká města umožní
+dlaždice, streaming, slučování budov a zjednodušená simulace daleko od hráče
+(kamera shora ukazuje jen okolí). Low-poly k tomu dává výkonovou rezervu.
+Velkoměsto nikdy celé, vždy výřez (čtvrť nebo pár čtvrtí).
+
+**Odlišení:** Zombies Aren't Real a Infection Free Zone (skutečná města) jsou strategie,
+kde velíš obraně shora. *Tam velíš městu. Tady jsi jeden člověk v něm.*
+
+### Běh hry a výzvy
+
+- **Běh = město + výzva + seed** (+ modifikátory: zima, start v noci, nákaza začne
+  u tebe). Konec je splnění výzvy, nebo smrt.
+- **Délka plyne z velikosti města:** malé 2–3 herní dny, velké 5–7; herní den
+  20–30 min (výchozí odhad, ladí se). Mezi dny se ukládá. Pilot 0.1.0 = první den.
+- **Velikost mění charakter, ne jen délku:** malé město = nedostatek a málo úkrytů;
+  velké = hustota, velké hordy, těžká evakuace (zácpy, mosty).
+- **Výzvy jsou šablony nad skutečnými daty** (evakuace ze stadionu, přes řeku dřív,
+  než padne most, přečkat tři fronty, léky z nemocnice). Kurátorovaná města dostanou
+  ruční akcent (šablona + ruční úprava, jako interiéry v ADR 0004).
+- Žádný dlouhý sandbox na desítky hodin (smrt je konec, obsah pro sólo vývojáře).
+
+### Svět jako sada nástrojů (simulace, ne skript)
+
+Hráč řeší problémy tím, co svět reálně nabízí, a hra mu v tom nebrání. Na jednu
+situaci má být víc řešení (zablokovat dveře skříní, zatlouct je, utéct oknem,
+odlákat hlukem) a hráč nad nimi přemýšlí.
+
+- **Bohaté interiéry:** byty a obchody jsou plné low-poly věcí, ne prázdné krabice.
+  Do 0.1.0 greybox kvádry, potom pár parametrických generátorů nábytku a drobností.
+- **Vzít jde, co člověk unese.** Kam se věc dostane, určí její velikost a hmotnost:
+  malá → batoh (sloty), velká (židle, televize) → jen do rukou a jen jedna, zpomalí
+  tě; těžká (skříň, lednice) → jde jen tlačit nebo táhnout.
+- **Užitek plyne z fyzikálních vlastností**, ne z ruční nálepky: boj, barikáda i hluk
+  se počítají z hmotnosti, materiálu a tvaru. Vzít jde skoro všechno, ale k boji
+  nebo do barikády se hodí jen málo věcí (polštář nic, skříň před dveřmi hodně).
+- **Barikády ze světa:** odtlačit nábytek před dveře, zatlouct okna, zablokovat
+  průchod. Hra nemá „povolená místa“ pro barikádu, platí fyzika a výdrž.
+- Při sporu se zábavou vyhrává zábava (viz Tón): žádné počítání kil v tabulce.
 
 ## Design pilíře
 
@@ -33,20 +110,52 @@ Průzkum → Loot → Návrat domů → Barikády / výroba → Přežít noc �
 
 - **Průzkum:** vybíráš, kam jít. Čím dál od domova a čím později, tím víc
   infikovaných.
-- **Loot:** jídlo, voda, léky, nářadí, materiál na barikády.
+- **Loot:** jídlo, voda, léky, nářadí, materiál na barikády. Důvody jít ven: „Proč jít ven“.
 - **Domov:** barikádování existujících budov, sklad, spaní.
 - **Noc:** infikovaní jsou aktivnější, slyší víc.
 
 ## Začátek hry
 
-Záměr režiséra (2026-12-16):
+Záměr režiséra (2026-12-16, upraveno týž den v diskuzi `/vize` „Proč vůbec jít ven?“):
 
-- Hráč začíná **ve svém bytě**, v paneláku nebo v rodinném domě (podle seedu, na typu nezáleží).
-- Hra začne **výstražnou zprávou z televize** (pilíř 1: běžný den → zprávy → chaos).
-- Byt **není vybavený jako ve skutečnosti** (to by bylo příliš silné), ale má **pár věcí,
-  kterými se dá bránit** (např. kuchyňský nůž, pánev). Lepší věci je potřeba najít venku.
-- Zařazení: byt jako start s interiéry (0.0.5), vybavení bytu s lootem (0.0.6),
-  televizní zpráva jako první událost šíření (0.0.9). Obrana předměty: `design/obrana.md`.
+- Hra začne **venku za běžného dne**, pár ulic od domova (pilot 200–300 m). Hráč ví,
+  kde bydlí, a jediný cíl je **dostat se domů** (v krizi se lidé nejdřív snaží domů).
+  Hra ho tam nenutí: může zalézt do nejbližší budovy a opevnit ji.
+- Místo šipky má **papírovou mapu** výřezu: domov zakroužkovaný, později i místo evakuace,
+  žádná značka vlastní polohy. Orientuje se podle ulic a výrazných budov (rozhodnuto 2026-12-16).
+- Svět během pár minut **eskaluje** (pilíř 1): sirény, lidé utíkají, první proměna.
+  Zprávy přicházejí venku (rozhlas, lidé, sirény), ne z televize.
+- Byt (panelák nebo rodinný dům podle seedu) **není vybavený jako ve skutečnosti**, ale má
+  **pár věcí, kterými se dá bránit** (např. kuchyňský nůž, pánev). Lepší věci jsou venku.
+- Zařazení: byt s interiéry (0.0.5), vybavení bytu s lootem (0.0.6), start venku
+  s eskalací 0.0.10. Obrana předměty: `design/obrana.md`.
+
+## Proč jít ven (domov je základna, ne konec)
+
+Sedět za barikádou a čekat musí být špatné rozhodnutí. Hráče ven žene tlak i tah:
+
+- **Domov se opotřebovává**, protože služby přestanou obsluhovat lidé:
+  - **proud** padá čtvrť po čtvrti, jak padají zóny (lednice, světlo, čerpadla, zprávy);
+    **agregát** ho vrátí, ale je hlučný,
+  - **voda** dojde nejdřív v horních patrech paneláku (čerpadla na proud), pak i dole:
+    vysoké patro je bezpečné, ale bez vody,
+  - **barikády** se ničí, ale jen když hluk nebo světlo přiláká zombie.
+  Každé opotřebení má viditelný signál (kape kohoutek, blikají světla, rádio) a vede
+  k rozhodnutí, ne k povinnosti.
+- **Svět nabízí a bere:** příležitosti s časovým oknem (nevyrabovaná lékárna, agregát
+  v garáži, evakuační autobus ve 14:00). Když zóna padne, příležitost zmizí; blízké
+  zásoby docházejí, takže se chodí dál.
+- **Horda je fronta nákazy:** infikovaní z padlé zóny táhnou dál a jednou projdou tvou
+  ulicí, hluk je strhává a horda roste. Hráč ji vidí přicházet a **přečkává a přelstí**
+  (ticho, tma, odlákání, zablokované schodiště, přesun). Boj je až poslední možnost.
+- **Finále:** průchod poslední fronty, pak evakuace nebo útěk z města. Čas a místo evakuace
+  zná hráč od eskalace (rozhlas) a může s nimi plánovat. Kdo ji nestihne, hraje dál
+  v padlém městě (rozhodnuto 2026-12-16).
+- **Rytmus:** den venku → večer návrat → noc obrany → ráno, co došlo a co se změnilo.
+  V pilotu jedna výprava a jedna noc; fronta projde v noci a je vrcholem běhu.
+- Hlad a žízeň jsou pomalé pozadí, ne hlavní důvod jít ven. V pilotu jen žízeň, navázaná
+  na výpadek vody.
+- Zbraně (i palné, po 0.1.0) jsou vzácné a hlasité: koupí čas, hordu nevyřeší.
 
 ## Šíření nákazy (core systém)
 
@@ -93,8 +202,14 @@ Záměr režiséra (2026-12-16):
 - **Hluk** se vysílá po jednotlivých krocích (`Events.noise_emitted`):
   ve stoje 0 m, plížení 2 m (krok každých ~0,8 s), chůze 8 m (~0,55 s),
   sprint 18 m (~0,32 s). V co-opu přibude hlas (viz Co-op).
-- Potřeby (pilot): hlad, žízeň, stamina, zdraví. Později: spánek, zranění, infekce.
-- Inventář: **slotový**, 8 slotů v pilotu (rozhodnuto 2026-12-16). Váha se nepoužívá.
+- Potřeby (pilot): žízeň, stamina, zranění. Hlad v pilotu není (za 20 minut se neprojeví),
+  přijde s běhy na víc dní. Později: spánek, léčení, další zranění.
+- **Chycení a smrt** (rozhodnuto 2026-12-16): první chycení hráč přežije, vytrhne se za cenu
+  staminy a je **zraněný** (pomalejší, hlasitější). Druhé chycení je **kousnutí**: do ~15 s
+  se promění a běh končí. Žádný ukazatel zdraví, v pilotu žádné léčení. Pravidlo světa
+  „kousnutý se promění“ platí pro hráče stejně jako pro všechny ostatní.
+- Inventář: **slotový**, 8 slotů v pilotu (rozhodnuto 2026-12-16). Batoh váhu nesčítá;
+  velká věc jde jen do rukou a zpomalí, těžká jen tlačit (viz Svět jako sada nástrojů).
 
 ## Pohyb a útěk
 
@@ -129,6 +244,21 @@ Záměr režiséra (2026-12-16, diskuze `/vize` o přirozeném pohybu):
   nad hráčem se skryjí, aby hráč nikdy neztratil postavu z pohledu.
 - Viz [`art-style.md`](art-style.md).
 
+### Co hráč vidí a slyší (rozhodnuto 2026-12-16)
+
+Kamera je shora, ale hráč ví jen to, co by věděla jeho postava (viz Tón).
+
+- **Svět je vidět vždy a celý:** ulice, terén a budovy zvenku. Žádná mlha, žádné ztmavení.
+- **Do budov vidět není.** Místnost se ukáže, až když v ní postava je.
+- **Postavy (zombie, lidé) jsou vidět jen v zorném poli:** před postavou a periferně po
+  stranách, s volným výhledem. Za zády hráč nevidí nic, i když tam zombie jsou. Uprostřed
+  náměstí vidí, co má před sebou a vedle sebe, ne to, co se k němu blíží zezadu.
+- **Pohled jde za myší, pohyb je na klávesách.** Ohlédnout se je rozhodnutí, které něco
+  stojí: dokud se hráč dívá za sebe, nevidí, kam běží, a běží pomaleji.
+- **Co není vidět, jde slyšet.** Zvuk je druhá polovina vnímání: kroky, zombie, bouchání,
+  sirény. V pilotu zástupné syntetické zvuky, finální až ve vertical slice.
+- Platí stejné pravidlo jako pro zombie: zorné pole, dosah, zeď v cestě, v noci kratší dohled.
+
 ## Mapa a seed
 
 - Každá hra má **seed** (např. `CZ-4F9K2`), který je vidět a jde zadat.
@@ -137,6 +267,8 @@ Záměr režiséra (2026-12-16, diskuze `/vize` o přirozeném pohybu):
   (půdorysy, ulice) jsou z reálných dat.
 - Pilot: výřez ~400 × 400 m. Dlouhodobá vize jsou velké mapy, proto se mapa
   dělí na dlaždice od začátku.
+- Okraj výřezu je **karanténní uzávěra** (zátarasy, za nimi město jen jako kulisa). Vysvětluje,
+  proč nejde prostě odejít pěšky, a dává směr evakuaci (rozhodnuto 2026-12-16).
 - Do **každé** budovy jde vstoupit, ale některé dveře jsou zamčené (v paneláku většina
   bytů) a jdou **vypáčit s hlukem**, který přitahuje zombie. Viz
   [budovy-a-interiery.md](design/budovy-a-interiery.md). Interiér má obecnou šablonu, typové šablony
@@ -156,9 +288,30 @@ Záměr režiséra (2026-12-16, diskuze `/vize` o přirozeném pohybu):
 - Připojení: ENet pro vývoj a LAN, **Steam networking** pro skutečné hraní.
 - **Hlasový chat** s push-to-talk (mikrofon se nezapne bez něj). Hlasitost určuje
   poloměr hluku (orientačně šepot 3 m, řeč 10 m, křik 25 m).
-- Smrt: mrtvý hráč sleduje spoluhráče, bez oživení, hra končí, když zemřou všichni.
+- Smrt: bez oživení. Mrtvý hráč převezme NPC přeživšího z party, pokud nějaký zbývá,
+  jinak sleduje spoluhráče. Hra končí, když padne celá parta (změna 2026-12-16).
 - Podmínka: 0.2.0 se dělá, jen když playtest 0.1.0 řekne „pokračovat“.
 - Podrobnosti: [ADR 0006](decisions/0006-co-op.md).
+
+## Přeživší (po co-opu 0.2.0)
+
+Rozhodnuto v diskuzi `/vize` (2026-12-16). Hra jde hrát sólo i v co-opu.
+
+- **Parta = hráči + NPC přeživší, nejvýš 4.** Sólo hráč si vezme 2–3 přeživší, čtyři
+  hráči nikoho. Obtížnost se ladí podle velikosti party, ne podle počtu hráčů.
+- **Přeživší jsou konkrétní lidé** (věk, kondice, zkušenost). Hbití chodí na výpravy,
+  starší nebo slabší zůstávají doma. Každý má hodnotu i cenu, nikdo není jen přítěž.
+- **Přepínání postav v reálném čase**, postavy bez hráče dělají jen to, co jim řekneš
+  (vzor Shadow Tactics / Commandos): následuj (kopíruje plížení i chůzi), čekej /
+  schovej se, prohledej místnost, hlídej. Boj samy nezačínají, při odhalení utečou
+  k hráči nebo se schovají.
+- **Smrt v sólu:** hraješ dál za dalšího člena party, konec je, když padne celá parta.
+- **Role doma jen nad systémy, které má i hráč:** hlídka, opravy barikád, jídlo a voda;
+  léčení až se zraněním. Žádné systémy jen pro NPC.
+- **Riziko přeživšího:** hluk (panika, kašel), spotřeba zásob, vlastní hlava (nesouhlasí,
+  odejde, ukradne). Kousnutí je hrozba jen v tu chvíli (proměna ~15 s), tajit ho nejde.
+- **Tón:** žádné děti jako oběti; zranitelní lidé mají vždy co nabídnout.
+- Samostatní parťáci (vzor Dragon Age) ne: ve hře o plížení každá chyba AI zabije partu.
 
 ## Co NEDĚLÁME (scope)
 
@@ -169,6 +322,10 @@ Záměr režiséra (2026-12-16, diskuze `/vize` o přirozeném pohybu):
 - Žádné volné stavění od základů – jen barikády a úpravy existujících budov.
 - Žádný multiplayer v pilotu. Co-op je cíl verze 0.2.0, ne až 1.0.
 - Žádné vozidla v pilotu.
+- Žádná lineární příběhová kampaň s dialogy a scénami: příběh vypráví svět a rozhlas
+  (rozhodnuto 2026-12-16).
+- Žádný hlad, výroba ani léčení v pilotu (rozhodnuto 2026-12-16): věci se nacházejí hotové,
+  zranění se nedá vyléčit.
 
 ## Pilot (0.0.x → 0.1.0) – na co odpovídá
 
