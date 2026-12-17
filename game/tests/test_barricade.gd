@@ -6,6 +6,7 @@ const BarricadeValue := preload("res://scripts/building/barricade_value.gd")
 const BarricadeLogic := preload("res://scripts/building/barricade_logic.gd")
 const DoorLogic := preload("res://scripts/building/door_logic.gd")
 const BuildingDiff := preload("res://scripts/building/building_diff.gd")
+const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 
 
 func _item(mass: float, material: Item.MaterialKind) -> Item:
@@ -101,3 +102,45 @@ func test_blocks_opening_cover_depth_both_sides() -> void:
 		"natočená o 90° (0,6 m široká) pokryje 60 %")
 	assert_true(not BarricadeLogic.blocks_opening(c, Vector2(0, 1), 1.0, Vector2(0, 0.4), half, 0.0, 0.6, 0.8),
 		"otvor v jiné stěně (tečna Z): skříň pokryje jen 0,4 m šířky")
+
+
+## Pravidlo 22: tabulka stav × podnět, test na každý řádek.
+func test_should_bang_table() -> void:
+	var S := BarricadeLogic.Stimulus
+	assert_true(BarricadeLogic.should_bang(Brain.State.CHASE, S.PLAYER_SENSED), "CHASE, vidí hráče")
+	assert_true(BarricadeLogic.should_bang(Brain.State.CHASE, S.PLAYER_NOISE), "CHASE, slyší hráče")
+	assert_true(BarricadeLogic.should_bang(Brain.State.INVESTIGATE, S.PLAYER_NOISE), "INVESTIGATE, hluk hráče")
+	assert_true(BarricadeLogic.should_bang(Brain.State.INVESTIGATE, S.BARRIER_NOISE), "INVESTIGATE, hluk bariéry")
+	assert_true(BarricadeLogic.should_bang(Brain.State.INVESTIGATE, S.LIGHT), "INVESTIGATE, světlo")
+	assert_true(not BarricadeLogic.should_bang(Brain.State.INVESTIGATE, S.ZOMBIE_NOISE), "INVESTIGATE, hluk zombie")
+	for st in [Brain.State.WANDER, Brain.State.SEARCH]:
+		for s in [S.NONE, S.PLAYER_NOISE, S.BARRIER_NOISE, S.ZOMBIE_NOISE]:
+			assert_true(not BarricadeLogic.should_bang(st, s), "stav %d, podnět %d: obejde" % [st, s])
+	assert_true(not BarricadeLogic.should_bang(Brain.State.INVESTIGATE, S.WORLD_NOISE), "hluk světa ne")
+	assert_eq(BarricadeLogic.stimulus_of_noise(Brain.NoiseSource.PLAYER), S.PLAYER_NOISE, "hluk hráče")
+	assert_eq(BarricadeLogic.stimulus_of_noise(Brain.NoiseSource.OTHER), S.BARRIER_NOISE, "hluk bariéry")
+	assert_eq(BarricadeLogic.stimulus_of_noise(Brain.NoiseSource.ZOMBIE), S.ZOMBIE_NOISE, "hluk zombie")
+	assert_eq(BarricadeLogic.stimulus_of_noise(Brain.NoiseSource.WORLD), S.WORLD_NOISE, "hluk světa")
+
+
+## Pravidlo 24: bouchání trvá `bang_time` od posledního podnětu „ano“, nový podnět odpočet obnoví.
+func test_bang_countdown_refreshes_on_stimulus() -> void:
+	var lure := 0.0
+	assert_almost_eq(BarricadeLogic.bang_time_left(5.0, lure, 6.0), 1.0, 0.0001, "po 5 s zbývá 1 s")
+	lure = 5.0
+	assert_almost_eq(BarricadeLogic.bang_time_left(5.0, lure, 6.0), 6.0, 0.0001, "nový podnět obnoví")
+	assert_almost_eq(BarricadeLogic.bang_time_left(11.5, lure, 6.0), 0.0, 0.0001, "ticho → konec")
+	assert_almost_eq(BarricadeLogic.bang_time_left(3.0, -1000.0, 6.0), 0.0, 0.0001, "bez podnětu nic")
+
+
+## Pravidlo 25: nejvýš `slots` bouchajících na otvor, ostatní čekají; uvolnění pustí dalšího.
+func test_bang_slots() -> void:
+	var holders: Array = []
+	for z in [1, 2, 3]:
+		assert_true(BarricadeLogic.slot_claim(holders, z, 3), "zombie %d dostane slot" % z)
+	assert_true(not BarricadeLogic.slot_claim(holders, 4, 3), "čtvrtá čeká")
+	assert_true(BarricadeLogic.slot_claim(holders, 2, 3), "kdo slot má, má ho dál")
+	assert_eq(holders.size(), 3, "bez duplicit")
+	BarricadeLogic.slot_release(holders, 2)
+	assert_true(BarricadeLogic.slot_claim(holders, 4, 3), "po uvolnění jde čtvrtá")
+	assert_true(not BarricadeLogic.slot_claim(holders, 5, 2), "okno se 2 sloty je plné i po snížení ladění")

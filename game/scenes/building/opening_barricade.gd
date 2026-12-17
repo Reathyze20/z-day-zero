@@ -37,6 +37,8 @@ var _board_meshes: Array[MeshInstance3D] = []
 ## Výdrž v okamžiku, kdy začalo poslední bouchání (stupně čitelnosti, pravidlo 33).
 var hp_at_bang_start: float = 0.0
 var _last_hit_clock: float = -100.0
+## id zombií, které u otvoru bouchají (sloty, pravidlo 25).
+var _bangers: Array = []
 
 
 func _ready() -> void:
@@ -105,6 +107,40 @@ func hit(zombie: Node3D) -> bool:
 		return true
 	_emit_changed()
 	return false
+
+
+## Počet slotů otvoru: dveře `bang_slots_door`, okno `bang_slots_window` (pravidlo 25).
+func slots() -> int:
+	var t := tune()
+	var window := _owner_node != null and _owner_node.is_in_group("window")
+	return int(t["bang_slots_window"]) if window else int(t["bang_slots_door"])
+
+
+## Zabere slot pro zombii `zombie` (vrací true, když ho má). Zombie, které už neexistují nebo bouchají
+## jinde, se ze seznamu vyřadí.
+func claim(zombie: Node3D) -> bool:
+	_prune_bangers()
+	return BarricadeLogic.slot_claim(_bangers, zombie.get_instance_id(), slots())
+
+
+func release(zombie: Node3D) -> void:
+	BarricadeLogic.slot_release(_bangers, zombie.get_instance_id())
+
+
+## Kolik zombií u otvoru teď bouchá (F3).
+func slots_used() -> int:
+	_prune_bangers()
+	return _bangers.size()
+
+
+func _prune_bangers() -> void:
+	var keep: Array = []
+	for id: int in _bangers:
+		var z := instance_from_id(id) as Node3D
+		if is_instance_valid(z) and z.is_inside_tree() and bool(z.get("active")) and not bool(z.get("dead")) \
+				and z.has_method("bang_target") and z.call("bang_target") == _owner_node:
+			keep.append(id)
+	_bangers = keep
 
 
 ## Přibije prkno (pravidlo 9). Vrací false, když už je plno.

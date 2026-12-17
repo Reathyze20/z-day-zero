@@ -12,6 +12,11 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
   a materiálu), údery zombie ji ubírají a otvor povolí: dveře `BROKEN` (průchozí), sklo se rozbije, prkna
   odpadnou, nábytek se odsune, hluk bariéry. Výdrž, prkna, sklo a poloha nábytku jsou v `BuildingDiff`.
   Laditelný uzel `Barricade` (F1). Testy `test_barricade.gd`.
+- Krok 2: do otvoru bouchá jen přilákaná zombie (tabulka 22, `BarricadeLogic.should_bang`: vidí nebo slyší
+  hráče, hluk bariéry, světlo; hluk zombie ani bloudění ne). Bouchání trvá `tune_door_bang_time` od posledního
+  takového podnětu a nový ho obnoví, takže tichý hráč barikádu neztrácí. U dveří bouchají nejvýš 3 zombie, u okna 2,
+  ostatní stojí za nimi a cestu nepřepočítávají. Háček `lure_source` pro světlo z 0.0.8. Boti `domov_bots.gd`
+  D1 (tichý domov, fronta) a D3 (10 min bloudění).
 
 ### Pilot: výkon města (BUG-37)
 

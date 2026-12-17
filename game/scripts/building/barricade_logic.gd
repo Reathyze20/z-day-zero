@@ -5,6 +5,11 @@ extends RefCounted
 ## Uzly (`OpeningBarricade`, `Pushable`, zombie, hráč) jen drží stav a volají tyhle funkce.
 
 const DoorLogic := preload("res://scripts/building/door_logic.gd")
+const Brain := preload("res://scripts/zombie/zombie_brain.gd")
+
+## Poslední podnět zombie pro tabulku 22: vidí / slyší hráče zblízka, hluk hráče, hluk bariéry (povolení,
+## páčení, zatloukání má zdroj hráč), světlo (háček 0.0.8), hluk jiné zombie, hluk světa (bez zdroje).
+enum Stimulus { NONE, PLAYER_SENSED, PLAYER_NOISE, BARRIER_NOISE, LIGHT, ZOMBIE_NOISE, WORLD_NOISE }
 
 
 ## Výchozí ladění (kap. 4); uzel `BarricadeTuning` vrací stejný tvar přes `tune()`.
@@ -91,3 +96,49 @@ static func blocks_opening(center: Vector2, tangent: Vector2, width: float, item
 		return false
 	var gap := maxf(absf(n_mid) - n_ext, 0.0)
 	return gap <= depth + 0.0001
+
+
+## Pravidlo 22: bouchá zombie ve stavu `state` s posledním podnětem `stimulus` do otvoru?
+## CHASE jen za hráčem, INVESTIGATE za hlukem hráče, bariéry nebo světlem; ostatní obejdou.
+static func should_bang(state: int, stimulus: int) -> bool:
+	match state:
+		Brain.State.CHASE:
+			return stimulus == Stimulus.PLAYER_SENSED or stimulus == Stimulus.PLAYER_NOISE
+		Brain.State.INVESTIGATE:
+			return stimulus == Stimulus.PLAYER_SENSED or stimulus == Stimulus.PLAYER_NOISE \
+				or stimulus == Stimulus.BARRIER_NOISE or stimulus == Stimulus.LIGHT
+	return false
+
+
+## Podnět z druhu zdroje hluku (`Brain.NoiseSource`, pravidlo 87).
+static func stimulus_of_noise(kind: int) -> int:
+	match kind:
+		Brain.NoiseSource.PLAYER:
+			return Stimulus.PLAYER_NOISE
+		Brain.NoiseSource.OTHER:
+			return Stimulus.BARRIER_NOISE
+		Brain.NoiseSource.ZOMBIE:
+			return Stimulus.ZOMBIE_NOISE
+		Brain.NoiseSource.WORLD:
+			return Stimulus.WORLD_NOISE
+	return Stimulus.NONE
+
+
+## Pravidlo 24: kolik bouchání zbývá v čase `now`, když poslední podnět „ano“ přišel v `lure_clock`.
+static func bang_time_left(now: float, lure_clock: float, bang_time: float) -> float:
+	return clampf(bang_time - (now - lure_clock), 0.0, bang_time)
+
+
+## Pravidlo 25: zabere slot u otvoru pro `who` (id). `holders` se mění na místě. Vrací true, když `who`
+## slot má (už měl, nebo byl volný).
+static func slot_claim(holders: Array, who: int, slots: int) -> bool:
+	if holders.has(who):
+		return true
+	if holders.size() >= slots:
+		return false
+	holders.append(who)
+	return true
+
+
+static func slot_release(holders: Array, who: int) -> void:
+	holders.erase(who)
