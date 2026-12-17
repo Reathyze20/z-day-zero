@@ -12,6 +12,8 @@ const HALF: float = 15.0
 const T: float = 0.4
 
 const PickupItemScene := preload("res://scenes/items/pickup_item.tscn")
+const VaultableScript := preload("res://scenes/level/vaultable.gd")
+const Vault := preload("res://scripts/level/vault_logic.gd")
 
 ## [střed X, střed Z, šířka X, hloubka Z, výška]
 const WALLS: Array = [
@@ -44,7 +46,7 @@ const COVER: Array = [
 	[6.0, -8.0, T, 4.0, 2.0],  # zídka za příčkou na východě (roh u průchodu)
 	[-9.0, -1.0, 4.2, 1.8, 1.5],  # auto mezi příčkou a místností
 	[-2.0, 3.0, 1.8, 4.2, 1.5],  # auto u otvoru místnosti
-	[3.0, 1.5, 4.0, 0.2, 0.9],  # nízký plot (výhled nezakryje; přeskok v 0.0.3e)
+	[3.0, 1.5, 4.0, 0.2, 0.9],  # nízký plot (výhled nezakryje; přelezitelný, 0.0.3e)
 ]
 ## Kryt aspoň takhle vysoký zakryje výhled (oči zombie jsou v 1 m), m.
 const VIEW_BLOCK_HEIGHT: float = 1.2
@@ -170,9 +172,15 @@ func build() -> void:
 		for i in COVER.size():
 			var c: Array = COVER[i]
 			var high := blocks_view(c[4])
-			_add_box("Cover%d" % i, Vector3(c[0], c[4] * 0.5, c[1]), Vector3(c[2], c[4], c[3]),
+			var size := Vector3(c[2], c[4], c[3])
+			# Přelezitelný kryt (0.0.3e, pravidlo 52) se do navmesh nepeče: zombie ho přeleze.
+			var vaultable := Vault.is_vaultable_size(size)
+			var body: StaticBody3D = VaultableScript.new() if vaultable else StaticBody3D.new()
+			if vaultable:
+				body.set("size", size)
+			_add_box("Cover%d" % i, Vector3(c[0], c[4] * 0.5, c[1]), size,
 				Color(0.62, 0.56, 0.48) if high else Color(0.48, 0.38, 0.26),
-				WORLD_LAYER | (WALL_LAYER if high else 0), source)
+				WORLD_LAYER | (WALL_LAYER if high else 0), null if vaultable else source, body)
 	NavigationServer3D.bake_from_source_geometry_data(nav, source)
 	_region.navigation_mesh = nav
 	_add_pois()
@@ -211,9 +219,11 @@ func _add_items() -> void:
 		add_child(item)
 
 
+## Kvádr s kolizí a vzhledem; `source` = null se do navmesh nepeče, `body` = vlastní tělo (Vaultable).
 func _add_box(node_name: String, pos: Vector3, size: Vector3, color: Color, layers: int,
-		source: NavigationMeshSourceGeometryData3D) -> void:
-	var body := StaticBody3D.new()
+		source: NavigationMeshSourceGeometryData3D, body: StaticBody3D = null) -> void:
+	if body == null:
+		body = StaticBody3D.new()
 	body.name = node_name
 	body.position = pos
 	body.collision_layer = layers
@@ -232,4 +242,5 @@ func _add_box(node_name: String, pos: Vector3, size: Vector3, color: Color, laye
 	body.add_child(mi)
 	body.add_child(shape)
 	_region.add_child(body)
-	source.add_faces(mesh.get_faces(), Transform3D(Basis.IDENTITY, pos))
+	if source != null:
+		source.add_faces(mesh.get_faces(), Transform3D(Basis.IDENTITY, pos))

@@ -281,6 +281,10 @@ func _physics_process(delta: float) -> void:
 	if _player.is_frozen():
 		# Hit-stop (pravidlo 63): časovače úderu stojí, stisky počkají na konec zastavení.
 		return
+	if _player.is_vaulting():
+		# Přeskok (Tělo a útěk, pravidlo 30): během něj hráč neútočí ani nesbírá, stisky propadnou.
+		_clear_presses()
+		return
 	if _action == Action.PICKUP:
 		_t += delta
 		if _t >= tune_pickup_time:

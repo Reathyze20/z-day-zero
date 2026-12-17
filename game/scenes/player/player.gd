@@ -7,6 +7,7 @@ extends CharacterBody3D
 const Stamina := preload("res://scripts/player/stamina.gd")
 const Footsteps := preload("res://scripts/player/footsteps.gd")
 const SprintInput := preload("res://scripts/player/sprint_input.gd")
+const Vault := preload("res://scripts/level/vault_logic.gd")
 
 @export var tune_walk_speed: float = 3.5
 ## Běh (Tělo a útěk, pravidlo 1): stejně rychle jako zombie v CHASE, honičku rozhoduje prostředí.
@@ -34,6 +35,16 @@ const SprintInput := preload("res://scripts/player/sprint_input.gd")
 @export_range(0.2, 0.4, 0.01) var tune_sprint_double_tap: float = 0.3
 ## Rychlost natáčení ke kurzoru (kolo 2 obrany, pravidlo 39: 12 → 25).
 @export_range(10.0, 40.0, 0.5) var tune_turn_speed: float = 25.0
+## Přeskok (Tělo a útěk, pravidla 27–31): dosah od hrany (m), největší úhel pohybu k překážce (°),
+## od jaké vzdálenosti se hrana zvýrazní (m), doba přeskoku a unaveného přeskoku (s), cena ve výdrži
+## a hluk (m).
+@export_range(0.6, 1.5, 0.05) var tune_vault_reach: float = 1.0
+@export_range(30.0, 60.0, 1.0) var tune_vault_angle: float = 45.0
+@export_range(1.0, 3.0, 0.1) var tune_vault_hint_distance: float = 2.0
+@export_range(0.3, 0.7, 0.01) var tune_vault_time: float = 0.45
+@export_range(0.6, 1.2, 0.05) var tune_vault_tired_time: float = 0.8
+@export_range(5.0, 20.0, 1.0) var tune_vault_stamina: float = 10.0
+@export_range(8.0, 16.0, 0.5) var tune_vault_noise: float = 12.0
 ## Natočení kamery kolem osy Y (radiány). Nastavuje CameraRig.
 var camera_yaw: float = deg_to_rad(45.0)
 ## Stav staminy (viz Stamina). Čte ho debug overlay.
@@ -52,15 +63,26 @@ var grab_time_left: float = 0.0
 var _held: bool = false
 ## Kolikrát byl hráč chycen od startu scény. Čte ho debug overlay.
 var grab_count: int = 0
+## Kolikrát hráč přeskočil od startu scény (F3).
+var vault_count: int = 0
 
 @onready var _visual: Node3D = $Visual
 ## Boj zblízka (0.0.3d): dítě `Melee`, když ho scéna má (bez něj hráč jen chodí).
 @onready var melee: Node = get_node_or_null("Melee")
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+## Výška oblouku přeskoku (m), jen vzhled.
+const VAULT_HOP: float = 0.5
 var _step_timer: float = 0.0
 ## Zbývající hit-stop (obrana kolo 2, pravidlo 63), s. Zastaví jen tohoto hráče, ne svět.
 var _freeze_left: float = 0.0
+## Probíhající přeskok: odkud kam, uplynulý čas, doba (s) a rychlost po dopadu (m/s).
+var _vaulting: bool = false
+var _vault_from: Vector3 = Vector3.ZERO
+var _vault_to: Vector3 = Vector3.ZERO
+var _vault_t: float = 0.0
+var _vault_duration: float = 0.0
+var _vault_exit_speed: float = 0.0
 @onready var _char_visual: CharacterVisual = get_node_or_null("Visual/PlayerVisual") as CharacterVisual
 
 
@@ -76,6 +98,9 @@ func _physics_process(delta: float) -> void:
 		_set_anim_paused(_freeze_left > 0.0)
 		return
 	grab_time_left = grab_step(grab_time_left, delta)
+	if _vaulting:
+		_tick_vault(delta)
+		return
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if is_grabbed():
 		input = Vector2.ZERO
@@ -90,6 +115,9 @@ func _physics_process(delta: float) -> void:
 	var requested: Stamina.Mode = sprint_input["mode"]
 	current_mode = Stamina.effective_mode(stamina_state, requested)
 	stamina_state = Stamina.step(stamina_state, requested, delta, stamina_params())
+
+	if not is_grabbed() and _update_vault(direction):
+		return
 
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	horizontal = horizontal.move_toward(direction * _move_speed(), tune_acceleration * delta)
@@ -113,6 +141,77 @@ func _physics_process(delta: float) -> void:
 	if target_yaw != null:
 		_visual.rotation.y = lerp_angle(_visual.rotation.y, target_yaw, tune_turn_speed * delta)
 		facing_yaw = _visual.rotation.y
+
+
+## Zvýraznění hran a start přeskoku (pravidla 28–31). Ve stoje nic (nulový `direction`).
+## Vrací true, když přeskok začal.
+func _update_vault(direction: Vector3) -> bool:
+	if direction.length_squared() <= 0.001:
+		return false
+	var angle := deg_to_rad(tune_vault_angle)
+	var chosen: Vaultable = null
+	var best := INF
+	for node in get_tree().get_nodes_in_group("vaultable"):
+		var v := node as Vaultable
+		if v == null or not v.can_vault(global_position, direction, tune_vault_hint_distance, angle):
+			continue
+		v.hint()
+		var d := float(v.crossing(global_position)["distance"])
+		if d <= tune_vault_reach and d < best:
+			best = d
+			chosen = v
+	if chosen == null or not Input.is_action_just_pressed("vault") or not _can_start_vault():
+		return false
+	_start_vault(chosen)
+	return true
+
+
+## Přeskok jde jen bez rozdělaného úderu a sbírání (pravidlo 30).
+func _can_start_vault() -> bool:
+	if melee == null:
+		return true
+	return not melee.call("is_swinging") and not melee.call("is_picking_up")
+
+
+func _start_vault(v: Vaultable) -> void:
+	var c := v.crossing(global_position)
+	_vault_from = global_position
+	_vault_to = c["landing"]
+	_vault_to.y = global_position.y
+	_vault_t = 0.0
+	var value := float(stamina_state["value"])
+	_vault_duration = Vault.duration(value, tune_vault_stamina, tune_vault_time, tune_vault_tired_time)
+	var tired := value < tune_vault_stamina
+	stamina_state = Stamina.spend(stamina_state, tune_vault_stamina, tune_regen_delay)
+	_vault_exit_speed = Vector3(velocity.x, 0.0, velocity.z).length()
+	_vaulting = true
+	vault_count += 1
+	velocity = Vector3.ZERO
+	Events.noise_emitted.emit(global_position, tune_vault_noise)
+	Events.player_vaulted.emit(self, tired)
+
+
+## Krok přeskoku: oblouk přes překážku, bez řízení, útoku a sbírání; chycení ho ukončí na bližší
+## straně. Po dopadu pokračuje rychlostí, kterou měl před skokem, ve směru přeskoku.
+func _tick_vault(delta: float) -> void:
+	_vault_t += delta
+	var k := _vault_t / maxf(_vault_duration, 0.01)
+	if is_grabbed():
+		k = 0.0 if k < 0.5 else 1.0
+	global_position = Vault.arc(_vault_from, _vault_to, k, VAULT_HOP)
+	velocity = Vector3.ZERO
+	if k < 1.0 and not is_grabbed():
+		return
+	_vaulting = false
+	if not is_grabbed():
+		var dir := (_vault_to - _vault_from)
+		dir.y = 0.0
+		velocity = dir.normalized() * _vault_exit_speed
+
+
+## Přeskakuje hráč právě překážku? (Melee pak nepřijímá stisky.)
+func is_vaulting() -> bool:
+	return _vaulting
 
 
 ## Laditelná čísla výdrže pro `Stamina.step` (pravidlo 4).
@@ -214,6 +313,7 @@ func reset_to(pos: Vector3) -> void:
 	_held = false
 	_step_timer = 0.0
 	_freeze_left = 0.0
+	_vaulting = false
 	_set_anim_paused(false)
 	if melee != null:
 		melee.call("reset")

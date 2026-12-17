@@ -106,6 +106,8 @@ func _connect_events() -> void:
 	Events.zombie_lunge_started.connect(_on_zombie_lunge)
 	Events.zombie_burst_telegraphed.connect(_on_zombie_burst_telegraphed)
 	Events.zombie_burst_ended.connect(_on_zombie_burst_ended)
+	Events.zombie_climbed.connect(_on_zombie_climbed)
+	Events.player_vaulted.connect(_on_player_vaulted)
 	Events.item_picked.connect(_on_item_picked)
 	Events.item_label_shown.connect(_on_item_label)
 	Events.item_dropped.connect(_on_item_dropped)
@@ -288,6 +290,15 @@ func _on_zombie_burst_telegraphed(zombie: Node3D) -> void:
 
 func _on_zombie_burst_ended(zombie: Node3D, missed: bool) -> void:
 	_write("burst_end", {"zid": _zombie_id(zombie), "missed": missed})
+
+
+## Pravidlo 56: přelezení zombie (`fell` = spadla) a přeskok hráče (`tired` = unavený).
+func _on_zombie_climbed(zombie: Node3D, fell: bool) -> void:
+	_write("climb", {"zid": _zombie_id(zombie), "fell": fell})
+
+
+func _on_player_vaulted(player: Node3D, tired: bool) -> void:
+	_write("vault", {"pid": _player_id(player), "tired": tired})
 
 
 ## Periferní vidění (periferni_videni.md, pravidlo 25). `wall` = vlastní paprsek záznamu ve vrstvě

@@ -19,6 +19,8 @@ const ACTIONS: Dictionary = {
 	# Obrana sekce 14 (pravidlo 109): kopnutí do nohou.
 	"kick": [MOUSE | MOUSE_BUTTON_RIGHT],
 	"drop": [KEY_G],
+	# Tělo a útěk (0.0.3e): přeskok přelezitelné překážky.
+	"vault": [KEY_SPACE],
 	"camera_rotate_left": [KEY_Q],
 	"camera_rotate_right": [KEY_R],
 	"debug_tuning": [KEY_F1],

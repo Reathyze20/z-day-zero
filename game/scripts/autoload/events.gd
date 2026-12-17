@@ -132,3 +132,11 @@ signal zombie_burst_started(zombie: Node3D)
 
 @warning_ignore("unused_signal")
 signal zombie_burst_ended(zombie: Node3D, missed: bool)
+
+## Tělo a útěk (pravidla 23, 24, 56): zombie přelezla přelezitelnou překážku, `fell` = spadla.
+@warning_ignore("unused_signal")
+signal zombie_climbed(zombie: Node3D, fell: bool)
+
+## Tělo a útěk (pravidla 30, 31, 56): hráč začal přeskok, `tired` = unavený (pomalejší).
+@warning_ignore("unused_signal")
+signal player_vaulted(player: Node3D, tired: bool)

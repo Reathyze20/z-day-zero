@@ -13,6 +13,7 @@ const Hunt := preload("res://scripts/zombie/hunt_logic.gd")
 const Feel := preload("res://scripts/player/hit_feel_logic.gd")
 const Peripheral := preload("res://scripts/zombie/peripheral_logic.gd")
 const Voice := preload("res://scenes/zombie/zombie_voice.gd")
+const Vault := preload("res://scripts/level/vault_logic.gd")
 
 ## Podstavy procházení (0.0.3b) uvnitř WANDER; automat `next_state` je nezná.
 ## BACK není samostatný podstav: je to WALK na úseku zpět na předchozí POI.
@@ -54,6 +55,11 @@ const BURST_TELEGRAPH_TILT: float = 0.3
 const BURST_TELEGRAPH_COLOR: Color = Color(1.0, 0.85, 0.75)
 ## Kratší přestřelení F3 neukazuje (m), jde o běžné dorovnávání za pohybujícím se hráčem.
 const OVERRUN_MIN: float = 0.3
+## Přelézání: od jaké vzdálenosti od líce (m, poloměr kapsle 0,35 + rezerva) a do jakého úhlu
+## pohybu k překážce se začne lézt, výška oblouku (m).
+const CLIMB_REACH: float = 0.55
+const CLIMB_ANGLE: float = deg_to_rad(60.0)
+const CLIMB_HOP: float = 0.6
 ## Kolo 2B (pravidla 61, 62, 72): podlomení nohy (rad kolem Z, s), kymácení při kulhání
 ## (rad na 1 − kulhání), délka kroku pro rytmus kymácení (m) a jak dlouho F3 ukazuje zónu (s).
 const BUCKLE_TILT: float = 0.2
@@ -214,6 +220,11 @@ const TRACK_RECENT: float = 2.0
 @export_range(2.0, 3.0, 0.1) var tune_down_time: float = 2.0
 @export_range(0.3, 1.2, 0.05) var tune_get_up_time: float = 0.3
 @export_range(0.0, 6.0, 0.5) var tune_down_immunity: float = 3.0
+## Tělo a útěk (pravidla 22–24): přelezení přelezitelné překážky (s), pravděpodobnost pádu po
+## přelezení v CHASE a jak dlouho pak leží (s, místo `tune_down_time`; platí `tune_down_immunity`).
+@export_range(0.7, 1.4, 0.05) var tune_climb_time: float = 1.0
+@export_range(0.0, 0.6, 0.05) var tune_climb_fall_chance: float = 0.3
+@export_range(0.6, 1.6, 0.05) var tune_climb_fall_time: float = 1.0
 # Periferní vidění (docs/design/periferni_videni.md, sekce 4). Dosah 0 periferii vypne (A/B).
 ## Poloviční úhel periferie (stupně); pásmo je mezi `tune_sight_half_angle` a tímto úhlem.
 @export_range(60.0, 150.0, 1.0) var tune_peripheral_half_angle: float = 100.0
@@ -295,6 +306,14 @@ var _search_time_left: float = 0.0
 ## Běží čas hledání (zombie došla do středu)?
 var _search_looking: bool = false
 var _attack_time_left: float = 0.0
+## Přelézání (pravidla 22–24): běží, odkud kam, uplynulý čas a zda začalo v CHASE.
+var _climbing: bool = false
+var _climb_from: Vector3 = Vector3.ZERO
+var _climb_to: Vector3 = Vector3.ZERO
+var _climb_t: float = 0.0
+var _climb_chasing: bool = false
+## Ležení po pádu z překážky (s); −1 = běžné sražení s `tune_down_time`.
+var _down_lie_override: float = -1.0
 ## Fáze opakovaného výpadu (`Brain.burst_step`).
 var _burst: Dictionary = Brain.burst_initial()
 ## Setrvačnost (F3, pravidlo 17): požadovaná rychlost v CHASE, rozběhnuté a poslední dokončené přestřelení (m).
@@ -571,7 +590,7 @@ func _physics_process(delta: float) -> void:
 	# (zásah se vyhodnotí dřív, Melee má vyšší prioritu, pravidlo 13).
 	# Ležící a vstávající zombie nechytá, rozběhnutý výpad se zruší (pravidlo 58).
 	var lunge := Brain.lunge_step(_lunge_left, state == Brain.State.CHASE, distance, tune_attack_distance,
-		tune_grab_lunge_reach, tune_grab_windup, is_staggered() or is_down(), delta)
+		tune_grab_lunge_reach, tune_grab_windup, is_staggered() or is_down() or _climbing, delta)
 	if _lunge_left <= 0.0 and float(lunge["lunge_left"]) > 0.0:
 		Events.zombie_lunge_started.emit(self)
 	_lunge_left = lunge["lunge_left"]
@@ -621,6 +640,10 @@ func _physics_process(delta: float) -> void:
 		# Po vstání honí útočníka bez reakční doby (pravidlo 60, jako 21).
 		_chase_attacker()
 
+	if _climbing:
+		# Přelézá (pravidlo 23): kinematicky přes překážku, neotáčí se, nechytá, nic ho nepřeruší.
+		_tick_climb(delta)
+		return
 	if is_down():
 		# Leží nebo vstává: nechodí, vidí a slyší dál (pravidlo 58). Kolize zůstává.
 		velocity.x = 0.0
@@ -641,6 +664,8 @@ func _physics_process(delta: float) -> void:
 			velocity.z *= limp
 		_tick_limp_sway(delta)
 		_apply_lunge_pose()
+		if _try_start_climb():
+			return
 	_apply_gravity_and_slide(delta)
 	if state == Brain.State.FEEDING:
 		_apply_feed_pose()
@@ -2024,6 +2049,8 @@ func _reset_brain() -> void:
 	# Kolo 2B: zdravé nohy, stojí, bez odolnosti proti sražení.
 	limp = 1.0
 	_down_t = -1.0
+	_down_lie_override = -1.0
+	_climbing = false
 	_down_immunity_left = 0.0
 	_last_zone_left = 0.0
 	_buckle_t = INF
@@ -2336,11 +2363,11 @@ func is_down() -> bool:
 func down_phase() -> int:
 	if not is_down():
 		return Melee.DownPhase.NONE
-	return Melee.down_phase(_down_t, tune_fall_time, tune_down_time, tune_get_up_time)
+	return Melee.down_phase(_down_t, tune_fall_time, _lie_time(), tune_get_up_time)
 
 
 func down_time_left() -> float:
-	return maxf(0.0, tune_fall_time + tune_down_time - _down_t) if is_down() else 0.0
+	return maxf(0.0, tune_fall_time + _lie_time() - _down_t) if is_down() else 0.0
 
 
 func down_immunity_left() -> float:
@@ -2360,6 +2387,7 @@ func shown_hit_zone() -> int:
 ## Sražení nebo podražení (pravidla 54, 58, 100): konec zapotácení, odhozu a výpadu, začne pád.
 func _knock_down(zone: int) -> void:
 	_down_t = 0.0
+	_down_lie_override = -1.0
 	_down_zone = zone
 	_stagger_left = 0.0
 	_knockback_left = 0.0
@@ -2372,6 +2400,69 @@ func _knock_down(zone: int) -> void:
 	Events.zombie_tripped.emit(self, zone)
 
 
+## Doba ležení aktuálního sražení: po pádu z překážky `tune_climb_fall_time`, jinak `tune_down_time`.
+func _lie_time() -> float:
+	return _down_lie_override if _down_lie_override >= 0.0 else tune_down_time
+
+
+## Přelezitelná překážka, ke které zombie míří (do `CLIMB_REACH` od líce, pohyb do `CLIMB_ANGLE`),
+## spustí přelézání (pravidlo 22). Směr je v CHASE požadovaná rychlost (setrvačnost klouže podél
+## plotu), jinak rychlost. Vrací true, když začalo.
+func _try_start_climb() -> bool:
+	var want := _desired_velocity if state == Brain.State.CHASE else velocity
+	if Vector2(want.x, want.z).length_squared() < 0.01 or not is_inside_tree():
+		return false
+	for node in get_tree().get_nodes_in_group("vaultable"):
+		var v := node as Vaultable
+		if v == null or not v.can_vault(global_position, want, CLIMB_REACH, CLIMB_ANGLE):
+			continue
+		var c := v.crossing(global_position)
+		_climbing = true
+		_climb_from = global_position
+		_climb_to = c["landing"]
+		_climb_to.y = global_position.y
+		_climb_t = 0.0
+		_climb_chasing = state == Brain.State.CHASE
+		_lunge_left = 0.0
+		velocity = Vector3.ZERO
+		return true
+	return false
+
+
+## Krok přelézání: oblouk přes překážku za `tune_climb_time`, pak v CHASE s pravděpodobností
+## `tune_climb_fall_chance` pád na `tune_climb_fall_time` (pravidlo 24) a `Events.zombie_climbed`.
+func _tick_climb(delta: float) -> void:
+	_climb_t += delta
+	var k := _climb_t / maxf(tune_climb_time, 0.01)
+	global_position = Vault.arc(_climb_from, _climb_to, k, CLIMB_HOP)
+	velocity = Vector3.ZERO
+	if k < 1.0:
+		return
+	_climbing = false
+	var fell := Vault.climb_falls(_climb_chasing and state == Brain.State.CHASE, randf(), tune_climb_fall_chance)
+	if fell:
+		_fall_from_climb()
+	Events.zombie_climbed.emit(self, fell)
+
+
+## Pád po přelezení: stejné ležení jako sražení (zásahy na hlavu, odolnost po vstání), kratší.
+func _fall_from_climb() -> void:
+	_down_t = 0.0
+	_down_lie_override = tune_climb_fall_time
+	_down_zone = Melee.Zone.LEGS
+	_stagger_left = 0.0
+	_knockback_left = 0.0
+	_lunge_left = 0.0
+	_pose_tilt = 0.0
+	if _visual != null:
+		_visual.position.z = 0.0
+
+
+## Přelézá právě překážku (F3, záznam)?
+func is_climbing() -> bool:
+	return _climbing
+
+
 ## Odpočet sražení, odolnosti po vstání a ukazatele zóny. Vrací true, když zombie právě dovstávala.
 func _tick_down(delta: float) -> bool:
 	_down_immunity_left = maxf(_down_immunity_left - delta, 0.0)
@@ -2380,7 +2471,7 @@ func _tick_down(delta: float) -> bool:
 	if not is_down():
 		return false
 	_down_t += delta
-	if Melee.down_phase(_down_t, tune_fall_time, tune_down_time, tune_get_up_time) != Melee.DownPhase.NONE:
+	if Melee.down_phase(_down_t, tune_fall_time, _lie_time(), tune_get_up_time) != Melee.DownPhase.NONE:
 		return false
 	_down_t = -1.0
 	_down_immunity_left = tune_down_immunity
@@ -2394,7 +2485,7 @@ func _tick_down(delta: float) -> bool:
 func _apply_down_pose() -> void:
 	if _visual == null:
 		return
-	var lying := Melee.down_pose(_down_t, tune_fall_time, tune_down_time, tune_get_up_time)
+	var lying := Melee.down_pose(_down_t, tune_fall_time, _lie_time(), tune_get_up_time)
 	_visual.rotation = Vector3(-PI * 0.5 * lying, 0.0, 0.0)
 	_visual.position = Vector3(0.0, 0.35 * lying, 0.0)
 

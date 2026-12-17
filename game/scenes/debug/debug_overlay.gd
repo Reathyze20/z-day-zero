@@ -32,7 +32,8 @@ func _process(_delta: float) -> void:
 		return
 	_bar.value = player.stamina_state["value"]
 	var flag := " (vyčerpaný)" if player.stamina_state["exhausted"] else ""
-	_label.text = "%s%s  chycení: %d" % [Stamina.Mode.keys()[player.current_mode], flag, player.grab_count]
+	var mode: String = "PŘESKOK" if player.is_vaulting() else Stamina.Mode.keys()[player.current_mode]
+	_label.text = "%s%s  chycení: %d  přeskoky: %d" % [mode, flag, player.grab_count, player.vault_count]
 	# Obrana (0.0.3d, pravidlo 33): držený předmět a jeho vypočtené statistiky.
 	if player.melee != null:
 		_label.text += "\n" + String(player.melee.call("debug_text"))
