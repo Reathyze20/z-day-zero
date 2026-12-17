@@ -195,6 +195,12 @@ signal view_changed(player: Node3D, character: Node3D, seen: bool, distance: flo
 signal sound_heard_changed(player: Node3D, source: Node3D, kind: StringName, audible: bool, distance: float,
 	muffled: bool)
 
+## Hráč slyšel jednotlivý zvuk zombie (pravidlo 42): `kind` je `&"step"`, `&"growl"`, `&"roar"`, `range_m` = dosah
+## toho zvuku, `muffled` = za akustickou zdí. Obloučky slyšených zvuků (`sound_cues.gd`).
+@warning_ignore("unused_signal")
+signal zombie_sound_heard(player: Node3D, zombie: Node3D, kind: StringName, distance: float, range_m: float,
+	muffled: bool)
+
 # --- Šíření nákazy (0.0.9a, docs/design/sireni.md) ---
 
 ## Fronta nákazy (0.0.9a): vyrazila z / do zóny, vstoupila do zóny (ta padla), prošla kolem hráče, rozplynula se.

@@ -47,6 +47,8 @@ func _ready() -> void:
 	add_child(_listener)
 	_listener.make_current()
 	_ensure_muffle_bus()
+	Events.zombie_alerted.connect(_on_zombie_alerted)
+	Events.zombie_burst_telegraphed.connect(_on_zombie_burst_telegraphed)
 
 
 func _physics_process(delta: float) -> void:
@@ -154,8 +156,34 @@ func _tick_steps(player: Node3D, delta: float) -> void:
 		rec["step_t"] = 0.9 / speed
 		var d := Vector2(z.global_position.x - player.global_position.x,
 			z.global_position.z - player.global_position.z).length()
-		play_at(&"zombie_step", z.global_position, View.step_priority(int(z.get("state"))), d,
-			int(rec["hearing"]) == View.Hearing.MUFFLED)
+		var muffled := int(rec["hearing"]) == View.Hearing.MUFFLED
+		if play_at(&"zombie_step", z.global_position, View.step_priority(int(z.get("state"))), d, muffled):
+			Events.zombie_sound_heard.emit(player, z, &"step", d, range_of(z), muffled)
+
+
+## Zachrčení zombie (signál pozornosti): slyšet do jejího `tune_alert_sound_range`, zeď dosah zkrátí (pravidlo 42).
+func _on_zombie_alerted(zombie: Node3D, _source: StringName, _at: Vector3) -> void:
+	var range_value = zombie.get("tune_alert_sound_range") if zombie != null else null
+	if range_value == null or float(range_value) <= 0.0:
+		return
+	_emit_voice(zombie, &"growl", float(range_value))
+
+
+## Řev ohlášení výpadu: slyšet do `tune_hear_range_burst` (pravidla 25 a 42).
+func _on_zombie_burst_telegraphed(zombie: Node3D) -> void:
+	_emit_voice(zombie, &"roar", tune_hear_range_burst)
+
+
+func _emit_voice(zombie: Node3D, kind: StringName, range_m: float) -> void:
+	var player := get_parent() as Node3D
+	if player == null or zombie == null or not is_instance_valid(zombie) or not player.is_inside_tree():
+		return
+	var h := _hearing_of(player, zombie, range_m)
+	if h == View.Hearing.NONE:
+		return
+	var d := Vector2(zombie.global_position.x - player.global_position.x,
+		zombie.global_position.z - player.global_position.z).length()
+	Events.zombie_sound_heard.emit(player, zombie, kind, d, range_m, h == View.Hearing.MUFFLED)
 
 
 ## Přehraje zvuk události na pozici s prioritou; limit hlasů a priority řeší `View.voice_to_steal`.

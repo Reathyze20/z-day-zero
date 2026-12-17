@@ -17,6 +17,15 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
   a počítá skutečnou délku snímku. Boti šíření mají `--scene city` a limit reálného času s částečným výsledkem.
 - Město ignoruje neplatný `--seed=` z příkazové řádky (dřív se výřez nepostavil, boti šíření na městě visely).
 
+### Smysly: čitelnost skrytých postav (smysly.md §12)
+- Jemné ztmavení země mimo zorné pole (`tune_view_shade_alpha` 0,35, `tune_view_shade_soft`, barva `tune_view_shade_color`, ne černá) a obrys poslední polohy zmizelé postavy z kuliček, které po jedné mizí (`tune_view_memory_time` 2,5 s, `tune_view_memory_dots` 60). Cit zblízka `tune_view_sense_radius` 0 → 1,5 m.
+- Presety `smysly_mirne.json` a `smysly_prisne.json`, nové klíče i ve `default`, `feel_p1`, `feel_p2`. Testy `test_view_shade.gd`, `test_view_memory.gd`.
+
+### Smysly: překážky a slyšené směry (smysly.md §13)
+- Ztmavení počítá se zakrytím: za zdmi, auty, sloupy a vysokými zídkami (vrstva zdí zraku) je stejné ztmavení jako mimo pohled, za lícem naroste za `tune_view_shadow_soft` (0,5 m), přepočet nejvýš `tune_view_shadow_rate` (60 Hz) a jen při pohybu. Nízký plot nestíní. Zrak hráče na postavy bere zakrytí ze stejných půdorysů (postava ve stínu je skrytá).
+- Obloučky slyšených, neviděných zvuků: kuličky na kružnici `tune_sound_cue_radius` (2,5 m) kolem hráče ve směru kroku, zachrčení nebo řevu výpadu, síla podle druhu, vzdálenosti a zdi, směr rozmazaný o `tune_sound_cue_spread` (± 20°), doznění `tune_sound_cue_time` (0,8 s), síla `tune_sound_cue_alpha` (0,6, 0 = vypnuto), nejvýš 8 naráz.
+- Nové klíče v presetech `default`, `feel_p1`, `feel_p2`, `smysly_mirne`, `smysly_prisne`. Testy `test_view_occlusion.gd`, `test_sound_cue.gd`, rozšířený `test_view_shade.gd`.
+
 ### Sloučení boje jako volby, rvačky a smyslů (2026-12-17)
 
 - Jedna sestava: zásah ukončí švih (103) a v rvačce jde bodat, ochrana výpadu smyslů platí vedle rvačky a boje,
