@@ -36,7 +36,7 @@ const EMIT_STEP: float = 0.01
 @export var tune_night_ambient_color: Color = Color("2C3650")
 @export_range(0.15, 0.6, 0.01) var tune_night_min_luma: float = 0.28
 @export var tune_dusk_warm_color: Color = Color("B8774A")
-@export_range(0.0, 0.5, 0.01) var tune_player_glow: float = 0.15
+@export_range(2.0, 10.0, 0.5) var tune_lamp_pool_radius: float = 5.0
 # Skrytost a aktivita.
 @export_range(0.0, 0.6, 0.01) var tune_conceal_dark: float = 0.35
 @export_range(0.0, 0.4, 0.01) var tune_conceal_still: float = 0.2
@@ -72,6 +72,35 @@ func _ready() -> void:
 	game_time = tune_clock_start_s
 	_capture_base()
 	_update_all(true)
+	_place_props.call_deferred()
+
+
+## Greybox rekvizity noci: baterka (předmět v domově, nebo rovnou u hráče), lampy a okno poblíž domova. Bez domova
+## (aréna) se staví jen baterka. Loot z 0.0.6 pak předmět nahradí (úkol).
+func _place_props() -> void:
+	var players := get_tree().get_nodes_in_group("player")
+	var homes := get_tree().get_nodes_in_group("safe_home")
+	if start_with_flashlight:
+		for n in players:
+			var pl := n as Player
+			if pl != null:
+				pl.give_flashlight()
+	var scene_root := get_parent()
+	if scene_root == null:
+		return
+	if homes.is_empty():
+		return
+	var home := homes[0] as Node3D
+	var rect: Rect2 = home.get_meta("rect", Rect2(home.global_position.x - 6.0, home.global_position.z - 6.0, 12.0, 12.0))
+	var c := Vector3(rect.get_center().x, 0.0, rect.get_center().y)
+	if not start_with_flashlight:
+		scene_root.add_child(LightProps.make_pickup(c + Vector3(1.0, 0.0, 1.0)))
+	var props := Node3D.new()
+	props.name = "NocniRekvizity"
+	scene_root.add_child(props)
+	props.add_child(LightProps.make_window(Vector3(rect.position.x + 1.0, 0.0, c.z), PI * 0.5))
+	props.add_child(LightProps.make_lamp(Vector3(rect.position.x - 2.0, 0.0, rect.position.y - 2.0), tune_lamp_pool_radius))
+	props.add_child(LightProps.make_lamp(Vector3(rect.end.x + 2.0, 0.0, rect.end.y + 2.0), tune_lamp_pool_radius))
 
 
 func _exit_tree() -> void:
@@ -216,10 +245,12 @@ func is_lit(pos: Vector3) -> bool:
 		var src := n as Node3D
 		if src == null or not src.visible or not src.has_meta("light_radius"):
 			continue
-		var dx := src.global_position.x - pos.x
-		var dz := src.global_position.z - pos.z
 		var r := float(src.get_meta("light_radius"))
-		if dx * dx + dz * dz <= r * r:
+		if r > 0.0 and DayClock.in_pool(src.global_position, pos, r):
+			return true
+	for n in get_tree().get_nodes_in_group("flashlight"):
+		var fl := n as Flashlight
+		if fl != null and fl.lights(pos):
 			return true
 	return false
 

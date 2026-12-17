@@ -147,6 +147,7 @@ var look_factor: float = 1.0
 ## `concealment` = skrytost 0–1, `sight_factor` = kolik dosahu zraku zůstane zombiím (`1 − effect · c`), `lit` = hráč
 ## stojí ve světle (baterka, kaluž lampy, okno). Bez `DayNight` je den: 1, 0, 1, false.
 var view_factor: float = 1.0
+var flashlight: Flashlight = null
 var concealment: float = 0.0
 var sight_factor: float = 1.0
 var lit: bool = false
@@ -231,6 +232,10 @@ func _ready() -> void:
 	var body_sound := PlayerBodySound.new()
 	body_sound.name = "BodySound"
 	add_child(body_sound)
+	# Baterka z opasku (den_noc.md 0.0.8), vlastní každému hráči; bez předmětu je nečinná.
+	flashlight = Flashlight.new()
+	flashlight.name = "Flashlight"
+	add_child(flashlight)
 	# Zorné pole hráče (smysly, pravidla 6–15), vlastní každému hráči.
 	var field := ViewField.new()
 	field.name = "ViewField"
@@ -873,6 +878,20 @@ static func moving_backward(mode: Stamina.Mode, direction: Vector3, facing: floa
 ## Hluk ani rychlost to nemění (stání je dál tiché, režim zůstává IDLE).
 static func sneak_stance(mode: Stamina.Mode, held: bool) -> bool:
 	return mode == Stamina.Mode.SNEAK or (mode == Stamina.Mode.IDLE and held)
+
+
+## Dá hráči baterku (pravidlo 23): true, když ji ještě neměl.
+func give_flashlight() -> bool:
+	if flashlight == null or flashlight.has_item:
+		return false
+	flashlight.give()
+	return true
+
+
+## Zapne / vypne baterku (boti, scénáře); bez předmětu nic.
+func set_flashlight(on: bool) -> void:
+	if flashlight != null:
+		flashlight.set_on(on)
 
 
 func is_sneaking() -> bool:

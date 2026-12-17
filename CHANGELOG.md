@@ -5,7 +5,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
-### 0.0.8 Den / noc, kroky 1 a 2 (den_noc.md)
+### 0.0.8 Den / noc, kroky 1 až 3 (den_noc.md)
 
 - Hodiny dne `DayClock` (čistá logika) a uzel `DayNight`: fáze den, soumrak, noc, svítání z časových hranic, hodiny jdou
   s šířením (`tune_spread_speed`). Ztmavení jen hodnotami světel (slunce, ambient, obloha, mlha), noc je šedomodrá a jas
@@ -14,6 +14,10 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Dohled a skrytost: `view_range_factor`, `conceal`, `effective_sight`. Hráč ve tmě vidí postavy blíž (nový důvod `TMA`
   ve F3), zombie vidí skrytého hráče blíž (zorný úhel, blízký smysl a sluch beze změny). Ve světle plný dosah.
   Noční aktivita: bloudění rychleji a s kratšími pauzami; počty zombií na noci nezávisejí.
+- Baterka (klávesa T, akce `light_toggle`): `SpotLight3D` bez stínů z opasku, kužel `tune_flashlight_angle`, dosah,
+  baterie s blikáním pod 15 %. V noci světlo láká zombie do INVESTIGATE (`Events.light_emitted`, pole `lure_source`
+  `NONE/NOISE/LIGHT` pro barikády 0.0.7), nikdy do CHASE. Greybox: předmět baterky v domově (E), dvě pouliční lampy
+  s kalužemi (nelákají), okno s vypínačem E (láká). Ve světle hráč vidí plný dosah, zombie ho vidí na plný dosah.
 - Sdílená konstanta ztmavení `DayClock.SHADE_TINT` (`#1A1F2E`).
 
 ### Pilot: šíření ve městě (sireni.md kap. 10, mesto.md §6)

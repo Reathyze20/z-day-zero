@@ -104,3 +104,4 @@ far = 300.0
 [node name="DayNight" type="Node" parent="."]
 script = ExtResource("30_daynight")
 auto_run = false
+start_with_flashlight = true

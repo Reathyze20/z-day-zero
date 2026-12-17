@@ -190,3 +190,57 @@ static func wander_speed_mult(daylight_value: float, night_speed: float) -> floa
 ## Šance na pauzu × tolik (1 ve dne, `night_pause` v noci; menší = zombie méně stojí).
 static func pause_mult(daylight_value: float, night_pause: float) -> float:
 	return lerpf(1.0, night_pause, activity(daylight_value))
+
+
+# --- Baterka a světlo (pravidla 23–30) -----------------------------------------
+
+const FLICKER_BELOW: float = 0.15
+## Při průchodu pod 15 % baterka krátce zhasíná; doba vypnutí (s) a perioda (s) bliknutí.
+const FLICKER_OFF_TIME: float = 0.3
+const FLICKER_PERIOD: float = 1.7
+
+
+## Je bod v kuželu baterky (pravidlo 24)? Vodorovně: do `range_m` a do poloviny úhlu od `yaw`, zeď (`wall`)
+## kužel zastaví. Hráč sám (do 0,5 m) je ve světle vždy.
+static func in_flashlight(origin: Vector3, yaw: float, target: Vector3, angle_deg: float, range_m: float,
+		wall: bool) -> bool:
+	var dx := target.x - origin.x
+	var dz := target.z - origin.z
+	var dist := sqrt(dx * dx + dz * dz)
+	if dist <= 0.5:
+		return true
+	if dist > range_m or wall:
+		return false
+	var forward := Vector2(-sin(yaw), -cos(yaw))
+	var to := Vector2(dx, dz) / dist
+	return forward.angle_to(to) <= deg_to_rad(angle_deg) * 0.5
+
+
+## Zbývající nabití po `delta` s (pravidlo 25): zapnutá spotřebuje `1 / battery_s` za sekundu, nikdy pod 0.
+static func battery_step(charge: float, delta: float, battery_s: float, on: bool) -> float:
+	if not on or battery_s <= 0.0:
+		return charge
+	return maxf(charge - delta / battery_s, 0.0)
+
+
+## Je baterka právě zhasnutá bliknutím (pravidlo 25)? Jen pod 15 %, deterministicky z hodin (`clock`) a seedu.
+## Bliknutí jsou nepravidelná, ale opakovatelná; na nule už nesvítí vůbec.
+static func flicker_off(charge: float, clock: float, seed_value: int) -> bool:
+	if charge <= 0.0:
+		return true
+	if charge >= FLICKER_BELOW:
+		return false
+	var phase := fmod(clock + float(seed_value % 17) * 0.37, FLICKER_PERIOD * (0.6 + 0.8 * (charge / FLICKER_BELOW)))
+	return phase < FLICKER_OFF_TIME
+
+
+## Láká světlo teď (pravidlo 26)? Jen v noci (`n ≥ night_min`) a zapnuté a nezhasnuté.
+static func light_lures(daylight_value: float, night_min: float, on: bool) -> bool:
+	return on and night(daylight_value) >= night_min
+
+
+## Je bod v kaluži lampy / v dosahu okna (kruh na zemi, pravidla 15 a 29)?
+static func in_pool(center: Vector3, target: Vector3, radius: float) -> bool:
+	var dx := target.x - center.x
+	var dz := target.z - center.z
+	return dx * dx + dz * dz <= radius * radius

@@ -178,6 +178,28 @@ const TRACK_RECENT: float = 2.0
 @export_range(0.5, 3.0, 0.1) var tune_path_max_distance: float = 1.0
 ## Krok hráče (ne plížení) slyšený do tolika metrů spustí CHASE, ne INVESTIGATE (pravidlo 82).
 @export_range(0.0, 4.0, 0.1) var tune_step_chase_range: float = 2.5
+## Noční světlo (den_noc.md pravidla 26–27): zombie v dosahu s volným výhledem a v klidném stavu jde na místo světla
+## jako na hluk. Nikdy nespustí CHASE (zdroj světla není hráč) a nepřebíjí hluk, který je blíž.
+func _on_light(light_pos: Vector3, radius: float, _source: Node = null) -> void:
+	if debug_deaf or scripted or not active:
+		return
+	if state != Brain.State.WANDER and state != Brain.State.INVESTIGATE and state != Brain.State.SEARCH:
+		return
+	var dist := _flat_distance(global_position, light_pos)
+	if dist > radius:
+		return
+	var eye := global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
+	if _wall_between(eye, Vector3(light_pos.x, global_position.y + SENSE_HEIGHT, light_pos.z)):
+		return
+	if _pending_noise_valid and _flat_distance(global_position, _pending_noise) <= dist:
+		return
+	_pending_noise = light_pos
+	_pending_noise_vel = Vector3.ZERO
+	_pending_step = false
+	_pending_lure = Brain.Lure.LIGHT
+	_pending_noise_valid = true
+
+
 ## Kroužení (pravidlo 83): v CHASE nebo SEARCH otočení o víc než 360° za `tune_loop_detect_time` s
 ## v kruhu o poloměru `tune_loop_radius` m obrátí směr obcházení na `tune_loop_reverse_time` s.
 @export_range(2.0, 8.0, 0.5) var tune_loop_detect_time: float = 4.0
@@ -374,6 +396,9 @@ var _has_follow_wp: bool = false
 ## přesunou nebo jí dají nový druh cíle; nová cesta přes dřív minutý roh pak není návrat.
 var _ticked_since: float = -INF
 var _pending_noise_valid: bool = false
+## Co přilákalo čekající INVESTIGATE (noční světlo), a co zombii přilákalo naposledy; maže se při návratu do bloudění.
+var _pending_lure: int = Brain.Lure.NOISE
+var lure_source: int = Brain.Lure.NONE
 var _pending_noise: Vector3 = Vector3.ZERO
 ## Čekající hluk je krok hráče zblízka, spustí CHASE (pravidlo 82).
 var _pending_step: bool = false
@@ -622,6 +647,7 @@ func _ready() -> void:
 	_apply_color()
 	_start_wander_pause()
 	Events.noise_emitted.connect(_on_noise)
+	Events.light_emitted.connect(_on_light)
 	_voice = Voice.new()
 	_voice.name = "Voice"
 	_voice.position = Vector3(0.0, VOICE_HEIGHT, 0.0)
@@ -763,6 +789,9 @@ func _physics_process(delta: float) -> void:
 		if disturbed == Brain.DISTURB_PROXIMITY and target == null:
 			target = nearest
 	if heard and next == Brain.State.INVESTIGATE:
+		lure_source = _pending_lure
+		if _pending_lure == Brain.Lure.LIGHT:
+			Events.zombie_lured.emit(self, Brain.Lure.LIGHT, _flat_distance(global_position, _pending_noise))
 		_update_investigate_target(_pending_noise)
 		if _glimpse_pending:
 			# Pravidla 9 a 13: po zahlédnutí (i novém v INVESTIGATE) začíná ohlédnutím.
@@ -935,6 +964,7 @@ func _tick_glimpse(players: Array[Node3D], in_view: Array, delta: float) -> void
 	_pending_noise = at
 	_pending_noise_vel = Vector3.ZERO
 	_pending_noise_valid = true
+	_pending_lure = Brain.Lure.NONE
 	_glimpse_pending = true
 	last_glimpse_pos = at
 	_glimpse_line_left = GLIMPSE_LINE_TIME
@@ -1045,6 +1075,7 @@ func _on_noise(noise_pos: Vector3, radius: float, source: Node = null) -> void:
 		_pending_noise = perceived
 		_pending_noise_vel = vel
 		_pending_step = step
+		_pending_lure = Brain.Lure.NOISE
 	_pending_noise_valid = true
 
 
@@ -1359,6 +1390,8 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, aler
 	if next == Brain.State.CHASE or next == Brain.State.ATTACK:
 		# Signál CHASE nezdrží (pravidlo 26, pilíř).
 		_end_alert()
+	if next == Brain.State.WANDER:
+		lure_source = Brain.Lure.NONE
 	match next:
 		Brain.State.WANDER:
 			# Přerušený úsek se zahodí, paměť POI zůstává (pravidlo 28).

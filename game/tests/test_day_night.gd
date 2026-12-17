@@ -251,3 +251,64 @@ func test_sight_factor_matches_effective_sight() -> void:
 	assert_almost_eq(DayClock.sight_factor(0.0, 0.8), 1.0, 0.0001)
 	assert_almost_eq(DayClock.sight_factor(0.55, 0.8), 0.56, 0.0001)
 	assert_almost_eq(DayClock.sight_factor(1.0, 0.8), 0.2, 0.0001)
+
+
+# --- Krok 3: baterka a světlo --------------------------------------------------
+
+func test_in_flashlight_cone_range_and_wall() -> void:
+	var o := Vector3.ZERO
+	assert_true(DayClock.in_flashlight(o, 0.0, Vector3(0, 0, -8), 50.0, 12.0, false), "před hráčem")
+	assert_true(not DayClock.in_flashlight(o, 0.0, Vector3(0, 0, -13), 50.0, 12.0, false), "za dosahem")
+	assert_true(not DayClock.in_flashlight(o, 0.0, Vector3(0, 0, 8), 50.0, 12.0, false), "za zády")
+	assert_true(not DayClock.in_flashlight(o, 0.0, Vector3(8, 0, -8), 50.0, 12.0, false), "45° mimo kužel 25°")
+	assert_true(DayClock.in_flashlight(o, 0.0, Vector3(3, 0, -8), 50.0, 12.0, false), "20° uvnitř")
+	assert_true(not DayClock.in_flashlight(o, 0.0, Vector3(0, 0, -8), 50.0, 12.0, true), "zeď")
+	assert_true(DayClock.in_flashlight(o, 0.0, Vector3(0.2, 0, 0.2), 50.0, 12.0, true), "hráč sám je ve světle")
+	# Otočení pohledu: yaw 90° míří na −X.
+	assert_true(DayClock.in_flashlight(o, PI * 0.5, Vector3(-8, 0, 0), 50.0, 12.0, false), "yaw otáčí kužel")
+
+
+func test_battery_drains_and_stops_at_zero() -> void:
+	assert_almost_eq(DayClock.battery_step(1.0, 15.0, 150.0, true), 0.9, 0.0001)
+	assert_almost_eq(DayClock.battery_step(1.0, 15.0, 150.0, false), 1.0, 0.0001, "vypnutá nespotřebuje")
+	assert_almost_eq(DayClock.battery_step(0.05, 100.0, 150.0, true), 0.0, 0.0001, "nikdy záporná")
+
+
+func test_flicker_only_below_threshold_and_repeatable() -> void:
+	for i in 200:
+		assert_true(not DayClock.flicker_off(0.5, float(i) * 0.1, 3), "nad 15 % nebliká")
+	assert_true(DayClock.flicker_off(0.0, 1.0, 3), "na nule nesvítí")
+	var off := 0
+	for i in 400:
+		if DayClock.flicker_off(0.07, float(i) * 0.05, 3):
+			off += 1
+	assert_true(off > 0 and off < 400, "bliká, ale ne pořád (%d z 400)" % off)
+	assert_eq(DayClock.flicker_off(0.07, 4.2, 3), DayClock.flicker_off(0.07, 4.2, 3), "deterministické")
+
+
+func test_light_lures_only_at_night_when_on() -> void:
+	assert_true(not DayClock.light_lures(1.0, 0.3, true), "ve dne neláká")
+	assert_true(DayClock.light_lures(0.0, 0.3, true), "v noci láká")
+	assert_true(not DayClock.light_lures(0.0, 0.3, false), "vypnutá neláká")
+	assert_true(not DayClock.light_lures(0.8, 0.3, true), "n = 0,2 pod prahem")
+
+
+func test_in_pool_is_flat_circle() -> void:
+	assert_true(DayClock.in_pool(Vector3(10, 0, 10), Vector3(13, 5, 12), 5.0), "výška se nepočítá")
+	assert_true(not DayClock.in_pool(Vector3(10, 0, 10), Vector3(16, 0, 10), 5.0))
+
+
+func test_light_never_starts_chase() -> void:
+	# Světelný zdroj není hráč ani zombie, takže mozek ho bere jako OTHER: krok hráče (CHASE) se z něj nespustí.
+	var Brain := preload("res://scripts/zombie/zombie_brain.gd")
+	var src := Node.new()
+	assert_eq(Brain.noise_source_kind(src, null), Brain.NoiseSource.OTHER)
+	assert_true(not Brain.step_starts_chase(Brain.NoiseSource.OTHER, true, false, 1.0, 5.0))
+	src.free()
+
+
+func test_lure_enum_values() -> void:
+	var Brain := preload("res://scripts/zombie/zombie_brain.gd")
+	assert_eq(Brain.Lure.NONE, 0)
+	assert_true(Brain.Lure.NOISE != Brain.Lure.LIGHT)
+	assert_eq(Brain.lure_name(Brain.Lure.LIGHT), "světlo")

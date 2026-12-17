@@ -246,3 +246,7 @@ signal light_emitted(position: Vector3, radius: float, source: Node)
 ## Hráč zapnul nebo vypnul baterku (záznam pokusů); `charge` 0 až 1.
 @warning_ignore("unused_signal")
 signal flashlight_toggled(player: Node3D, on: bool, charge: float)
+
+## Zombie přešla do INVESTIGATE přilákaná světlem (`lure` = `ZombieBrain.Lure`), `distance` v m (záznam, pravidlo 32).
+@warning_ignore("unused_signal")
+signal zombie_lured(zombie: Node3D, lure: int, distance: float)
