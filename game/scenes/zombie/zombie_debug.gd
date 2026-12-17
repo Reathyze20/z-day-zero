@@ -409,7 +409,7 @@ func _body_line(hunt: Dictionary) -> String:
 		Brain.Burst.TELEGRAPH:
 			burst = "OHLÁŠENÍ %.1f s" % maxf(float(tune["telegraph"]) - t, 0.0)
 		Brain.Burst.BURST:
-			burst = "VÝPAD %.1f s" % maxf(float(tune["duration"]) - t, 0.0)
+			burst = "VÝPAD BĚH %.1f s" % maxf(float(tune["duration"]) - t, 0.0)
 		Brain.Burst.COOLDOWN:
 			burst = "pauza výpadu %.1f s" % maxf(float(tune["cooldown"]) - t, 0.0)
 	return "%.1f m/s · %s\npřestřelení %.1f m (poslední %.1f m)" % [v.length(), burst, float(hunt["overrun"]),
