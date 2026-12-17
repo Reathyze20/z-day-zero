@@ -254,6 +254,20 @@ class ByScenario(unittest.TestCase):
         self.assertIsNone(h["caught_median"])
         self.assertEqual((h["searched"], h["found_in_search"], h["close_loss"]), (1, 1, 1))
 
+    def test_stamina_modes_tired_run_share_and_exhausted_attempts(self) -> None:
+        # Tělo a útěk, pravidlo 58: kolik pokusů skončilo ve vyčerpání a jaký podíl vzorků byl unavený běh / sprint.
+        def modes(names: list[str]) -> list[dict]:
+            return [ev(0.1 * (i + 1), "s", p=[pl(0, 0, m)], z=[], nb=[]) for i, m in enumerate(names)]
+        run = ar.parse([HEADER, *bot_attempt(1, "street_loop", "U1", 0.0, modes(["sprint", "sprint", "tired_run", "run"])),
+                        *bot_attempt(2, "street_loop", "U1", 10.0, modes(["run", "run", "walk", "run"]))])
+        s = ar.stamina_stats(ar.by_scenario([run])["street_loop"])
+        self.assertEqual(s["exhausted"], 1)
+        self.assertAlmostEqual(s["tired_share"], 1 / 8)
+        self.assertAlmostEqual(s["sprint_share"], 2 / 8)
+        md = ar.render_scenarios(ar.by_scenario([run]), "x")
+        self.assertIn("## Výdrž", md)
+        self.assertIn("| U1 | street_loop | 1/2 | 12 % | 25 % |", md)
+
     def test_scenario_table_markdown(self) -> None:
         md = ar.render_scenarios(ar.by_scenario(self.runs()), "baseline", goals={"fight_knife": "zásahy ≥ 50 %"})
         self.assertIn("| O2 | fight_knife | 3 | 2/0/0/0/1 | 6.0 | 2/4 (50 %) |", md)

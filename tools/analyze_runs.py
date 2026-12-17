@@ -582,6 +582,17 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
     return s
 
 
+def stamina_stats(attempts: list[Attempt]) -> dict:
+    """Výdrž (telo_a_utek.md, pravidlo 58): v kolika pokusech byl hráč vyčerpaný (aspoň jeden vzorek
+    `tired_run`) a jaký podíl vzorků hráčů byl unavený běh a sprint."""
+    modes = [p.get("mode") for a in attempts for smp in a.samples for p in smp.players]
+    exhausted = sum(1 for a in attempts if any(p.get("mode") == "tired_run" for smp in a.samples for p in smp.players))
+    n = len(modes)
+    return {"exhausted": exhausted, "n": len(attempts),
+            "tired_share": modes.count("tired_run") / n if n else 0.0,
+            "sprint_share": modes.count("sprint") / n if n else 0.0}
+
+
 def _zones(events: list[dict], outcome: str, s: dict) -> None:
     """Obrana kolo 2B (pravidlo 73) do souhrnu `s`: zásahy podle zóny (0 nohy, 1 trup, 2 hlava; záznamy bez
     `zone` se nepočítají), podražení (nohy, `down`) a sražení (hlava), dorazení = zásah hlavy ležící zombie
@@ -710,6 +721,17 @@ def render_scenarios(groups: dict[str, list[Attempt]], title: str, goals: dict[s
             lines.append(f"| {s['sid'] or '-'} | {name} | H{z[2]} T{z[1]} N{z[0]} | {s['kicks']} | "
                          f"{s['trips']} / {s['knockdowns']} | {s['finishers']} | {s['escaped_limping']}/{esc} | "
                          f"{s['escaped_tripped']}/{esc} |")
+    tired = [(name, scenario_stats(attempts)["sid"], stamina_stats(attempts)) for name, attempts in groups.items()]
+    tired = [row for row in tired if row[2]["exhausted"] or row[2]["sprint_share"]]
+    if tired:
+        lines += ["", "## Výdrž (telo_a_utek.md, pravidlo 58)", "",
+                  "Vyčerpán = pokusy s aspoň jedním vzorkem unaveného běhu (`tired_run`). Podíly = část vzorků hráčů "
+                  "v unaveném běhu a ve sprintu.", "",
+                  "| ID | scénář | vyčerpán | unavený běh | sprint |",
+                  "|---|---|---|---|---|"]
+        for name, sid, st in tired:
+            lines.append(f"| {sid or '-'} | {name} | {st['exhausted']}/{st['n']} | {round(100 * st['tired_share'])} % | "
+                         f"{round(100 * st['sprint_share'])} % |")
     peri = [(name, scenario_stats(attempts)) for name, attempts in groups.items()]
     peri = [(name, s) for name, s in peri if (s["sid"] or "").startswith("P6") or s["glimpsed"] or s["first_alert"]]
     if peri:
