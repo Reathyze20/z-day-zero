@@ -204,9 +204,11 @@ Záměr režiséra (2026-12-16):
   sprint 18 m (~0,32 s). V co-opu přibude hlas (viz Co-op).
 - Potřeby (pilot): žízeň, stamina, zranění. Hlad v pilotu není (za 20 minut se neprojeví),
   přijde s běhy na víc dní. Později: spánek, léčení, další zranění.
-- **Chycení a smrt** (rozhodnuto 2026-12-16): první chycení hráč přežije, vytrhne se za cenu
-  staminy a je **zraněný** (pomalejší, hlasitější). Druhé chycení je **kousnutí**: do ~15 s
-  se promění a běh končí. Žádný ukazatel zdraví, v pilotu žádné léčení. Pravidlo světa
+- **Chycení a smrt** (rozhodnuto 2026-12-16, upraveno 2026-12-17, `design/rvacka_pri_chyceni.md`):
+  chycení = **rvačka**. Kdo se vytrhne (dech) nebo se vyprostí ranou (předmět), utíká dál. První
+  neúspěch = rána přes oblečení, hráč je **zraněný** do konce běhu (o 10 % pomalejší, hlasitější,
+  vidět na postavě), nenakazí se. Druhý neúspěch nebo chycení druhou zombií během rvačky =
+  **kousnutí** a běh končí (u hráče bez odpočtu proměny, jen obrazem). Žádný ukazatel zdraví, v pilotu žádné léčení. Pravidlo světa
   „kousnutý se promění“ platí pro hráče stejně jako pro všechny ostatní.
 - Inventář: **slotový**, 8 slotů v pilotu (rozhodnuto 2026-12-16). Batoh váhu nesčítá;
   velká věc jde jen do rukou a zpomalí, těžká jen tlačit (viz Svět jako sada nástrojů).
