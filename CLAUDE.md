@@ -95,6 +95,10 @@ Tým staví pilot do 0.1.0 sám, Tomáš pak pilot hraje a ladí společně s t�
 - **Specifikace schvaluje producent**, když sedí na `docs/roadmap.md`, `docs/GDD.md` a ADR
   (zapíše `[producent]` do logu). Tomáš dostane krátký přehled a může vetovat. Na Tomáše
   jdou jen skutečné záměry: tón, gore, nový scope, rozpor s pilíři, změna pořadí milníků.
+- **Nic proti knihám:** každá specifikace končí sekcí „Soulad s knihami“ (princip / doporučení
+  → jak ho plní, nebo proč se vědomě odchyluje). Producent ji před schválením porovná
+  s `docs/knowledge/principy.md` a `docs/plan-z-knih.md` (mapa doporučení → milník → stav).
+  Odchylka bez důvodu = specifikace se vrací designérovi.
 - **Milníky běží souběžně**, každý ve vlastním worktree a větvi `exp/<téma>`; producent
   je slučuje a řeší konflikty. Headless Godot běží vždy jen jeden (agenti čekají ve frontě).
 - **Model podle náročnosti** (parametr `model` u Agent; agenti nemají model ve frontmatter):
