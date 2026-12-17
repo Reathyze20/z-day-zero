@@ -1023,6 +1023,11 @@ func _set_candidate(item: PickupItem) -> void:
 
 func _start_pickup() -> void:
 	var item := _find_candidate()
+	# Neprohledaný kontejner blíž než předmět: E patří hledání (0.0.6, `LootContainer`), ne sebrání.
+	var container := LootContainer.nearest(get_tree(), _player.global_position, tune_pickup_radius)
+	if container != null and (item == null or container.edge_distance(_player.global_position)
+			< Logic._flat(_player.global_position, item.global_position)):
+		return
 	if item == null:
 		return
 	_pickup_target = item

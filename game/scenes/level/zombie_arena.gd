@@ -215,6 +215,7 @@ func build() -> void:
 	_region.navigation_mesh = nav
 	_add_pois()
 	_add_items()
+	_add_loot()
 
 
 ## Zakryje kryt dané výšky výhled zombie (je ve vrstvě zdí)?
@@ -247,6 +248,14 @@ func _add_items() -> void:
 		item.set("data", load("res://data/items/%s.tres" % it[2]))
 		item.position = Vector3(it[0], 0.0, it[1])
 		add_child(item)
+
+
+## Kontejnery a domov (0.0.6 Loot): uzel „Loot“ s laděním a kontejnery z `LOOT_CONTAINERS`.
+func _add_loot() -> void:
+	var field := LootField.new()
+	field.name = "Loot"
+	add_child(field)
+	field.build(self, LOOT_CONTAINERS, HOME_POSITION, loot_max_distance())
 
 
 ## Kvádr s kolizí a vzhledem; `source` = null se do navmesh nepeče, `body` = vlastní tělo (Vaultable).
