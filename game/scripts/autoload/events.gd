@@ -139,6 +139,10 @@ signal zombie_burst_ended(zombie: Node3D, missed: bool)
 @warning_ignore("unused_signal")
 signal zombie_climbed(zombie: Node3D, fell: bool)
 
+## Pravidlo 93 (metrika bota H1, cíl 0): zombie znovu míří na roh cesty `at`, který před chvílí odškrtla.
+@warning_ignore("unused_signal")
+signal zombie_waypoint_returned(zombie: Node3D, at: Vector3)
+
 ## Tělo a útěk (pravidla 30, 31, 56): hráč začal přeskok, `tired` = unavený (pomalejší).
 @warning_ignore("unused_signal")
 signal player_vaulted(player: Node3D, tired: bool)

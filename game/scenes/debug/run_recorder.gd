@@ -107,6 +107,7 @@ func _connect_events() -> void:
 	Events.zombie_burst_telegraphed.connect(_on_zombie_burst_telegraphed)
 	Events.zombie_burst_ended.connect(_on_zombie_burst_ended)
 	Events.zombie_climbed.connect(_on_zombie_climbed)
+	Events.zombie_waypoint_returned.connect(_on_zombie_waypoint_returned)
 	Events.player_vaulted.connect(_on_player_vaulted)
 	Events.item_picked.connect(_on_item_picked)
 	Events.item_label_shown.connect(_on_item_label)
@@ -305,6 +306,11 @@ func _on_zombie_burst_ended(zombie: Node3D, missed: bool) -> void:
 ## Pravidlo 56: přelezení zombie (`fell` = spadla) a přeskok hráče (`tired` = unavený).
 func _on_zombie_climbed(zombie: Node3D, fell: bool) -> void:
 	_write("climb", {"zid": _zombie_id(zombie), "fell": fell})
+
+
+## Pravidlo 93: návrat k odškrtnutému rohu cesty (metrika bota H1, cíl 0).
+func _on_zombie_waypoint_returned(zombie: Node3D, at: Vector3) -> void:
+	_write("wp_return", {"zid": _zombie_id(zombie), "x": RunRecord.r2(at.x), "z": RunRecord.r2(at.z)})
 
 
 func _on_player_vaulted(player: Node3D, tired: bool) -> void:

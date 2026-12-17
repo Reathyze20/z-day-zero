@@ -10,7 +10,7 @@ Stav: **B** = baseline (jde už teď), **H** = po `zombie_honicka`, **Z** = po o
 
 Cíle jsou ze specifikací (`docs/design/`). Kde cíl ještě není, je „—“ a doplní ho spec.
 
-**Bot umí (2026-12-16):** H1–H4, S1–S4, S4g, S8, S9, P1–P3, P6a–P6l, O1–O5, O1e, O1z, O2e, K1, O4h, O7, V1, V1z, V2, R1
+**Bot umí (2026-12-17):** H1–H4, H7, S1–S4, S4g, S8, S9, P1–P3, P6a–P6l, O1–O5, O1e, O1z, O2e, K1, O4h, O7, V1, V1z, V2, R1
 (40 scénářů v `game/tests/bot_scenarios.json`). R1 zatím neměří pokrytí oktantů. Rodinu variant pustí
 `python tools/bot_runs.py --scenario P6`. Baseline před chytřejší honičkou:
 `docs/playtests/runs/bots/2026-12-16_15-26/vysledky.md`. Spuštění: `python tools/bot_runs.py`.
@@ -30,6 +30,7 @@ jsou to pokusy 3a. Rozbor po zombie_honicka P1: `docs/playtests/runs/bots/2026-1
 | H4 | `sprint_escape` | sprint rovně pryč | vzdálenost při vyčerpání, ESCAPED/CAUGHT | — (útěk jen s úkrytem) | B, H |
 | H5 | `zigzag` | kličkuje na volné ploše | jestli kličkování zdrží zombii | nesmí být spolehlivý únik | H |
 | H6 | `door_slam` | proběhne dveřmi a zavře je | zda zombie ztratí stopu | únik ve většině | M 0.0.5 |
+| H7 | `house_corner` | běží podél místnosti a za rohem domu zahne o 90° | přeběhnutí v rohu, návrat k odškrtnutému rohu (pravidlo 93) | přeběhne, návrat 0 | B |
 
 ## 2. Ztráta zraku a hledání
 

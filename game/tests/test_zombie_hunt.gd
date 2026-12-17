@@ -550,3 +550,52 @@ func test_loop_reverse_allowed() -> void:
 	assert_true(Hunt.loop_reverse_allowed(true, 3.0, 2.5), "CHASE daleko")
 	assert_true(Hunt.loop_reverse_allowed(false, 1.0, 2.5), "SEARCH")
 	assert_true(Hunt.loop_reverse_allowed(true, 1.0, 0.0), "close_range 0 = vždy")
+
+
+## Pravidlo 93: bod cesty se odškrtne v okruhu `reach`, nebo když je roh „za zombií“ (překročila
+## přímku rohem kolmou na osu úhlu příchozího a dalšího úseku). Souřadnice [x, z].
+func test_waypoint_passed() -> void:
+	var prev := Vector3(0.0, 0.0, 0.0)
+	var corner := Vector3(0.0, 0.0, 5.0)
+	var east := Vector3(5.0, 0.0, 5.0)
+	assert_true(Hunt.waypoint_passed(Vector3(0.0, 0.3, 4.5), prev, corner, east, 0.6), "v okruhu 0,6 (výška nehraje)")
+	assert_true(not Hunt.waypoint_passed(Vector3(0.0, 0.0, 4.3), prev, corner, east, 0.6), "ještě před rohem")
+	# Obrat 90°: přeběhla roh rovně o 1,8 m (pravidlo 17) = roh je za ní.
+	assert_true(Hunt.waypoint_passed(Vector3(0.0, 0.0, 6.8), prev, corner, east, 0.6), "přeběhnutí rovně")
+	assert_true(Hunt.waypoint_passed(Vector3(-0.5, 0.0, 6.0), prev, corner, east, 0.6), "přeběhnutí ven")
+	assert_true(not Hunt.waypoint_passed(Vector3(0.1, 0.0, 2.0), prev, corner, east, 0.6), "boční odchylka na úseku")
+	# Obrat skoro o 180° (kolem konce zdi): na začátku úseku roh splněný není, za rohem ano.
+	var back := Vector3(-1.0, 0.0, 0.0)
+	assert_true(not Hunt.waypoint_passed(Vector3(0.0, 0.0, 0.5), prev, corner, back, 0.6), "U: začátek")
+	assert_true(Hunt.waypoint_passed(Vector3(0.0, 0.0, 5.9), prev, corner, back, 0.6), "U: za rohem")
+	# Poslední bod (další není, `next` = roh): jen okruh, cíl se nepřeskočí.
+	assert_true(not Hunt.waypoint_passed(Vector3(0.0, 0.0, 6.8), prev, corner, corner, 0.6), "cíl za zády")
+	assert_true(Hunt.waypoint_passed(Vector3(0.0, 0.0, 5.5), prev, corner, corner, 0.6), "cíl v okruhu")
+
+
+## Pravidlo 93: jak daleko je zombie od úseku cesty, po kterém jde (vodorovně, m). Nad
+## `tune_path_max_distance` se cesta přepočítá z místa, kde je.
+func test_path_deviation() -> void:
+	var a := Vector3(0.0, 0.0, 0.0)
+	var b := Vector3(0.0, 0.0, 5.0)
+	assert_almost_eq(Hunt.path_deviation(Vector3(0.0, 0.4, 2.0), a, b), 0.0, 0.0001, "na úseku, výška nehraje")
+	assert_almost_eq(Hunt.path_deviation(Vector3(1.2, 0.0, 2.0), a, b), 1.2, 0.0001, "bokem")
+	assert_almost_eq(Hunt.path_deviation(Vector3(0.0, 0.0, 6.8), a, b), 1.8, 0.0001, "za koncem úseku")
+	assert_almost_eq(Hunt.path_deviation(Vector3(0.0, 0.0, -0.5), a, b), 0.5, 0.0001, "před začátkem")
+	assert_almost_eq(Hunt.path_deviation(Vector3(3.0, 0.0, 4.0), a, a), 5.0, 0.0001, "úsek nulové délky")
+
+
+## Pravidlo 93, metrika bota H1: „návrat k odškrtnutému bodu“ = zombie míří na bod cesty, který
+## do `window` s předtím odškrtla (záznam [x, z, čas odškrtnutí]), a je od něj dál než `min_dist`
+## (přepočet cesty těsně u rohu, který ho vrátí na stejné místo, návrat není). Cíl 0.
+func test_waypoint_return() -> void:
+	var ticked := PackedVector3Array([Vector3(1.0, 5.0, 10.0)])
+	var far := Vector3(1.0, 0.0, 7.0)
+	assert_true(Hunt.waypoint_return(far, Vector3(1.1, 0.2, 5.0), ticked, 10.5, 1.0, 0.2, 0.65), "stejný roh za 0,5 s")
+	assert_true(not Hunt.waypoint_return(far, Vector3(1.5, 0.0, 5.0), ticked, 10.5, 1.0, 0.2, 0.65), "jiný bod")
+	assert_true(not Hunt.waypoint_return(far, Vector3(1.0, 0.0, 5.0), ticked, 11.5, 1.0, 0.2, 0.65),
+		"po okně (celé kolo kolem sloupu)")
+	assert_true(not Hunt.waypoint_return(Vector3(1.0, 0.0, 5.5), Vector3(1.0, 0.0, 5.0), ticked, 10.5, 1.0, 0.2, 0.65),
+		"pořád u rohu (přepočet ho vrátil, zombie se nevrací)")
+	var kept := Hunt.prune_ticked(PackedVector3Array([Vector3(0, 0, 9.0), Vector3(2, 2, 10.2)]), 10.5, 1.0)
+	assert_eq(kept, PackedVector3Array([Vector3(2, 2, 10.2)]), "starší než okno se zahodí")

@@ -546,7 +546,8 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
     a medián vzdálenosti v tu chvíli, a počty nálezů.
     Boj (sekce 12.8 obrany): kolik nezabíjejících zásahů mělo reakci (`stagger` / `flinch`), medián odhozu
     zapotácejících zásahů (`knockback_applied`), v kolika pokusech KILLED zombie před zabitím začala výpad
-    a nejvíc chycení v jednom pokusu (do `bot_end`, i po výsledku). Obrana 12.5: největší posun drženého hráče."""
+    a nejvíc chycení v jednom pokusu (do `bot_end`, i po výsledku). Obrana 12.5: největší posun drženého hráče.
+    Cesta (pravidlo 93): návraty k odškrtnutému rohu (`wp_return`) a v kolika pokusech byly."""
     outcomes = {k: 0 for k in OUTCOMES}
     caught_t: list[float] = []
     notice_d: list[float] = []
@@ -557,7 +558,7 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
          "held_drift_max": None, "glimpsed": 0, "glimpse_t": [], "chase_t": [], "wall_glimpses": 0,
          "inv_total": 0, "inv_alerted": 0, "first_alert": {}, "alert_chase_t": [],
          "zones": [0, 0, 0], "trips": 0, "knockdowns": 0, "finishers": 0, "escaped_limping": 0,
-         "kicks": 0, "escaped_tripped": 0}
+         "kicks": 0, "escaped_tripped": 0, "wp_returns": 0, "wp_return_runs": 0}
     knockbacks: list[float] = []
     glimpse_angle: list[float] = []
     glimpse_dist: list[float] = []
@@ -574,6 +575,9 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
         s["searched"] += any(e.get("to") == "SEARCH" for e in zstates)
         s["found_in_search"] += any(e.get("from") == "SEARCH" and e.get("to") == "CHASE" for e in zstates)
         s["grabbed"] += any(e["k"] == "grab" for e in events)
+        returns = sum(1 for e in events if e["k"] == "wp_return")
+        s["wp_returns"] += returns
+        s["wp_return_runs"] += returns > 0
         for e in events:
             if e["k"] != "hit" or e.get("killed"):
                 continue
@@ -757,6 +761,17 @@ def render_scenarios(groups: dict[str, list[Attempt]], title: str, goals: dict[s
         for name, sid, st in tired:
             lines.append(f"| {sid or '-'} | {name} | {st['exhausted']}/{st['n']} | {round(100 * st['tired_share'])} % | "
                          f"{round(100 * st['sprint_share'])} % |")
+    paths = [(name, scenario_stats(attempts)) for name, attempts in groups.items()]
+    paths = [(name, s) for name, s in paths if (s["sid"] or "").startswith("H") or s["wp_returns"]]
+    if paths:
+        lines += ["", "## Cesta (pravidlo 93)", "",
+                  "Návraty = kolikrát zombie znovu zamířila na roh cesty, který do 1 s předtím odškrtla (`wp_return`, "
+                  "cíl 0). Pokusy = v kolika pokusech aspoň jeden. Kmitání = nález CHASE ↔ SEARCH (musí zůstat 0).", "",
+                  "| ID | scénář | návraty | pokusy s návratem | kmitání |",
+                  "|---|---|---|---|---|"]
+        for name, s in paths:
+            lines.append(f"| {s['sid'] or '-'} | {name} | {s['wp_returns']} | {s['wp_return_runs']}/{s['n']} | "
+                         f"{s['findings'].get('flicker', 0)} |")
     peri = [(name, scenario_stats(attempts)) for name, attempts in groups.items()]
     peri = [(name, s) for name, s in peri if (s["sid"] or "").startswith("P6") or s["glimpsed"] or s["first_alert"]]
     if peri:

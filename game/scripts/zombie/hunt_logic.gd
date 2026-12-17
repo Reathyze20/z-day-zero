@@ -355,3 +355,53 @@ static func path_bends(pos: Vector3, path: PackedVector3Array, from_i: int, min_
 ## zrcadlil. Obrací v SEARCH a v CHASE s cílem dál (zombie bloudí kolem překážky).
 static func loop_reverse_allowed(chasing: bool, dist: float, close_range: float) -> bool:
 	return not (chasing and close_range > 0.0 and dist <= close_range)
+
+
+## Pravidlo 93: je bod cesty `corner` splněný? Zombie na `pos` je od něj vodorovně blíž než `reach`,
+## nebo je roh „za ní“: překročila přímku rohem kolmou na osu úhlu mezi příchozím úsekem `prev` → `corner`
+## a dalším `corner` → `next` (normála = součet obou směrů). U mírné zatáčky je to skoro kolmice na další
+## úsek; u obratu o 90° a víc kolmice na další úsek splývá s příchozím úsekem, osa úhlu ne. Poslední bod
+## cesty (`next` = `corner`) jen v okruhu, cíl se nepřeskakuje. Výška se nepočítá.
+static func waypoint_passed(pos: Vector3, prev: Vector3, corner: Vector3, next: Vector3, reach: float) -> bool:
+	var p := Vector2(pos.x, pos.z)
+	var c := Vector2(corner.x, corner.z)
+	if p.distance_to(c) < reach:
+		return true
+	var d_out := Vector2(next.x, next.z) - c
+	var d_in := c - Vector2(prev.x, prev.z)
+	if d_out.length() < 0.01 or d_in.length() < 0.01:
+		return false
+	var normal := d_in.normalized() + d_out.normalized()
+	if normal.length() < 0.001:
+		# Obrat přesně o 180°: osa je kolmice na úsek, za rohem = dál než roh ve směru příchodu.
+		normal = d_in.normalized()
+	return (p - c).dot(normal) > 0.0
+
+
+## Pravidlo 93: vodorovná vzdálenost zombie na `pos` od úseku cesty `a` → `b` (m).
+static func path_deviation(pos: Vector3, a: Vector3, b: Vector3) -> float:
+	var p := Vector2(pos.x, pos.z)
+	return p.distance_to(Geometry2D.get_closest_point_to_segment(p, Vector2(a.x, a.z), Vector2(b.x, b.z)))
+
+
+## Pravidlo 93, metrika: míří zombie na `pos` na bod cesty `waypoint`, který odškrtla před méně než
+## `window` s, a je od něj vodorovně dál než `min_dist`? `ticked` = odškrtnuté body jako [x, z, čas],
+## `eps` = tolerance shody bodu (m). Bez `min_dist` by se počítal i přepočet cesty těsně u rohu.
+static func waypoint_return(pos: Vector3, waypoint: Vector3, ticked: PackedVector3Array, now: float,
+		window: float, eps: float, min_dist: float) -> bool:
+	var w := Vector2(waypoint.x, waypoint.z)
+	if w.distance_to(Vector2(pos.x, pos.z)) <= min_dist:
+		return false
+	for t in ticked:
+		if now - t.z < window and w.distance_to(Vector2(t.x, t.y)) <= eps:
+			return true
+	return false
+
+
+## Odškrtnuté body ([x, z, čas]) mladší než `window` s.
+static func prune_ticked(ticked: PackedVector3Array, now: float, window: float) -> PackedVector3Array:
+	var kept := PackedVector3Array()
+	for t in ticked:
+		if now - t.z < window:
+			kept.append(t)
+	return kept

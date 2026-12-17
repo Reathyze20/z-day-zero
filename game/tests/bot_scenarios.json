@@ -36,6 +36,12 @@
                  "path": [[10.0, -12.5], [-12.0, -12.5], [-12.0, -6.5], [10.0, -6.5]]}]
     },
     {
+      "id": "H7", "name": "house_corner", "goal": "přeběhnutí v rohu ano, návrat k rohu 0", "limit": 15,
+      "start": {"player": [-8.5, 0.8], "zombie": [-12.5, 0.8]},
+      "steps": [{"do": "goto", "mode": "run", "stop": 0.4, "path": [[-4.0, 0.8], [-4.0, 8.4]]},
+                {"do": "stand"}]
+    },
+    {
       "id": "S1", "name": "break_los_stand", "goal": "únik (ESCAPED) ve 4/5", "limit": 40,
       "start": {"player": [-8.0, 12.5], "zombie": [3.0, 13.2]},
       "steps": [{"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-14.1, 12.5], [-14.1, 1.0], [-13.0, 0.4], [-4.0, 0.4]]},

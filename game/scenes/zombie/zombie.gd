@@ -94,6 +94,15 @@ const STEP_AT_SOURCE: float = 0.05
 const LOOP_STEP: float = 1.5
 ## Pravidlo 80: bod cesty dál než tolik m od přímky k cíli = cesta není přímá (překážka mezi).
 const PATH_BEND_MIN: float = 0.05
+## Pravidlo 93: cíl cesty (poslední bod) se odškrtne jen v tomhle okruhu (m), cíl se nepřeskakuje;
+## mezilehlé rohy v `tune_waypoint_reach` nebo když jsou „za zombií“.
+const PATH_GOAL_REACH: float = 0.35
+## Metrika návratu k odškrtnutému rohu (pravidlo 93): okno (s) a shoda bodu (m, vodorovně).
+const RETURN_WINDOW: float = 1.0
+const RETURN_EPS: float = 0.2
+## Návrat se počítá, jen když je zombie od rohu dál než `tune_waypoint_reach` + tolik m (přepočet cesty
+## těsně u rohu, který ho vrátí na stejné místo, návrat není).
+const RETURN_MARGIN: float = 0.3
 const LOOP_MIN_R: float = 1.0
 ## Bod hledání se přichytí na navmesh; když se posune víc, neplatí (navmesh tam není), m.
 const SEARCH_SNAP_TOLERANCE: float = 1.0
@@ -150,6 +159,12 @@ const TRACK_RECENT: float = 2.0
 ## se nenadbíhá, a když hráče nevidí (zná ho z hluku nebo doteku), otáčí se ostře `tune_close_accel`.
 @export_range(0.0, 4.0, 0.1) var tune_close_range: float = 2.5
 @export_range(8.0, 40.0, 1.0) var tune_close_accel: float = 30.0
+## Sledování cesty (pravidlo 93): roh cesty se odškrtne do `tune_waypoint_reach` m (nebo když je za zombií)
+## a zombie dál od úseku cesty než `tune_path_max_distance` m cestu přepočítá z místa, kde je. Okruh nad
+## ~0,35 m už zombii (poloměr 0,35) vede přes roh sloupu (navmesh 0,5 m): bot H1 s 0,6 = medián 11,5 s
+## místo 6,3 s (log 2026-12-17), proto výchozí 0,35 a minutý roh řeší kritérium „za zombií“.
+@export_range(0.2, 1.0, 0.05) var tune_waypoint_reach: float = 0.35
+@export_range(0.5, 3.0, 0.1) var tune_path_max_distance: float = 1.0
 ## Krok hráče (ne plížení) slyšený do tolika metrů spustí CHASE, ne INVESTIGATE (pravidlo 82).
 @export_range(0.0, 4.0, 0.1) var tune_step_chase_range: float = 2.5
 ## Kroužení (pravidlo 83): v CHASE nebo SEARCH otočení o víc než 360° za `tune_loop_detect_time` s
@@ -333,6 +348,11 @@ var _has_target: bool = false
 var _path: PackedVector3Array = PackedVector3Array()
 var _path_i: int = 0
 var _path_ready: bool = false
+## Pravidlo 93: odškrtnuté rohy cesty [x, z, čas `_clock`] pro metriku návratu a bod, na který zombie
+## naposledy mířila (návrat se počítá jen při změně bodu).
+var _ticked: PackedVector3Array = PackedVector3Array()
+var _follow_wp: Vector3 = Vector3.ZERO
+var _has_follow_wp: bool = false
 var _pending_noise_valid: bool = false
 var _pending_noise: Vector3 = Vector3.ZERO
 ## Čekající hluk je krok hráče zblízka, spustí CHASE (pravidlo 82).
@@ -1357,8 +1377,7 @@ func _move(delta: float, target: Node3D) -> void:
 		_look_on = false
 
 	if speed > 0.0 and _has_target:
-		_ensure_path()
-		var waypoint: Variant = _advance_path()
+		var waypoint: Variant = _follow_path()
 		if waypoint != null:
 			var next_pos: Vector3 = waypoint
 			var flat := Vector3(next_pos.x - global_position.x, 0.0, next_pos.z - global_position.z)
@@ -1943,13 +1962,53 @@ func _ensure_path() -> void:
 	_path_ready = true
 
 
-## Další bod cesty (vodorovně dál než 0,35 m od zombie) nebo null, když je cesta dojitá.
+## Další nesplněný bod cesty nebo null, když je cesta dojitá. Odškrtnuté mezilehlé rohy si pamatuje
+## pro metriku návratu (pravidlo 93).
 func _advance_path() -> Variant:
-	while _path_i < _path.size() and _flat_distance(global_position, _path[_path_i]) < 0.35:
+	while _path_i < _path.size() and _waypoint_done(_path_i):
+		if _path_i > 0 and _path_i < _path.size() - 1:
+			var c := _path[_path_i]
+			_ticked.append(Vector3(c.x, c.z, _clock))
 		_path_i += 1
 	if _path_i >= _path.size():
 		return null
 	return _path[_path_i]
+
+
+## Je bod cesty `i` splněný (pravidlo 93)? Cíl jen v okruhu `PATH_GOAL_REACH`, roh v okruhu
+## `tune_waypoint_reach` nebo když je za zombií (`Hunt.waypoint_passed`). První bod nemá příchozí úsek.
+func _waypoint_done(i: int) -> bool:
+	var corner := _path[i]
+	if i == _path.size() - 1:
+		return _flat_distance(global_position, corner) < PATH_GOAL_REACH
+	var prev := _path[i - 1] if i > 0 else corner
+	return Hunt.waypoint_passed(global_position, prev, corner, _path[i + 1], tune_waypoint_reach)
+
+
+## Další bod cesty při honičce, hledání a scénce (pravidlo 93). Zombie dál od úseku cesty než
+## `tune_path_max_distance` cestu přepočítá z místa, kde je. Když míří znovu na roh, který před chvílí
+## odškrtla, pošle `Events.zombie_waypoint_returned` (metrika bota H1, cíl 0).
+func _follow_path() -> Variant:
+	_ensure_path()
+	if not _path_ready:
+		return null
+	if _path_i > 0 and _path_i < _path.size() \
+			and Hunt.path_deviation(global_position, _path[_path_i - 1], _path[_path_i]) > tune_path_max_distance:
+		_path_ready = false
+		_ensure_path()
+	var waypoint: Variant = _advance_path()
+	if waypoint == null:
+		_has_follow_wp = false
+		return null
+	var wp: Vector3 = waypoint
+	if not _has_follow_wp or _flat_distance(wp, _follow_wp) > RETURN_EPS:
+		_ticked = Hunt.prune_ticked(_ticked, _clock, RETURN_WINDOW)
+		if Hunt.waypoint_return(global_position, wp, _ticked, _clock, RETURN_WINDOW, RETURN_EPS,
+				tune_waypoint_reach + RETURN_MARGIN):
+			Events.zombie_waypoint_returned.emit(self, wp)
+		_follow_wp = wp
+		_has_follow_wp = true
+	return waypoint
 
 
 ## Došla zombie k cíli? Blízko, nebo ji navigace označila za hotovou (cíl mimo síť).
@@ -2009,6 +2068,9 @@ func debug_hunt() -> Dictionary:
 		"burst_t": float(_burst["t"]),
 		"overrun": _overrun_acc,
 		"last_overrun": _last_overrun,
+		"path": _path if _path_ready and state != Brain.State.WANDER else PackedVector3Array(),
+		"path_i": _path_i,
+		"ticked": Hunt.prune_ticked(_ticked, _clock, RETURN_WINDOW),
 	}
 
 
@@ -2173,6 +2235,8 @@ func _reset_brain() -> void:
 	velocity = Vector3.ZERO
 	_has_target = false
 	_path_ready = false
+	_ticked = PackedVector3Array()
+	_has_follow_wp = false
 	_pending_noise_valid = false
 	_notice_progress = 0.0
 	_lost_time = 0.0
@@ -2319,12 +2383,10 @@ func _tick_scripted(_delta: float) -> void:
 			_scripted_arrived_sent = true
 			scripted_arrived.emit(self)
 	elif _has_target:
-		_ensure_path()
 		var next_pos := _scripted_goal
-		if _path_ready:
-			var waypoint: Variant = _advance_path()
-			if waypoint != null:
-				next_pos = waypoint
+		var waypoint: Variant = _follow_path()
+		if waypoint != null:
+			next_pos = waypoint
 		var flat := Vector3(next_pos.x - global_position.x, 0.0, next_pos.z - global_position.z)
 		if flat.length() > 0.01:
 			move_dir = flat.normalized()

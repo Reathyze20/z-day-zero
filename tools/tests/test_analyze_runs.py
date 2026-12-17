@@ -393,6 +393,28 @@ class ZoneStats(unittest.TestCase):
         self.assertIn("| O1z | fight_zones | H3 T0 N3 | 1 | 2 / 1 | 2 | 2/3 | 1/3 |", md)
 
 
+class PathStats(unittest.TestCase):
+    """Sledování cesty (telo_a_utek.md, pravidlo 93): návraty k odškrtnutému rohu (`wp_return`, cíl 0)."""
+
+    def runs(self) -> list:
+        looped = [ev(1.0, "wp_return", zid=1, x=-1.5, z=-8.5), ev(2.0, "wp_return", zid=1, x=-2.5, z=-8.5),
+                  ev(3.0, "outcome", outcome="CAUGHT")]
+        clean = [ev(2.0, "outcome", outcome="CAUGHT")]
+        return [ar.parse([HEADER, *bot_attempt(1, "pillar_walk", "H1", 1.0, looped),
+                          *bot_attempt(2, "pillar_walk", "H1", 10.0, clean),
+                          *bot_attempt(3, "fight_zones", "O1z", 20.0, clean)])]
+
+    def test_path_stats(self) -> None:
+        s = ar.scenario_stats(ar.by_scenario(self.runs())["pillar_walk"])
+        self.assertEqual((s["wp_returns"], s["wp_return_runs"]), (2, 1))
+
+    def test_path_table(self) -> None:
+        md = ar.render_scenarios(ar.by_scenario(self.runs()), "x")
+        self.assertIn("## Cesta (pravidlo 93)", md)
+        self.assertIn("| H1 | pillar_walk | 2 | 1/2 | 0 |", md)
+        self.assertNotIn("| O1z | fight_zones | 0 |", md)
+
+
 class PeripheralStats(unittest.TestCase):
     """Měření periferie (periferni_videni.md, sekce 9 a 3F): zahlédnutí, CHASE, paprsek přes zeď, signál."""
 

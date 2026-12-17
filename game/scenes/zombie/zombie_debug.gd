@@ -51,6 +51,13 @@ var _aim_line: MeshInstance3D
 const VELOCITY_COLOR: Color = Color(0.2, 0.95, 1.0)
 const DESIRED_COLOR: Color = Color(1.0, 1.0, 1.0)
 var _velocity_line: MeshInstance3D
+## Cesta (pravidlo 93): splněné úseky šedě, zbývající zeleně, aktuální bod koulí, odškrtnuté rohy křížkem.
+const PATH_COLOR: Color = Color(0.3, 1.0, 0.4, 0.95)
+const PATH_HEIGHT: float = 0.1
+const TICK_SIZE: float = 0.2
+var _path_line: MeshInstance3D
+var _path_mesh: ImmediateMesh
+var _path_point: MeshInstance3D
 var _velocity_mesh: ImmediateMesh
 var _aim_line_mesh: ImmediateMesh
 var _aim_sphere: MeshInstance3D
@@ -137,6 +144,7 @@ func _process(_delta: float) -> void:
 	_update_wander()
 	_update_hunt(hunt)
 	_update_velocity(hunt)
+	_update_path(hunt)
 	_update_feeding()
 
 
@@ -181,6 +189,14 @@ func _build() -> void:
 	var vel_material := _unshaded(Color.WHITE)
 	vel_material.vertex_color_use_as_albedo = true
 	_velocity_line = _mesh_node(_velocity_mesh, vel_material)
+	_path_mesh = ImmediateMesh.new()
+	var path_material := _unshaded(Color.WHITE)
+	path_material.vertex_color_use_as_albedo = true
+	_path_line = _mesh_node(_path_mesh, path_material)
+	var path_point_mesh := SphereMesh.new()
+	path_point_mesh.radius = 0.15
+	path_point_mesh.height = 0.3
+	_path_point = _mesh_node(path_point_mesh, _unshaded(PATH_COLOR))
 	_aim_line_mesh = ImmediateMesh.new()
 	_aim_line = _mesh_node(_aim_line_mesh, _unshaded(AIM_COLOR))
 	var aim_mesh := SphereMesh.new()
@@ -443,6 +459,41 @@ func _update_velocity(hunt: Dictionary) -> void:
 	_velocity_mesh.surface_add_vertex(base + Vector3(0.0, 0.05, 0.0))
 	_velocity_mesh.surface_add_vertex(base + Vector3(0.0, 0.05, 0.0) + (hunt["desired"] as Vector3) * 0.5)
 	_velocity_mesh.surface_end()
+
+
+## Cesta po navmesh (pravidlo 93): úseky za zombií šedě, od zombie k aktuálnímu bodu a dál zeleně,
+## aktuální bod koulí, rohy odškrtnuté za poslední sekundu šedým křížkem. Když se při kroužení index
+## nemění, míří zombie na minutý roh.
+func _update_path(hunt: Dictionary) -> void:
+	var path: PackedVector3Array = hunt["path"]
+	var i := int(hunt["path_i"])
+	var ticked: PackedVector3Array = hunt["ticked"]
+	var has_path := path.size() > 1 and i < path.size()
+	_path_point.visible = has_path
+	_path_line.visible = has_path or not ticked.is_empty()
+	if not _path_line.visible:
+		return
+	var up := Vector3(0.0, PATH_HEIGHT, 0.0)
+	_path_line.global_transform = Transform3D.IDENTITY
+	_path_mesh.clear_surfaces()
+	_path_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	if has_path:
+		for k in range(1, path.size()):
+			_path_mesh.surface_set_color(POINT_DONE_COLOR if k <= i else PATH_COLOR)
+			_path_mesh.surface_add_vertex(path[k - 1] + up)
+			_path_mesh.surface_add_vertex(path[k] + up)
+		_path_mesh.surface_set_color(PATH_COLOR)
+		_path_mesh.surface_add_vertex(Vector3(_zombie.global_position.x, path[i].y, _zombie.global_position.z) + up)
+		_path_mesh.surface_add_vertex(path[i] + up)
+		_path_point.global_position = path[i] + up
+	_path_mesh.surface_set_color(POINT_DONE_COLOR)
+	for t in ticked:
+		var c := Vector3(t.x, _zombie.global_position.y, t.y) + up
+		_path_mesh.surface_add_vertex(c + Vector3(-TICK_SIZE, 0.0, -TICK_SIZE))
+		_path_mesh.surface_add_vertex(c + Vector3(TICK_SIZE, 0.0, TICK_SIZE))
+		_path_mesh.surface_add_vertex(c + Vector3(-TICK_SIZE, 0.0, TICK_SIZE))
+		_path_mesh.surface_add_vertex(c + Vector3(TICK_SIZE, 0.0, -TICK_SIZE))
+	_path_mesh.surface_end()
 
 
 ## Fialová čára a koule k předpovězenému cíli, body hledání s pořadím, křížek ve středu
