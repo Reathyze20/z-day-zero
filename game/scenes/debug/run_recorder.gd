@@ -131,6 +131,7 @@ func _connect_events() -> void:
 	Events.item_dropped.connect(_on_item_dropped)
 	Events.item_broken.connect(_on_item_broken)
 	Events.player_grabbed.connect(_on_player_grabbed)
+	Events.grapple_ended.connect(_on_grapple_ended)
 	Events.zombie_state_changed.connect(_on_zombie_state_changed)
 	Events.neighbour_state_changed.connect(_on_neighbour_state_changed)
 	Events.playtest_note_added.connect(_on_note)
@@ -388,6 +389,26 @@ func _on_item_broken(item: Node3D, at: Vector3) -> void:
 func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
 	_write("grab", {"pid": _player_id(player), "zid": _zombie_id(zombie),
 		"x": RunRecord.r2(player.global_position.x), "z": RunRecord.r2(player.global_position.z)})
+
+
+## Rvačka při chycení (0.0.3e+, pravidlo 28): jeden řádek za rvačku, zapíše se na jejím konci.
+## `t0` = čas začátku (hodiny záznamu), `react` = od začátku po první LMB/RMB (null = nic), `method`
+## rmb|lmb|combo|none, `item`, `stamina` při začátku, `dur`, `outcome`, `grip` na konci, `hits`,
+## `near0` / `near1` = nejbližší další zombie na začátku / konci (m, null = žádná), `second` = druhá zombie.
+func _on_grapple_ended(player: Node3D, zombie: Node3D, outcome: int, info: Dictionary) -> void:
+	_flush_noise()
+	var dur := float(info.get("duration", 0.0))
+	var react := float(info.get("reaction", -1.0))
+	var near0 := float(info.get("near_start", -1.0))
+	var near1 := float(info.get("near_end", -1.0))
+	var item := String(info.get("item", ""))
+	_write("grapple", {"pid": _player_id(player), "zid": _zombie_id(zombie) if zombie != null else null,
+		"t0": RunRecord.r2(_clock - dur), "react": RunRecord.opt(react >= 0.0, RunRecord.r2(react)),
+		"method": String(info.get("method", "none")), "item": item if item != "" else null,
+		"stamina": RunRecord.r2(float(info.get("stamina", 0.0))), "dur": RunRecord.r2(dur),
+		"outcome": NeighbourBrain.Outcome.keys()[outcome], "grip": RunRecord.r2(float(info.get("grip", 1.0))),
+		"hits": int(info.get("hits", 0)), "near0": RunRecord.opt(near0 >= 0.0, RunRecord.r2(near0)),
+		"near1": RunRecord.opt(near1 >= 0.0, RunRecord.r2(near1)), "second": bool(info.get("second_zombie", false))})
 
 
 func _on_zombie_state_changed(zombie: Node3D, old_state: int, new_state: int, reason: int) -> void:

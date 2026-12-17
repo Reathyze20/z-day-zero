@@ -105,8 +105,13 @@ func test_feel_tune_uses_preset_keys() -> void:
 	melee.name = "Melee"
 	player.set("melee", melee)
 	melee.set("tune_followup_window", 0.0)
+	var grapple: Node = (load("res://scenes/player/grapple.gd") as GDScript).new()
+	grapple.name = "Grapple"
+	player.set("grapple", grapple)
+	grapple.set("tune_bite_time", 1.6)
 	var tune := RunRecord.feel_tune([player])
 	assert_eq(tune["Melee.tune_followup_window"], 0.0, "boj (pravidlo 102)")
+	assert_eq(tune["Grapple.tune_bite_time"], 1.6, "rvačka (0.0.3e+)")
 	var preset := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/feel_p1.json"))
 	assert_eq(tune.keys(), preset.keys(), "stejné klíče jako presety")
 	assert_eq(tune["Player.tune_accel"], 65.0)
@@ -116,6 +121,7 @@ func test_feel_tune_uses_preset_keys() -> void:
 	assert_eq(RunRecord.preset_fields("feel_p2.json", []), {"preset": "feel_p2.json"}, "hráči ještě nejsou")
 	player.free()
 	melee.free()
+	grapple.free()
 
 
 ## Pravidlo 89: každý odložený, z bufferu provedený a zahozený stisk má v záznamu vlastní událost

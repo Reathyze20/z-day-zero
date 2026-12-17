@@ -118,7 +118,16 @@ const FEEL_MELEE_TUNES: Array[String] = ["tune_light_hits", "tune_followup_windo
 	"tune_rearm_light_per_inertia", "tune_miss_recovery"]
 
 
-## Aktuální hodnoty `FEEL_TUNES` hráčů a `FEEL_MELEE_TUNES` jejich boje (`player.melee`) s klíči jako
+## `tune_*` rvačky (uzel `Grapple` hráče, 0.0.3e+), v presetech A/B se stejnou hodnotou (rvačka není A/B).
+const FEEL_GRAPPLE_TUNES: Array[String] = ["tune_bite_time", "tune_bite_lean", "tune_bite_approach",
+	"tune_breakout_time", "tune_breakout_tired_time", "tune_breakout_stamina", "tune_grab_hit_interval",
+	"tune_grab_hit_base", "tune_grab_hit_sharp", "tune_grab_hit_stamina", "tune_grab_hit_damage_scale",
+	"tune_grab_noise", "tune_grab_noise_interval", "tune_breakfree_knockback", "tune_breakfree_stagger",
+	"tune_breakfree_recover", "tune_post_wound_daze", "tune_wounded_speed_mult", "tune_wounded_noise_mult"]
+
+
+## Aktuální hodnoty `FEEL_TUNES` hráčů, `FEEL_MELEE_TUNES` jejich boje (`player.melee`) a `FEEL_GRAPPLE_TUNES`
+## rvačky (`player.grapple`) s klíči jako
 ## v presetech (`<jméno uzlu>.tune_*`), na tisíciny.
 static func feel_tune(players: Array) -> Dictionary:
 	var tune := {}
@@ -129,6 +138,10 @@ static func feel_tune(players: Array) -> Dictionary:
 		if melee is Node:
 			for prop in FEEL_MELEE_TUNES:
 				tune["%s.%s" % [(melee as Node).name, prop]] = roundf(float((melee as Node).get(prop)) * 1000.0) / 1000.0
+		var grapple: Variant = player.get("grapple")
+		if grapple is Node:
+			for prop in FEEL_GRAPPLE_TUNES:
+				tune["%s.%s" % [(grapple as Node).name, prop]] = roundf(float((grapple as Node).get(prop)) * 1000.0) / 1000.0
 	return tune
 
 

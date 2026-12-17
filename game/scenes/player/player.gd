@@ -112,6 +112,16 @@ var sprint_input: Dictionary = SprintInput.initial()
 var grab_time_left: float = 0.0
 ## Obrana 12.5: chycení v aréně drží až do resetu (`hold_grab`).
 var _held: bool = false
+## Mrtvý po rvačce (0.0.3e+), do `reset_to`.
+var _dead: bool = false
+## Rvačka při chycení (0.0.3e+, `TurnScenario.grab_mode`): co chycení udělá. 0 = drží do resetu
+## (obrana 12.5, `hold_grab`), 1 = rvačka (`Grapple`), 2 = chycení z 0.0.3 (pustí po 2 s).
+const GRAB_HOLD: int = 0
+const GRAB_GRAPPLE: int = 1
+const GRAB_LEGACY: int = 2
+var grab_mode: int = GRAB_GRAPPLE
+## Rvačka při chycení: dítě `Grapple`, vzniká v `_ready`.
+var grapple: PlayerGrapple = null
 ## Kolikrát byl hráč chycen od startu scény. Čte ho debug overlay.
 var grab_count: int = 0
 ## Kolikrát hráč přeskočil od startu scény (F3).
@@ -174,6 +184,10 @@ func _ready() -> void:
 	body_sound.name = "BodySound"
 	add_child(body_sound)
 	_build_run_mark()
+	# Rvačka při chycení (0.0.3e+): tune_* rvačky jsou v F1 pod `Grapple`.
+	grapple = PlayerGrapple.new()
+	grapple.name = "Grapple"
+	add_child(grapple)
 	Events.action_denied.connect(_on_action_denied)
 	Events.press_resolved.connect(_on_press_resolved)
 	Events.attempt_started.connect(_on_attempt_started)
@@ -182,6 +196,10 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	# Stisky se čtou i během hit-stopu a přeskoku (pravidla 66, 67).
 	_poll_presses(delta)
+	if is_dead():
+		# Rvačka (pravidla 17 a 23): mrtvý leží, nic se nehýbe, F4 ho vrátí.
+		velocity = Vector3.ZERO
+		return
 	if _freeze_left > 0.0:
 		# Hit-stop: pohyb, stamina, kroky i natáčení stojí (časovače úderu zastaví `Melee`).
 		_freeze_left = maxf(_freeze_left - delta, 0.0)
@@ -195,9 +213,10 @@ func _physics_process(delta: float) -> void:
 		_update_lean(Vector3.ZERO, delta)
 		return
 	var direction := _input_direction()
-	_update_mode(direction, delta, true)
+	# Během rvačky se výdrž neobnovuje (pravidlo 6 rvačky), ubírá ji jen `Grapple`.
+	_update_mode(direction, delta, not in_grapple())
 
-	if not is_grabbed() and _update_vault(direction):
+	if not is_grabbed() and not is_recovering() and _update_vault(direction):
 		return
 
 	var back := backpedal_factor(current_mode, direction, facing_yaw, tune_backpedal_factor)
@@ -226,7 +245,7 @@ func _physics_process(delta: float) -> void:
 	_step_timer = footstep["timer"]
 	if footstep["stepped"]:
 		Events.noise_emitted.emit(global_position,
-			Footsteps.radius(current_mode, tune_sneak_step_noise, tune_run_step_noise), self)
+			Footsteps.radius(current_mode, tune_sneak_step_noise, tune_run_step_noise) * _noise_mult(), self)
 		Events.player_stepped.emit(self, current_mode)
 
 	# Od začátku úderu do zásahu je směr zamčený, tělo se za myší neotáčí (kolo 2, pravidlo 36).
@@ -268,6 +287,9 @@ func _update_mode(direction: Vector3, delta: float, spend: bool) -> void:
 	sprint_input = SprintInput.tick(sprint_input, tune_sprint_scheme, Input.is_action_pressed("sprint"), dirs,
 		sneak_held, delta, tune_sprint_tap_time, tune_sprint_double_tap)
 	var requested: Stamina.Mode = sprint_input["mode"]
+	if is_recovering() and (requested == Stamina.Mode.RUN or requested == Stamina.Mode.SPRINT):
+		# Vzpamatování po vyproštění (pravidlo 18 rvačky): jen chůze.
+		requested = Stamina.Mode.WALK
 	current_mode = Stamina.effective_mode(stamina_state, requested)
 	if spend:
 		stamina_state = Stamina.step(stamina_state, requested, delta, stamina_params())
@@ -503,10 +525,13 @@ func _process(delta: float) -> void:
 		return
 	_deny_elapsed += delta
 	var off := Buf.deny_offset(_deny_elapsed, tune_deny_time, tune_deny_shake)
+	# Výšku drží kulhání zraněného (rvačka, pravidlo 22).
+	var y := _visual.position.y
 	_visual.position = Basis(Vector3.UP, facing_yaw) * Vector3(off, 0.0, 0.0)
+	_visual.position.y = y
 	if _deny_elapsed >= tune_deny_time:
 		_deny_elapsed = INF
-		_visual.position = Vector3.ZERO
+		_visual.position = Vector3(0.0, y, 0.0)
 
 
 ## Přeskok jde jen bez rozdělaného úderu a sbírání (pravidlo 30).
@@ -531,7 +556,7 @@ func _start_vault(v: Vaultable) -> void:
 	_vaulting = true
 	vault_count += 1
 	velocity = Vector3.ZERO
-	Events.noise_emitted.emit(global_position, tune_vault_noise, self)
+	Events.noise_emitted.emit(global_position, tune_vault_noise * _noise_mult(), self)
 	Events.player_vaulted.emit(self, tired)
 
 
@@ -639,7 +664,45 @@ func grab(duration: float) -> void:
 
 
 func is_grabbed() -> bool:
-	return grab_time_left > 0.0 or _held
+	return grab_time_left > 0.0 or _held or in_grapple() or is_dead()
+
+
+## Běží rvačka při chycení (0.0.3e+)?
+func in_grapple() -> bool:
+	return grapple != null and grapple.is_active()
+
+
+## Vzpamatovává se po vyproštění z rvačky (pravidlo 18)? Jen chůze, bez sprintu, úderu a přeskoku.
+func is_recovering() -> bool:
+	return grapple != null and grapple.is_recovering()
+
+
+## Mrtvý po rvačce (pravidla 17 a 23)?
+func is_dead() -> bool:
+	return _dead
+
+
+## Smrt (rvačka, pravidla 17 a 23): kapsle padne a hráč do F4 nic nedělá. Volá `Grapple`.
+func die() -> void:
+	_dead = true
+	velocity = Vector3.ZERO
+	_vaulting = false
+	_visual.rotation = Vector3(-PI * 0.5, _visual.rotation.y, 0.0)
+	_visual.position = Vector3(0.0, 0.35, 0.0)
+
+
+## Značka ceny vytržení na oblouku výdrže (rvačka, pravidlo 6). Volá `Grapple` každý snímek rvačky.
+func set_stamina_mark(value: float) -> void:
+	if _ring != null:
+		_ring.set_mark(value)
+
+
+func _speed_mult() -> float:
+	return grapple.speed_mult() if grapple != null else 1.0
+
+
+func _noise_mult() -> float:
+	return grapple.noise_mult() if grapple != null else 1.0
 
 
 ## Obrana 12.5 (pravidlo 96): chycení drží do `reset_to` (F4 / Shift+F4), ne `duration`.
@@ -680,6 +743,7 @@ func reset_to(pos: Vector3) -> void:
 	sprint_input = SprintInput.initial()
 	grab_time_left = 0.0
 	_held = false
+	_dead = false
 	_step_timer = 0.0
 	_freeze_left = 0.0
 	_vaulting = false
@@ -693,6 +757,8 @@ func reset_to(pos: Vector3) -> void:
 	_visual.rotation.x = 0.0
 	_visual.rotation.z = 0.0
 	_set_anim_paused(false)
+	if grapple != null:
+		grapple.reset()
 	if melee != null:
 		melee.call("reset")
 
@@ -704,7 +770,8 @@ func visual_root() -> Node3D:
 
 
 func _move_speed() -> float:
-	var speed := speed_for(current_mode)
+	# Zraněný (rvačka, pravidlo 21): všechny rychlosti pohybu × `tune_wounded_speed_mult`.
+	var speed := speed_for(current_mode) * _speed_mult()
 	if melee == null:
 		return speed
 	# Připravený úder zpomalí jako švih (sekce 12.3, pravidlo 85).

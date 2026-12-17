@@ -7,16 +7,19 @@
     "zombie_face player|away, zombie_yaw (stupně, 0 = −Z, přebíjí zombie_face), zombie_deaf (neslyší hluk),",
     "zombie_tune {tune_*: číslo} (přepis na zombii; bot_runs --tune přebíjí), hold = WANDER bez chůze a pohledů (periferie P6).",
     "repeat_steps (po posledním kroku znovu od prvního; goto pokračuje v cestě, kde přestalo). jitter = náhodný posun startu hráče (m, výchozí 0,3), end_on_outcome (výchozí true),",
-    "grab_ends_attempt (výchozí true; false = chycení z 0.0.3, pustí po 2 s a hledá, obrana 12.5).",
+    "grab_mode (výchozí 0 = chycení drží a ukončí pokus, obrana 12.5; 1 = rvačka 0.0.3e+; 2 = chycení z 0.0.3, pustí po 2 s a hledá),",
+    "end_on_grapple (výchozí false; true = opakování končí první rvačkou, důvod = její výsledek).",
     "Kroky (do): goto path [[x,z],…] mode walk|run|sprint|sneak stop loop; dance center radius [rx,rz] mode (drží překážku mezi sebou a zombií);",
     "stand time sneak spin (rad/s, otáčení na místě) until search|wander|lost|chase; pickup item (id předmětu); fight swings (max úderů) mode sigma reaction [min,max] aim heavy|kick (obrana 14: heavy = nabíjí nápřah do hlavy, plný pustí, zombie dřív na dosah = kopne, ležící dorazí ranou; kick = jen kopá) aim_sigma (chyba načasování puštění, s) until_down (krok skončí, když zombie leží)",
     "click_dist [min,max] (klikne bez předstihu, když je zombie blíž než vzdálenost z rozmezí, jako člověk);",
     "approach dist mode (k bodu dist m za zády nejbližší zombie);",
-    "spawn_second (F5, druhá zombie). Každý krok smí mít time (s, nejdéle). Po posledním kroku bot stojí do limitu nebo výsledku."
+    "spawn_second (F5, druhá zombie; at [x, z] = postaví ji tam a hned honí hráče);",
+    "grapple method rmb|lmb|combo|none reaction (s od chycení) stamina (výdrž na začátku rvačky, 0–100): stojí, dokud ho nechytí, pak hraje rvačku, hotovo jejím koncem.",
+    "Každý krok smí mít time (s, nejdéle). Po posledním kroku bot stojí do limitu nebo výsledku."
   ],
   "scenarios": [
     {
-      "id": "H1", "name": "pillar_walk", "goal": "chycen do 10 s ve 4/5", "limit": 20,
+      "id": "H1", "name": "pillar_walk", "goal": "chycen do 10 s ve 4/5", "limit": 20, "grab_mode": 0,
       "start": {"player": [-3.4, -9.0], "zombie": [4.0, -9.0]},
       "steps": [{"do": "dance", "center": [-2.0, -9.0], "radius": [1.4, 1.4], "mode": "walk"}]
     },
@@ -68,7 +71,7 @@
     },
     {
       "id": "S4g", "name": "stand_after_grab", "goal": "najde ≥ 80 % (BUG-23: 76 %)", "limit": 32,
-      "end_on_outcome": false, "grab_ends_attempt": false,
+      "end_on_outcome": false, "grab_mode": 2,
       "start": {"player": [-0.6, -8.9], "zombie": [4.0, -9.0]},
       "steps": [{"do": "stand"}]
     },
@@ -102,7 +105,7 @@
       "steps": [{"do": "approach", "dist": 3.0, "mode": "sprint"}, {"do": "stand"}]
     },
     {
-      "id": "O1", "name": "fight_crowbar", "goal": "zásahy ≥ 50 %, min 3 rány", "limit": 30,
+      "id": "O1", "name": "fight_crowbar", "goal": "zásahy ≥ 50 %, min 3 rány", "limit": 30, "grab_mode": 0,
       "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
       "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "fight"}]
     },
@@ -172,7 +175,7 @@
       "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "spawn_second"}, {"do": "fight"}]
     },
     {
-      "id": "O1z", "name": "fight_crowbar_heavy", "goal": "KILLED 40–60 % (obrana 111)", "limit": 30,
+      "id": "O1z", "name": "fight_crowbar_heavy", "goal": "KILLED 40–60 % (obrana 111)", "limit": 30, "grab_mode": 0,
       "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
       "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "fight", "aim": "heavy"}]
     },
@@ -185,7 +188,7 @@
                 {"do": "stand", "sneak": true}]
     },
     {
-      "id": "V1z", "name": "two_zombies_fight_heavy", "goal": "CAUGHT ≥ 90 % (obrana 111)", "limit": 40,
+      "id": "V1z", "name": "two_zombies_fight_heavy", "goal": "CAUGHT ≥ 90 % (obrana 111)", "limit": 40, "grab_mode": 0,
       "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
       "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "spawn_second"},
                 {"do": "fight", "aim": "heavy"}]
@@ -263,6 +266,45 @@
       "id": "P6l", "name": "peri_walk_hearing", "goal": "informativní: hluk, nebo glimpse první; čas do CHASE", "limit": 6,
       "start": {"player": [0.67, 5.5], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": false},
       "steps": [{"do": "goto", "mode": "walk", "stop": 0.3, "loop": true, "path": [[0.67, 5.5], [0.02, 7.56]]}]
+    },
+    {
+      "id": "G1", "name": "grapple_rmb", "goal": "ESCAPED_GRAB ≥ 90 % (rvačka, sekce 7)", "limit": 15,
+      "grab_mode": 1, "end_on_grapple": true,
+      "start": {"player": [12.0, -8.5], "zombie": [6.0, -8.0]},
+      "steps": [{"do": "grapple", "method": "rmb", "reaction": 0.4}]
+    },
+    {
+      "id": "G1k", "name": "grapple_knife", "goal": "ESCAPED_GRAB ≥ 90 %, rvačka kratší než G1", "limit": 30,
+      "grab_mode": 1, "end_on_grapple": true,
+      "start": {"player": [-7.6, 5.2], "zombie": [4.0, 8.0]},
+      "steps": [{"do": "pickup", "item": "knife", "mode": "walk"}, {"do": "grapple", "method": "lmb", "reaction": 0.4}]
+    },
+    {
+      "id": "G1b", "name": "grapple_crowbar", "goal": "ESCAPED_GRAB ≥ 80 %", "limit": 30,
+      "grab_mode": 1, "end_on_grapple": true,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "grapple", "method": "lmb", "reaction": 0.4}]
+    },
+    {
+      "id": "G1b7", "name": "grapple_crowbar_slow", "goal": "WOUNDED ≥ 80 % (reakce 0,7 s)", "limit": 30,
+      "grab_mode": 1, "end_on_grapple": true,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "grapple", "method": "lmb", "reaction": 0.7}]
+    },
+    {
+      "id": "G1t", "name": "grapple_tired", "goal": "WOUNDED 100 % (výdrž 0, prázdné ruce)", "limit": 15,
+      "grab_mode": 1, "end_on_grapple": true,
+      "start": {"player": [12.0, -8.5], "zombie": [6.0, -8.0]},
+      "steps": [{"do": "grapple", "method": "rmb", "reaction": 0.4, "stamina": 0.0}]
+    },
+    {
+      "id": "G2", "name": "grapple_two", "goal": "DEAD ≥ 90 % do 20 s (pilíř 2)", "limit": 20,
+      "grab_mode": 1,
+      "start": {"player": [-7.6, 5.2], "zombie": [4.0, 8.0]},
+      "steps": [{"do": "spawn_second", "at": [6.0, 8.0]}, {"do": "pickup", "item": "knife", "mode": "walk"},
+                {"do": "grapple", "method": "combo", "reaction": 0.3},
+                {"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-12.0, 12.5], [-12.0, 1.0], [-6.0, 0.4]]},
+                {"do": "stand"}]
     }
   ]
 }

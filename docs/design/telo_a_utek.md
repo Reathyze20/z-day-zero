@@ -126,7 +126,7 @@ možnost odstrčení ramenem.“, „Zombie mají být spíš agresivnější, k
 45. Zombie v CHASE zasažená čelně (běží proti hráči) dostane jen `tune_shoulder_front_factor` (0.5) odhozu
     i vrávorání a hráč sám vrávorá `tune_shoulder_self_stagger` (0.3 s).
 46. Čelní střet se zombií ve výpadu se řídí doporučením v otevřené otázce 9.1. Výchozí implementace je doporučení A.
-47. Rameno zombii nikdy neshodí na zem (to umí jen kop) a nevysvobodí z úchopu.
+47. Rameno zombii nikdy neshodí na zem (to umí jen kop) a nevysvobodí z úchopu. *(Platí dál i s rvačkou, `rvacka_pri_chyceni.md`.)*
 48. Rameno bez cíle je krátký výpad vpřed za poloviční výdrž.
 49. RMB (kop) v běhu nebo sprintu nejdřív zpomalí hráče na chůzi a pak kopne beze změny čísel z obrany.
     Nabíjení (držené LMB) se rozběhnutím zruší. Odstrčení holýma rukama v chůzi (obrana pravidlo 15/49) zůstává.
@@ -210,7 +210,7 @@ stabilní náhoda), Nystrom (stav × vstup, souběžné automaty, zdroj událost
     | Přeskok | O | O | O | O | P |
     | Rotace kamery | P | P | P | P | O |
     | Vrávorání po rameni (45) | O | O | O | O | P |
-    | Chycen | Z bez gesta | obrana beze změny | obrana beze změny | Z bez gesta | P |
+    | Chycen | Z bez gesta | rána zblízka (`rvacka_pri_chyceni.md` 11) | vytrhávání (`rvacka_pri_chyceni.md` 7) | Z bez gesta | P |
 
 68. **Sprint bez čekání (varianta A), nahrazuje pravidlo 8:** stisk Shiftu dá sprint od prvního snímku.
     Puštění dřív než za `tune_sprint_tap_time` (0,2 s) je ťuk: přepne běh zap/vyp a sprint skončí. Puštění

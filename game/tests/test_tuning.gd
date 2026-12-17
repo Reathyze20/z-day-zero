@@ -54,17 +54,25 @@ func test_parse_preset_ignores_garbage() -> void:
 func test_feel_presets_target_player_tunables() -> void:
 	var player: Node = (load("res://scenes/player/player.gd") as GDScript).new()
 	var melee: Node = (load("res://scenes/player/melee.gd") as GDScript).new()
+	var grapple: Node = (load("res://scenes/player/grapple.gd") as GDScript).new()
 	var p1 := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/feel_p1.json"))
 	var p2 := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/feel_p2.json"))
 	assert_true(p1.size() >= 10, "preset P1: %s" % p1)
 	assert_eq(p1.keys(), p2.keys())
-	var nodes := {"Player": player, "Melee": melee}
+	var nodes := {"Player": player, "Melee": melee, "Grapple": grapple}
+	var grapple_keys := 0
 	for key: String in p1:
 		var parts := key.split(".")
 		assert_true(parts.size() == 2 and nodes.has(parts[0]) and parts[1] in nodes[parts[0]], "klíč %s" % key)
+		if parts[0] == "Grapple":
+			# Rvačka (0.0.3e+) není A/B: oba presety mají výchozí hodnoty, ať přepnutí P1/P2 rvačku nezmění.
+			grapple_keys += 1
+			assert_almost_eq(float(p1[key]), float(grapple.get(parts[1])), 0.0001, "P1 rvačka výchozí: %s" % key)
+			assert_almost_eq(float(p2[key]), float(grapple.get(parts[1])), 0.0001, "P2 rvačka výchozí: %s" % key)
 		if parts[0] == "Player":
 			assert_almost_eq(float(p1[key]), float(player.get(parts[1])), 0.0001, "P1 pohyb výchozí: %s" % key)
 			assert_almost_eq(float(p2[key]), float(player.get(parts[1])), 0.0001, "P2 pohyb výchozí: %s" % key)
+	assert_eq(grapple_keys, 19, "všechna tune_* rvačky v presetech")
 	var p1_on := _is_default(p1, nodes)
 	assert_true(p1_on != _is_default(p2, nodes), "právě jeden preset má výchozí hodnoty (103 zapnuté)")
 	var off := p2 if p1_on else p1
@@ -76,6 +84,7 @@ func test_feel_presets_target_player_tunables() -> void:
 	assert_true(not FileAccess.file_exists("res://presets/feel_zivy.json"), "pravidlo 97: žádná prozrazující jména")
 	player.free()
 	melee.free()
+	grapple.free()
 
 
 static func _is_default(preset: Dictionary, nodes: Dictionary) -> bool:

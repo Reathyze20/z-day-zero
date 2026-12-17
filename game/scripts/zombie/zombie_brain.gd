@@ -23,7 +23,7 @@ const DISTURB_SIGHT: int = 2
 const DISTURB_NOISE: int = 3
 
 
-## Výchozí `tune_post_grab_daze` (s); musí být >= `min_post_grab_daze` pro výchozí hodnoty.
+## Omámení po chycení z 0.0.3 (`Zombie.POST_GRAB_DAZE_LEGACY`, s); musí být >= `min_post_grab_daze` pro výchozí hodnoty.
 const POST_GRAB_DAZE_DEFAULT: float = 2.0
 
 
@@ -268,7 +268,7 @@ static func lunge_step(lunge_left: float, in_chase: bool, distance: float, attac
 
 
 ## Pustí zombie chyceného hráče? Obrana 12.5: `hold` (arénový scénář) drží až do resetu,
-## jinak pustí po vypršení `tune_grab_duration` (0.0.3, pravidlo 99).
+## jinak pustí po vypršení `GRAB_DURATION_LEGACY` (0.0.3, pravidlo 99); rvačka (0.0.3e+) drží přes `hold`.
 static func grab_released(time_left: float, hold: bool) -> bool:
 	return not hold and time_left <= 0.0
 

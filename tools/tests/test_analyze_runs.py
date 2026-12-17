@@ -470,6 +470,57 @@ class PeripheralStats(unittest.TestCase):
         self.assertNotIn("## Periferie", md)
 
 
+class GrappleStats(unittest.TestCase):
+    """Rvačka při chycení (0.0.3e+, pravidlo 28): výsledky rvaček, metoda, reakce, délka a druhá zombie."""
+
+    @staticmethod
+    def grapple(t: float, outcome: str, method: str, react: float | None, dur: float, second: bool = False,
+                near0: float | None = None) -> dict:
+        return ev(t, "grapple", pid=1, zid=1, t0=round(t - dur, 2), react=react, method=method, item="knife",
+                  stamina=100.0, dur=dur, outcome=outcome, grip=0.0, hits=2, near0=near0, near1=None, second=second)
+
+    def runs(self) -> list:
+        freed = [self.grapple(2.0, "ESCAPED_GRAB", "lmb", 0.4, 1.0), ev(2.0, "bot_end", reason="ESCAPED_GRAB")]
+        wounded = [self.grapple(2.0, "WOUNDED", "rmb", 0.7, 1.4), ev(2.0, "bot_end", reason="WOUNDED")]
+        dead = [self.grapple(1.0, "ESCAPED_GRAB", "combo", 0.3, 0.4, near0=2.5),
+                self.grapple(4.0, "DEAD", "none", None, 0.6, second=True), ev(4.0, "outcome", outcome="DEAD")]
+        return [ar.parse([HEADER, *bot_attempt(1, "grapple_knife", "G1k", 0.5, freed),
+                          *bot_attempt(2, "grapple_knife", "G1k", 10.0, freed),
+                          *bot_attempt(3, "grapple_knife", "G1k", 20.0, wounded),
+                          *bot_attempt(4, "grapple_two", "G2", 30.0, dead)])]
+
+    def test_grapple_stats(self) -> None:
+        groups = ar.by_scenario(self.runs())
+        g = ar.grapple_stats(groups["grapple_knife"])
+        self.assertEqual(g["n"], 3)
+        self.assertEqual(g["grapples"], 3)
+        self.assertEqual(g["results"], {"ESCAPED_GRAB": 2, "WOUNDED": 1, "DEAD": 0})
+        self.assertEqual(g["methods"], {"lmb": 2, "rmb": 1})
+        self.assertAlmostEqual(g["dur_median"], 1.0)
+        self.assertAlmostEqual(g["react_median"], 0.4)
+        two = ar.grapple_stats(groups["grapple_two"])
+        self.assertEqual(two["results"], {"ESCAPED_GRAB": 1, "WOUNDED": 0, "DEAD": 1})
+        self.assertEqual((two["second"], two["dead_attempts"]), (1, 1))
+        self.assertEqual(two["dead_t"], [4.0])
+        self.assertAlmostEqual(two["near0_median"], 2.5)
+        self.assertEqual(ar.scenario_stats(groups["grapple_two"])["outcomes"]["TIMEOUT"], 0, "DEAD není TIMEOUT")
+
+    def test_grapple_result_is_not_timeout(self) -> None:
+        # Pravidlo 27: pokus, který bot ukončil po rvačce, má výsledek nejhorší rvačky, ne TIMEOUT.
+        s = ar.scenario_stats(ar.by_scenario(self.runs())["grapple_knife"])
+        self.assertEqual(s["outcomes"]["TIMEOUT"], 0)
+
+    def test_grapple_table(self) -> None:
+        md = ar.render_scenarios(ar.by_scenario(self.runs()), "x")
+        self.assertIn("## Rvačka", md)
+        self.assertIn("| G1k | grapple_knife | 3 | 2/1/0 | 0/3 | lmb 2, rmb 1 | 0.40 | 1.00 | - | 0 |", md)
+        self.assertIn("| G2 | grapple_two | 2 | 1/0/1 | 1/1 (4.0 s) | combo 1, none 1 | 0.30 | 0.50 | 2.5 | 1 |", md)
+
+    def test_no_grapple_table_without_grapples(self) -> None:
+        run = ar.parse([HEADER, *bot_attempt(1, "car_walk", "H2", 0.5, [ev(5.0, "outcome", outcome="CAUGHT")])])
+        self.assertNotIn("## Rvačka", ar.render_scenarios(ar.by_scenario([run]), "x"))
+
+
 class Files(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()

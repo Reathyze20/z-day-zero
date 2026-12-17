@@ -9,6 +9,7 @@ extends SceneTree
 
 const SCENE := "res://scenes/level/zombie_arena.tscn"
 const BotPlan := preload("res://scripts/debug/bot_plan.gd")
+const NB := preload("res://scripts/neighbour/neighbour_brain.gd")
 ## Chvíle po startu scény, než bot začne první pokus (navmesh, první snímky), s.
 const BOOT_TIME: float = 0.5
 ## Výchozí chyba míření (σ kurzoru, m) a reakční doba (s) jako u QA přes MCP.
@@ -115,8 +116,12 @@ func _physics_process(delta: float) -> bool:
 	_t += delta
 	_step_t += delta
 	var outcome := int(_scenario_node.get("outcome"))
+	var grapple := _player.get("grapple") as Node
 	if outcome != 0 and bool(_scenario.get("end_on_outcome", true)):
 		_end_rep("outcome")
+	elif bool(_scenario.get("end_on_grapple", false)) and grapple != null and int(grapple.get("finished_count")) > 0:
+		# Rvačka (0.0.3e+): G1* končí s první rvačkou, důvod = její výsledek.
+		_end_rep(String(NB.Outcome.keys()[int(grapple.get("last_outcome"))]))
 	elif _t >= float(_scenario["limit"]):
 		_end_rep("timeout")
 	else:
@@ -140,8 +145,9 @@ func _start_rep() -> void:
 	var j := float(_scenario.get("jitter", DEFAULT_JITTER))
 	p += Vector2(_rng.randf_range(-j, j), _rng.randf_range(-j, j))
 	_scenario_node.set("player_start", Vector3(p.x, 0.1, p.y))
-	# Obrana 12.5: v aréně chycení drží do resetu; scénář ho smí vypnout (hledání po chycení, BUG-23).
-	_scenario_node.set("grab_ends_attempt", bool(_scenario.get("grab_ends_attempt", true)))
+	# Co udělá chycení (rvačka, pravidlo 26): bez klíče 0 = drží do resetu a ukončí pokus (obrana 12.5,
+	# stávající scénáře), 1 = rvačka, 2 = chycení z 0.0.3 (hledání po chycení, BUG-23).
+	_scenario_node.set("grab_mode", int(_scenario.get("grab_mode", 0)))
 	_scenario_node.call("restart", true)
 	var zombie := _main_zombie()
 	if zombie != null:
@@ -187,8 +193,7 @@ func _end_rep(reason: String) -> void:
 	_release_all()
 	_recorder.call("log_event", "bot_end", {"reason": reason, "rep": _rep, "dur": snappedf(_t, 0.01)})
 	print("[bot] %s %d/%d: %s za %.1f s" % [_scenario["name"], _rep, _repeat,
-		reason if reason != "outcome" else String(["RUNNING", "CAUGHT", "ESCAPED", "UNNOTICED", "KILLED"][
-			int(_scenario_node.get("outcome"))]), _t])
+		reason if reason != "outcome" else String(NB.Outcome.keys()[int(_scenario_node.get("outcome"))]), _t])
 	_running = false
 	if _rep >= _repeat:
 		_arena.call("remove_debug_zombie")
@@ -238,10 +243,20 @@ func _run_steps(delta: float) -> void:
 			done = _step_approach(step)
 		"spawn_second":
 			_arena.call("spawn_debug_zombie")
-			var second := _arena.get("_debug_zombie") as Node
+			var second := _arena.get("_debug_zombie") as Node3D
 			if second != null:
 				_seed_zombie(second, _base_seed + _rep + 500)
+				if step.has("at"):
+					# Rvačka G2: druhá zombie na daném místě a hned honí hráče.
+					var at := _xz(step["at"])
+					var pp := _flat(_player.global_position)
+					second.call("activate", Vector3(at.x, 0.1, at.y), atan2(-(pp.x - at.x), -(pp.y - at.y)), 0.0)
+					for key: String in _tune:
+						second.set(key, float(_tune[key]))
+					second.call("start_chase", _player)
 			done = true
+		"grapple":
+			done = _step_grapple(step)
 	if step.has("time") and _step_t >= float(step["time"]):
 		done = true
 	if done:
@@ -249,6 +264,37 @@ func _run_steps(delta: float) -> void:
 		_step_i += 1
 		_step_t = 0.0
 		_st = {}
+
+
+## Rvačka (0.0.3e+): stojí, dokud ho zombie nechytí; pak po `reaction` s hraje `method` (rmb = jeden
+## stisk vytrhávání, lmb = drží LMB, combo = obojí, none = nic). `stamina` = výdrž hráče na začátku rvačky.
+## Hotovo, když rvačka skončí.
+func _step_grapple(step: Dictionary) -> bool:
+	var grapple := _player.get("grapple") as Node
+	if grapple == null:
+		return true
+	var active := bool(grapple.call("is_active"))
+	if not _st.has("t0"):
+		_release_moves()
+		if not active:
+			return false
+		_st["t0"] = _step_t
+		if step.has("stamina"):
+			var stamina: Dictionary = (_player.get("stamina_state") as Dictionary).duplicate()
+			stamina["value"] = float(step["stamina"])
+			_player.set("stamina_state", stamina)
+	if not active:
+		if _attack_held:
+			_attack_event(false)
+		return true
+	if not bool(_st.get("acted", false)) and _step_t - float(_st["t0"]) >= float(step.get("reaction", 0.4)):
+		_st["acted"] = true
+		var method := String(step.get("method", "rmb"))
+		if method == "rmb" or method == "combo":
+			_press("kick")
+		if method == "lmb" or method == "combo":
+			_attack_event(true)
+	return false
 
 
 func _step_goto(step: Dictionary) -> bool:

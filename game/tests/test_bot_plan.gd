@@ -175,3 +175,19 @@ func test_kick_first() -> void:
 		assert_eq(BotPlan.validate(ok), PackedStringArray(), tactic)
 	var bad := {"id": "O1z", "name": "fight_zones", "limit": 30.0, "steps": [{"do": "fight", "aim": "zones"}]}
 	assert_true(" ".join(BotPlan.validate(bad)).contains("aim"), "taktika zones je zrušená")
+
+
+## Rvačka (0.0.3e+, pravidlo 26 a boti G1–G2): krok `grapple` (method rmb|lmb|combo|none, reaction,
+## stamina), `grab_mode` 0–2, `end_on_grapple` a druhá zombie na místě (`spawn_second` s `at`).
+func test_validate_grapple_options() -> void:
+	var ok := {"id": "G2", "name": "grapple_two", "limit": 20.0, "grab_mode": 1, "end_on_grapple": false,
+		"steps": [{"do": "spawn_second", "at": [2.0, -8.0]},
+			{"do": "grapple", "method": "combo", "reaction": 0.3, "stamina": 0.0}]}
+	assert_eq(BotPlan.validate(ok), PackedStringArray())
+	var bad := {"id": "X", "name": "x", "limit": 6.0, "grab_mode": 3, "end_on_grapple": "ano",
+		"steps": [{"do": "spawn_second", "at": [2.0]},
+			{"do": "grapple", "method": "kousnout", "reaction": -1.0, "stamina": 150.0}]}
+	var errors := BotPlan.validate(bad)
+	assert_eq(errors.size(), 6, "\n".join(errors))
+	assert_true(" ".join(errors).contains("method"))
+	assert_true(" ".join(errors).contains("grab_mode"))

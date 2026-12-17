@@ -45,6 +45,11 @@ const STAND_SPEED: float = Wander.STAND_SPEED
 const STATS_ARENA_HALF: float = 15.0
 ## Odhození po zásahu proběhne plynule za tolik s (pravidlo 19 obrany).
 const KNOCKBACK_TIME: float = 0.15
+## Rvačka při chycení (0.0.3e+) nahradila `tune_grab_duration` a `tune_post_grab_daze`; chycení
+## z 0.0.3 (`Player.grab_mode` 0 a 2, regresní boti) je drží jako konstanty: jak dlouho zombie drží (s)
+## a jak dlouho je pak „omámená“ (nevidí, s).
+const GRAB_DURATION_LEGACY: float = 2.0
+const POST_GRAB_DAZE_LEGACY: float = Brain.POST_GRAB_DAZE_DEFAULT
 ## Náklon `Visual` od rány při zapotácení (greybox, bez animace), rad.
 const STAGGER_TILT: float = 0.35
 ## Ucuknutí hlavy od rány do strany při cuku (pravidlo 101), rad; jen obraz, kužel vidění se nemění.
@@ -237,14 +242,11 @@ const TRACK_RECENT: float = 2.0
 ## nebo příchod k hluku změní.
 @export_range(0.0, 2.0, 0.05) var tune_state_min_time: float = 0.5
 @export_range(0.5, 2.0, 0.05) var tune_attack_distance: float = 1.0
-@export_range(0.5, 5.0, 0.1) var tune_grab_duration: float = 2.0
 ## Výpad před chycením (BUG-17, 0.0.3d): jak dlouho se zombie v dosahu napřahuje, než chytí (s).
 ## Zásah, který ji během výpadu zapotácí, výpad zruší. 0 = chytí hned jako v 0.0.3.
 @export_range(0.0, 1.0, 0.05) var tune_grab_windup: float = 0.4
 ## O kolik dál než `tune_attack_distance` může být hráč na konci výpadu, aby ho chytila (m).
 @export_range(0.0, 1.0, 0.05) var tune_grab_lunge_reach: float = 0.3
-## Po uvolnění hráče je zombie chvíli „omámená“ (nevidí), jinak by ho hned chytila znovu.
-@export_range(0.0, 4.0, 0.1) var tune_post_grab_daze: float = Brain.POST_GRAB_DAZE_DEFAULT
 # Obrana (0.0.3d, docs/design/obrana.md, pravidla 17–22).
 ## Zdraví; neobnovuje se, F4 a aktivace ho vrátí na plné.
 @export_range(40.0, 250.0, 5.0) var tune_health: float = 100.0
@@ -398,6 +400,13 @@ var _last_overrun: float = 0.0
 var _daze_left: float = 0.0
 ## Obrana 12.5: arénový scénář chtěl, ať chycení drží až do resetu (`hold_grab`).
 var _grab_hold: bool = false
+## Rvačka (0.0.3e+): drží hráče v rvačce? Póza odpočtu (0–1, záporná = žádná), náklon (°) a přiblížení (m)
+## z `grapple_pose`; omámení po konci rvačky (s, záporné = `POST_GRAB_DAZE_LEGACY`).
+var in_grapple: bool = false
+var _grapple_k: float = -1.0
+var _grapple_lean: float = 0.0
+var _grapple_approach: float = 0.0
+var _release_daze: float = -1.0
 var _material: StandardMaterial3D
 
 # --- Obrana (0.0.3d) ---
@@ -1312,10 +1321,11 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, aler
 			if has_last_known:
 				_set_target(last_known)
 		Brain.State.ATTACK:
-			_attack_time_left = tune_grab_duration
+			_attack_time_left = GRAB_DURATION_LEGACY
 			_has_target = false
 	if previous == Brain.State.ATTACK:
-		_daze_left = tune_post_grab_daze
+		_daze_left = _release_daze if _release_daze >= 0.0 else POST_GRAB_DAZE_LEGACY
+		_release_daze = -1.0
 		_notice_progress = 0.0
 	if next != previous:
 		# Pravidlo 96: přechod má jeden tělesný projev; signál pozornosti (3F) je projevem sám.
@@ -1325,10 +1335,18 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, aler
 func _grab(target: Node3D) -> void:
 	var player := target as Player
 	if player != null:
-		if player.is_held():
-			# Obrana 12.5, pravidlo 98: druhé chycení drženého hráče se nepočítá.
+		if player.is_held() or player.is_dead():
+			# Obrana 12.5, pravidlo 98: druhé chycení drženého hráče se nepočítá. Mrtvého taky ne.
 			return
-		player.grab(tune_grab_duration)
+		if player.grab_mode == Player.GRAB_GRAPPLE:
+			# Rvačka (0.0.3e+): drží, dokud ji `Grapple` neukončí (`grapple_end`). Chycení během
+			# běžící rvačky je smrt (pravidlo 17); tahle zombie pak zůstane nad mrtvým.
+			_grab_hold = true
+			in_grapple = not player.in_grapple()
+			player.grab_count += 1
+			player.grapple.begin(self)
+		else:
+			player.grab(GRAB_DURATION_LEGACY)
 	last_known = target.global_position
 	has_last_known = true
 	last_dir = Vector3.ZERO
@@ -2185,10 +2203,41 @@ func activate(at: Vector3, yaw: float, rise_time: float) -> void:
 
 
 ## Obrana 12.5 (pravidlo 96): drží chyceného hráče až do resetu. Volá arénový scénář po
-## `Events.player_grabbed`; bez něj zombie pustí po `tune_grab_duration` jako v 0.0.3.
+## `Events.player_grabbed`; bez něj zombie pustí po `GRAB_DURATION_LEGACY` jako v 0.0.3.
 func hold_grab() -> void:
 	if state == Brain.State.ATTACK:
 		_grab_hold = true
+
+
+## Rvačka (pravidlo 4): póza odpočtu kousnutí `k` (0–1), náklon k hráči až `lean_deg` °, přiblížení
+## až `approach` m. Volá `Grapple` každý snímek rvačky.
+func grapple_pose(k: float, lean_deg: float, approach: float) -> void:
+	_grapple_k = k
+	_grapple_lean = lean_deg
+	_grapple_approach = approach
+
+
+## Konec rvačky (pravidla 18 a 20): pustí hráče, odletí o `push` m ve směru `away`, vrávorá `stagger` s
+## (STAGGERED automatu `Body`), po odchodu z ATTACK je `daze` s omámená. Volá `Grapple`.
+func grapple_end(away: Vector3, push: float, stagger: float, daze: float) -> void:
+	in_grapple = false
+	_grapple_k = -1.0
+	_grab_hold = false
+	_attack_time_left = 0.0
+	_release_daze = daze
+	var dir := Vector3(away.x, 0.0, away.z)
+	if dir.length() > 0.001 and push > 0.0:
+		_knockback_vel = dir.normalized() * (push / KNOCKBACK_TIME)
+		_knockback_left = KNOCKBACK_TIME
+	if stagger > 0.0:
+		_bt["stagger"] = stagger
+		_pose_tilt = STAGGER_TILT
+		_lunge_left = 0.0
+	elif push > 0.0:
+		# Couvnutí bez vrávorání (pravidlo 20): odhoz nese jen zapotácení, krátké stačí na 0,5 m.
+		_bt["stagger"] = KNOCKBACK_TIME
+	if _visual != null:
+		_visual.position.z = 0.0
 
 
 ## Okamžitá honička bez reakční doby, s úvodním sprintem (proměněný soused vidí hráče blízko).
@@ -2249,6 +2298,9 @@ func _finish_rise() -> void:
 func _reset_brain() -> void:
 	var previous := state
 	_grab_hold = false
+	in_grapple = false
+	_grapple_k = -1.0
+	_release_daze = -1.0
 	state = Brain.State.WANDER
 	sees_target = false
 	_apply_color()
@@ -2459,8 +2511,11 @@ func take_hit(hit: HitInfo) -> float:
 	var lunge_holds := not down and Melee.kick_holds_lunge(hit.kick, _lunge_left)
 	var knocked := not rising and not lunge_holds and Melee.knocks_down(hit.zone, hit.impulse, tune_trip_impulse,
 		tune_head_knockdown_impulse, down, float(_bt["down_immunity"]))
+	# Rvačka (pravidlo 14): rána zblízka držící zombii nerozhodí, neodhodí ani nesrazí.
+	if in_grapple:
+		knocked = false
 	# Ležící, vstávající a právě sražená zombie se nepotácí ani neodlétá (pravidla 59 a 105).
-	var still := rising or down or knocked
+	var still := rising or down or knocked or in_grapple
 	# Pravidlo 101: i lehký zásah rozhodí aspoň na `tune_stagger_floor`, odolnost platí dál.
 	var r := Melee.resolve_hit(health, float(_bt["stagger"]), float(_bt["immunity"]), hit.damage,
 		Melee.kick_lunge_stagger(lunge_holds, Body.hit_stagger(hit.stagger, tune_stagger_floor, still)),
@@ -2588,6 +2643,12 @@ func lunge_time_left() -> float:
 ## Greybox výpadu (BUG-17): s nápřahem se `Visual` předklání a natahuje dopředu, ať je čitelný.
 func _apply_lunge_pose() -> void:
 	if _visual == null:
+		return
+	if _grapple_k >= 0.0:
+		# Rvačka (pravidlo 4): hlava se během odpočtu kousnutí blíží k hráči.
+		_pose_tilt = -deg_to_rad(_grapple_lean) * _grapple_k
+		_apply_tilt()
+		_visual.position.z = -_grapple_approach * _grapple_k
 		return
 	var k := 0.0
 	if _lunge_left > 0.0 and tune_grab_windup > 0.0:

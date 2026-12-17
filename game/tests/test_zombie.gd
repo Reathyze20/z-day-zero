@@ -193,7 +193,7 @@ func test_chase_to_attack_emits_caught() -> void:
 	assert_true(near["emit_caught"])
 
 
-## Obrana 12.5 (pravidla 96 a 99): v aréně zombie drží do resetu, jinde pustí po `tune_grab_duration`.
+## Obrana 12.5 (pravidla 96 a 99): v aréně zombie drží do resetu, jinde pustí po `GRAB_DURATION_LEGACY` (rvačka drží přes hold).
 func test_grab_released_only_without_hold() -> void:
 	assert_true(not Brain.grab_released(0.0, true), "drží: nepustí ani po vypršení")
 	assert_true(not Brain.grab_released(-1.0, true), "drží: nepustí ani pod nulou")

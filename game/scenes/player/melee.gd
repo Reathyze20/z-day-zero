@@ -308,12 +308,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	var p := params()
-	if _player.is_grabbed():
-		# Chycený hráč nemůže útočit ani sbírat (pravidlo 16); rozdělaná akce se zruší.
+	if _player.is_grabbed() or _player.is_recovering():
+		# Chycený hráč nemůže útočit ani sbírat (pravidlo 16); rozdělaná akce se zruší. Výjimka je
+		# rvačka (0.0.3e+): LMB a RMB jdou do `Grapple`. Vzpamatování po vyproštění = bez úderu.
 		if Logic.swing_interrupted(_action == Action.SWING, _hit_done):
 			interrupted += 1
 			Events.melee_swing_interrupted.emit(_player, _swing_item())
 		_cancel_action()
+		_forward_grapple_presses()
 		_clear_presses()
 		_set_candidate(null)
 		_aim = Aim.aim_state()
@@ -759,6 +761,48 @@ func _resolve_hit(p: Dictionary) -> void:
 		var full := int(current_stats(p)["durability"])
 		if held.register_hit(full):
 			_break_held()
+
+
+# --- Rvačka při chycení (0.0.3e+, docs/design/rvacka_pri_chyceni.md) ---------------
+
+## LMB = rána zblízka (pravidlo 11), RMB = vytrhávání (pravidlo 7). Jen během rvačky.
+func _forward_grapple_presses() -> void:
+	if not _player.in_grapple():
+		return
+	if _attack_pressed:
+		_player.grapple.press_hit()
+	if _kick_pressed:
+		_player.grapple.press_breakout()
+
+
+## Rána zblízka v rvačce (pravidlo 14) do trupu zombie `target`: poškození jako normální zásah
+## předmětem × `damage_scale`, bez zapotácení, odhozu a hit-stopu (zombie drží). Počítá se do úderů
+## a zásahů a opotřebí předmět. Hluk dělá rvačka sama (pravidlo 16). Vrací HitInfo (`killed`).
+func grapple_hit(target: Node3D, damage_scale: float) -> HitInfo:
+	if held == null or target == null or not target.has_method("take_hit"):
+		return null
+	var p := params()
+	var stats := current_stats(p)
+	_profile = Logic.swing_profile(stats, false, p)
+	var zp := p.duplicate()
+	var health: Variant = target.get("tune_health")
+	zp["health"] = float(health) if health != null else DEFAULT_ZOMBIE_HEALTH
+	var sharpness := held.data.sharpness if held.data != null else 0.0
+	var effect := Logic.zone_hit(stats, Logic.Zone.TORSO, sharpness, false, false, zp)
+	effect["damage"] = float(effect["damage"]) * damage_scale
+	effect["stagger"] = 0.0
+	effect["knockback"] = 0.0
+	var hit := _make_hit(target, _player.global_position, effect, Logic.Zone.TORSO)
+	hit.hitstop = 0.0
+	swings += 1
+	hits += 1
+	Events.melee_swing_started.emit(_player, held)
+	target.call("take_hit", hit)
+	Events.melee_swing.emit(_player, held, target, true, 0.0)
+	var full := int(stats["durability"])
+	if held != null and held.register_hit(full):
+		_break_held()
+	return hit
 
 
 ## Záznam zásahu (HitInfo) z profilu úderu a drženého předmětu; hit-stop podle KE × H (pravidlo 63).
