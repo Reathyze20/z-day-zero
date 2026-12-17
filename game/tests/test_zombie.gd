@@ -512,3 +512,12 @@ func test_burst_telegraph_has_floor_of_one_correction_cycle() -> void:
 		if String(prop["name"]) == "tune_burst_telegraph":
 			hint = String(prop["hint_string"])
 	assert_almost_eq(float(hint.split(",")[0]), Brain.BURST_TELEGRAPH_MIN, 0.0001, "@export_range od 0,3: %s" % hint)
+
+
+## Interiéry (pravidlo 29): dotek, chycení a dojití k cíli platí jen ve stejném patře. Vodorovná
+## vzdálenost do 1,5 m výšky, jinak nekonečno (zombie pod stropem hráče nechytí).
+func test_level_distance_ignores_other_floor() -> void:
+	assert_almost_eq(Brain.level_distance(Vector3(0, 0, 0), Vector3(3, 0.4, 4)), 5.0, 0.0001, "stejné patro")
+	assert_almost_eq(Brain.level_distance(Vector3(0, 0, 0), Vector3(0, 1.4, 1)), 1.0, 0.0001, "na rampě")
+	assert_eq(Brain.level_distance(Vector3(0, 0, 0), Vector3(0, 3.0, 0.5)), INF, "patro výš")
+	assert_eq(Brain.level_distance(Vector3(0, 3, 0), Vector3(0, 0.0, 0.5)), INF, "patro níž")

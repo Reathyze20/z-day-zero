@@ -194,3 +194,29 @@ signal view_changed(player: Node3D, character: Node3D, seen: bool, distance: flo
 @warning_ignore("unused_signal")
 signal sound_heard_changed(player: Node3D, source: Node3D, kind: StringName, audible: bool, distance: float,
 	muffled: bool)
+
+# --- Interiéry a dveře (docs/design/interiery.md, telo_a_utek.md 32–40) ---
+
+## Dveře změnily stav (`DoorLogic.State` OPEN, CLOSED, LOCKED; vypáčení = OPEN s `door.pried`).
+## `actor` = kdo změnu způsobil (hráč), nebo null (skript, obnova stavu). Až po změně stavu (pravidlo 47).
+@warning_ignore("unused_signal")
+signal door_state_changed(building_id: String, door_id: String, state: int, actor: Node3D)
+
+## Hráč začal páčit zamčené dveře (`started` true), nebo páčení skončilo bez prasknutí (false,
+## přerušení: puštění, pohyb, útok). `progress` = uložený postup (s). Záznam pokusů `pry_start` / `pry_abort`.
+@warning_ignore("unused_signal")
+signal door_pry_changed(player: Node3D, door: Node3D, started: bool, progress: float)
+
+## Zombie udeřila do dveří nebo okna (`barrier`), které jí brání v cestě k cíli (pravidla 37 a 26).
+@warning_ignore("unused_signal")
+signal zombie_banged(zombie: Node3D, barrier: Node3D)
+
+## Hráč přešel do jiné místnosti, patra nebo budovy (`building_id` "" = venku, `room_id` "" = mimo místnost).
+@warning_ignore("unused_signal")
+signal player_room_changed(player: Node3D, building_id: String, floor: int, room_id: String)
+
+## Interiér budovy vznikl / zanikl (pravidla 40–44).
+@warning_ignore("unused_signal")
+signal interior_spawned(building_id: String)
+@warning_ignore("unused_signal")
+signal interior_dropped(building_id: String)

@@ -19,6 +19,9 @@ const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 ## READY = připravený úder čeká na zombii (sekce 12.3), cyklus ještě neběží.
 enum Action { NONE, READY, SWING, PICKUP }
 
+## Rychlost hráče (m/s), nad kterou pohyb přeruší páčení (Interiéry 20).
+const DOOR_MOVE_INTERRUPT: float = 0.6
+
 ## Fyzikální vrstva zdí (bit 2), stejná jako u zombie.
 const WALL_MASK: int = 2
 ## Výška paprsku „bez zdi mezi“ (pravidlo 12), m.
@@ -211,6 +214,8 @@ var _interact_pressed: bool = false
 var _drop_pressed: bool = false
 var _candidate: PickupItem = null
 var _pickup_target: PickupItem = null
+## Dveře, u kterých běží akce hráče (Tělo a útěk 32–40, Interiéry 18–20).
+var _door: Door = null
 var _label: Label3D
 var _label_left: float = 0.0
 ## Dokročení (pravidlo 102): zombie z posledního zásahu, který ji nesrazil ani nezabil, a čas od něj (s).
@@ -315,6 +320,7 @@ func _physics_process(delta: float) -> void:
 			interrupted += 1
 			Events.melee_swing_interrupted.emit(_player, _swing_item())
 		_cancel_action()
+		_release_door()
 		_forward_grapple_presses()
 		_clear_presses()
 		_set_candidate(null)
@@ -332,6 +338,7 @@ func _physics_process(delta: float) -> void:
 		_clear_presses()
 		return
 	_followup_since += delta
+	_tick_door()
 	if _action == Action.NONE and not is_aiming():
 		_take_buffered()
 	elif _action == Action.SWING or _action == Action.PICKUP:
@@ -366,7 +373,9 @@ func _physics_process(delta: float) -> void:
 		_start_kick(p)
 	if _action == Action.NONE:
 		if _interact_pressed:
-			_start_pickup()
+			# Pravidlo 32: E u dveří ovládá dveře, jinde sbírá.
+			if not _try_door():
+				_start_pickup()
 		elif _drop_pressed:
 			drop(p)
 	_clear_presses()
@@ -993,6 +1002,55 @@ func _set_candidate(item: PickupItem) -> void:
 	_candidate = item
 	if _candidate != null:
 		_candidate.set_prompt(self, true)
+
+
+# --- Dveře (Tělo a útěk 32–40, Interiéry 18–20) -------------------------------
+
+## Nejbližší dveře, které hráč může ovládat (do dosahu a ±60° od natočení, pravidlo 32).
+func _find_door() -> Door:
+	var best: Door = null
+	var best_d := INF
+	for node in get_tree().get_nodes_in_group("door"):
+		var door := node as Door
+		if door == null or not door.can_use(_player, _player.facing_yaw):
+			continue
+		var d := Logic._flat(_player.global_position, door.global_position)
+		if d < best_d:
+			best_d = d
+			best = door
+	return best
+
+
+## Stisk E u dveří: spustí otevření, zavření nebo páčení. Vrací false, když žádné dveře nejsou.
+func _try_door() -> bool:
+	var door := _find_door()
+	if door == null:
+		return false
+	if door.press(_player):
+		_door = door
+	return true
+
+
+## Běžící akce u dveří: E držené (tiché zavření, páčení), pohyb nebo útok páčení přeruší (pravidlo 20).
+func _tick_door() -> void:
+	if _door == null:
+		return
+	if not is_instance_valid(_door) or not _door.is_acting(_player):
+		_door = null
+		return
+	var moving := Vector2(_player.velocity.x, _player.velocity.z).length() > DOOR_MOVE_INTERRUPT
+	if _door.is_prying() and (moving or _attack_pressed or _kick_pressed):
+		_door.interrupt(_player)
+		_door = null
+		return
+	_door.set_held(_player, Input.is_action_pressed("interact"))
+
+
+func _release_door() -> void:
+	if _door != null and is_instance_valid(_door):
+		_door.set_held(_player, false)
+		_door.interrupt(_player)
+	_door = null
 
 
 func _start_pickup() -> void:
