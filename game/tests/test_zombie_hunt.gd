@@ -608,3 +608,37 @@ func test_prune_ticked_forgets_corners_before_displacement() -> void:
 	assert_eq(Hunt.prune_ticked(ticked, 10.5, 1.0, 10.0), PackedVector3Array([Vector3(2, 2, 10.2)]),
 		"roh odškrtnutý před odhozem v 10,0 s se zapomene")
 	assert_eq(Hunt.prune_ticked(ticked, 10.5, 1.0), ticked, "bez odhozu platí jen okno")
+
+
+## BUG-37: body hledání jdou přes frontu cest, ale nejpozději po `max_wait` s se dopočítají všechny najednou
+## (rozhodnutí producenta: zpoždění ≤ 0,1 s).
+func test_search_paths_now_respects_queue_until_max_wait() -> void:
+	var step := 1.0 / 60.0
+	assert_eq(Hunt.search_paths_now(5, 2, 0.0, 0.1, step), 2, "fronta dala 2 sloty")
+	assert_eq(Hunt.search_paths_now(5, 0, 0.1, 0.1, step), 5, "po 0,1 s všechny zbylé")
+	assert_eq(Hunt.search_paths_now(1, 4, 0.0, 0.1, step), 1, "nikdy víc, než zbývá")
+
+
+## Bez slotů fronty se zbylé cesty rozloží do snímků, které do `max_wait` zbývají (žádná špička na konci).
+func test_search_paths_now_spreads_over_frames_left() -> void:
+	var step := 1.0 / 60.0
+	assert_eq(Hunt.search_paths_now(7, 0, 0.0, 0.1, step), 1, "7 cest, 7 snímků (6 + ten na 0,1 s)")
+	assert_eq(Hunt.search_paths_now(6, 0, 0.05, 0.1, step), 2, "6 cest, zbývají 4 snímky")
+	assert_eq(Hunt.search_paths_now(6, 4, 0.05, 0.1, step), 4, "fronta dá víc než rozložení")
+	var left := 7
+	var waited := 0.0
+	while left > 0:
+		left -= Hunt.search_paths_now(left, 0, waited, 0.1, step)
+		waited += step
+	assert_true(waited <= 0.1 + step + 0.0001, "hotovo nejpozději v snímku 0,1 s")
+
+
+## BUG-37: kandidát hledání se nepřichytává zvlášť, posoudí ho konec cesty ze středu (map_get_path konec
+## přichytí na navmesh). Platí, když konec leží do `snap` m od kandidáta a do `radius` od středu.
+func test_search_path_length_from_path_end() -> void:
+	var center := Vector3.ZERO
+	var path := PackedVector3Array([Vector3.ZERO, Vector3(3, 0, 0), Vector3(3, 0, 4)])
+	assert_almost_eq(Hunt.search_path_length(Vector3(3, 0, 4.5), center, path, 1.0, 8.0), 7.0, 0.001, "dojde")
+	assert_eq(Hunt.search_path_length(Vector3(3, 0, 6), center, path, 1.0, 8.0), -1.0, "konec daleko od kandidáta")
+	assert_eq(Hunt.search_path_length(Vector3(3, 0, 4), center, path, 1.0, 4.5), -1.0, "konec mimo poloměr")
+	assert_eq(Hunt.search_path_length(Vector3(3, 0, 4), center, PackedVector3Array(), 1.0, 8.0), -1.0, "bez cesty")

@@ -16,6 +16,8 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 from zdz_paths import GAME, ROOT, godot
@@ -36,6 +38,10 @@ PASS_MEMBER_M = 20.0
 LURE_VALID_NODES = 8
 CIRCLE_TOLERANCE = 1.0
 CIRCLE_STATES = ("2", "3")  # chaos, padlá
+# Pravidlo souběhu: nejvýš 3 Godoty na stroji (i cizí agenti), při výhradním měření (zámek) žádný nový.
+GODOT_MAX = 3
+EXCLUSIVE_LOCK = Path.home() / "zdz_tmp" / "godot_exclusive.lock"
+_start_lock = threading.Lock()
 
 
 def _share(n: int) -> int:
@@ -137,16 +143,39 @@ def _circle_text(r: dict) -> str:
     return f"{' / '.join(parts)} ({float(r.get('f_player', 1.0)):.2f})"
 
 
+def _godot_count() -> int:
+    try:
+        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Godot_v4.7.1-stable_win64.exe"], capture_output=True,
+                             text=True, errors="replace").stdout
+    except OSError:
+        return 0
+    return out.count("Godot_v4.7.1-stable_win64")
+
+
+def _wait_for_slot() -> None:
+    """Čeká, dokud běží 3 Godoty nebo existuje zámek výhradního měření."""
+    while _godot_count() >= GODOT_MAX or EXCLUSIVE_LOCK.exists():
+        time.sleep(30)
+
+
 def run_one(bot: str, seed: int, scene: str = "plocha") -> dict | None:
     cmd = [str(godot()), "--headless", "--fixed-fps", "60", "--path", str(GAME), "-s", RUNNER, "--",
            f"--bot={bot}", f"--seed={seed}"] + (["--scene=city"] if scene == "city" else [])
     timeout = TIMEOUT_CITY_S if scene == "city" else TIMEOUT_S
     # Bot sám skončí s částečným výsledkem chvíli před tím, než by ho tady zabil timeout.
     cmd.append(f"--real-limit={timeout - 60}")
+    with _start_lock:
+        _wait_for_slot()
+        proc_h = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                                  errors="replace")
+        time.sleep(3)  # ať ho další vlákno už vidí v seznamu procesů
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
-    except subprocess.TimeoutExpired as exc:
-        out = exc.stdout if isinstance(exc.stdout, str) else (exc.stdout or b"").decode("utf-8", "replace")
+        stdout, stderr = proc_h.communicate(timeout=timeout)
+        proc = subprocess.CompletedProcess(cmd, proc_h.returncode, stdout, stderr)
+    except subprocess.TimeoutExpired:
+        proc_h.kill()
+        out, _ = proc_h.communicate()
+        out = out or ""
         progress = [line for line in out.splitlines() if line.startswith("[bot-progress]")]
         print(f"{bot} seed {seed}: vypršel čas ({timeout} s), poslední průběh: {progress[-1] if progress else 'žádný'}",
               file=sys.stderr)

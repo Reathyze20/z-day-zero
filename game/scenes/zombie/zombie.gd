@@ -117,6 +117,9 @@ const RETURN_MARGIN: float = 0.3
 const LOOP_MIN_R: float = 1.0
 ## Bod hledání se přichytí na navmesh; když se posune víc, neplatí (navmesh tam není), m.
 const SEARCH_SNAP_TOLERANCE: float = 1.0
+## BUG-37: cesty k bodům hledání jdou přes frontu cest, nejpozději po 0,1 s se dopočítají všechny (producent).
+const SEARCH_PATH_MAX_WAIT: float = 0.1
+const SEARCH_LEN_TODO: float = -2.0
 ## Směr od zombie ke středu hledání je nulový, když stála blíž než tolik (pravidlo 13), m.
 const SEARCH_DIR_MIN: float = 0.5
 ## Délka jednoho rozhlédnutí po posledním bodu hledání (pravidlo 18), s.
@@ -538,6 +541,12 @@ var _search_center: Vector3 = Vector3.ZERO
 var _search_dir: Vector3 = Vector3.ZERO
 var _search_arrive: float = 1.0
 var _search_points: Array[Vector3] = []
+## Rozpracovaný výběr bodů hledání (BUG-37): kandidáti na navmeshi, délky cest (`SEARCH_LEN_TODO` = ještě ne).
+var _sp_pending: bool = false
+var _sp_center: Vector3 = Vector3.ZERO
+var _sp_candidates: Array[Vector3] = []
+var _sp_lengths: Array[float] = []
+var _sp_waited: float = 0.0
 var _search_i: int = 0
 var _listen_left: float = 0.0
 var _listen_total: float = 0.0
@@ -1254,6 +1263,8 @@ func _tick_state_timers(delta: float) -> void:
 			if _bang_left > 0.0:
 				# Bouchá (pravidlo 38): hledání začne až po bouchání, od dveří.
 				pass
+			elif _sp_pending:
+				_continue_search_points(delta)
 			elif _search_looking:
 				_search_time_left = maxf(_search_time_left - delta, 0.0)
 			elif not _has_target or _arrived() \
@@ -1542,6 +1553,7 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, aler
 		Brain.State.SEARCH:
 			# Pravidlo 13: střed = `last_known`, směr útěku `last_dir`, jinak od zombie ke středu.
 			_search_looking = false
+			_sp_pending = false
 			_search_time_left = tune_search_time
 			if has_last_known:
 				_search_center = last_known
@@ -1741,30 +1753,69 @@ func _begin_search_points() -> void:
 	Probe.add(&"zp_search_points", t_sp)
 
 
+## Kandidáti se vyberou hned, cesty k nim přes frontu cest (`_continue_search_points`). Kandidát se zvlášť
+## nepřichytává (map_get_closest_point stojí na městě 0,26 ms), posoudí ho konec cesty (`Hunt.search_path_length`).
 func _begin_search_points_now() -> void:
 	_search_looking = true
 	_search_time_left = tune_search_time
 	_search_points.clear()
 	_search_i = 0
+	_sp_pending = false
 	var map := get_world_3d().navigation_map
 	if NavigationServer3D.map_get_iteration_id(map) > 0:
 		var center := NavigationServer3D.map_get_closest_point(map, _search_center)
 		var raw := Hunt.search_candidates(center, _search_dir, tune_search_radius, tune_search_extrapolate, _rng)
-		var candidates: Array[Vector3] = []
-		var lengths: Array[float] = []
+		_sp_candidates.clear()
+		_sp_lengths.clear()
 		for c in raw:
-			var on_mesh := NavigationServer3D.map_get_closest_point(map, c)
-			candidates.append(on_mesh)
-			var length := -1.0
-			if _flat_distance(on_mesh, c) <= SEARCH_SNAP_TOLERANCE \
-					and _flat_distance(on_mesh, center) <= tune_search_radius + 0.01:
-				var path := NavigationServer3D.map_get_path(map, center, on_mesh, true)
-				if not path.is_empty() and _flat_distance(path[path.size() - 1], on_mesh) <= POI_REACH_TOLERANCE:
-					length = Wander.path_length(path)
-			lengths.append(length)
-		for i in Hunt.pick_search_points(center, candidates, lengths, tune_search_path_max, tune_search_points,
-				_search_dir, tune_search_cone):
-			_search_points.append(candidates[i])
+			_sp_candidates.append(c)
+			_sp_lengths.append(SEARCH_LEN_TODO)
+		_sp_center = center
+		_sp_waited = 0.0
+		_sp_pending = true
+		_search_points_step(0.0)
+		return
+	_finish_search_points()
+
+
+## Další snímek výběru bodů hledání (BUG-37).
+func _continue_search_points(delta: float) -> void:
+	var t_sp := Probe.now()
+	_search_points_step(delta)
+	Probe.add(&"zp_search_points", t_sp)
+
+
+## Spočítá tolik cest, kolik dovolí fronta cest (po `SEARCH_PATH_MAX_WAIT` s všechny), a když jsou všechny,
+## vybere body (pravidla 14, 15, 18).
+func _search_points_step(delta: float) -> void:
+	_sp_waited += delta
+	var todo: Array[int] = []
+	for i in _sp_lengths.size():
+		if _sp_lengths[i] == SEARCH_LEN_TODO:
+			todo.append(i)
+	var granted: int = 0
+	if not todo.is_empty() and _sp_waited < SEARCH_PATH_MAX_WAIT:
+		granted = _take_paths(todo.size())
+	var n: int = Hunt.search_paths_now(todo.size(), granted, _sp_waited, SEARCH_PATH_MAX_WAIT,
+		1.0 / float(Engine.physics_ticks_per_second))
+	var map := get_world_3d().navigation_map
+	for k in n:
+		var i: int = todo[k]
+		var path := NavigationServer3D.map_get_path(map, _sp_center, _sp_candidates[i], true)
+		_sp_lengths[i] = Hunt.search_path_length(_sp_candidates[i], _sp_center, path, SEARCH_SNAP_TOLERANCE,
+			tune_search_radius)
+		if not path.is_empty():
+			_sp_candidates[i] = path[path.size() - 1]  # bod na navmeshi
+	if n < todo.size():
+		return
+	_sp_pending = false
+	for i in Hunt.pick_search_points(_sp_center, _sp_candidates, _sp_lengths, tune_search_path_max, tune_search_points,
+			_search_dir, tune_search_cone):
+		_search_points.append(_sp_candidates[i])
+	_finish_search_points()
+
+
+func _finish_search_points() -> void:
 	if _search_points.is_empty():
 		_start_search_listen(false)
 	else:
@@ -2728,6 +2779,7 @@ func _reset_brain() -> void:
 	_lost_time = 0.0
 	_search_time_left = 0.0
 	_search_looking = false
+	_sp_pending = false
 	_attack_time_left = 0.0
 	_reset_hunt()
 	_burst = Brain.burst_initial()

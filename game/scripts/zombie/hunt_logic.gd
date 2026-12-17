@@ -407,3 +407,31 @@ static func prune_ticked(ticked: PackedVector3Array, now: float, window: float,
 		if now - t.z < window and t.z >= since:
 			kept.append(t)
 	return kept
+
+
+## Délka cesty ze středu hledání ke kandidátovi (pravidlo 14), nebo -1, když kandidát neplatí (BUG-37).
+## Kandidát se zvlášť nepřichytává: konec `path` (map_get_path ho přichytí na navmesh) musí ležet do
+## `snap` m od kandidáta a do `radius` m od středu `center`.
+static func search_path_length(candidate: Vector3, center: Vector3, path: PackedVector3Array, snap: float,
+		radius: float) -> float:
+	if path.is_empty():
+		return -1.0
+	var end := path[path.size() - 1]
+	if flat_distance(end, candidate) > snap or flat_distance(end, center) > radius + 0.01:
+		return -1.0
+	var length := 0.0
+	for i in range(1, path.size()):
+		length += path[i - 1].distance_to(path[i])
+	return length
+
+
+## Kolik cest k bodům hledání spočítat tento snímek (BUG-37): `granted` slotů fronty cest, ale aspoň podíl
+## zbylých (`pending`) na snímek, který do `max_wait` s zbývá (snímek trvá `step` s), takže v `max_wait` jsou
+## hotové všechny a bez špičky na konci. Hledající zombie hráče nevidí ani neslyší, vjem a přechod stavu jdou
+## mimo frontu, takže reakce na hráče se nezpozdí vůbec, výběr bodů nejvýš o `max_wait`.
+static func search_paths_now(pending: int, granted: int, waited: float, max_wait: float, step: float) -> int:
+	if waited >= max_wait - 0.0001 or step <= 0.0:
+		return pending
+	var frames_left: int = int(floorf((max_wait - waited) / step + 0.0001)) + 1
+	var spread: int = ceili(float(pending) / float(frames_left))
+	return mini(maxi(granted, spread), pending)
