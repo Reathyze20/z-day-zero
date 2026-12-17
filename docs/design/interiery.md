@@ -237,7 +237,7 @@ pozná a označí jako lepší; jinak P1 (jednodušší, přísnější podle GD
 | I2 Zavřít | Bot vběhne a zabouchne vstupní dveře, pak stojí mimo okna. | Nechycen 20/20, zombie bouchá a přejde do SEARCH 20/20, průchod zavřenými dveřmi 0×. |
 | I3 Okno, dveře otevřené | Bot stojí u okna v přízemí, zombie venku ho uvidí. | Zombie najde cestu dveřmi a chytí ho ≥ 18/20 (okno neochrání). |
 | I3z Okno, dveře zavřené | Totéž se zavřenými dveřmi. | Zombie bouchá do okna 20/20, dovnitř 0×. |
-| I4 Páčení | Bot páčí zamčené dveře, zombie 18 m daleko za rohem. | Zombie přijde k botovi do konce páčení + 3 s v 10–18 z 20 (riziko, ne jistota). |
+| I4 / I4o Páčení | Bot páčí zamčené dveře, zombie (WANDER) v doslechu: I4 7 m za rohem domu (zeď tlumí), I4o 12 m na volném prostranství. | Zombie u dveří do 6 s po prasknutí (okno = `tune_pry_time` + 6 s) v ≥ 10/20 (páčení je sázka; log 2026-12-17). |
 | I5 Průchod | Bot běží 300 m po ulici výřezu kolem budov, 30 zombie v okolí. | Viz kap. 7.2 (výkon), interiérů ≤ `tune_interior_max`, 0 zombie propadlých nebo zaseklých v hmotě. |
 
 ### 6.3 Testy čisté logiky

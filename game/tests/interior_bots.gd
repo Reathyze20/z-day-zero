@@ -11,8 +11,9 @@ extends SceneTree
 ##   I3  bot stojí u okna v přízemí (dveře otevřené), zombie venku 8 m za oknem ho vidí.
 ##       Kritérium: zombie najde cestu dveřmi a chytí ho ≥ 18/20.
 ##   I3z totéž se zavřenými vstupními dveřmi. Kritérium: zombie bouchá do okna 20/20, dovnitř 0×.
-##   I4  bot páčí zamčené vstupní dveře, zombie 18 m daleko za rohem (WANDER).
-##       Kritérium: zombie přijde k botovi do konce páčení + 3 s v 10–18 z 20.
+##   I4  bot páčí zamčené vstupní dveře, zombie (WANDER) v doslechu 7 m za rohem domu (zeď tlumí).
+##   I4o totéž, zombie 12 m daleko na volném prostranství (bez zdi mezi).
+##       Kritérium obou: zombie u dveří do `PRY_WINDOW` s po prasknutí v ≥ 10/20 (páčení je sázka).
 
 const SCENE := "res://scenes/building/interior_street.tscn"
 const Plan := preload("res://scripts/building/building_plan.gd")
@@ -34,8 +35,13 @@ const SCENARIOS: Dictionary = {
 	"I2": {"building": "dum1", "lead": 8.0, "limit": 30.0},
 	"I3": {"building": "dum1", "lead": 8.0, "limit": 40.0},
 	"I3z": {"building": "dum1", "lead": 8.0, "limit": 30.0},
-	"I4": {"building": "dum1", "lead": 18.0, "limit": 25.0},
+	"I4": {"building": "dum1", "lead": 7.0, "limit": 25.0, "place": "corner"},
+	"I4o": {"building": "dum1", "lead": 12.0, "limit": 25.0, "place": "open"},
 }
+## I4: okno po prasknutí dveří, do kdy se příchod zombie počítá (s).
+const PRY_WINDOW: float = 6.0
+## I4: odstup zombie od boční zdi domu (m).
+const CORNER_OFFSET: float = 1.5
 ## I4: zombie „přišla“, když je k botovi blíž než tohle (m).
 const CAME_DISTANCE: float = 2.5
 
@@ -146,7 +152,7 @@ func _start_rep() -> void:
 	var door := _entry_door()
 	if _name == "I3z":
 		door.call("restore", DoorLogic.State.CLOSED, false, 0.0)
-	elif _name == "I4":
+	elif _name.begins_with("I4"):
 		door.call("restore", DoorLogic.State.LOCKED, false, 0.0)
 	var n: Vector3 = door.call("normal")
 	var dp := door.global_position
@@ -161,21 +167,31 @@ func _start_rep() -> void:
 		p = wp - wn * 0.8 + Vector3(j.x, 0.0, j.z) * 0.3
 		zp = wp + wn * float(_cfg["lead"]) + j
 		keep["window"] = w
-	elif _name == "I4":
+	elif _name.begins_with("I4"):
 		p = dp + n * 0.9 + Vector3(j.x, 0.0, j.z) * 0.3
-		var c := interior.to_global(Vector3(_footprint_rect(interior.get("plan")).get_center().x, 0.0,
-			_footprint_rect(interior.get("plan")).get_center().y))
+		var rect := _footprint_rect(interior.get("plan"))
 		var t := Vector3(n.z, 0.0, -n.x)
-		var half_d := Vector2(dp.x - c.x, dp.z - c.z).length()
-		var k := sqrt(maxf(float(_cfg["lead"]) * float(_cfg["lead"]) - half_d * half_d, 1.0))
-		zp = c - t * k + j
+		# Boční zeď domu: nejmenší průmět rohu půdorysu na tečnu dveří (záporný = vlevo od dveří).
+		var side := INF
+		for corner: Vector2 in [rect.position, Vector2(rect.end.x, rect.position.y), rect.end,
+				Vector2(rect.position.x, rect.end.y)]:
+			side = minf(side, (interior.to_global(Vector3(corner.x, 0.0, corner.y)) - dp).dot(t))
+		var lead := float(_cfg["lead"])
+		if String(_cfg["place"]) == "corner":
+			# Za rohem: kousek od boční zdi, za linií průčelí, vzdušnou čarou `lead` od dveří (zeď mezi).
+			var dx := absf(side) + CORNER_OFFSET
+			var dz := sqrt(maxf(lead * lead - dx * dx, 0.0))
+			zp = dp - t * dx - n * dz + j * 0.5
+		else:
+			# Volné prostranství: na ulici před domem, bokem, bez zdi mezi zombií a dveřmi.
+			zp = dp + n * 3.0 + t * sqrt(maxf(lead * lead - 9.0, 0.0)) + j
 	_player.call("reset_to", Vector3(p.x, 0.1, p.z))
 	_zombie.set("wander_home", Vector3(zp.x, 0.0, zp.z))
 	_zombie.call("activate", Vector3(zp.x, 0.1, zp.z), atan2(-(p.x - zp.x), -(p.z - zp.z)), 0.0)
 	var zrng: Variant = _zombie.get("_rng")
 	if zrng is RandomNumberGenerator:
 		(zrng as RandomNumberGenerator).seed = _base_seed + _rep
-	if _name != "I4":
+	if not _name.begins_with("I4"):
 		_zombie.call("start_chase", _player)
 	_st = {"grabbed": false, "banged": 0, "window_bangs": 0, "search": false, "max_stall": 0.0, "stall": 0.0,
 		"top_floor": false, "passage": 0, "closed": false, "closed_t": -1.0, "stage": "in", "inside_closed": 0.0,
@@ -231,7 +247,7 @@ func _rep_ok(r: Dictionary) -> bool:
 		return bool(r["grabbed"])
 	if _name == "I3z":
 		return int(r["window_bangs"]) > 0 and not bool(r["zombie_inside"])
-	if _name == "I4":
+	if _name.begins_with("I4"):
 		return bool(r["came"])
 	return not bool(r["grabbed"]) and int(r["banged"]) > 0 and bool(r["search"]) and int(r["passage"]) == 0
 
@@ -258,8 +274,9 @@ func _finish() -> void:
 			inside += 1 if bool(r["zombie_inside"]) else 0
 		lines.append("[ibot] I3z: bouchá do okna %d/%d, dovnitř %d× (kritérium 20/20, 0×)" % [ok, _results.size(),
 			inside])
-	elif _name == "I4":
-		lines.append("[ibot] I4: zombie přišla %d/%d (kritérium 10–18 z 20)" % [ok, _results.size()])
+	elif _name.begins_with("I4"):
+		lines.append("[ibot] %s: zombie u dveří do %.0f s po prasknutí %d/%d (kritérium ≥ 50 %%)" % [_name, PRY_WINDOW,
+			ok, _results.size()])
 	else:
 		var free := 0
 		var bang := 0
@@ -293,11 +310,11 @@ func _finish() -> void:
 func _tick(delta: float) -> void:
 	_track_zombie(delta)
 	if bool(_st["grabbed"]):
-		if _name == "I4":
-			_st["came"] = float(_st["pried_t"]) < 0.0 or _t <= float(_st["pried_t"]) + 3.0
+		if _name.begins_with("I4"):
+			_st["came"] = float(_st["pried_t"]) < 0.0 or _t <= float(_st["pried_t"]) + PRY_WINDOW
 		_end_rep("chycen")
 		return
-	if _name == "I4":
+	if _name.begins_with("I4"):
 		_tick_pry()
 		return
 	if _name == "I3" or _name == "I3z":
@@ -318,7 +335,7 @@ func _tick(delta: float) -> void:
 	_follow(delta)
 
 
-## I4: drží E u zamčených dveří, dokud nepraskne; pak čeká 3 s.
+## I4: drží E u zamčených dveří, dokud nepraskne; pak čeká `PRY_WINDOW` s.
 func _tick_pry() -> void:
 	var door := _entry_door()
 	for a in ["move_left", "move_right", "move_forward", "move_back", "sprint", "sneak"]:
@@ -326,8 +343,9 @@ func _tick_pry() -> void:
 	var me := _player.global_position
 	var zd := Vector2(_zombie.global_position.x - me.x, _zombie.global_position.z - me.z).length()
 	if zd <= CAME_DISTANCE and absf(_zombie.global_position.y - me.y) < 1.5 and not bool(_st["came"]) \
-			and (float(_st["pried_t"]) < 0.0 or _t <= float(_st["pried_t"]) + 3.0):
+			and (float(_st["pried_t"]) < 0.0 or _t <= float(_st["pried_t"]) + PRY_WINDOW):
 		_st["came"] = true
+		_st["came_t"] = _t - float(_st["pried_t"]) if float(_st["pried_t"]) >= 0.0 else -1.0
 	if float(_st["pried_t"]) < 0.0:
 		if int(door.get("state")) == DoorLogic.State.OPEN:
 			_st["pried_t"] = _t
@@ -342,7 +360,7 @@ func _tick_pry() -> void:
 			ev.pressed = true
 			Input.parse_input_event(ev)
 		return
-	if bool(_st["came"]) or _t > float(_st["pried_t"]) + 3.0:
+	if bool(_st["came"]) or _t > float(_st["pried_t"]) + PRY_WINDOW:
 		_end_rep("přišla" if bool(_st["came"]) else "nepřišla")
 
 

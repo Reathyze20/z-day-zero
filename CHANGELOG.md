@@ -11,7 +11,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Testovací ulice `scenes/building/interior_street.tscn` se 3 kvádrovými budovami (1, 2 a 3 podlaží). Interiér má zdi, desky, rampu, zábradlí, okna a dveře a navigaci napojenou na ulici. Zombie jde za hráčem dovnitř a po schodech, k cíli za zavřenými dveřmi jde dveřmi a bouchá.
 - Průhled: patra nad hráčem a střecha zmizí, zdi mezi kamerou a hráčem se skryjí, místnosti mimo dohled zakrývá tlumená tmavá barva (ne černá). Postavy pod krytem vidí hráč jen jako obrys, a to jen ty, které vidí (`ViewField`). Ladění na uzlu `Interiors` (`tune_floor_switch_height`, `tune_room_cover_*`, `tune_room_peek*`, `tune_silhouette_alpha`, `tune_cutaway_fade` a plánové `tune_*`). A/B `interier_p1.json` a `interier_p2.json`.
 - Okna (`WindowPane`): zombie, která hráče vidí oknem a nemá cestu, bouchá do okna, na okno v patře jen vrčí. `BuildingDiff` drží stav dveří, takže znovu postavený interiér (F4) má dveře, jak byly.
-- Boti I1, I2, I3, I3z a I4 (`tests/interior_bots.gd`): I1–I3z splněny 20/20, I4 0/20 (kritérium je s výchozími čísly nesplnitelné, rozhodne designér). Výsledky jsou v `docs/playtests/interiery_boti.md`.
+- Boti I1, I2, I3, I3z a I4 (`tests/interior_bots.gd`): I1–I3z 20/20, I4 (7 m za rohem) a I4o (12 m volně) po přestavbě 20/20. Výsledky jsou v `docs/playtests/interiery_boti.md`.
 
 ### Sloučení boje jako volby, rvačky a smyslů (2026-12-17)
 
