@@ -205,7 +205,7 @@ stabilní náhoda), Nystrom (stav × vstup, souběžné automaty, zdroj událost
     |---|---|---|---|---|---|
     | Volný pohyb | P (nebo O podle 66) | P | P | P | P |
     | Švih nebo kop běží | O | O (už funguje) | O | O | P |
-    | Nápřah (držené LMB) | O | obrana beze změny | O | P (zruší nápřah, obrana) | P |
+    | Nápřah (držené LMB) | O | obrana beze změny | P (zruší nápřah, kop; režisér 2026-12-17) | P (zruší nápřah, obrana) | P |
     | Hit-stop | O | O (už funguje) | O (už funguje) | O (už funguje) | O |
     | Přeskok | O | O | O | O | P |
     | Rotace kamery | P | P | P | P | O |
@@ -313,6 +313,29 @@ stabilní náhoda), Nystrom (stav × vstup, souběžné automaty, zdroj událost
     a má vždy dvě pevné otázky: „Co tě překvapilo?“ a „Tři nejhorší chvíle“. Pocit se zapisuje zvlášť
     po první minutě a po 10 minutách.
 
+**H. Podle kapitol B (Swink 2, 10, 11; Millington 2, 4, 6, 12), schváleno režisérem 2026-12-17**
+
+92. **Kop z nápřahu:** RMB během drženého nápřahu nápřah zruší a hned kopne (tabulka 67). Nápřah nesmí být past,
+    když zombie vleze pod ruku. Bot O1z znovu po 20 (cíl 40–60 % K).
+93. **Minutý roh cesty je splněný.** Bod cesty se odškrtne, když je zombie blíž než `tune_waypoint_reach`
+    (0,6 m, dnes pevně 0,35), **nebo** když překročila přímku vedenou rohem kolmo na další úsek (roh je „za ní“).
+    Přeběhnutí v zatáčce (17, 80) zůstává, zmizí jen návrat k minutému rohu. Když je zombie od úseku cesty dál
+    než `tune_path_max_distance` (1,0 m), cesta se přepočítá z místa, kde je. F3 ukáže cestu a aktuální bod.
+    Bot H1 měří „návrat k odškrtnutému bodu“ (cíl 0) a přidá se scénář „roh domu“ (obrat 90°).
+94. **Přeskok odpouští doběh:** stisk přeskoku se drží `tune_vault_buffer` (0,3 s), ať hráč, kterému hrana
+    blikla, k ní stihne doběhnout (1 m = 0,22–0,29 s). Ostatní akce dál `tune_input_buffer`.
+95. **Ohlášení výpadu je aspoň jeden korekční cyklus:** dolní mez `tune_burst_telegraph` je 0,3 s (princip 24).
+96. **Každý přechod stavu zombie má jeden tělesný projev** (zarazí se, otočí hlavu, přikrčí se, zakolísá),
+    v greyboxu pohybem těla, ne textem. Patří sem i zakolísání po přestřeleném výpadu. Dělá se s krokem 3 (86).
+97. **A/B naslepo:** presety pro porovnání mají neutrální jména (`P1`, `P2`), co je co, zapisuje producent
+    do `docs/playtests/` a prozradí až po verdiktu. Stejně se porovnávají nové složitosti AI a boje
+    proti jednodušší verzi (princip 25).
+98. **Přepočet cesty šetrně:** cesta se nepočítá každý snímek, ale po `tune_repath_interval` (0,2 s, každá
+    zombie s náhodnou fází) nebo když se cíl posune o víc než `tune_repath_move` (0,5 m). Při výpadu,
+    přelézání a pádu se nepřepočítává. Před `map_get_path` levné odmítnutí podle vzdušné vzdálenosti.
+    Zátěžový bot s 30 a 100 zombiemi v CHASE měří dotazy za sekundu a ms snímku (cíl 60 FPS). Patří k A1.
+99. `co_zkusit.md` má navíc dvě otázky: „Chápal jsi, co zombie ví?“ a „Chovalo se něco jinak, než bys čekal?“.
+
 ### Ladění a měření
 
 55. Všechny nové hodnoty jsou `@export var tune_*` na uzlech ve skupině `tunable` a dají se ladit v F1.
@@ -340,7 +363,7 @@ stabilní náhoda), Nystrom (stav × vstup, souběžné automaty, zdroj událost
 | `tune_burst_speed` (stávající) | 6.0 | m/s | 5.5–7 | Výpad víc zkrátí odstup. |
 | `tune_burst_duration` (z 3.0) | 2.5 | s | 1.5–3.5 | Delší výpad, zombie dožene dřív. |
 | `tune_burst_cooldown` (z 6.0) | 7 | s | 5–12 | Výpadů je méně a honička je delší. |
-| `tune_burst_telegraph` | 0.4 | s | 0.25–0.6 | Víc času na reakci, výpad je snazší přečíst. |
+| `tune_burst_telegraph` | 0.4 | s | 0.3–0.6 (pravidlo 95) | Víc času na reakci, výpad je snazší přečíst. |
 | `tune_burst_trigger_distance` | 10 | m | 6–14 | Výpad přichází z dálky a hůř zasáhne. |
 | `tune_climb_time` | 1.0 | s | 0.7–1.4 | Plot hráči dá víc náskoku. |
 | `tune_climb_fall_chance` | 0.3 | 0–1 | 0–0.6 | Plot dá častěji velký náskok, víc štěstí. |
