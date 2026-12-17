@@ -10,7 +10,7 @@ import sim_spread as ss  # noqa: E402
 
 RUN = {"seed": 1, "source": "z_1_0",
        "milestones": {"start_nervous": 54.0, "start_chaos": 197.0, "source_fall": 564.0, "front_start": 653.0,
-                      "front_at_start_zone": 753.0, "all_fallen": 924.0, "extra": 0},
+                      "front_at_start_zone": 753.0, "front_at_home_zone": 753.0, "all_fallen": 924.0, "extra": 0},
        "events": [{"t": 564.0, "type": "state", "zone": "z_1_0", "state": 3},
                   {"t": 653.0, "type": "front_started", "from": "z_1_0", "to": "z_0_0"}],
        "series": {"z_0_0": [[0, 0.0, 0], [10, 0.1, 1]], "z_1_0": [[0, 0.35, 0], [10, 0.36, 1]]},
@@ -28,6 +28,9 @@ class SimSpreadTest(unittest.TestCase):
         self.assertAlmostEqual(rows["source_fall"]["values"][0], 9.4)
         bad = {**DATA, "runs": [{**RUN, "milestones": {**RUN["milestones"], "source_fall": 300.0}}]}
         self.assertFalse({r["key"]: r for r in ss.milestone_rows(bad)}["source_fall"]["ok"])
+        self.assertTrue(rows["front_at_home_zone"]["ok"], "12,6 min je v okně domova 12–18")
+        old = {**DATA, "runs": [{**RUN, "milestones": {k: v for k, v in RUN["milestones"].items() if k != "front_at_home_zone"}}]}
+        self.assertFalse({r["key"]: r for r in ss.milestone_rows(old)}["front_at_home_zone"]["ok"], "starý výstup bez domova")
 
     def test_html_contains_chart_and_route(self) -> None:
         page = ss.build_html(DATA, True)

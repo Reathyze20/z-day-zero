@@ -10,6 +10,9 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Počet zombií podle plochy, ne podle zóny: v kruhu 50 m kolem hráče je v nervozitě 1, v chaosu 3 a v padlé zóně 5
   rezidentů (`tune_circle_*`) × zástavba f 0,5–1,5 z bytů na ha (`tune_ref_dwellings_ha` 20, `tune_density_min/_max`).
   Stejné číslo na zónách 200 m i 60 m. Kvóty kruhu největšími zbytky. F3 ukazuje f a číslo zóny.
+- Fronta míří do zóny hráče (nejméně kroků grafu), dokud neprojde kolem něj. Zdroj vypuknutí není zóna startu
+  ani domova. `front_at_street` = hlava ≤ `tune_front_pass_dist` (30 m) od hráče, průchod = potom dál než 50 m.
+  `sim_spread --home` a milník „Fronta vstoupí do zóny domova“ (okno 12–18 min).
 
 ### Pilot: výkon města (BUG-37)
 

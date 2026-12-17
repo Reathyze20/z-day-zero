@@ -27,8 +27,8 @@ static func tick(model: Dictionary, graph: Dictionary, dt: float, params: Dictio
 
 ## Celý běh headless: vrací `{events: [{t, …}], model}` po `minutes` minutách.
 static func run(graph: Dictionary, seed_value: int, start_zone: StringName, params: Dictionary,
-		minutes: float, source: StringName = &"") -> Dictionary:
-	var model := Model.new_model(graph, seed_value, start_zone, params, source)
+		minutes: float, source: StringName = &"", home_zone: StringName = &"") -> Dictionary:
+	var model := Model.new_model(graph, seed_value, start_zone, params, source, home_zone)
 	var dt: float = float(params["tune_spread_tick_s"])
 	var log: Array = []
 	var steps: int = int(minutes * 60.0 / dt)

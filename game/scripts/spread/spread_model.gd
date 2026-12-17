@@ -65,14 +65,17 @@ static func next_state(p: float, state: int, since_change: float, params: Dictio
 	return state
 
 
-## Nový model. `start_zone` = zóna hráče. Zdroj vybere seed z kandidátů (pravidlo 3), když `source` není zadán.
+## Nový model. `start_zone` = zóna hráče. Zdroj vybere seed z kandidátů (pravidla 3 a 52), když `source` není zadán.
+## `player_zone` je zóna domova, jinak startu; ve hře ji ředitel přepisuje před každým tikem (pravidlo 53).
 static func new_model(graph: Dictionary, seed_value: int, start_zone: StringName, params: Dictionary,
-		source: StringName = &"") -> Dictionary:
+		source: StringName = &"", home_zone: StringName = &"") -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var src: StringName = source
 	if src == &"":
-		var cand := ZoneGraph.source_candidates(graph, start_zone)
+		var cand := ZoneGraph.source_candidates(graph, start_zone, home_zone)
+		if cand.is_empty():
+			cand.assign(ZoneGraph.ids(graph).filter(func(i: StringName) -> bool: return i != start_zone and i != home_zone))
 		if cand.is_empty():
 			cand.assign(ZoneGraph.ids(graph).filter(func(i: StringName) -> bool: return i != start_zone))
 		src = cand[rng.randi() % cand.size()]
@@ -86,7 +89,8 @@ static func new_model(graph: Dictionary, seed_value: int, start_zone: StringName
 	order.erase(start_zone)
 	order.push_front(start_zone)
 	var m := {"t": 0.0, "seed": seed_value, "start": start_zone, "source": src, "order_seed": order,
-		"p": {}, "state": {}, "changed_at": {}, "at_cap": {}, "front": {}}
+		"p": {}, "state": {}, "changed_at": {}, "at_cap": {}, "front": {},
+		"home": home_zone, "player_zone": home_zone if home_zone != &"" else start_zone, "passed": false}
 	for id: StringName in ZoneGraph.ids(graph):
 		m["p"][id] = 0.0
 		m["state"][id] = ZoneState.CALM
@@ -115,7 +119,8 @@ static func step(model: Dictionary, graph: Dictionary, dt: float, params: Dictio
 				sum += float(old_p[n])
 			p = minf(p + float(params["tune_spread_neighbour"]) * speed * sum * dt / 60.0, cap)
 			# Pojistka běží až od vyražení fronty: zóna, kam fronta nedojde, padne `tune_fall_timeout_s` po ní.
-			if p >= cap - 0.0001 and not (model["front"] as Dictionary).is_empty():
+			# Zónu hráče, kam fronta ještě míří (pravidlo 53), pojistka nepředběhne: shodí ji fronta.
+			if p >= cap - 0.0001 and not (model["front"] as Dictionary).is_empty() and not _front_heading_to(model, id):
 				model["at_cap"][id] = float(model["at_cap"][id]) + dt
 		model["p"][id] = maxf(p, old_p[id])
 		var ns := next_state(model["p"][id], model["state"][id], float(model["t"]) - float(model["changed_at"][id]), params)
@@ -126,6 +131,13 @@ static func step(model: Dictionary, graph: Dictionary, dt: float, params: Dictio
 			if force_fall(model, id):
 				events.append({"zone": id, "state": ZoneState.FALLEN})
 	return events
+
+
+## Míří živá fronta ještě do zóny `id` jako do zóny hráče (pravidlo 53)? Fáze 2 = `FrontLogic.Phase.DONE`.
+static func _front_heading_to(model: Dictionary, id: StringName) -> bool:
+	var front: Dictionary = model["front"]
+	return not bool(model.get("passed", false)) and id == StringName(model.get("player_zone", &"")) \
+		and not front.is_empty() and int(front["phase"]) != 2
 
 
 ## Zóna padne hned (vstup fronty, pojistka). Vrátí false, když už padlá byla.

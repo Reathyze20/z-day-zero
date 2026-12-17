@@ -6,6 +6,7 @@ extends RefCounted
 ## Souřadnice 2D = (x, z) světa. Geometrie se čte jen z polygonu, na obdélník se nespoléhá.
 
 const EDGE_EPS: float = 0.05
+const UNREACHABLE: int = 1 << 20
 
 
 ## Z pole zón ve formátu města (`polygon` jako [[x, z], …], `center` [x, z], `neighbors` ids).
@@ -105,13 +106,34 @@ static func is_edge_zone(graph: Dictionary, id: StringName, bounds_rect: Rect2) 
 
 ## Kandidáti na zdroj (pravidlo 3): okrajové zóny, které nejsou startovní a sousedí s ní.
 ## Pořadí podle `order`, aby seed vybíral stabilně.
-static func source_candidates(graph: Dictionary, start_zone: StringName) -> Array[StringName]:
+static func source_candidates(graph: Dictionary, start_zone: StringName, home_zone: StringName = &"") -> Array[StringName]:
 	var result: Array[StringName] = []
 	var b := bounds(graph)
 	for id: StringName in graph["order"]:
-		if id != start_zone and neighbors(graph, start_zone).has(id) and is_edge_zone(graph, id, b):
+		# Pravidlo 52: ani zóna domova, ať fronta má kam přijít.
+		if id != start_zone and id != home_zone and neighbors(graph, start_zone).has(id) and is_edge_zone(graph, id, b):
 			result.append(id)
 	return result
+
+
+## Počet kroků grafu mezi zónami (BFS po sousedech, pravidlo 53); nedosažitelná = `UNREACHABLE`.
+static func hops(graph: Dictionary, from_id: StringName, to_id: StringName) -> int:
+	if from_id == to_id:
+		return 0
+	var dist: Dictionary = {from_id: 0}
+	var queue: Array[StringName] = [from_id]
+	while not queue.is_empty():
+		var id: StringName = queue.pop_front()
+		if not (graph["zones"] as Dictionary).has(id):
+			continue
+		for n: StringName in neighbors(graph, id):
+			if dist.has(n):
+				continue
+			dist[n] = int(dist[id]) + 1
+			if n == to_id:
+				return int(dist[n])
+			queue.append(n)
+	return UNREACHABLE
 
 
 ## Vynucený zdroj (scénáře F6 mají `z_0_0` z plochy): když ho graf nemá nebo je zónou startu, nahradí ho

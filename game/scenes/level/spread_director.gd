@@ -27,8 +27,6 @@ const ZombieScript := preload("res://scenes/zombie/zombie.gd")
 const MANAGE_INTERVAL: float = 0.25
 ## Zorné pole pro pravidlo 22 (výseč kamery při pohledu shora), stupně.
 const VIEW_FOV_DEG: float = 120.0
-const PASS_NEAR: float = 40.0
-const PASS_AWAY: float = 15.0
 const EYE_HEIGHT: float = 1.0
 const WALL_MASK: int = 2
 ## Nejvýš takhle daleko od bodu smí ležet nejbližší bod navmesh, m.
@@ -164,9 +162,9 @@ var front_n: int = 0
 var front_live: bool = false
 var bonus: Dictionary = {}
 var _front_cursor: int = 0
-var _front_near: bool = false
 var _front_min_d: float = INF
-var _front_passed_sent: bool = false
+## Zóna domova (pravidla 52–53), &"" bez `safe_home`.
+var home_zone: StringName = &""
 var _head_marker: MeshInstance3D
 var intensity: Dictionary = Intensity.new_state()
 var _intensity_sec: float = 0.0
@@ -253,14 +251,13 @@ func restart(seed_arg: int = 0, source: StringName = &"") -> void:
 		else (ZoneGraph.ids(graph)[0] as StringName)
 	source = ZoneGraph.fit_source(graph, start_zone, source)
 	_source_override = source
-	model = Model.new_model(graph, seed_value, start_zone, _p, source)
+	home_zone = _home_zone()
+	model = Model.new_model(graph, seed_value, start_zone, _p, source, home_zone)
 	killed.clear()
 	bonus.clear()
 	front_n = 0
 	front_live = false
-	_front_near = false
 	_front_min_d = INF
-	_front_passed_sent = false
 	_front_heard_sent = false
 	intensity = Intensity.new_state()
 	_intensity_sec = 0.0
@@ -274,7 +271,7 @@ func restart(seed_arg: int = 0, source: StringName = &"") -> void:
 	_ensure_pool()
 	for z in pool:
 		_release(z)
-	print("[šíření] seed %d, zdroj %s, start %s" % [seed_value, model["source"], start_zone])
+	print("[šíření] seed %d, zdroj %s, start %s, domov %s" % [seed_value, model["source"], start_zone, home_zone])
 
 
 ## Posune šíření o `seconds` bez zombií ve scéně (scénáře F6). Události se vyšlou, rozhlas mlčí.
@@ -305,7 +302,7 @@ func _ff_plain(seconds: float) -> void:
 	var t: float = 0.0
 	while t < seconds:
 		t += step
-		_apply_events(Sim.tick(model, graph, step, _p))
+		_apply_events(_tick(step))
 
 
 ## Vnitřek `fast_forward_until_front`; končí i když fronta nevznikne (limit 4000 kroků).
@@ -318,7 +315,7 @@ func _ff_until_front(seconds: float) -> void:
 	var want: float = seconds * float(_p["tune_front_speed"])
 	var p2 := Vector2(player.global_position.x, player.global_position.z)
 	for _i in 4000:
-		_apply_events(Sim.tick(model, graph, step, _p))
+		_apply_events(_tick(step))
 		var f: Dictionary = model["front"]
 		if not f.is_empty() and int(f["phase"]) == Front.Phase.MOVE and (f["head"] as Vector2).distance_to(p2) <= want:
 			return
@@ -331,7 +328,7 @@ func _ff_until_state(zone: StringName, state: int) -> void:
 	for _i in 4000:
 		if int(model["state"][zone]) >= state:
 			return
-		_apply_events(Sim.tick(model, graph, step, _p))
+		_apply_events(_tick(step))
 
 
 func _physics_process(delta: float) -> void:
@@ -349,7 +346,7 @@ func _physics_process(delta: float) -> void:
 		_refresh_params()
 		while _tick_acc >= step:
 			_tick_acc -= step
-			_apply_events(Sim.tick(model, graph, step, _p))
+			_apply_events(_tick(step))
 	_manage_acc += delta
 	if _manage_acc >= MANAGE_INTERVAL:
 		_manage_acc = 0.0
@@ -358,6 +355,28 @@ func _physics_process(delta: float) -> void:
 		_tick_intensity(MANAGE_INTERVAL)
 		if _overlay_on:
 			_update_overlay()
+
+
+## Tik modelu; zónu hráče čte fronta při každé volbě cíle (pravidlo 53).
+func _tick(step: float) -> Array:
+	var pz := _player_zone()
+	if pz != &"":
+		model["player_zone"] = pz
+	return Sim.tick(model, graph, step, _p)
+
+
+## Zóna domova: meta `zone_id` markeru `safe_home`, jinak zóna středu jeho obdélníku.
+func _home_zone() -> StringName:
+	for n in get_tree().get_nodes_in_group("safe_home"):
+		if n.is_queued_for_deletion():
+			continue
+		var id := StringName(String(n.get_meta("zone_id", "")))
+		if (graph["zones"] as Dictionary).has(id):
+			return id
+		var rect: Rect2 = n.get_meta("rect", Rect2())
+		if rect.has_area():
+			return _zone_of(rect.get_center())
+	return &""
 
 
 ## Hodnoty `tune_*` jako Dictionary pro čistou logiku (`SpreadModel`, `SpawnBudget`, …).
@@ -392,8 +411,6 @@ func _apply_events(events: Array) -> void:
 			"front_entered":
 				print("[šíření %.0f s] fronta vstoupila do zóny %s" % [model["t"], e["zone"]])
 				Events.front_entered_zone.emit(e["zone"])
-				if e["zone"] == _player_zone():
-					Events.front_at_street.emit()
 				_drop_members(e["zone"])
 			"front_done":
 				print("[šíření %.0f s] fronta se rozplynula v zóně %s" % [model["t"], e["from"]])
@@ -568,16 +585,17 @@ func _manage_front(ppos: Vector3, max_active: int) -> void:
 	var dir: Vector2 = f["dir"]
 	var width: float = float(_p["tune_front_width"])
 	var d: float = head.distance_to(Vector2(ppos.x, ppos.z))
-	# „Prošla kolem“: hlava se přiblížila aspoň na `PASS_NEAR` m a pak se od nejbližšího bodu vzdálila o `PASS_AWAY` m.
 	_front_min_d = minf(_front_min_d, d)
-	if d < PASS_NEAR:
-		_front_near = true
-	if _front_near and not _front_passed_sent and d > _front_min_d + PASS_AWAY:
-		_front_passed_sent = true
-		if Intensity.relax_after_front(intensity, _p):
-			Events.intensity_phase_changed.emit(int(intensity["phase"]))
-		print("[šíření %.0f s] fronta prošla kolem hráče" % float(model["t"]))
-		Events.front_passed_player.emit()
+	# Průchod kolem hráče (pravidlo 57): poprvé ≤ `tune_front_pass_dist`, potom dál než pass_dist + 20 m.
+	match Front.pass_event(model, d, _p):
+		&"at_street":
+			print("[šíření %.0f s] fronta v ulici hráče (hlava %.0f m)" % [float(model["t"]), d])
+			Events.front_at_street.emit()
+		&"passed":
+			if Intensity.relax_after_front(intensity, _p):
+				Events.intensity_phase_changed.emit(int(intensity["phase"]))
+			print("[šíření %.0f s] fronta prošla kolem hráče" % float(model["t"]))
+			Events.front_passed_player.emit()
 	var used: Dictionary = {}
 	var members := _member_nodes()
 	var updates: int = tune_paths_per_frame
@@ -716,7 +734,6 @@ func _end_front(zone: StringName) -> void:
 		bonus[zone] = int(bonus.get(zone, 0)) + front_n
 	front_n = 0
 	front_live = false
-	_front_near = false
 
 
 ## Doplní nejvýš jednu zombie za vyhodnocení (pravidla 20–23); při plném rozpočtu uvolní místo (21).

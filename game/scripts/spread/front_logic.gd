@@ -9,6 +9,8 @@ enum Phase { GATHER, MOVE, DONE }
 ## Druh zdroje hluku jako `ZombieBrain.NoiseSource` (WORLD, SELF, PLAYER, ZOMBIE, OTHER).
 const SRC_SELF: int = 1
 const SRC_ZOMBIE: int = 3
+## O kolik dál než `tune_front_pass_dist` musí hlava odejít, aby fronta „prošla“ (pravidlo 57), m.
+const PASS_AWAY_EXTRA: float = 20.0
 
 
 ## Fronta vyrazí ze zóny `from_id` po `tune_front_gather_s`.
@@ -18,18 +20,25 @@ static func new_front(graph: Dictionary, from_id: StringName, params: Dictionary
 		"entered": false, "dir": Vector2.RIGHT, "travelled": 0.0}
 
 
-## Nepadlý soused s nejvyšším `p`; při shodě rozhoduje pořadí ze seedu (pravidlo 28).
+## Nepadlý soused. Dokud fronta neprošla kolem hráče, s nejmenším počtem kroků k zóně hráče (pravidlo 53),
+## potom s nejvyšším `p`; při shodě rozhoduje pořadí ze seedu (pravidlo 28).
 static func pick_target(graph: Dictionary, model: Dictionary, from_id: StringName) -> StringName:
+	var toward: StringName = &"" if bool(model.get("passed", false)) else StringName(model.get("player_zone", &""))
 	var best: StringName = &""
+	var best_hops: int = 1 << 30
 	var best_p: float = -1.0
 	var best_rank: int = 1 << 30
 	for n: StringName in ZoneGraph.neighbors(graph, from_id):
 		if Model.is_fallen(model, n):
 			continue
+		var h: int = ZoneGraph.hops(graph, n, toward) if toward != &"" else 0
 		var p: float = model["p"][n]
 		var rank: int = (model["order_seed"] as Array).find(n)
-		if p > best_p + 0.000001 or (absf(p - best_p) <= 0.000001 and rank < best_rank):
+		var better: bool = h < best_hops or (h == best_hops and (p > best_p + 0.000001
+			or (absf(p - best_p) <= 0.000001 and rank < best_rank)))
+		if better:
 			best = n
+			best_hops = h
 			best_p = p
 			best_rank = rank
 	return best
@@ -99,6 +108,23 @@ static func _start_leg(front: Dictionary, model: Dictionary, graph: Dictionary, 
 	front["dir"] = front["route"][0].direction_to(front["route"][1])
 	events.append({"type": "started", "from": from_id, "to": target})
 	return true
+
+
+## Průchod kolem hráče (pravidlo 57) ze vzdálenosti hlavy od hráče. Stav drží `model` (`at_street`, `passed`).
+## Vrátí &"at_street" (poprvé ≤ `tune_front_pass_dist`), &"passed" (potom > pass_dist + 20 m, jednou za běh) nebo &"".
+static func pass_event(model: Dictionary, dist: float, params: Dictionary) -> StringName:
+	if bool(model.get("passed", false)):
+		return &""
+	var near: float = float(params["tune_front_pass_dist"])
+	if not bool(model.get("at_street", false)):
+		if dist <= near:
+			model["at_street"] = true
+			return &"at_street"
+		return &""
+	if dist > near + PASS_AWAY_EXTRA:
+		model["passed"] = true
+		return &"passed"
+	return &""
 
 
 ## Hluk se zdrojem zombie (a vlastní) frontu nikdy nestrhne ani nepřidá členy (pravidla 33, 35).
