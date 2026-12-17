@@ -5,6 +5,15 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Živý pohyb (0.0.3e, pravidla 58–64, 2026-12-17)
+- Vyčerpání už neshodí hráče do chůze: do odemčení výdrže běží unaveným během `tune_tired_run_speed` 4,0 m/s (3,5–4,5), bez čerpání i doplňování, kroky jako běh. Nový režim `Stamina.Mode.TIRED_RUN`; F3 ukazuje „UNAVENÝ BĚH“, záznam pokusů `tired_run`, `analyze_runs --by-scenario` má tabulku „Výdrž“ (vyčerpané pokusy, podíl unaveného běhu a sprintu).
+- Sprint vydrží déle: `tune_sprint_drain` 25 → 15, `tune_unlock_at` 30 → 15, `tune_regen_delay` 1,0 → 0,5.
+- Výdrž je vidět i mimo debug build: oblouk na zemi kolem hráče (greybox, bez stínování), plný se po 1 s schová, pod 30 % oranžový, při vyčerpání červený a pomalu bliká. Čistá logika `scripts/player/stamina_ring_logic.gd`.
+- Vyčerpaný hráč oddychuje (zástupný zvuk `Synth.breath_samples`), jen zvuk, žádný hluk pro zombie.
+- V běhu, unaveném běhu a sprintu se postava natáčí po směru pohybu, ke kurzoru jen při míření, úderu, nápřahu a kopu (úder ze sprintu jde dál na kurzor); v chůzi, plížení a ve stoje vždy ke kurzoru. Přepínač `tune_face_move_when_running` (1 = zapnuto) v F1.
+- Chůze a plížení pozpátku (víc než 110° od natočení) jsou pomalejší `tune_backpedal_factor` 0,75 a animace chůze běží pozpátku; F3 připíše „pozpátku“.
+- Procedurální náklon těla podle zrychlení (jen obraz, kolize a natočení beze změny): hráč `tune_lean_max` 8°, `tune_lean_speed` 10; zombie `tune_lean_max` 6°, `tune_lean_speed` 10 (plný náklon při `tune_chase_accel`). Čistá logika `scripts/anim/body_lean.gd`.
+
 ### Tělo a útěk, část 1 (0.0.3e, 2026-12-17)
 - Běh 4,5 m/s (stejně jako zombie v CHASE): čerpá výdrž 2/s (asi 50 s z plné), během něj se nedoplňuje, krok 12 m po 0,42 s. Na nule běh i sprint přejdou do chůze do 30 výdrže. Zrychlení hráče 18 → 65 m/s² (sprint z klidu do 0,1 s, stejně brzdění a obrat).
 - Ovládání sprintu, přepínač `tune_sprint_scheme` v F1: **A** (výchozí) ťuk Shiftu přepne běh, držený Shift = sprint, po puštění zpět běh/chůze podle přepínače, přepínač se vypne po 1 s stání; **B** držený Shift = běh, dvojité ťuknutí směru při Shiftu = sprint, dokud hráč drží směr. Čistá logika `scripts/player/sprint_input.gd`.
