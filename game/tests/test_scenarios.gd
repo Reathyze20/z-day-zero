@@ -4,6 +4,7 @@ extends "res://tests/test_case.gd"
 const Scenarios := preload("res://scripts/debug/scenarios.gd")
 const NeighbourBrain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const Arena := preload("res://scenes/level/zombie_arena.gd")
+const Course := preload("res://scripts/level/movement_course.gd")
 
 
 func test_first_scenario_is_the_normal_start() -> void:
@@ -24,6 +25,8 @@ func test_every_scenario_has_id_name_and_player_start() -> void:
 
 func test_player_starts_are_inside_arena_and_outside_walls() -> void:
 	for sc: Dictionary in Scenarios.LIST:
+		if sc["mode"] == Scenarios.Mode.SCENE:
+			continue
 		assert_true(Scenarios.is_walkable(sc["player"], Arena.WALLS, Arena.HALF, 0.6),
 			"scénář %s: hráč nestojí ve zdi ani mimo arénu" % sc["id"])
 
@@ -59,3 +62,15 @@ func test_path_to_walks_every_phase_up_to_target() -> void:
 	assert_eq(NeighbourBrain.path_to(NeighbourBrain.State.COLLAPSED), to_collapsed,
 		"projde všemi fázemi, ať měření pokusu dostane stejné události")
 	assert_eq(NeighbourBrain.path_to(NeighbourBrain.State.TURNED).back(), NeighbourBrain.State.TURNED)
+
+
+## Pravidlo 76: hřiště pohybu je vlastní scéna bez zombií, scénář na ni přepne a hráč stojí na startu.
+func test_movement_playground_scenario_switches_scene() -> void:
+	var found: Dictionary = {}
+	for sc: Dictionary in Scenarios.LIST:
+		if sc["id"] == "pohyb":
+			found = sc
+	assert_eq(found.get("mode", -1), Scenarios.Mode.SCENE, "scénář pohyb přepíná scénu")
+	assert_eq(found.get("scene", ""), Scenarios.MOVEMENT_SCENE)
+	assert_true(ResourceLoader.exists(Scenarios.MOVEMENT_SCENE), "scéna hřiště pohybu existuje")
+	assert_vec_almost_eq(found.get("player", Vector3.INF), Course.START, 0.001, "start z rozložení hřiště")

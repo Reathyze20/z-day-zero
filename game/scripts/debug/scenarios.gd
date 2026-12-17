@@ -4,9 +4,14 @@ extends RefCounted
 ## `scenes/debug/scenario_menu.gd`. Souřadnice jsou z arény 0.0.3 (soused stojí na [-9, -9]).
 
 const NeighbourBrain := preload("res://scripts/neighbour/neighbour_brain.gd")
+const Course := preload("res://scripts/level/movement_course.gd")
+
+## Hřiště pohybu bez zombií (Tělo a útěk, pravidlo 76), vlastní scéna.
+const MOVEMENT_SCENE := "res://scenes/level/movement_playground.tscn"
 
 ## Jak scénář nastaví souseda: zdravý (běžný pokus), kousač hned vyběhne, nebo skok do fáze.
-enum Mode { HEALTHY, BITER_NOW, PHASE }
+## SCENE = přepnutí na jinou scénu (`scene`), soused a pokus se tam nepoužívají.
+enum Mode { HEALTHY, BITER_NOW, PHASE, SCENE }
 
 ## id, název v menu, start hráče, režim souseda, fáze (jen PHASE) a kolik z ní zbývá (s).
 const LIST: Array = [
@@ -20,6 +25,8 @@ const LIST: Array = [
 		"mode": Mode.PHASE, "phase": NeighbourBrain.State.TURNED, "time_left": 0.0},
 	{"id": "prochazeni", "name": "Zombie bloudí arénou, ty jsi na startu", "player": Vector3(8.0, 0.1, 12.0),
 		"mode": Mode.PHASE, "phase": NeighbourBrain.State.TURNED, "time_left": 0.0},
+	{"id": "pohyb", "name": "Hřiště pohybu: sloupy, auta, plot, slalom, rovinka (bez zombií)",
+		"player": Course.START, "mode": Mode.SCENE, "scene": MOVEMENT_SCENE},
 ]
 
 

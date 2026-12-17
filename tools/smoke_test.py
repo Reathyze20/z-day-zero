@@ -1,5 +1,6 @@
 """Kouřový test hry: spustí bez okna scénu proměny (aréna) a projede všechny scénáře F6 (každý
-pár sekund), pak hlavní scénu (hřiště) na `MAIN_FRAMES` snímků. Selže, když hra spadne,
+pár sekund), pak hlavní scénu (hřiště) a hřiště pohybu (scénář F6 s vlastní scénou) na
+`MAIN_FRAMES` snímků. Selže, když hra spadne,
 nedoběhne nebo v logu je chyba skriptu či enginu. Menu scénářů je jen v aréně, hlavní scéna
 je od obrany hřiště (merge 2026-12-17).
 
@@ -18,6 +19,8 @@ TIMEOUT_S = 180
 OK_MARKER = "[smoke] ok"
 # Scéna s menu scénářů F6 (hlavní scéna je hřiště bez menu).
 SCENARIO_SCENE = "res://scenes/level/zombie_arena.tscn"
+# Hřiště pohybu (Tělo a útěk, pravidlo 76): scénář F6, který přepne scénu, smoke v aréně ho přeskočí.
+MOVEMENT_SCENE = "res://scenes/level/movement_playground.tscn"
 # Kolik snímků běží hlavní scéna (hřiště), než se hra sama ukončí (`--quit-after`).
 MAIN_FRAMES = 600
 # Řádky, které znamenají chybu (Godot píše chyby jako „ERROR:“ a „SCRIPT ERROR:“).
@@ -69,8 +72,9 @@ def run() -> int:
     subprocess.run([godot(), "--headless", "--import", "--path", str(GAME)], capture_output=True)
     code = _check("aréna", _godot([SCENARIO_SCENE, "--", "--smoke"]), OK_MARKER)
     code = code or _check("hlavní scéna", _godot(["--quit-after", str(MAIN_FRAMES)]), None)
+    code = code or _check("hřiště pohybu", _godot([MOVEMENT_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
     if code == 0:
-        print("[zdz-smoke] ok: scénáře v aréně i hlavní scéna proběhly bez chyby")
+        print("[zdz-smoke] ok: scénáře v aréně, hlavní scéna i hřiště pohybu proběhly bez chyby")
     return code
 
 

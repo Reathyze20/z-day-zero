@@ -52,6 +52,11 @@ func replay() -> void:
 func apply(index: int) -> void:
 	var sc: Dictionary = Scenarios.LIST[index]
 	last_index = index
+	if int(sc["mode"]) == Scenarios.Mode.SCENE:
+		# Jiná scéna (hřiště pohybu): start hráče a F4 si řídí sama.
+		print("[scénář %d] %s" % [index + 1, sc["name"]])
+		get_tree().change_scene_to_file(String(sc["scene"]))
+		return
 	turn_scenario.call("restart")
 	var offset := 0.0
 	for node in get_tree().get_nodes_in_group("player"):
@@ -89,10 +94,15 @@ func _run_smoke() -> void:
 	await _smoke_key(KEY_2)
 	if _layer.visible or get_tree().paused or last_index != 1:
 		push_error("[smoke] klávesa 2 nespustila scénář 2")
+	# Scénáře s vlastní scénou by smoke ukončily přepnutím; jejich scénu projede `tools/smoke_test.py`.
+	var count := 0
 	for i in Scenarios.LIST.size():
+		if int(Scenarios.LIST[i]["mode"]) == Scenarios.Mode.SCENE:
+			continue
 		apply(i)
+		count += 1
 		await get_tree().create_timer(SMOKE_SECONDS).timeout
-	print("[smoke] ok: %d scénářů" % Scenarios.LIST.size())
+	print("[smoke] ok: %d scénářů" % count)
 	get_tree().quit(0)
 
 
