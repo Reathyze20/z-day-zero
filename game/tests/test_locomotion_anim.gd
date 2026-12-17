@@ -90,3 +90,9 @@ func test_run_mode_uses_run_clip() -> void:
 ## Pravidlo 58: unavený běh hraje klip běhu.
 func test_player_tired_run_uses_run_clip() -> void:
 	assert_eq(Loco.clip_for_player(4.0, Stamina.Mode.TIRED_RUN, 0.2), "run")
+
+
+## Pravidlo 63: chůze pozpátku přehraje klip pozpátku (záporné tempo se stejnou velikostí).
+func test_play_scale_backwards_is_negative() -> void:
+	assert_almost_eq(Loco.directed_scale(0.8, true), -0.8)
+	assert_almost_eq(Loco.directed_scale(0.8, false), 0.8)

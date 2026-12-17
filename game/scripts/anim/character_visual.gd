@@ -66,7 +66,9 @@ func _process(_delta: float) -> void:
 	if clip != _current_clip:
 		_current_clip = clip
 		_anim.play(clip, tune_anim_blend)
-	_anim.speed_scale = Loco.play_scale(speed, _ref_speed(clip), tune_anim_min_scale, tune_anim_max_scale)
+	var tempo := Loco.play_scale(speed, _ref_speed(clip), tune_anim_min_scale, tune_anim_max_scale)
+	# Chůze pozpátku (Tělo a útěk, pravidlo 63): záporné tempo přehraje klip odzadu.
+	_anim.speed_scale = Loco.directed_scale(tempo, _backwards())
 
 
 ## Má komponenta načtený model (jinak je vidět kapsle)?
@@ -101,6 +103,11 @@ func _add_head_turn() -> void:
 ## Jméno klipu pro danou vodorovnou rychlost. Přepisují potomci.
 func _pick_clip(_speed: float) -> String:
 	return "idle"
+
+
+## Jde nositel pozpátku (klip se přehraje odzadu)? Přepisují potomci.
+func _backwards() -> bool:
+	return false
 
 
 ## Referenční rychlost klipu (0 = tempo 1). Přepisují potomci.

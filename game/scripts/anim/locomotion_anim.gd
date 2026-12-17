@@ -64,3 +64,8 @@ static func play_scale(speed: float, ref_speed: float, min_scale: float, max_sca
 	if ref_speed <= 0.0:
 		return 1.0
 	return clampf(speed / ref_speed, min_scale, max_scale)
+
+
+## Tempo se směrem (pravidlo 63): pozpátku záporné, ať se klip přehraje odzadu.
+static func directed_scale(scale: float, backwards: bool) -> float:
+	return -scale if backwards else scale

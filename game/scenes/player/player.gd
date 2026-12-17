@@ -43,6 +43,8 @@ const StaminaRing := preload("res://scenes/player/stamina_ring.gd")
 ## Pravidlo 62: 1 = v běhu, unaveném běhu a sprintu natočení po směru pohybu (ke kurzoru jen úder,
 ## nápřah a kop), 0 = vždy ke kurzoru jako dřív. Celé číslo, protože panel F1 neumí bool.
 @export_range(0, 1, 1) var tune_face_move_when_running: int = 1
+## Pravidlo 63: chůze a plížení pozpátku (pohyb víc než `BACKPEDAL_ANGLE_DEG` od natočení) × tolik.
+@export_range(0.5, 1.0, 0.05) var tune_backpedal_factor: float = 0.75
 ## Přeskok (Tělo a útěk, pravidla 27–31): dosah od hrany (m), největší úhel pohybu k překážce (°),
 ## od jaké vzdálenosti se hrana zvýrazní (m), doba přeskoku a unaveného přeskoku (s), cena ve výdrži
 ## a hluk (m).
@@ -53,6 +55,8 @@ const StaminaRing := preload("res://scenes/player/stamina_ring.gd")
 @export_range(0.6, 1.2, 0.05) var tune_vault_tired_time: float = 0.8
 @export_range(5.0, 20.0, 1.0) var tune_vault_stamina: float = 10.0
 @export_range(8.0, 16.0, 0.5) var tune_vault_noise: float = 12.0
+## Od jakého úhlu mezi pohybem a natočením je chůze pozpátku (pravidlo 63), °.
+const BACKPEDAL_ANGLE_DEG: float = 110.0
 ## Natočení kamery kolem osy Y (radiány). Nastavuje CameraRig.
 var camera_yaw: float = deg_to_rad(45.0)
 ## Stav staminy (viz Stamina). Čte ho debug overlay.
@@ -61,6 +65,8 @@ var stamina_state: Dictionary = Stamina.initial()
 var current_mode: Stamina.Mode = Stamina.Mode.IDLE
 ## Drží hráč plížení (Ctrl)? I ve stoje (BUG-16 kolo 2): pro blízký smysl zombie se počítá jako plížení.
 var sneak_held: bool = false
+## Jde hráč pozpátku (pravidlo 63)? Čte ho `PlayerVisual` (klip pozpátku) a overlay.
+var backpedaling: bool = false
 ## Kam postava hledí (yaw ve světě, 0 = do -Z). Čte ho budoucí kužel výhledu / světlo / zbraň.
 var facing_yaw: float = 0.0
 ## Stav výkladu Shiftu a směrů (`SprintInput`): přepínač běhu, ťuknutí.
@@ -131,8 +137,10 @@ func _physics_process(delta: float) -> void:
 	if not is_grabbed() and _update_vault(direction):
 		return
 
+	var back := backpedal_factor(current_mode, direction, facing_yaw, tune_backpedal_factor)
+	backpedaling = back < 1.0
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
-	horizontal = horizontal.move_toward(direction * _move_speed(), tune_acceleration * delta)
+	horizontal = horizontal.move_toward(direction * _move_speed() * back, tune_acceleration * delta)
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 
@@ -342,6 +350,7 @@ func reset_to(pos: Vector3) -> void:
 	_step_timer = 0.0
 	_freeze_left = 0.0
 	_vaulting = false
+	backpedaling = false
 	_set_anim_paused(false)
 	if melee != null:
 		melee.call("reset")
@@ -376,6 +385,20 @@ func speed_for(mode: Stamina.Mode) -> float:
 		Stamina.Mode.WALK:
 			return tune_walk_speed
 	return 0.0
+
+
+## Násobič rychlosti chůze a plížení pozpátku (pravidlo 63): `factor`, když pohyb `direction` svírá
+## s natočením `facing` víc než `BACKPEDAL_ANGLE_DEG`; jinak (do strany, dopředu, běh, stání) 1.
+## Statická kvůli testům.
+static func backpedal_factor(mode: Stamina.Mode, direction: Vector3, facing: float, factor: float) -> float:
+	if mode != Stamina.Mode.WALK and mode != Stamina.Mode.SNEAK:
+		return 1.0
+	if direction.length_squared() <= 0.001:
+		return 1.0
+	var move_yaw := atan2(-direction.x, -direction.z)
+	if absf(angle_difference(facing, move_yaw)) > deg_to_rad(BACKPEDAL_ANGLE_DEG):
+		return factor
+	return 1.0
 
 
 ## Plíží se hráč pro blízký smysl zombie (BUG-16 kolo 2)? Plížení, nebo stání s drženým plížením.

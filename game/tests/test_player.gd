@@ -113,3 +113,24 @@ func test_facing_follows_movement_when_running_and_cursor_otherwise() -> void:
 	assert_eq(PlayerScript.facing_target(M.IDLE, true, false, null, Vector3.ZERO), null)
 	# Běh bez pohybového vstupu (dobíhá): ke kurzoru.
 	assert_almost_eq(float(PlayerScript.facing_target(M.RUN, true, false, cursor, Vector3.ZERO)), cursor, 0.0001)
+
+
+## Pravidlo 63: chůze a plížení pozpátku (pohyb víc než 110° od natočení) × `backpedal`; do strany,
+## dopředu a v běhu beze změny.
+func test_backpedal_slows_walk_and_sneak_only_beyond_110_degrees() -> void:
+	var M := StaminaScript.Mode
+	var facing := 0.0  # hledí do −Z
+	var back := Vector3(0.0, 0.0, 1.0)
+	var side := Vector3(1.0, 0.0, 0.0)
+	var back_120 := Vector3(sin(deg_to_rad(120.0)), 0.0, -cos(deg_to_rad(120.0)))
+	var back_100 := Vector3(sin(deg_to_rad(100.0)), 0.0, -cos(deg_to_rad(100.0)))
+	assert_almost_eq(PlayerScript.backpedal_factor(M.WALK, back, facing, 0.75), 0.75)
+	assert_almost_eq(PlayerScript.backpedal_factor(M.SNEAK, back, facing, 0.75), 0.75)
+	assert_almost_eq(PlayerScript.backpedal_factor(M.WALK, back_120, facing, 0.75), 0.75, 0.0001, "120° je pozpátku")
+	assert_almost_eq(PlayerScript.backpedal_factor(M.WALK, back_100, facing, 0.75), 1.0, 0.0001, "100° je do strany")
+	assert_almost_eq(PlayerScript.backpedal_factor(M.WALK, side, facing, 0.75), 1.0, 0.0001, "do strany")
+	assert_almost_eq(PlayerScript.backpedal_factor(M.WALK, Vector3(0.0, 0.0, -1.0), facing, 0.75), 1.0)
+	assert_almost_eq(PlayerScript.backpedal_factor(M.RUN, back, facing, 0.75), 1.0, 0.0001, "běh beze změny")
+	assert_almost_eq(PlayerScript.backpedal_factor(M.WALK, Vector3.ZERO, facing, 0.75), 1.0, 0.0001, "stání")
+	# Úhel přes ±π: hledí na yaw 3 (skoro +Z), jde do −Z = pozpátku.
+	assert_almost_eq(PlayerScript.backpedal_factor(M.WALK, Vector3(0.0, 0.0, -1.0), 3.0, 0.75), 0.75)

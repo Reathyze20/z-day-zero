@@ -17,3 +17,9 @@ func _pick_clip(speed: float) -> String:
 
 func _ref_speed(clip: String) -> float:
 	return Loco.ref_speed_player(clip)
+
+
+## Chůze a plížení pozpátku (pravidlo 63).
+func _backwards() -> bool:
+	var player := _carrier as Player
+	return player != null and player.backpedaling

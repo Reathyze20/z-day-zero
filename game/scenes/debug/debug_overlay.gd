@@ -37,6 +37,8 @@ func _process(_delta: float) -> void:
 		mode = "PŘESKOK"
 	elif player.current_mode == Stamina.Mode.TIRED_RUN:
 		mode = "UNAVENÝ BĚH"  # pravidlo 58
+	if player.backpedaling:
+		mode += " pozpátku"  # pravidlo 63
 	_label.text = "%s%s  chycení: %d  přeskoky: %d" % [mode, flag, player.grab_count, player.vault_count]
 	# Obrana (0.0.3d, pravidlo 33): držený předmět a jeho vypočtené statistiky.
 	if player.melee != null:
