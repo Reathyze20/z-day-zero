@@ -49,8 +49,10 @@ static func aim_point(target: Vector2, sigma: float, rng: RandomNumberGenerator)
 ## Kroky scénáře a jejich povinné klíče (popis v hlavičce `res://tests/bot_scenarios.json`).
 const STEPS: Dictionary = {
 	"goto": ["path"], "dance": ["center", "radius"], "stand": [], "pickup": ["item"], "fight": [],
-	"spawn_second": [], "approach": [],
+	"spawn_second": [], "approach": [], "grapple": [],
 }
+## Rvačka (0.0.3e+): jak bot v kroku `grapple` hraje (rmb = vytrhávání, lmb = drží ránu, combo = obojí).
+const GRAPPLE_METHODS: Array[String] = ["rmb", "lmb", "combo", "none"]
 ## `run` = běh (Tělo a útěk); bot ho drží přepínačem `SprintInput`, ne ťukem Shiftu.
 const MODES: Array[String] = ["walk", "run", "sprint", "sneak"]
 ## Podmínky kroku `stand` (`until`): zombie hledá, je zpět v procházení, nikdo hráče nevidí, honí.
@@ -76,6 +78,10 @@ static func validate(scenario: Dictionary) -> PackedStringArray:
 		errors.append("%s: chybí kladný limit (s)" % label)
 	if scenario.has("repeat_steps") and not scenario["repeat_steps"] is bool:
 		errors.append("%s: repeat_steps musí být true/false" % label)
+	if scenario.has("grab_mode") and not (_is_number(scenario["grab_mode"]) and int(scenario["grab_mode"]) in [0, 1, 2]):
+		errors.append("%s: grab_mode musí být 0, 1 nebo 2" % label)
+	if scenario.has("end_on_grapple") and not scenario["end_on_grapple"] is bool:
+		errors.append("%s: end_on_grapple musí být true/false" % label)
 	errors.append_array(_start_errors(label, scenario.get("start", {})))
 	var steps: Variant = scenario.get("steps", [])
 	if not steps is Array:
@@ -98,10 +104,26 @@ static func validate(scenario: Dictionary) -> PackedStringArray:
 			errors.append("%s krok %d: spin musí být číslo (rad/s)" % [label, i + 1])
 		if step.has("aim") and not AIM_TACTICS.has(String(step["aim"])):
 			errors.append("%s krok %d: neznámá taktika aim '%s'" % [label, i + 1, step["aim"]])
+		errors.append_array(_grapple_errors(label, i, step))
 		if step.has("click_dist"):
 			var cd: Variant = step["click_dist"]
 			if not cd is Array or (cd as Array).size() != 2 or float(cd[0]) > float(cd[1]) or float(cd[0]) < 0.0:
 				errors.append("%s krok %d: click_dist musí být [min, max], 0 ≤ min ≤ max" % [label, i + 1])
+	return errors
+
+
+## Chyby kroku rvačky: `method`, `reaction` (s, ≥ 0), `stamina` (0–100) a místo druhé zombie `at` [x, z].
+static func _grapple_errors(label: String, i: int, step: Dictionary) -> PackedStringArray:
+	var errors: PackedStringArray = []
+	if step.has("method") and not GRAPPLE_METHODS.has(String(step["method"])):
+		errors.append("%s krok %d: neznámá method '%s'" % [label, i + 1, step["method"]])
+	if step.has("reaction") and not (_is_number(step["reaction"]) and float(step["reaction"]) >= 0.0):
+		errors.append("%s krok %d: reaction musí být číslo ≥ 0 (s)" % [label, i + 1])
+	if step.has("stamina") and not (_is_number(step["stamina"]) and float(step["stamina"]) >= 0.0
+			and float(step["stamina"]) <= 100.0):
+		errors.append("%s krok %d: stamina musí být číslo 0–100" % [label, i + 1])
+	if step.has("at") and not (step["at"] is Array and (step["at"] as Array).size() == 2):
+		errors.append("%s krok %d: at musí být [x, z]" % [label, i + 1])
 	return errors
 
 

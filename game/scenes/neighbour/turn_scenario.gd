@@ -10,7 +10,10 @@ extends Node
 ## Shift+F4 = rychlý reset do boje: vše jako F4, ale zombie je hned proměněná a honí hráče;
 ## pokus má příznak `quick` (v [auto] řádku „(quick)“), kousnutí a proměnu neměří.
 ## Obrana 12.5: chycení ukončí pokus, zombie drží hráče až do F4 / Shift+F4 a HUD ukáže
-## „CHYCEN – F4 / Shift+F4“ (i mimo debug build). Vypíná to `grab_ends_attempt`.
+## „CHYCEN – F4 / Shift+F4“ (i mimo debug build), jen v `grab_mode` 0.
+## Rvačka při chycení (0.0.3e+, docs/design/rvacka_pri_chyceni.md, pravidla 26 a 27): v `grab_mode` 1
+## chycení pokus neukončí, výsledek je nejhorší stav rvaček (DEAD > WOUNDED > ESCAPED_GRAB > ostatní),
+## smrt pokus ukončí hned.
 ## F6 = menu scénářů (`scenes/debug/scenario_menu.gd`), F4 pak opakuje zvolený scénář.
 
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
@@ -30,9 +33,10 @@ const DISTURB_NAMES: PackedStringArray = ["blízkost", "zrak", "hluk"]
 @export var neighbour_path: NodePath
 ## Kam F4 vrátí hráče (start v docs/levels/zombie_arena.json).
 @export var player_start: Vector3 = Vector3(8.0, 0.1, 12.0)
-## Obrana 12.5 (pravidla 96–99): chycení drží až do resetu. Vypnuté = chycení z 0.0.3
-## (pustí po `tune_grab_duration`, omámení a hledání). Přepínač scénáře, ne `tune_*`.
-@export var grab_ends_attempt: bool = true
+## Co udělá chycení (přepínač scénáře, ne `tune_*`, rvačka pravidlo 26): 0 = drží do resetu a ukončí
+## pokus (obrana 12.5, regresní boti), 1 = rvačka, 2 = chycení z 0.0.3 (pustí po 2 s, omámení, hledání).
+## Nastaví se hráčům na začátku každého pokusu (`Player.grab_mode`).
+@export_range(0, 2) var grab_mode: int = 1
 ## Zapisovat strojový řádek výsledku do F2 poznámek (bot `tests/bot_runner.gd` ho vypne, ať nemíchá
 ## své pokusy do poznámek režiséra).
 @export var save_machine_lines: bool = true
@@ -50,6 +54,8 @@ var _turned: bool = false
 ## Zombie ze souseda dovstávala (`risen`); do té doby může pokus skončit jen chycením (BUG-13).
 var _risen: bool = false
 var _caught: bool = false
+## Nejhorší výsledek rvaček v pokusu (RUNNING = žádná), rvačka pravidlo 27.
+var _grapple_worst: Brain.Outcome = Brain.Outcome.RUNNING
 var _killed: bool = false
 var _was_chase: bool = false
 var _since_turn: float = 0.0
@@ -69,6 +75,7 @@ func _ready() -> void:
 	Events.neighbour_state_changed.connect(_on_state_changed)
 	Events.neighbour_turned.connect(_on_turned)
 	Events.player_grabbed.connect(_on_player_grabbed)
+	Events.grapple_ended.connect(_on_grapple_ended)
 	Events.biter_disturbed.connect(_on_biter_disturbed)
 	Events.zombie_killed.connect(_on_zombie_killed)
 	Events.melee_swing_started.connect(_on_melee_swing_started)
@@ -112,7 +119,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	# Pokus se měří od kousnutí, rychlý reset (Shift+F4) rovnou od proměny. Chycení před
 	# kousnutím (F5 zombie, BUG-27) ukončí pokus hned jako CAUGHT.
-	if not Brain.should_evaluate(_bitten or _turned, _caught) or outcome != Brain.Outcome.RUNNING \
+	var dead := _grapple_worst == Brain.Outcome.DEAD
+	if not Brain.should_evaluate(_bitten or _turned, _caught or dead) or outcome != Brain.Outcome.RUNNING \
 			or _neighbour == null:
 		return
 	_track_feeding()
@@ -132,6 +140,7 @@ func _physics_process(delta: float) -> void:
 	# až po vstání zombie ze souseda (BUG-13).
 	var result := Brain.evaluate_attempt(_caught, _turned and _risen, _was_chase, _was_chase and all_calm,
 		_since_turn if _turned else -INF, _neighbour.tune_unnoticed_timeout, _killed)
+	result = Brain.attempt_outcome(result, _grapple_worst)
 	if result != Brain.Outcome.RUNNING:
 		_finish(result)
 
@@ -228,6 +237,8 @@ func summary_text() -> String:
 	lines.append("  " + Brain.zone_text(current).trim_prefix(", "))
 	lines.append("Souhrn %d (rychlý reset %d): CAUGHT %d / ESCAPED %d / KILLED %d / UNNOTICED %d" % [
 		s["total"], s["quick"], s["caught"], s["escaped"], s["killed"], s["unnoticed"]])
+	lines.append("rvačka (režim %d): VYPROSTIL %d / ZRANĚN %d / MRTEV %d, rvaček v pokusu %d" % [grab_mode,
+		s["escaped_grab"], s["wounded"], s["dead"], int(current.get("grapples", 0))])
 	lines.append("bojoval %d (zabil %d, chycen %d), vyhnul se %d, úder a útěk %d, předmětů %d" % [
 		s["fought"], s["fought_killed"], s["fought_caught"], s["avoided"], s["hit_and_run"], s["items_used"]])
 	lines.append("údery %d, zásahy %d (%s), přerušeno %d, rozbito %d, max hluk zásahu %s m" % [s["swings"],
@@ -244,8 +255,13 @@ func summary_text() -> String:
 func _begin_attempt() -> void:
 	current = {"fought": false, "swings": 0, "hits": 0, "interrupted": 0, "items": [], "broken": 0,
 		"max_hit_noise": 0.0, "searches": 0, "found_in_search": 0, "tracks": 0, "caught_tracked": 0,
-		"chase_time": 0.0, "bursts": 0, "bursts_missed": 0, "vaults": 0, "climbs": 0, "climb_falls": 0}
+		"chase_time": 0.0, "bursts": 0, "bursts_missed": 0, "vaults": 0, "climbs": 0, "climb_falls": 0,
+		"grapples": 0}
 	outcome = Brain.Outcome.RUNNING
+	_grapple_worst = Brain.Outcome.RUNNING
+	for player in get_tree().get_nodes_in_group("player"):
+		if "grab_mode" in player:
+			player.set("grab_mode", grab_mode)
 	_bitten = false
 	_turned = false
 	_risen = false
@@ -311,17 +327,29 @@ func _on_turned(neighbour: Node3D, zombie: Node3D) -> void:
 
 
 func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
-	if grab_ends_attempt:
+	var holds := grab_mode == Player.GRAB_HOLD
+	if holds:
 		# 12.5: drží kterákoli zombie (i F5), pokus končí; další chycení už zombie nevyšle (98).
 		zombie.call("hold_grab")
 		player.call("hold_grab")
 		_caught_label.visible = true
-	if Brain.grab_counts(_bitten or _turned, _is_scenario_zombie(zombie), grab_ends_attempt):
+	if grab_mode == Player.GRAB_GRAPPLE:
+		# Rvačka: chycení pokus neukončí, výsledek přijde s `grapple_ended`.
+		return
+	if Brain.grab_counts(_bitten or _turned, _is_scenario_zombie(zombie), holds):
 		# zombie_honicka 28: chycení během stopy nebo do 2 s po ní.
 		if not _caught and outcome == Brain.Outcome.RUNNING and zombie.has_method("tracked_recently") \
 				and bool(zombie.call("tracked_recently")):
 			current["caught_tracked"] = int(current["caught_tracked"]) + 1
 		_caught = true
+
+
+## Rvačka (pravidlo 27): pokus si pamatuje nejhorší výsledek rvačky; smrt ho ukončí v `_physics_process`.
+func _on_grapple_ended(_player: Node3D, _zombie: Node3D, result: int, _info: Dictionary) -> void:
+	if outcome != Brain.Outcome.RUNNING:
+		return
+	current["grapples"] = int(current.get("grapples", 0)) + 1
+	_grapple_worst = Brain.worse_grapple(_grapple_worst, result as Brain.Outcome)
 
 
 ## Zombie scénáře: kousač nebo zombie ze souseda (ne ladicí zombie z F5).

@@ -3,8 +3,10 @@ extends Node3D
 ## bloudí (WANDER z 0.0.3b). Bez souseda a proměny, hráč hned hraje. Každý pokus postaví zombie
 ## na náhodná místa (`playground_spawn.gd`): aspoň `tune_spawn_min_distance` od startu hráče, od sebe
 ## a mimo zdi a kryty, zády k hráči.
-## F4 = nové rozestavení a reset hráče i předmětů, Shift+F4 = stejné rozestavení znovu. Chycení drží
-## jako v obraně 12.5 („CHYCEN – F4 / Shift+F4“) a ukončí pokus (CAUGHT); smrt všech zombií = KILLED.
+## F4 = nové rozestavení a reset hráče i předmětů, Shift+F4 = stejné rozestavení znovu. Chycení spustí
+## rvačku (0.0.3e+, pravidlo 29): smrt ukončí pokus (DEAD), zranění a vyproštění pokus neukončí, jen
+## přebijí výsledek (pravidlo 27). V `Player.grab_mode` 0 chycení drží jako v obraně 12.5
+## („CHYCEN – F4 / Shift+F4“) a ukončí pokus (CAUGHT); smrt všech zombií = KILLED.
 ## První zombie je v panelu F1 (`Zombie.*` jako ve scénáři, sdílí preset), ostatní od ní každý krok
 ## přebírají `tune_*`. Záznam pokusů: řádek `attempt` nese `mode: "playground"` a `layout_seed`.
 
@@ -38,6 +40,8 @@ var attempt_index: int = 0
 var outcome: Brain.Outcome = Brain.Outcome.RUNNING
 var caught_total: int = 0
 var killed_total: int = 0
+## Nejhorší výsledek rvaček v pokusu (RUNNING = žádná).
+var grapple_worst: Brain.Outcome = Brain.Outcome.RUNNING
 
 var _arena: Node
 var _recorder: Node
@@ -56,6 +60,7 @@ func _ready() -> void:
 	_recorder = get_node_or_null(recorder_path)
 	Events.player_grabbed.connect(_on_player_grabbed)
 	Events.zombie_killed.connect(_on_zombie_killed)
+	Events.grapple_ended.connect(_on_grapple_ended)
 	_caught_label = TurnScenario.make_caught_label(self)
 	# Dlaždice 1 × 1 m a sloupky po 6 m, ať jde rychlost vidět (pravidlo 74).
 	var side := 2.0 * ArenaScript.HALF
@@ -98,6 +103,7 @@ func restart(same_layout: bool) -> void:
 		layout_seed = _rng.randi_range(1, 2147483646)
 	attempt_index += 1
 	outcome = Brain.Outcome.RUNNING
+	grapple_worst = Brain.Outcome.RUNNING
 	_caught_label.visible = false
 	for node in get_tree().get_nodes_in_group("item"):
 		if node.has_method("reset"):
@@ -180,6 +186,11 @@ func _layout() -> void:
 
 ## Obrana 12.5: drží kterákoli zombie (i F5), pokus končí, hráč čeká na F4 / Shift+F4.
 func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
+	if int(player.get("grab_mode")) == Player.GRAB_GRAPPLE:
+		# Rvačka: výsledek přijde s `grapple_ended`.
+		if outcome == Brain.Outcome.RUNNING:
+			caught_total += 1
+		return
 	zombie.call("hold_grab")
 	player.call("hold_grab")
 	_caught_label.visible = true
@@ -191,7 +202,15 @@ func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
 func _on_zombie_killed(_zombie: Node3D, _attacker: Node3D) -> void:
 	killed_total += 1
 	if outcome == Brain.Outcome.RUNNING and get_tree().get_nodes_in_group("zombie").is_empty():
-		_finish(Brain.Outcome.KILLED)
+		_finish(Brain.attempt_outcome(Brain.Outcome.KILLED, grapple_worst))
+
+
+func _on_grapple_ended(_player: Node3D, _zombie: Node3D, result: int, _info: Dictionary) -> void:
+	if outcome != Brain.Outcome.RUNNING:
+		return
+	grapple_worst = Brain.worse_grapple(grapple_worst, result as Brain.Outcome)
+	if grapple_worst == Brain.Outcome.DEAD:
+		_finish(Brain.Outcome.DEAD)
 
 
 func _finish(result: Brain.Outcome) -> void:

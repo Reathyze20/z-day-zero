@@ -461,6 +461,8 @@ def render(run: Run, name: str) -> str:
 # Bot přesouvá zombie v čase startu pokusu; změny stavu do té doby nejsou „všimla si hráče“.
 NOTICE_SETUP_WINDOW = 0.05
 OUTCOMES = ("CAUGHT", "ESCAPED", "KILLED", "UNNOTICED", "TIMEOUT")
+# Rvačka při chycení (0.0.3e+): výsledky rvačky a pokusu v režimu rvačky; mají vlastní tabulku, ne TIMEOUT.
+GRAPPLE_OUTCOMES = ("ESCAPED_GRAB", "WOUNDED", "DEAD")
 
 
 def by_scenario(runs: list[Run]) -> dict[str, list[Attempt]]:
@@ -563,9 +565,10 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
     glimpse_angle: list[float] = []
     glimpse_dist: list[float] = []
     for a in attempts:
-        outcome = a.outcome if a.outcome in outcomes else "TIMEOUT"
+        outcome = a.outcome if a.outcome in outcomes or a.outcome in GRAPPLE_OUTCOMES else "TIMEOUT"
         events = _until_end(a)
-        outcomes[outcome] += 1
+        if outcome in outcomes:
+            outcomes[outcome] += 1
         if outcome == "CAUGHT":
             t = next((e["t"] for e in events if e["k"] == "outcome"), a.end)
             caught_t.append(round(t - a.start, 2))
@@ -609,6 +612,39 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
     s.update(outcomes=outcomes, caught_median=_median(caught_t), notice_median=_median(notice_d), findings=findings,
              knockback_median=_median(knockbacks))
     return s
+
+
+def grapple_stats(attempts: list[Attempt]) -> dict:
+    """Rvačka při chycení (0.0.3e+, pravidlo 28): rvačky (`grapple`, do `bot_end`) a jejich výsledky
+    ESCAPED_GRAB / WOUNDED / DEAD, metody (rmb / lmb / combo / none), medián reakce (od začátku po první
+    LMB/RMB, bez rvaček bez stisku) a délky (s), medián vzdálenosti další zombie na začátku (m), kolik rvaček
+    ukončila druhá zombie a v kolika pokusech hráč zemřel (`outcome` DEAD) s časy od startu pokusu (s)."""
+    g = {"n": len(attempts), "grapples": 0, "results": {k: 0 for k in GRAPPLE_OUTCOMES}, "methods": {},
+         "second": 0, "dead_attempts": 0, "dead_t": []}
+    durs: list[float] = []
+    reacts: list[float] = []
+    near0: list[float] = []
+    for a in attempts:
+        for e in _until_bot_end(a):
+            if e["k"] != "grapple":
+                continue
+            g["grapples"] += 1
+            if e.get("outcome") in g["results"]:
+                g["results"][e["outcome"]] += 1
+            method = str(e.get("method", "none"))
+            g["methods"][method] = g["methods"].get(method, 0) + 1
+            durs.append(float(e.get("dur") or 0.0))
+            if e.get("react") is not None:
+                reacts.append(float(e["react"]))
+            if e.get("near0") is not None:
+                near0.append(float(e["near0"]))
+            g["second"] += bool(e.get("second"))
+        if a.outcome == "DEAD":
+            g["dead_attempts"] += 1
+            t = next((e["t"] for e in a.events if e["k"] == "outcome"), a.end)
+            g["dead_t"].append(round(t - a.start, 2))
+    g.update(dur_median=_median(durs), react_median=_median(reacts), near0_median=_median(near0))
+    return g
 
 
 def stamina_stats(attempts: list[Attempt]) -> dict:
@@ -750,6 +786,25 @@ def render_scenarios(groups: dict[str, list[Attempt]], title: str, goals: dict[s
             lines.append(f"| {s['sid'] or '-'} | {name} | H{z[2]} T{z[1]} N{z[0]} | {s['kicks']} | "
                          f"{s['trips']} / {s['knockdowns']} | {s['finishers']} | {s['escaped_limping']}/{esc} | "
                          f"{s['escaped_tripped']}/{esc} |")
+    grapples = [(name, scenario_stats(attempts)["sid"], grapple_stats(attempts)) for name, attempts in groups.items()]
+    grapples = [row for row in grapples if row[2]["grapples"]]
+    if grapples:
+        lines += ["", "## Rvačka (rvacka_pri_chyceni.md, pravidlo 28)", "",
+                  "Rvačky = události `grapple` (do konce pokusu botem). V/Z/M = výsledky rvaček ESCAPED_GRAB / WOUNDED / "
+                  "DEAD. Mrtev = pokusy s výsledkem DEAD (medián času od startu pokusu). Reakce = od chycení po první "
+                  "LMB/RMB, délka = délka rvačky (mediány, s). Další zombie = medián vzdálenosti nejbližší další zombie "
+                  "na začátku rvačky (m). Druhá zombie = rvačky ukončené chycením druhou zombií (pravidlo 17).", "",
+                  "| ID | scénář | rvačky | V/Z/M | mrtev | metoda | reakce s | délka s | další zombie m | druhá zombie |",
+                  "|---|---|---|---|---|---|---|---|---|---|"]
+        for name, sid, g in grapples:
+            r = g["results"]
+            dead = f"{g['dead_attempts']}/{g['n']}" + (f" ({_median(g['dead_t']):.1f} s)" if g["dead_t"] else "")
+            methods = ", ".join(f"{k} {v}" for k, v in sorted(g["methods"].items()))
+            react = f"{g['react_median']:.2f}" if g["react_median"] is not None else "-"
+            dur = f"{g['dur_median']:.2f}" if g["dur_median"] is not None else "-"
+            near = f"{g['near0_median']:.1f}" if g["near0_median"] is not None else "-"
+            lines.append(f"| {sid or '-'} | {name} | {g['grapples']} | {r['ESCAPED_GRAB']}/{r['WOUNDED']}/{r['DEAD']} | "
+                         f"{dead} | {methods} | {react} | {dur} | {near} | {g['second']} |")
     tired = [(name, scenario_stats(attempts)["sid"], stamina_stats(attempts)) for name, attempts in groups.items()]
     tired = [row for row in tired if row[2]["exhausted"] or row[2]["sprint_share"]]
     if tired:
