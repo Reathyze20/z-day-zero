@@ -119,6 +119,9 @@ const LOOP_MIN_R: float = 1.0
 const SEARCH_SNAP_TOLERANCE: float = 1.0
 ## BUG-37: cesty k bodům hledání se rozloží do snímků, nejpozději po 0,1 s jsou všechny (producent).
 const SEARCH_PATH_MAX_WAIT: float = 0.1
+## Honička přepočítá cestu až po posunu cíle o víc než 1 m nebo po 0,1 s (BUG-37, kolo 2, rozhodnutí producenta).
+const CHASE_REPATH_MOVE: float = 1.0
+const CHASE_REPATH_AGE: float = 0.1
 const SEARCH_LEN_TODO: float = -2.0
 ## Směr od zombie ke středu hledání je nulový, když stála blíž než tolik (pravidlo 13), m.
 const SEARCH_DIR_MIN: float = 0.5
@@ -566,6 +569,7 @@ var _since_track: float = INF
 var _wsub: WanderSub = WanderSub.PAUSE
 ## Hodiny procházení (s od startu): paměť POI, blokace.
 var _clock: float = 0.0
+var _target_set_at: float = -100.0  # `_clock` posledního nového cíle (stáří cesty honičky)
 var _pois_ready: bool = false
 ## Šíření (0.0.9a): zóna, ve které zombie bloumá (prázdné = všechny body zájmu); POI se filtrují
 ## podle metadata `zone_id`. Změna zóny znovu načte body zájmu.
@@ -1473,6 +1477,9 @@ func burst_phase_time() -> float:
 ## kmitání u překážky tlumí setrvačnost (`Hunt.steer_velocity`), ne skript.
 func _chase_retarget(pos: Vector3) -> void:
 	if _has_target and _target_pos.distance_squared_to(pos) < 0.0001:
+		return
+	if not Hunt.chase_repath_due(_has_target, _flat_distance(_target_pos, pos), _clock - _target_set_at,
+			CHASE_REPATH_MOVE, CHASE_REPATH_AGE):
 		return
 	_set_target(pos)
 
@@ -2390,6 +2397,7 @@ func _set_target(pos: Vector3) -> void:
 		return
 	_target_pos = pos
 	_has_target = true
+	_target_set_at = _clock
 	_path_ready = false
 	_ensure_path()
 

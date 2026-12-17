@@ -80,11 +80,12 @@ func test_target_heads_to_player_zone_until_passed() -> void:
 func test_pass_at_street_then_passed_once() -> void:
 	var p := Model.default_params()
 	var m := {"passed": false}
-	assert_eq(Front.pass_event(m, 45.0, p), &"", "daleko nic")
-	assert_eq(Front.pass_event(m, 29.0, p), &"at_street", "hlava ≤ tune_front_pass_dist")
-	assert_eq(Front.pass_event(m, 20.0, p), &"", "at_street jen jednou")
-	assert_eq(Front.pass_event(m, 49.0, p), &"", "ještě ne + 20 m")
-	assert_eq(Front.pass_event(m, 51.0, p), &"passed", "vzdálila se na víc než pass_dist + 20")
+	var near: float = float(p["tune_front_pass_dist"])
+	assert_eq(Front.pass_event(m, near + 15.0, p), &"", "daleko nic")
+	assert_eq(Front.pass_event(m, near - 1.0, p), &"at_street", "hlava ≤ tune_front_pass_dist")
+	assert_eq(Front.pass_event(m, near - 10.0, p), &"", "at_street jen jednou")
+	assert_eq(Front.pass_event(m, near + 19.0, p), &"", "ještě ne + 20 m")
+	assert_eq(Front.pass_event(m, near + 21.0, p), &"passed", "vzdálila se na víc než pass_dist + 20")
 	assert_true(bool(m["passed"]))
 	assert_eq(Front.pass_event(m, 10.0, p), &"", "průchod jednou za běh")
 

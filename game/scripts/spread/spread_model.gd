@@ -19,7 +19,7 @@ static func default_params() -> Dictionary:
 		"tune_state_band": 0.02, "tune_signal_min_s": 20.0, "tune_spread_tick_s": 1.0,
 		"tune_circle_nervous": 1.0, "tune_circle_chaos": 3.0, "tune_circle_fallen": 5.0,
 		"tune_ref_dwellings_ha": 20.0, "tune_density_min": 0.5, "tune_density_max": 1.5,
-		"tune_front_pass_dist": 30.0, "tune_front_overshoot": 40.0,
+		"tune_front_pass_dist": 20.0, "tune_front_overshoot": 60.0,
 		"tune_front_gather_s": 90.0, "tune_front_size": 14.0, "tune_front_speed": 1.0,
 		"tune_front_width": 8.0, "tune_front_pull_radius": 15.0, "tune_front_rejoin_dist": 25.0,
 		"tune_front_drop_share": 0.3, "tune_front_audio_radius": 120.0, "tune_front_warn_dist": 80.0,

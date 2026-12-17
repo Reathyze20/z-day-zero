@@ -425,6 +425,12 @@ static func search_path_length(candidate: Vector3, center: Vector3, path: Packed
 	return length
 
 
+## Má honička přepočítat cestu k novému cíli (BUG-37, kolo 2)? Bez cíle hned; jinak až když se cíl posunul
+## o víc než `min_move` m, nebo když je cesta stará `max_age` s. Reakce na hráče se tak zpozdí nejvýš o `max_age`.
+static func chase_repath_due(has_target: bool, moved: float, age: float, min_move: float, max_age: float) -> bool:
+	return not has_target or moved > min_move or age >= max_age - 0.0001
+
+
 ## Kolik cest k bodům hledání spočítat tento snímek (BUG-37): zbylé (`pending`) rovnoměrně do snímků, které
 ## do `max_wait` s zbývají (snímek trvá `step` s), takže v `max_wait` jsou hotové všechny a žádný snímek nenese
 ## špičku. Hledající zombie hráče nevidí ani neslyší, vjem a přechod stavu jdou mimo, takže reakce na hráče se

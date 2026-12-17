@@ -83,9 +83,9 @@ const HUNTING_STATES: Array = [Brain.State.CHASE, Brain.State.INVESTIGATE, Brain
 ## Horní mez zástavby f (sídliště, centrum).
 @export_range(1.0, 2.0, 0.05) var tune_density_max: float = 1.5
 ## Hlava blíž než tolik od hráče = fronta je v jeho ulici (`front_at_street`), m (pravidlo 57).
-@export_range(15.0, 50.0, 1.0) var tune_front_pass_dist: float = 30.0
+@export_range(15.0, 50.0, 1.0) var tune_front_pass_dist: float = 20.0
 ## Jak daleko jde fronta za kotvou dál po téže ulici, m (pravidlo 55).
-@export_range(20.0, 80.0, 1.0) var tune_front_overshoot: float = 40.0
+@export_range(20.0, 80.0, 1.0) var tune_front_overshoot: float = 60.0
 ## Poloměr aktivní oblasti kolem hráče, m.
 @export_range(30.0, 90.0, 1.0) var tune_active_radius: float = 50.0
 ## Hystereze mizení na okraji aktivní oblasti, m.

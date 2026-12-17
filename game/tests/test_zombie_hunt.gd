@@ -640,3 +640,12 @@ func test_search_path_length_from_path_end() -> void:
 	assert_eq(Hunt.search_path_length(Vector3(3, 0, 6), center, path, 1.0, 8.0), -1.0, "konec daleko od kandidáta")
 	assert_eq(Hunt.search_path_length(Vector3(3, 0, 4), center, path, 1.0, 4.5), -1.0, "konec mimo poloměr")
 	assert_eq(Hunt.search_path_length(Vector3(3, 0, 4), center, PackedVector3Array(), 1.0, 8.0), -1.0, "bez cesty")
+
+
+## BUG-37, kolo 2 (rozhodnutí producenta): honička přepočítá cestu, až když se cíl posune o víc než
+## `min_move` (1 m), nebo když od posledního přepočtu uplynulo `max_age` (0,1 s). Bez cesty vždy.
+func test_chase_repath_due_after_move_or_age() -> void:
+	assert_true(Hunt.chase_repath_due(false, 0.0, 0.0, 1.0, 0.1), "bez cíle hned")
+	assert_true(not Hunt.chase_repath_due(true, 0.5, 0.03, 1.0, 0.1), "malý posun a čerstvá cesta")
+	assert_true(Hunt.chase_repath_due(true, 1.2, 0.0, 1.0, 0.1), "posun přes 1 m")
+	assert_true(Hunt.chase_repath_due(true, 0.2, 0.1, 1.0, 0.1), "cesta stará 0,1 s")
