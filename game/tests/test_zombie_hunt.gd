@@ -469,3 +469,54 @@ func test_lead_off_at_obstacle_or_close() -> void:
 	assert_true(not Hunt.lead_allowed(5.0, 2.5, true), "překážka")
 	assert_true(not Hunt.lead_allowed(2.4, 2.5, false), "zblízka")
 	assert_true(Hunt.lead_allowed(2.4, 0.0, false), "dosah 0 = jen překážka")
+
+
+const LOOP_P := {"detect_time": 4.0, "radius": 3.0}
+
+
+## Projde kruh o poloměru `r` kolem `c` úhlovou rychlostí `w` (rad/s) po dobu `t` s; vrací poslední výsledek.
+func _orbit(acc: Dictionary, c: Vector2, r: float, w: float, t: float) -> Dictionary:
+	var dt := 1.0 / 30.0
+	var res := {"acc": acc, "looped": false}
+	var a := 0.0
+	var time := 0.0
+	while time < t:
+		a += w * dt
+		time += dt
+		var pos := c + Vector2(cos(a), sin(a)) * r
+		res = Hunt.loop_step(res["acc"], pos, -a, dt, LOOP_P)
+		if res["looped"]:
+			return res
+	return res
+
+
+## Pravidlo 83: víc než 360° otočení za `detect_time` v kruhu `radius` = kroužení; střed ≈ střed kruhu.
+func test_loop_detected_when_turning_full_circle_in_place() -> void:
+	var res := _orbit({}, Vector2(2.0, -9.0), 1.3, 2.5, 4.0)
+	assert_true(res["looped"], "kruh 1,3 m za 2,5 s")
+	assert_vec_almost_eq(Vector3(res["center"].x, 0.0, res["center"].y), Vector3(2.0, 0.0, -9.0), 0.3)
+	assert_true(not _orbit({}, Vector2.ZERO, 1.3, 1.2, 4.0)["looped"], "pomalý kruh: 4 s nestačí na 360°")
+	assert_true(not _orbit({}, Vector2.ZERO, 4.0, 3.0, 4.0)["looped"], "velký kruh opustí poloměr 3 m")
+
+
+## Rovná chůze ani kmitání tam a zpět (součet otočení se ruší) kroužení nejsou.
+func test_loop_not_detected_for_straight_or_zigzag() -> void:
+	var acc := {}
+	var dt := 1.0 / 30.0
+	var looped := false
+	for i in 120:
+		var yaw := 1.5 if (i / 10) % 2 == 0 else -1.5
+		var res := Hunt.loop_step(acc, Vector2(0.0, 0.01 * i), yaw, dt, LOOP_P)
+		acc = res["acc"]
+		looped = looped or res["looped"]
+	assert_true(not looped, "kmitání se ruší")
+
+
+## Směr obcházení podle polohy vůči středu a rychlosti; bod obcházení na kruhu o krok dál.
+func test_orbit_dir_and_point() -> void:
+	assert_eq(Hunt.orbit_dir(Vector2.ZERO, Vector2(1.0, 0.0), Vector2(0.0, 1.0)), 1, "úhel roste")
+	assert_eq(Hunt.orbit_dir(Vector2.ZERO, Vector2(1.0, 0.0), Vector2(0.0, -1.0)), -1, "úhel klesá")
+	var p := Hunt.orbit_point(Vector2.ZERO, Vector2(2.0, 0.0), 1, PI / 2.0, 1.0)
+	assert_vec_almost_eq(Vector3(p.x, 0.0, p.y), Vector3(0.0, 0.0, 2.0), 0.001)
+	var q := Hunt.orbit_point(Vector2.ZERO, Vector2(0.5, 0.0), -1, PI / 2.0, 1.0)
+	assert_vec_almost_eq(Vector3(q.x, 0.0, q.y), Vector3(0.0, 0.0, -1.0), 0.001, "nejmenší poloměr")

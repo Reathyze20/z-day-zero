@@ -286,3 +286,38 @@ static func overrun_step(acc: float, velocity: Vector3, desired: Vector3, delta:
 		var across := v - dn * v.dot(dn)
 		return {"acc": acc + across.length() * delta, "finished": -1.0}
 	return {"acc": 0.0, "finished": acc if acc > 0.0 else -1.0}
+
+
+## Kroužení (Tělo a útěk, pravidlo 83): jeden krok detektoru. `acc` = stav okna (prázdný = nové okno),
+## `pos` vodorovně, `yaw` natočení zombie, `p` = {"detect_time", "radius"}. Okno začíná na místě zombie
+## a končí po `detect_time` s nebo když zombie odejde dál než `radius` od jeho začátku. Když se
+## v okně otočí o víc než 360° (znaménkový součet, kmitání se ruší), vrátí `looped` a střed kroužení
+## (průměr poloh v okně) a okno vynuluje. Vrací {"acc", "looped", "center": Vector2}.
+static func loop_step(acc: Dictionary, pos: Vector2, yaw: float, delta: float, p: Dictionary) -> Dictionary:
+	var a := acc.duplicate()
+	if not a.has("anchor") or float(a["time"]) >= float(p["detect_time"]) \
+			or pos.distance_to(a["anchor"]) > float(p["radius"]):
+		a = {"anchor": pos, "turn": 0.0, "time": 0.0, "yaw": yaw, "sum": Vector2.ZERO, "n": 0}
+	else:
+		a["turn"] = float(a["turn"]) + wrapf(yaw - float(a["yaw"]), -PI, PI)
+		a["yaw"] = yaw
+		a["time"] = float(a["time"]) + delta
+	a["sum"] = (a["sum"] as Vector2) + pos
+	a["n"] = int(a["n"]) + 1
+	var center: Vector2 = (a["sum"] as Vector2) / float(a["n"])
+	var looped := absf(float(a["turn"])) > TAU
+	return {"acc": {} if looped else a, "looped": looped, "center": center}
+
+
+## Směr obcházení kolem `center`: +1 = úhel atan2(y, x) roste, −1 klesá, 0 = stojí nebo míří ke středu.
+static func orbit_dir(center: Vector2, pos: Vector2, vel: Vector2) -> int:
+	var c := (pos - center).cross(vel)
+	return 0 if absf(c) < 0.0001 else (1 if c > 0.0 else -1)
+
+
+## Bod obcházení: na kruhu kolem `center` o `step` rad ve směru `dir` od zombie, poloměr aspoň `min_r`.
+static func orbit_point(center: Vector2, pos: Vector2, dir: int, step: float, min_r: float) -> Vector2:
+	var rel := pos - center
+	var r := maxf(rel.length(), min_r)
+	var angle := rel.angle() + float(dir) * step
+	return center + Vector2(cos(angle), sin(angle)) * r

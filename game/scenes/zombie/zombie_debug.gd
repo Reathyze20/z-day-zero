@@ -386,6 +386,8 @@ func _hunt_line(hunt: Dictionary) -> String:
 			var line := _body_line(hunt)
 			if bool(hunt["tracking"]):
 				line = "STOPA %.1f s\n%s" % [float(hunt["track_left"]), line]
+			if _zombie.loop_reversing():
+				line = "OBRACÍ KROUŽENÍ\n%s" % line
 			return line
 		Brain.State.SEARCH:
 			var points: Array = hunt["points"]
@@ -393,6 +395,8 @@ func _hunt_line(hunt: Dictionary) -> String:
 				return "HLEDÁ → střed"
 			var n := mini(int(hunt["point_i"]) + 1, points.size())
 			var line := "HLEDÁ %d/%d · %.1f s" % [n, points.size(), _zombie.search_time_left()]
+			if _zombie.loop_reversing():
+				line = "OBRACÍ KROUŽENÍ\n%s" % line
 			if _zombie.is_listening():
 				line += "\nPOSLOUCHÁ %.1f s · sluch ×%.1f" % [float(hunt["listen_left"]), float(hunt["listen_mult"])]
 			return line

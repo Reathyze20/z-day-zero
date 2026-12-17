@@ -90,6 +90,9 @@ const VOICE_HEIGHT: float = 1.6
 ## Hluk do tolika metrů od hráče, který ho udělal, je jeho krok (pravidlo 82; krok i přeskok vznikají
 ## přesně na místě hráče, úder a rozbití jinde).
 const STEP_AT_SOURCE: float = 0.05
+## Obrácené obcházení (pravidlo 83): cíl o tolik rad po kruhu dál, nejmenší poloměr kruhu (m).
+const LOOP_STEP: float = 1.5
+const LOOP_MIN_R: float = 1.0
 ## Bod hledání se přichytí na navmesh; když se posune víc, neplatí (navmesh tam není), m.
 const SEARCH_SNAP_TOLERANCE: float = 1.0
 ## Směr od zombie ke středu hledání je nulový, když stála blíž než tolik (pravidlo 13), m.
@@ -147,6 +150,11 @@ const TRACK_RECENT: float = 2.0
 @export_range(8.0, 40.0, 1.0) var tune_close_accel: float = 30.0
 ## Krok hráče (ne plížení) slyšený do tolika metrů spustí CHASE, ne INVESTIGATE (pravidlo 82).
 @export_range(0.0, 4.0, 0.1) var tune_step_chase_range: float = 2.5
+## Kroužení (pravidlo 83): v CHASE nebo SEARCH otočení o víc než 360° za `tune_loop_detect_time` s
+## v kruhu o poloměru `tune_loop_radius` m obrátí směr obcházení na `tune_loop_reverse_time` s.
+@export_range(2.0, 8.0, 0.5) var tune_loop_detect_time: float = 4.0
+@export_range(2.0, 5.0, 0.1) var tune_loop_radius: float = 3.0
+@export_range(0.5, 3.0, 0.1) var tune_loop_reverse_time: float = 1.5
 ## Náklon těla podle zrychlení (Tělo a útěk, pravidlo 64): největší náklon (°) a vyhlazení (1/s).
 ## Plný náklon dá zrychlení `tune_chase_accel`, takže je vidět hlavně přestřelení v zatáčce. Jen obraz.
 @export_range(0.0, 12.0, 0.5) var tune_lean_max: float = 6.0
@@ -322,6 +330,14 @@ var _pending_noise_valid: bool = false
 var _pending_noise: Vector3 = Vector3.ZERO
 ## Čekající hluk je krok hráče zblízka, spustí CHASE (pravidlo 82).
 var _pending_step: bool = false
+## Detektor kroužení (pravidlo 83): okno, zbývající čas obrácení, střed a nový směr obcházení,
+## cíl hledání, ke kterému se po obrácení vrátí.
+var _loop_acc: Dictionary = {}
+var _loop_reverse_left: float = 0.0
+var _loop_center: Vector2 = Vector2.ZERO
+var _loop_dir: int = 0
+var _loop_saved_target: Vector3 = Vector3.ZERO
+var _loop_had_target: bool = false
 var _notice_progress: float = 0.0
 var _lost_time: float = 0.0
 var _search_time_left: float = 0.0
@@ -601,6 +617,7 @@ func _physics_process(delta: float) -> void:
 	_tick_state_timers(delta)
 	if state == Brain.State.CHASE:
 		_update_last_known(target, heard, tracked)
+	_tick_loop(delta)
 
 	var distance := INF
 	if sees:
@@ -915,6 +932,49 @@ func _on_noise(noise_pos: Vector3, radius: float, source: Node = null) -> void:
 		_pending_noise_vel = vel
 		_pending_step = step
 	_pending_noise_valid = true
+
+
+## Kroužení (pravidlo 83): v CHASE a SEARCH hlídá vlastní otáčení; když se zombie točí v kruhu, míří
+## na `tune_loop_reverse_time` s po kruhu opačným směrem (přepíše cíl honičky i hledání).
+func _tick_loop(delta: float) -> void:
+	if state != Brain.State.CHASE and state != Brain.State.SEARCH:
+		_loop_acc = {}
+		_loop_reverse_left = 0.0
+		return
+	var pos := Vector2(global_position.x, global_position.z)
+	if _loop_reverse_left > 0.0:
+		_loop_reverse_left -= delta
+		if _loop_reverse_left > 0.0:
+			var pt := Hunt.orbit_point(_loop_center, pos, _loop_dir, LOOP_STEP, LOOP_MIN_R)
+			var aim := Vector3(pt.x, global_position.y, pt.y)
+			var map := get_world_3d().navigation_map
+			if NavigationServer3D.map_get_iteration_id(map) > 0:
+				aim = NavigationServer3D.map_get_closest_point(map, aim)
+			_set_target(aim)
+		elif state == Brain.State.CHASE and has_last_known:
+			_set_target(last_known)
+		elif _loop_had_target:
+			_set_target(_loop_saved_target)
+		return
+	var res := Hunt.loop_step(_loop_acc, pos, facing_yaw, delta,
+		{"detect_time": tune_loop_detect_time, "radius": tune_loop_radius})
+	_loop_acc = res["acc"]
+	if not res["looped"] or tune_loop_reverse_time <= 0.0:
+		return
+	var center: Vector2 = res["center"]
+	var dir := Hunt.orbit_dir(center, pos, Vector2(velocity.x, velocity.z))
+	if dir == 0:
+		return
+	_loop_center = center
+	_loop_dir = -dir
+	_loop_reverse_left = tune_loop_reverse_time
+	_loop_saved_target = _target_pos
+	_loop_had_target = _has_target
+
+
+## Obrací právě směr obcházení (pravidlo 83; F3)?
+func loop_reversing() -> bool:
+	return _loop_reverse_left > 0.0
 
 
 ## Krok hráče zblízka (pravidlo 82): hluk se zdrojem hráč u jeho nohou, hráč se neplíží.
