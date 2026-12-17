@@ -229,7 +229,7 @@ func _on_attempt_finished(index: int, outcome: int) -> void:
 
 
 ## Krok hráče se pozná podle místa hned; ostatní hluk čeká na signál ve stejném snímku.
-func _on_noise(position: Vector3, radius: float) -> void:
+func _on_noise(position: Vector3, radius: float, _source: Node) -> void:
 	var at: Array[Vector3] = []
 	for node in get_tree().get_nodes_in_group("player"):
 		at.append((node as Node3D).global_position)

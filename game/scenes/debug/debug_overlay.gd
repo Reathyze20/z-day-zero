@@ -67,7 +67,7 @@ func _build_ui() -> void:
 
 
 ## Prstenec o poloměru hluku, který se rozšíří a zmizí.
-func _on_noise(position: Vector3, radius: float) -> void:
+func _on_noise(position: Vector3, radius: float, _source: Node) -> void:
 	if not _enabled or radius <= 0.0:
 		return
 	var mesh := TorusMesh.new()

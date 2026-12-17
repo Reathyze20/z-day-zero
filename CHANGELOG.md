@@ -5,6 +5,9 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Zombie podle knih (0.0.3e, pravidla 79–85, 87, 88, 2026-12-17)
+- Hluk má zdroj (pravidlo 87): `Events.noise_emitted(position, radius, source)`, hráč posílá sebe, svět null. Zombie vlastní hluk neslyší, dosah hluku kontroluje před paprskem zdi (vzdálený hluk paprsek nestojí), hluk jiné zombie bere s poloměrem × `tune_zombie_noise_factor` (1,0, F1 0–1) a nikdy z něj nevznikne ani nepokračuje CHASE.
+
 ### Ovládání podle knih, hráč (0.0.3e, pravidla 65–78, 89, 90, 2026-12-17)
 - Čtyři zrychlení místo jednoho (pravidlo 70, nahrazuje `tune_acceleration`): rozjezd pod chůzí `tune_accel_initial` 60 (chůze za 0,06 s), nad chůzí `tune_accel` 20 (90 % sprintu za 0,18 s), zpomalení i po puštění kláves `tune_decel` 45 (brzdná dráha ze sprintu 0,47 m), zatáčka a obrat `tune_reverse_accel` 70 (obrat o 180° ze sprintu na 90 % za 0,23 s). Náklon těla bere jako plný `tune_reverse_accel`. Čistá logika `scripts/player/player_motion.gd`.
 - Přeskok už nezrychlí (pravidlo 71): po dopadu hráč pokračuje rychlostí před skokem, nejvýš ale cílem režimu, který právě drží (sprint pustil → běh nebo chůze; bez směru zůstane stát). Shift a směry se čtou i během přeskoku.

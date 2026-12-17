@@ -212,7 +212,7 @@ func _physics_process(delta: float) -> void:
 	_step_timer = footstep["timer"]
 	if footstep["stepped"]:
 		Events.noise_emitted.emit(global_position,
-			Footsteps.radius(current_mode, tune_sneak_step_noise, tune_run_step_noise))
+			Footsteps.radius(current_mode, tune_sneak_step_noise, tune_run_step_noise), self)
 		Events.player_stepped.emit(self, current_mode)
 
 	# Od začátku úderu do zásahu je směr zamčený, tělo se za myší neotáčí (kolo 2, pravidlo 36).
@@ -501,7 +501,7 @@ func _start_vault(v: Vaultable) -> void:
 	_vaulting = true
 	vault_count += 1
 	velocity = Vector3.ZERO
-	Events.noise_emitted.emit(global_position, tune_vault_noise)
+	Events.noise_emitted.emit(global_position, tune_vault_noise, self)
 	Events.player_vaulted.emit(self, tired)
 
 

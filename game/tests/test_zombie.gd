@@ -394,3 +394,56 @@ func test_grab_lunge_windup_then_grab_or_miss() -> void:
 	assert_true(not calm["grab"] and calm["cancelled"], "mimo CHASE výpad není")
 	var instant := Brain.lunge_step(0.0, true, 0.9, 1.0, 0.3, 0.0, false, 0.1)
 	assert_true(instant["grab"], "nápřah 0 = chycení hned jako v 0.0.3")
+
+
+## Pravidlo 87: dosah hluku se zkontroluje dřív než paprsek zdi. Hluk dál než poloměr × sluch
+## (× pásmo „tuší“, když se smí vyhodnotit) zombii neovlivní ani bez zdi, paprsek je zbytečný.
+func test_noise_in_reach_before_wall_ray() -> void:
+	assert_true(Brain.noise_in_reach(Vector3.ZERO, Vector3(7.9, 3.0, 0.0), 8.0, 1.0, 1.0), "7,9 m z 8 m")
+	assert_true(not Brain.noise_in_reach(Vector3.ZERO, Vector3(8.1, 0.0, 0.0), 8.0, 1.0, 1.0), "8,1 m z 8 m")
+	assert_true(Brain.noise_in_reach(Vector3.ZERO, Vector3(11.9, 0.0, 0.0), 8.0, 1.5, 1.0), "sluch × 1,5")
+	assert_true(Brain.noise_in_reach(Vector3.ZERO, Vector3(12.7, 0.0, 0.0), 8.0, 1.0, 1.6), "pásmo tuší 8 × 1,6")
+	assert_true(not Brain.noise_in_reach(Vector3.ZERO, Vector3(12.9, 0.0, 0.0), 8.0, 1.0, 1.6), "za pásmem")
+	assert_true(not Brain.noise_in_reach(Vector3.ZERO, Vector3.ZERO, 0.0, 1.0, 1.6), "poloměr 0")
+	assert_true(Brain.noise_in_reach(Vector3.ZERO, Vector3(7.9, 0.0, 0.0), 8.0, 1.0, 0.5), "pásmo pod 1 nezmenší")
+
+
+## Pravidlo 87: hluk se zdrojem zombie slyší ostatní zombie s poloměrem × `zombie_factor`,
+## hluk hráče a světa beze změny. Faktor 1 = bouchání (pravidlo 37) beze změny.
+func test_zombie_noise_radius_scaled_by_factor() -> void:
+	assert_almost_eq(Brain.heard_radius(15.0, Brain.NoiseSource.ZOMBIE, 0.5), 7.5, 0.0001, "zombie × 0,5")
+	assert_almost_eq(Brain.heard_radius(15.0, Brain.NoiseSource.ZOMBIE, 1.0), 15.0, 0.0001, "výchozí 1,0")
+	assert_almost_eq(Brain.heard_radius(12.0, Brain.NoiseSource.PLAYER, 0.5), 12.0, 0.0001, "hráč beze změny")
+	assert_almost_eq(Brain.heard_radius(10.0, Brain.NoiseSource.WORLD, 0.5), 10.0, 0.0001, "svět beze změny")
+	assert_almost_eq(Brain.heard_radius(10.0, Brain.NoiseSource.SELF, 1.0), 0.0, 0.0001, "vlastní hluk neslyší")
+
+
+## Pravidlo 87: druh zdroje podle uzlu (null = svět, sama, skupina `player`, skupina `zombie`, jiný).
+func test_noise_source_kind_from_node() -> void:
+	var me := Node.new()
+	me.add_to_group("zombie")
+	var other := Node.new()
+	other.add_to_group("zombie")
+	var player := Node.new()
+	player.add_to_group("player")
+	var door := Node.new()
+	assert_eq(Brain.noise_source_kind(null, me), Brain.NoiseSource.WORLD, "svět")
+	assert_eq(Brain.noise_source_kind(me, me), Brain.NoiseSource.SELF, "sama")
+	assert_eq(Brain.noise_source_kind(other, me), Brain.NoiseSource.ZOMBIE, "jiná zombie")
+	assert_eq(Brain.noise_source_kind(player, me), Brain.NoiseSource.PLAYER, "hráč")
+	assert_eq(Brain.noise_source_kind(door, me), Brain.NoiseSource.OTHER, "dveře")
+	for n: Node in [me, other, player, door]:
+		n.free()
+
+
+## Pravidlo 87: hluk jiné zombie nikdy nevede k CHASE ani ho neudrží (žádné řetězení hordy).
+## Zombie v CHASE ho nebere jako slyšený (nenuluje ztrátu stopy, nepřesměruje honičku), jinde
+## je to obyčejný hluk (INVESTIGATE).
+func test_zombie_noise_never_feeds_chase() -> void:
+	assert_true(not Brain.noise_counts(Brain.State.CHASE, Brain.NoiseSource.ZOMBIE), "CHASE ignoruje zombie")
+	assert_true(Brain.noise_counts(Brain.State.CHASE, Brain.NoiseSource.PLAYER), "CHASE slyší hráče")
+	assert_true(Brain.noise_counts(Brain.State.CHASE, Brain.NoiseSource.WORLD), "CHASE slyší svět")
+	for s: Brain.State in [Brain.State.WANDER, Brain.State.INVESTIGATE, Brain.State.SEARCH]:
+		assert_true(Brain.noise_counts(s, Brain.NoiseSource.ZOMBIE), "stav %s slyší zombie" % s)
+	assert_true(not Brain.noise_counts(Brain.State.WANDER, Brain.NoiseSource.SELF), "vlastní nikdy")
+	assert_eq(_next(Brain.State.WANDER, {"heard_noise": true}), Brain.State.INVESTIGATE, "hluk = INVESTIGATE")

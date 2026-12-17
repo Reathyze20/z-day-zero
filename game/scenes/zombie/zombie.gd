@@ -164,6 +164,8 @@ const TRACK_RECENT: float = 2.0
 @export_range(0.0, 2.0, 0.05) var tune_close_sense_sneak: float = 0.8
 @export_range(0.5, 2.0, 0.05) var tune_hearing_factor: float = 1.0
 @export_range(0.0, 1.0, 0.05) var tune_wall_muffle: float = 0.5
+## Hluk jiné zombie (Tělo a útěk, pravidlo 87): poloměr × tato hodnota; nikdy nevede k CHASE.
+@export_range(0.0, 1.0, 0.05) var tune_zombie_noise_factor: float = 1.0
 @export_range(0.0, 0.5, 0.01) var tune_hearing_error: float = 0.15
 ## První bod hledání ve směru útěku (zombie_honicka: 4 m, dřív 3).
 @export_range(0.0, 8.0, 0.5) var tune_search_extrapolate: float = 4.0
@@ -841,17 +843,25 @@ func _head_max() -> float:
 	return deg_to_rad(tune_head_turn_max) if _has_head() else 0.0
 
 
-func _on_noise(noise_pos: Vector3, radius: float) -> void:
+## Pořadí (pravidlo 87): vlastní hluk pryč, pak dosah (levné), až potom paprsek zdi.
+func _on_noise(noise_pos: Vector3, radius: float, source: Node = null) -> void:
+	var kind := Brain.noise_source_kind(source, self)
+	if not Brain.noise_counts(state, kind):
+		return
+	radius = Brain.heard_radius(radius, kind, tune_zombie_noise_factor)
 	if radius <= 0.0 or state == Brain.State.ATTACK or debug_deaf or scripted:
 		return
-	var eye := global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
-	var wall := _wall_between(eye, Vector3(noise_pos.x, global_position.y + SENSE_HEIGHT, noise_pos.z))
-	# Naslouchání na bodu hledání zesílí sluch (pravidlo 17), omámení po chycení ne.
 	var factor := Hunt.hearing_factor(tune_hearing_factor, is_listening(), tune_listen_hearing, _daze_left > 0.0)
 	if state == Brain.State.FEEDING:
 		# Žeroucí zombie slyší zmenšený poloměr (pravidlo 12 proměny), zeď tlumí jako vždy.
 		radius = Brain.feeding_hear_radius(radius, tune_hearing_factor, tune_feed_hearing_factor)
 		factor = 1.0
+	var glance := state == Brain.State.WANDER and Wander.glance_noise(radius, tune_glance_min_radius)
+	if not Brain.noise_in_reach(global_position, noise_pos, radius, factor,
+			tune_distant_noise_factor if glance else 1.0):
+		return
+	var eye := global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
+	var wall := _wall_between(eye, Vector3(noise_pos.x, global_position.y + SENSE_HEIGHT, noise_pos.z))
 	var effective := radius * factor * (tune_wall_muffle if wall else 1.0)
 	if not Brain.can_hear(global_position, noise_pos, radius, factor, wall, tune_wall_muffle):
 		# Pásmo „tuší“ (pravidlo 20) se vyhodnotí před návratem a `_pending_noise` nemění.

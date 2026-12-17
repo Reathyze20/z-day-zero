@@ -266,7 +266,7 @@ func test_look_back_step() -> void:
 var _noise_count: int = 0
 
 
-func _count_noise(_pos: Vector3, _radius: float) -> void:
+func _count_noise(_pos: Vector3, _radius: float, _source: Node) -> void:
 	_noise_count += 1
 
 

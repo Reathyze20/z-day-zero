@@ -436,3 +436,18 @@ func test_overrun_step_measures_distance_across_desired_direction() -> void:
 	var straight := Hunt.overrun_step(0.0, Vector3(4.5, 0.0, 0.0), Vector3(4.5, 0.0, 0.3), dt)
 	assert_almost_eq(float(straight["acc"]), 0.0, 0.0001, "malá odchylka se nepočítá")
 	assert_almost_eq(float(straight["finished"]), -1.0, 0.0001, "nic neskončilo")
+
+
+## Pravidlo 87: obsluha hluku vlastní hluk zahodí hned (bez paprsku), hluk jiné zombie v CHASE taky.
+## Zombie je mimo strom: kdyby obsluha došla k dosahu nebo paprsku, sáhla by na `global_position`.
+func test_noise_handler_drops_own_and_zombie_noise_in_chase() -> void:
+	var zombie: Node = load("res://scenes/zombie/zombie.tscn").instantiate()
+	var other: Node = load("res://scenes/zombie/zombie.tscn").instantiate()
+	other.add_to_group("zombie")
+	zombie.call("_on_noise", Vector3(1.0, 0.0, 0.0), 10.0, zombie)
+	assert_true(not zombie.get("_pending_noise_valid"), "vlastní hluk neslyší")
+	zombie.set("state", Brain.State.CHASE)
+	zombie.call("_on_noise", Vector3(1.0, 0.0, 0.0), 10.0, other)
+	assert_true(not zombie.get("_pending_noise_valid"), "hluk zombie CHASE neudrží")
+	zombie.free()
+	other.free()

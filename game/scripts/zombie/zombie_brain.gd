@@ -45,6 +45,54 @@ static func can_hear(listener_pos: Vector3, noise_pos: Vector3, radius: float,
 	return d <= effective
 
 
+## Zdroj hluku z pohledu posluchače (Tělo a útěk, pravidlo 87): svět (`source` = null), sama
+## posluchačka, hráč, jiná zombie, nebo jiný uzel (dveře).
+enum NoiseSource { WORLD, SELF, PLAYER, ZOMBIE, OTHER }
+
+
+## Druh zdroje hluku podle uzlu `source` (skupiny `player` a `zombie`) pro posluchače `listener`.
+static func noise_source_kind(source: Node, listener: Node) -> NoiseSource:
+	if source == null:
+		return NoiseSource.WORLD
+	if source == listener:
+		return NoiseSource.SELF
+	if source.is_in_group("player"):
+		return NoiseSource.PLAYER
+	if source.is_in_group("zombie"):
+		return NoiseSource.ZOMBIE
+	return NoiseSource.OTHER
+
+
+## Poloměr hluku, jak ho posluchačka bere (pravidlo 87): vlastní hluk 0 (neslyší), hluk jiné zombie
+## × `zombie_factor`, ostatní beze změny.
+static func heard_radius(radius: float, kind: NoiseSource, zombie_factor: float) -> float:
+	match kind:
+		NoiseSource.SELF:
+			return 0.0
+		NoiseSource.ZOMBIE:
+			return radius * zombie_factor
+	return radius
+
+
+## Bere zombie ve stavu `state` hluk tohoto druhu jako slyšený (pravidlo 87)? Vlastní nikdy. Hluk jiné
+## zombie v CHASE ne: honičku neudrží ani nepřesměruje, takže z něj CHASE nikdy nevznikne ani nepokračuje.
+static func noise_counts(state: State, kind: NoiseSource) -> bool:
+	if kind == NoiseSource.SELF:
+		return false
+	return not (kind == NoiseSource.ZOMBIE and state == State.CHASE)
+
+
+## Pravidlo 87: může hluk zombii vůbec ovlivnit? Nejdelší dosah bez zdi = poloměr × sluch × pásmo
+## „tuší“ (`glance_factor`, 1 = pásmo se nevyhodnocuje, pod 1 dosah nezmenší). Kontroluje se dřív
+## než paprsek zdi, ať se paprsek nepočítá pro hluk, který je stejně moc daleko.
+static func noise_in_reach(listener_pos: Vector3, noise_pos: Vector3, radius: float, hearing_factor: float,
+		glance_factor: float) -> bool:
+	if radius <= 0.0:
+		return false
+	var reach := radius * hearing_factor * maxf(glance_factor, 1.0)
+	return Vector2(noise_pos.x - listener_pos.x, noise_pos.z - listener_pos.z).length() <= reach
+
+
 ## Dosah vidění; plížení ho násobí `sneak_factor`.
 static func sight_range(base: float, sneaking: bool, sneak_factor: float) -> float:
 	return base * sneak_factor if sneaking else base

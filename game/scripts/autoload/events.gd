@@ -2,9 +2,10 @@ extends Node
 ## Globální sběrnice signálů. Systémy o sobě nemusí vědět – jeden vyšle,
 ## ostatní poslouchají. Nové signály přidávej sem s krátkým popisem.
 
-## Něco udělalo hluk (kroky, rozbité okno, výstřel). Zombie poslouchají.
+## Něco udělalo hluk (kroky, rozbité okno, výstřel). Zombie poslouchají. `source` = kdo hluk
+## udělal (hráč, zombie), null = svět (Tělo a útěk, pravidlo 87).
 @warning_ignore("unused_signal")
-signal noise_emitted(position: Vector3, radius: float)
+signal noise_emitted(position: Vector3, radius: float, source: Node)
 
 ## Změnil se stav zóny města (klid → nervozita → chaos → padlá).
 @warning_ignore("unused_signal")

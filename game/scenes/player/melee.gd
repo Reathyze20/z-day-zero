@@ -617,7 +617,7 @@ func _resolve_hit(p: Dictionary) -> void:
 	target.call("take_hit", hit)
 	last_swing["knocked"] = hit.knocked_down
 	var noise := float(_profile["hit_noise"])
-	Events.noise_emitted.emit(target.global_position, noise)
+	Events.noise_emitted.emit(target.global_position, noise, _player)
 	Events.melee_swing.emit(_player, _swing_item(), target, not unaware, noise)
 	if held != null and not _kicking:
 		var full := int(current_stats(p)["durability"])
@@ -668,7 +668,7 @@ func _break_held() -> void:
 	var at := item.global_position
 	item.break_apart()
 	if tune_break_noise > 0.0:
-		Events.noise_emitted.emit(at, tune_break_noise)
+		Events.noise_emitted.emit(at, tune_break_noise, _player)
 	Events.item_broken.emit(item, at)
 
 
@@ -854,7 +854,7 @@ func drop(p: Dictionary = {}) -> void:
 	var at := _drop_point(item)
 	item.drop_at(at)
 	if noise > 0.0:
-		Events.noise_emitted.emit(at, noise)
+		Events.noise_emitted.emit(at, noise, _player)
 	Events.item_dropped.emit(_player, item)
 
 
