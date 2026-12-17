@@ -66,18 +66,64 @@ func test_lose_timer_resets_on_sight_or_noise_and_grows_in_silence() -> void:
 	assert_almost_eq(Brain.update_lose_timer(1.5, false, false, 0.1), 1.6)
 
 
-func test_chase_speed_burst_then_base() -> void:
-	var tune := {"burst_speed": 6.0, "burst_duration": 3.0, "chase_speed": 4.5}
-	assert_almost_eq(Brain.chase_speed(0.0, tune), 6.0)
-	assert_almost_eq(Brain.chase_speed(2.9, tune), 6.0)
-	assert_almost_eq(Brain.chase_speed(3.0, tune), 4.5)
-	assert_almost_eq(Brain.chase_speed(10.0, tune), 4.5)
+## Výpad (Tělo a útěk, pravidla 19–21): READY čeká, až zombie v CHASE vidí hráče do vzdálenosti spouštění.
+func test_burst_ready_waits_for_sight_within_trigger_distance() -> void:
+	var t := _burst_tune()
+	var b := Brain.burst_initial()
+	assert_eq(int(b["phase"]), Brain.Burst.READY)
+	assert_eq(int(Brain.burst_step(b, true, false, 5.0, 0.1, t)["phase"]), Brain.Burst.READY, "nevidí")
+	assert_eq(int(Brain.burst_step(b, true, true, 10.5, 0.1, t)["phase"]), Brain.Burst.READY, "moc daleko")
+	assert_eq(int(Brain.burst_step(b, false, true, 5.0, 0.1, t)["phase"]), Brain.Burst.READY, "mimo CHASE")
+	var started := Brain.burst_step(b, true, true, 10.0, 0.1, t)
+	assert_eq(int(started["phase"]), Brain.Burst.TELEGRAPH)
+	assert_almost_eq(float(started["t"]), 0.0)
 
 
-func test_burst_ready_after_cooldown_since_last_start() -> void:
-	assert_true(not Brain.burst_ready(5.9, 6.0))
-	assert_true(Brain.burst_ready(6.0, 6.0))
-	assert_true(Brain.burst_ready(INF, 6.0), "první sprint")
+## Pravidla 20 a 21: ohlášení 0,4 s běží rychlostí CHASE, pak výpad 2,5 s rychlostí výpadu, pak cooldown.
+func test_burst_telegraph_then_burst_then_cooldown_then_ready() -> void:
+	var t := _burst_tune()
+	var b := {"phase": Brain.Burst.TELEGRAPH, "t": 0.0}
+	assert_almost_eq(Brain.burst_speed(b, 4.5, 6.0), 4.5, 0.0001, "ohlášení = rychlost CHASE")
+	b = _run_burst(b, 0.35, t)
+	assert_eq(int(b["phase"]), Brain.Burst.TELEGRAPH)
+	b = _run_burst(b, 0.1, t)
+	assert_eq(int(b["phase"]), Brain.Burst.BURST)
+	assert_almost_eq(Brain.burst_speed(b, 4.5, 6.0), 6.0, 0.0001)
+	b = _run_burst(b, 2.4, t)
+	assert_eq(int(b["phase"]), Brain.Burst.BURST)
+	b = _run_burst(b, 0.15, t)
+	assert_eq(int(b["phase"]), Brain.Burst.COOLDOWN)
+	assert_almost_eq(Brain.burst_speed(b, 4.5, 6.0), 4.5, 0.0001)
+	b = _run_burst(b, 6.9, t)
+	assert_eq(int(b["phase"]), Brain.Burst.COOLDOWN, "dva výpady dělí aspoň cooldown")
+	b = _run_burst(b, 0.15, t)
+	assert_eq(int(b["phase"]), Brain.Burst.READY)
+
+
+## Mimo CHASE (útok, hledání, sražení) se ohlášení zruší a výpad skončí do cooldownu; cooldown běží dál.
+func test_burst_leaving_chase_cancels_telegraph_and_ends_burst() -> void:
+	var t := _burst_tune()
+	var tele := Brain.burst_step({"phase": Brain.Burst.TELEGRAPH, "t": 0.2}, false, false, INF, 0.05, t)
+	assert_eq(int(tele["phase"]), Brain.Burst.READY)
+	var burst := Brain.burst_step({"phase": Brain.Burst.BURST, "t": 1.0}, false, true, 1.0, 0.05, t)
+	assert_eq(int(burst["phase"]), Brain.Burst.COOLDOWN)
+	assert_almost_eq(float(burst["t"]), 0.0)
+	var cool := Brain.burst_step({"phase": Brain.Burst.COOLDOWN, "t": 6.98}, false, false, INF, 0.05, t)
+	assert_eq(int(cool["phase"]), Brain.Burst.READY, "cooldown běží i mimo CHASE")
+
+
+## Zombie, která honí a vidí hráče blízko, `seconds` s po krocích 0,05 s.
+func _run_burst(b: Dictionary, seconds: float, t: Dictionary) -> Dictionary:
+	var left := seconds
+	while left > 0.0001:
+		var dt := minf(0.05, left)
+		b = Brain.burst_step(b, true, true, 5.0, dt, t)
+		left -= dt
+	return b
+
+
+func _burst_tune() -> Dictionary:
+	return Brain.burst_tune(0.4, 2.5, 7.0, 10.0)
 
 
 func test_speeds_are_ordered() -> void:
@@ -216,6 +262,85 @@ func test_min_post_grab_daze_lets_sneaking_player_leave_sense_radius() -> void:
 	# (1,5 + 1,0 + 0,5) / 1,6 = 1,875 s
 	assert_almost_eq(Brain.min_post_grab_daze(1.5, 1.0, 0.5, 1.6), 1.875)
 	assert_true(Brain.POST_GRAB_DAZE_DEFAULT >= Brain.min_post_grab_daze(1.5, 1.0, 0.5, 1.6), "výchozí daze nestačí na plížení")
+
+
+# --- FEEDING: kousač žere souseda (0.0.3c, promena_a_utek.md pravidla 12-15) ---
+
+func test_feeding_sight_range_is_reduced_and_sneak_stacks() -> void:
+	assert_almost_eq(Brain.feeding_sight_range(14.0, false, 0.5, 0.4), 5.6, 0.0001, "14 m × 0,4")
+	assert_almost_eq(Brain.feeding_sight_range(14.0, true, 0.5, 0.4), 2.8, 0.0001, "plížení ještě ×0,5")
+	assert_almost_eq(Brain.feeding_sight_range(14.0, false, 0.5, 0.0), 0.0, 0.0001, "slepý kousač")
+
+
+func test_feeding_hear_radius_is_reduced() -> void:
+	# Pravidlo 15: plížení 2 m, chůze 8 m, sprint 18 m × 0,4.
+	assert_almost_eq(Brain.feeding_hear_radius(8.0, 1.0, 0.4), 3.2, 0.0001, "chůze")
+	assert_almost_eq(Brain.feeding_hear_radius(18.0, 1.0, 0.4), 7.2, 0.0001, "sprint")
+	assert_almost_eq(Brain.feeding_hear_radius(2.0, 1.0, 0.4), 0.8, 0.0001, "plížení")
+	assert_almost_eq(Brain.feeding_hear_radius(8.0, 1.5, 0.4), 4.8, 0.0001, "tune_hearing_factor platí dál")
+	# Plížení ve vzdálenosti vyrušení (2,5 m) zmenšený hluk nedoletí.
+	assert_true(not Brain.can_hear(Vector3.ZERO, Vector3(2.5, 0, 0),
+		Brain.feeding_hear_radius(2.0, 1.0, 0.4), 1.0, false, 0.5), "proplížení jde")
+
+
+func test_feeding_disturbed_priority() -> void:
+	# Argumenty: vzdálenost nejbližšího hráče, hranice, uviděl (po notice_time), uslyšel.
+	assert_eq(Brain.feeding_disturbed(6.0, 2.5, false, false), 0, "nic")
+	assert_eq(Brain.feeding_disturbed(2.5, 2.5, false, false), 0, "musí být blíž než hranice")
+	assert_eq(Brain.feeding_disturbed(2.4, 2.5, false, false), 1, "přišel na talíř")
+	assert_eq(Brain.feeding_disturbed(2.0, 2.5, true, true), 1, "blízkost má přednost")
+	assert_eq(Brain.feeding_disturbed(4.0, 2.5, true, true), 2, "zrak před hlukem")
+	assert_eq(Brain.feeding_disturbed(9.0, 2.5, false, true), 3, "hluk")
+
+
+func _feed(overrides: Dictionary) -> Dictionary:
+	var base := {"feed_player_distance": 10.0, "feed_disturb_distance": 2.5}
+	base.merge(overrides, true)
+	return Brain.next_state(Brain.State.FEEDING, _inputs(base))
+
+
+func test_feeding_stays_without_input_and_never_wanders() -> void:
+	var r := _feed({})
+	assert_eq(r["state"], Brain.State.FEEDING, "žere dál")
+	assert_eq(r["disturbed"], 0)
+	assert_eq(_feed({"search_time_left": 0.0, "arrived": true, "lost_time": 99.0})["state"],
+		Brain.State.FEEDING, "z FEEDING nikdy samo do WANDER ani SEARCH")
+	assert_eq(_feed({"feed_player_distance": INF})["state"], Brain.State.FEEDING, "žádný hráč")
+
+
+func test_feeding_disturbed_by_proximity_goes_chase() -> void:
+	var r := _feed({"feed_player_distance": 2.0})
+	assert_eq(r["state"], Brain.State.CHASE, "bez ohledu na zeď i plížení")
+	assert_eq(r["disturbed"], 1)
+	assert_true(not r["emit_caught"])
+
+
+func test_feeding_disturbed_by_sight_needs_notice_time() -> void:
+	assert_eq(_feed({"sees_target": true, "notice_progress": 0.2})["state"], Brain.State.FEEDING)
+	var r := _feed({"sees_target": true, "notice_progress": 0.35})
+	assert_eq(r["state"], Brain.State.CHASE)
+	assert_eq(r["disturbed"], 2)
+
+
+func test_feeding_disturbed_by_noise_goes_investigate() -> void:
+	var r := _feed({"heard_noise": true})
+	assert_eq(r["state"], Brain.State.INVESTIGATE)
+	assert_eq(r["disturbed"], 3)
+
+
+func test_feeding_is_appended_after_existing_states() -> void:
+	# 0.0.3b a debug počítají s pořadím WANDER..ATTACK; FEEDING je až za nimi.
+	assert_eq(Brain.State.ATTACK, 4)
+	assert_eq(Brain.State.FEEDING, 5)
+	assert_true(Brain.STATE_COLORS.has(Brain.State.FEEDING), "barva pro kapsli a F3")
+	# Ostatní stavy vrací `disturbed` = 0.
+	assert_eq(Brain.next_state(Brain.State.WANDER, _inputs({"heard_noise": true}))["disturbed"], 0)
+
+
+## BUG-14: skriptovaný kousač nekoliduje s ničím (hráč ho nezastaví), jinak normální vrstvy.
+func test_scripted_collision() -> void:
+	assert_eq(Brain.scripted_collision(true, 4, 1), Vector2i(0, 0), "skriptovaný: bez vrstvy i masky")
+	assert_eq(Brain.scripted_collision(false, 4, 1), Vector2i(4, 1), "po vyrušení / krmení normálně")
 
 
 ## BUG-16 (0.0.3d): plížícího se hráče blízký smysl cítí jen do `tune_close_sense_sneak`

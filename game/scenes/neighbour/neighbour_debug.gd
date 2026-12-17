@@ -1,10 +1,12 @@
 extends Node3D
-## Ladicí zobrazení souseda (F3, jen v debug buildu): stav nad hlavou v barvě stavu,
-## odpočet od kousnutí („7,3 / 15,0 s“) a čas do vstání, vzdálenost hráče, kružnice
+## Ladicí zobrazení souseda (F3, jen v debug buildu): stav nad hlavou v barvě stavu a čas
+## do konce fáze, odpočet od kousnutí („7,3 / 15,0 s“) a čas do vstání, stav kousače
+## (`FEEDING` nebo jeho běžný stav; kružnice krmení kreslí F3 zombie), vzdálenost hráče, kružnice
 ## `tune_trigger_radius` (jen zdravý soused) a čára k hráči (zelená = bez zdi, červená = za zdí).
 ## Děti mají `top_level`, řídí se světovými souřadnicemi (soused se třese a padá).
 
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
+const ZombieBrain := preload("res://scripts/zombie/zombie_brain.gd")
 const NeighbourScript := preload("res://scenes/neighbour/neighbour.gd")
 
 const LINE_CLEAR := Color(0.2, 0.9, 0.3, 0.9)
@@ -51,7 +53,10 @@ func _process(_delta: float) -> void:
 	var dist := n.flat_distance_to(player) if player != null else INF
 	var blocked := player == null or n.view_blocked(player)
 
-	var lines: PackedStringArray = [Brain.State.keys()[n.state]]
+	var head: String = Brain.State.keys()[n.state]
+	if n.phase_time_left() > 0.0:
+		head += "  ještě %s s" % _num(n.phase_time_left())
+	var lines: PackedStringArray = [head]
 	if n.state == Brain.State.HEALTHY:
 		lines.append("pojistka za %s s" % _num(maxf(n.tune_start_delay - n.elapsed, 0.0)))
 	else:
@@ -61,6 +66,7 @@ func _process(_delta: float) -> void:
 			rise_left = n.zombie.rise_time_left()
 		lines.append("%s / %s s" % [_num(c["since_bite"]), _num(c["total"])])
 		lines.append("vstane za %s s" % _num(rise_left) if rise_left > 0.0 else "vstal")
+	lines.append("kousač: %s" % _biter_text(n))
 	if player != null:
 		lines.append("hráč %s m%s%s" % [_num(dist), " (za zdí)" if blocked else "",
 			"" if n.in_camera_view() else " (mimo záběr)"])
@@ -106,6 +112,16 @@ static func _unshaded(color: Color) -> StandardMaterial3D:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.albedo_color = color
 	return m
+
+
+## Stav kousače: běží / odchází (skriptovaný), FEEDING nebo běžný stav po vyrušení, pryč.
+static func _biter_text(n: NeighbourScript) -> String:
+	var b := n.biter
+	if b == null or not b.active:
+		return "pryč" if n.state != Brain.State.HEALTHY else "čeká"
+	if b.scripted:
+		return "odchází" if n.state == Brain.State.TURNED else "běží k sousedovi"
+	return ZombieBrain.State.keys()[b.state]
 
 
 ## Číslo s desetinnou čárkou („7,3“).

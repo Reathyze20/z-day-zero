@@ -48,6 +48,15 @@ func test_kick_is_right_mouse() -> void:
 	assert_true(not InputMap.event_is_action(right, "attack"), "RMB není útok")
 
 
+## Tělo a útěk (spec kap. 10): přeskok je mezerník.
+func test_vault_is_space() -> void:
+	InputActionsScript.register()
+	var space := InputEventKey.new()
+	space.physical_keycode = KEY_SPACE
+	space.pressed = true
+	assert_true(InputMap.event_is_action(space, "vault"), "mezerník = vault")
+
+
 ## Rychlý reset do boje (0.0.3d): Shift+F4. Holé F4 ho nespustí, Shift+F4 je zároveň i F4
 ## (neprázdná shoda modifikátorů), proto ho scéna testuje jako první.
 func test_quick_restart_is_shift_f4() -> void:

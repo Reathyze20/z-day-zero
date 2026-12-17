@@ -19,6 +19,8 @@ const ACTIONS: Dictionary = {
 	# Obrana sekce 14 (pravidlo 109): kopnutí do nohou.
 	"kick": [MOUSE | MOUSE_BUTTON_RIGHT],
 	"drop": [KEY_G],
+	# Tělo a útěk (0.0.3e): přeskok přelezitelné překážky.
+	"vault": [KEY_SPACE],
 	"camera_rotate_left": [KEY_Q],
 	"camera_rotate_right": [KEY_R],
 	"debug_tuning": [KEY_F1],
@@ -28,12 +30,15 @@ const ACTIONS: Dictionary = {
 	"debug_checklist": [KEY_F8],
 	# Reset pokusu scénáře proměny (0.0.3c), funguje jen v debug buildu.
 	"scenario_restart": [KEY_F4],
+	# Menu scénářů pro hraní (skok rovnou do situace), jen debug build.
+	"debug_scenarios": [KEY_F6],
 	# Rychlý reset do boje (0.0.3d): jako F4, ale zombie je hned proměněná a honí. Jen debug build.
 	"scenario_quick_restart": [KEY_F4 | KEY_MASK_SHIFT],
 	# Ladicí druhá zombie (0.0.3d, P2), funguje jen v debug buildu.
 	"debug_spawn_zombie": [KEY_F5],
 	# Přepnutí hřiště ↔ scénář proměny (2026-12-16), funguje jen v debug buildu.
-	"debug_switch_mode": [KEY_F6],
+	# F7, protože F6 je menu scénářů z 0.0.3c (merge 2026-12-17).
+	"debug_switch_mode": [KEY_F7],
 	"debug_capture": [KEY_F12],
 }
 

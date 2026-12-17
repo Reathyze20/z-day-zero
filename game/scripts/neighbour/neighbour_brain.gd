@@ -3,28 +3,37 @@ extends RefCounted
 ## odpočty, třesení, vyhodnocení a souhrn pokusů. Bez scény, jen `static func`.
 ## Pravidla jsou v docs/design/promena_a_utek.md.
 
-enum State { HEALTHY, BITTEN, CONVULSING, COLLAPSED, TURNED }
+## DOWN = soused leží a kousač ho žere (0.0.3c po úpravě režiséra).
+enum State { HEALTHY, BITTEN, DOWN, CONVULSING, COLLAPSED, TURNED }
 ## Výsledek pokusu; RUNNING = pokus ještě běží.
 ## KILLED (0.0.3d Obrana) = hráč zombii zabil; přidáno na konec, ať se nemění čísla starších.
 enum Outcome { RUNNING, CAUGHT, ESCAPED, UNNOTICED, KILLED }
 ## Reakce zombie po vstání z proměny (pravidlo 9).
 enum RiseReaction { CHASE, INVESTIGATE, WANDER }
 
-## Barvy stavů (kapsle souseda a text v F3): světle modrá, žlutá, zelenošedá, tmavá, bílá.
+## Barvy stavů (kapsle souseda a text v F3): světle modrá, žlutá (šok i krmení),
+## zelenošedá, tmavá, bílá.
 const STATE_COLORS: Dictionary = {
 	State.HEALTHY: Color(0.55, 0.76, 0.95),
 	State.BITTEN: Color(0.95, 0.85, 0.3),
+	State.DOWN: Color(0.95, 0.85, 0.3),
 	State.CONVULSING: Color(0.5, 0.58, 0.42),
 	State.COLLAPSED: Color(0.22, 0.27, 0.2),
 	State.TURNED: Color(1.0, 1.0, 1.0),
 }
 
 ## Výchozí časy fází (s), sdílí je `tune_*` souseda a test (součet 15 s).
-const SHOCK_TIME_DEFAULT: float = 2.0
-const CONVULSION_TIME_DEFAULT: float = 9.5
+const SHOCK_TIME_DEFAULT: float = 1.5
+const FEED_TIME_DEFAULT: float = 7.5
+const CONVULSION_TIME_DEFAULT: float = 2.5
 const COLLAPSE_TIME_DEFAULT: float = 2.5
 const RISE_TIME_DEFAULT: float = 1.0
-## Nejkratší ztuhnutí a nejkratší celkové varování (šok + křeče + ztuhnutí), s.
+## Krmení (pravidlo 7): kousač se nakloní nad souseda o FEED_LEAN_DEG a rytmicky se zvedá
+## a sklání (FEED_BOB_RATE Hz, FEED_BOB_AMPLITUDE m). Soused trhne ve stejném rytmu.
+const FEED_LEAN_DEG: float = 50.0
+const FEED_BOB_RATE: float = 2.5
+const FEED_BOB_AMPLITUDE: float = 0.25
+## Nejkratší ztuhnutí a nejkratší celkové varování (šok + krmení + křeče + ztuhnutí), s.
 const MIN_COLLAPSE_TIME: float = 2.0
 const MIN_WARNING_TIME: float = 4.0
 
@@ -38,10 +47,19 @@ static func next_state(state: State, inputs: Dictionary) -> Dictionary:
 		State.HEALTHY:
 			if inputs["bitten"]:
 				next = State.BITTEN
-		State.BITTEN, State.CONVULSING, State.COLLAPSED:
+		State.BITTEN, State.DOWN, State.CONVULSING, State.COLLAPSED:
 			if float(inputs["state_time_left"]) <= 0.0:
 				next = (state + 1) as State
 	return {"state": next, "changed": next != state}
+
+
+## Fáze, kterými soused projde od kousnutí až do `target` včetně (scénáře F6 skáčou do fáze
+## přes všechny mezi, aby měření pokusu dostalo stejné události jako při hraní). Zdravý = nic.
+static func path_to(target: State) -> Array[State]:
+	var result: Array[State] = []
+	for s in range(State.BITTEN, int(target) + 1):
+		result.append(s as State)
+	return result
 
 
 ## Spustí se kousnutí? (a) hráč je do `radius` m, mezi ním a sousedem není zeď a soused
@@ -71,13 +89,30 @@ static func bite_landed(biter_dist: float, reach: float) -> bool:
 	return biter_dist <= reach
 
 
+## Fáze podle času `t` (s) od kousnutí: před kousnutím HEALTHY, pak BITTEN, DOWN,
+## CONVULSING, COLLAPSED a od součtu všech čtyř fází TURNED. Hranice patří další fázi.
+static func phase_for_time(t: float, shock: float, feed: float, convulsion: float,
+		collapse: float) -> State:
+	if t < 0.0:
+		return State.HEALTHY
+	var ends: Array[float] = [shock, shock + feed, shock + feed + convulsion,
+		shock + feed + convulsion + collapse]
+	var phases: Array[State] = [State.BITTEN, State.DOWN, State.CONVULSING, State.COLLAPSED]
+	for i in ends.size():
+		if t < ends[i]:
+			return phases[i]
+	return State.TURNED
+
+
 ## Kolik s zbývá do proměny (`TURNED`). `state_time_left` = zbytek aktuální fáze.
 ## Před kousnutím INF (odpočet neběží), po proměně 0.
-static func time_to_turn(state: State, state_time_left: float, convulsion_time: float,
-		collapse_time: float) -> float:
+static func time_to_turn(state: State, state_time_left: float, feed_time: float,
+		convulsion_time: float, collapse_time: float) -> float:
 	var left := maxf(state_time_left, 0.0)
 	match state:
 		State.BITTEN:
+			return left + feed_time + convulsion_time + collapse_time
+		State.DOWN:
 			return left + convulsion_time + collapse_time
 		State.CONVULSING:
 			return left + collapse_time
@@ -90,28 +125,32 @@ static func time_to_turn(state: State, state_time_left: float, convulsion_time: 
 
 ## Kolik s uplynulo od kousnutí. V `TURNED` se přičítá `since_turned` (zombie vstává).
 static func time_since_bite(state: State, state_time_left: float, shock_time: float,
-		convulsion_time: float, collapse_time: float, since_turned: float) -> float:
+		feed_time: float, convulsion_time: float, collapse_time: float, since_turned: float) -> float:
 	var left := maxf(state_time_left, 0.0)
 	match state:
 		State.BITTEN:
 			return shock_time - left
+		State.DOWN:
+			return shock_time + feed_time - left
 		State.CONVULSING:
-			return shock_time + convulsion_time - left
+			return shock_time + feed_time + convulsion_time - left
 		State.COLLAPSED:
-			return shock_time + convulsion_time + collapse_time - left
+			return shock_time + feed_time + convulsion_time + collapse_time - left
 		State.TURNED:
-			return shock_time + convulsion_time + collapse_time + since_turned
+			return shock_time + feed_time + convulsion_time + collapse_time + since_turned
 	return 0.0
 
 
-## Celá proměna od kousnutí po zombie, která se pohne (šok + křeče + ztuhnutí + vstání).
-static func total_time(shock: float, convulsion: float, collapse: float, rise: float) -> float:
-	return shock + convulsion + collapse + rise
+## Celá proměna od kousnutí po zombie, která se pohne (šok + krmení + křeče + ztuhnutí + vstání).
+static func total_time(shock: float, feed: float, convulsion: float, collapse: float,
+		rise: float) -> float:
+	return shock + feed + convulsion + collapse + rise
 
 
-## Je varování férové? Ztuhnutí aspoň 2 s a celkové varování aspoň 4 s.
-static func warning_is_fair(shock: float, convulsion: float, collapse: float) -> bool:
-	return collapse >= MIN_COLLAPSE_TIME and shock + convulsion + collapse >= MIN_WARNING_TIME
+## Je varování férové? Ztuhnutí aspoň 2 s a celkové varování (šok + krmení + křeče
+## + ztuhnutí) aspoň 4 s.
+static func warning_is_fair(shock: float, feed: float, convulsion: float, collapse: float) -> bool:
+	return collapse >= MIN_COLLAPSE_TIME and shock + feed + convulsion + collapse >= MIN_WARNING_TIME
 
 
 ## Vodorovná výchylka kapsle při křečích v čase `t` (s): dvě nesouměřitelné sinusovky,
@@ -124,6 +163,14 @@ static func convulsion_offset(t: float, amplitude: float, rate: float) -> Vector
 	return raw.limit_length(1.0) * amplitude
 
 
+## Svislá výchylka hlavy kousače při krmení v čase `t` (s): zvedá se a sklání `rate`× za
+## sekundu, nejvýš o `amplitude` m na obě strany. Soused podle ní drobně trhne (pravidlo 7).
+static func feed_bob(t: float, amplitude: float, rate: float) -> float:
+	if amplitude <= 0.0 or rate <= 0.0:
+		return 0.0
+	return sin(TAU * rate * t) * amplitude
+
+
 ## Co udělá zombie po vstání (pravidlo 9, rozhodnutí producenta): hráč do `aware_radius` m
 ## (včetně) bez zdi = CHASE se sprintem, do poloměru za zdí = INVESTIGATE na jeho pozici
 ## (pravidlo 10, žádná všudypřítomnost, úkryt je férový), jinak WANDER.
@@ -133,32 +180,39 @@ static func rise_reaction(player_dist: float, wall_between: bool, aware_radius: 
 	return RiseReaction.INVESTIGATE if wall_between else RiseReaction.CHASE
 
 
-## Výsledek pokusu po proměně. `caught` = první chycení po proměně, `was_chase` = zombie byla
-## aspoň jednou v CHASE, `now_wander_after_chase` = po CHASE je zpátky ve WANDER.
-## Přednost: CAUGHT, pak ESCAPED (jen po CHASE), pak UNNOTICED (timeout bez CHASE).
-static func evaluate_attempt(caught: bool, was_chase: bool, now_wander_after_chase: bool,
-		time_since_turn: float, timeout: float, killed: bool = false) -> Outcome:
+## Výsledek pokusu po kousnutí (pravidlo 16). `caught` = chycení kteroukoli zombií,
+## `settled` = zombie ze souseda už dovstávala (před proměnou a během vstávání false),
+## `any_chase_seen` = některá zombie byla aspoň jednou v CHASE, `all_calm_after_chase` =
+## všechny aktivní zombie jsou po CHASE zpátky ve WANDER. `time_since_turn` = s od proměny.
+## `killed` = hráč zombii zabil (obrana 0.0.3d).
+## Přednost: CAUGHT (kdykoli), KILLED, pak až po vstání ESCAPED (jen po CHASE) a UNNOTICED (BUG-13).
+static func evaluate_attempt(caught: bool, settled: bool, any_chase_seen: bool,
+		all_calm_after_chase: bool, time_since_turn: float, timeout: float,
+		killed: bool = false) -> Outcome:
 	if caught:
 		return Outcome.CAUGHT
 	if killed:
 		return Outcome.KILLED
-	if was_chase:
-		return Outcome.ESCAPED if now_wander_after_chase else Outcome.RUNNING
+	if not settled:
+		return Outcome.RUNNING
+	if any_chase_seen:
+		return Outcome.ESCAPED if all_calm_after_chase else Outcome.RUNNING
 	if time_since_turn >= timeout:
 		return Outcome.UNNOTICED
 	return Outcome.RUNNING
 
 
 ## Ukončí chycení pokus jako CAUGHT? S `grab_ends_attempt` (aréna, obrana 12.5) vždy, i zombií z F5
-## před proměnou souseda (BUG-27). Bez něj (chycení z 0.0.3) jen zombie souseda po proměně.
-static func grab_counts(turned: bool, by_neighbour_zombie: bool, grab_ends_attempt: bool) -> bool:
-	return grab_ends_attempt or (turned and by_neighbour_zombie)
+## před kousnutím souseda (BUG-27). Bez něj (chycení z 0.0.3) jen zombie scénáře (kousač nebo
+## zombie ze souseda) po začátku pokusu (`started` = kousnutí nebo proměna, 0.0.3c).
+static func grab_counts(started: bool, by_scenario_zombie: bool, grab_ends_attempt: bool) -> bool:
+	return grab_ends_attempt or (started and by_scenario_zombie)
 
 
-## Vyhodnocovat pokus? Po proměně souseda, nebo když už byl hráč chycen (BUG-27: chycení před
-## proměnou má skončit CAUGHT hned, ne až po proměně jiným výsledkem).
-static func should_evaluate(turned: bool, caught: bool) -> bool:
-	return turned or caught
+## Vyhodnocovat pokus? Od kousnutí nebo proměny (`started`, 0.0.3c), nebo když už byl hráč chycen
+## (BUG-27: chycení před kousnutím má skončit CAUGHT hned, ne až později jiným výsledkem).
+static func should_evaluate(started: bool, caught: bool) -> bool:
+	return started or caught
 
 
 ## Viděl hráč souseda (kousnutí / proměnu)? Do `watch_radius` m, bez zdi mezi nimi
@@ -167,20 +221,26 @@ static func watched(player_dist: float, wall_between: bool, on_screen: bool, wat
 	return player_dist <= watch_radius and not wall_between and on_screen
 
 
-## Utíkal hráč předem? Mezi kousnutím a začátkem ztuhnutí se vzdálil aspoň o `threshold` m.
+## Utíkal hráč předem? Během krmení a křečí (od kousnutí do začátku ztuhnutí) se vzdálil aspoň o `threshold` m.
 static func fled_early(dist_at_bite: float, dist_at_collapse: float, threshold: float) -> bool:
 	return dist_at_collapse - dist_at_bite >= threshold
 
 
+## Proplížil se hráč kolem žeroucího kousače? Během krmení byl blíž než `distance` m
+## (`tune_sneak_past_distance`, jen statistika) a kousače nevyrušil.
+static func sneaked_past(min_dist: float, disturbed: bool, distance: float) -> bool:
+	return min_dist < distance and not disturbed
+
+
 ## Souhrn dokončených pokusů pro F3. Pokus je Dictionary s klíči `outcome` (Outcome),
-## `saw_bite`, `watched_turn`, `fled_early` (bool). Chybějící klíč = false.
+## `saw_bite`, `watched_turn`, `fled_early`, `disturbed`, `sneaked` (bool). Chybějící klíč = false.
 ## Obrana (0.0.3d, pravidlo 29): navíc `fought` (bool), `swings`, `hits`, `interrupted`, `broken` (int),
 ## `items` (Array id použitých předmětů), `max_hit_noise` (float).
 ## Rychlý reset (Shift+F4): `quick` (bool) = pokus začal rovnou proměněnou zombie, bez kousnutí
 ## a fází proměny; `quick` v souhrnu je jejich počet (ve výsledcích a boji jsou započtené).
 static func summarize(attempts: Array) -> Dictionary:
 	var s := {"total": 0, "quick": 0, "caught": 0, "escaped": 0, "unnoticed": 0, "killed": 0,
-		"saw_bite": 0, "watched_turn": 0, "fled_early": 0,
+		"saw_bite": 0, "watched_turn": 0, "fled_early": 0, "disturbed": 0, "sneaked": 0,
 		"fought": 0, "avoided": 0, "swings": 0, "hits": 0, "interrupted": 0, "broken": 0,
 		"max_hit_noise": 0.0,
 		"hit_and_run": 0, "fought_killed": 0, "fought_caught": 0, "items_used": 0}
@@ -200,7 +260,7 @@ static func summarize(attempts: Array) -> Dictionary:
 				s["unnoticed"] += 1
 			Outcome.KILLED:
 				s["killed"] += 1
-		for flag: String in ["saw_bite", "watched_turn", "fled_early"]:
+		for flag: String in ["saw_bite", "watched_turn", "fled_early", "disturbed", "sneaked"]:
 			if a.get(flag, false):
 				s[flag] += 1
 		s["swings"] += int(a.get("swings", 0))
@@ -247,7 +307,7 @@ static func machine_line(index: int, record: Dictionary) -> String:
 		"+".join(PackedStringArray(items)) if not items.is_empty() else "-", int(record.get("broken", 0)),
 		float(record.get("max_hit_noise", 0.0)), "ano" if result == Outcome.ESCAPED and hits > 0 else "ne",
 		int(record.get("searches", 0)), int(record.get("found_in_search", 0)), int(record.get("tracks", 0)),
-		int(record.get("caught_tracked", 0))] + zone_text(record)
+		int(record.get("caught_tracked", 0))] + zone_text(record) + body_text(record)
 
 
 ## Obrana kolo 2B (pravidlo 73): započte zásah zombie do záznamu pokusu `record`. `zone` podle
@@ -276,6 +336,16 @@ static func zone_text(record: Dictionary) -> String:
 		int(zones[2]), int(zones[1]), int(zones[0]), int(record.get("trips", 0)),
 		int(record.get("knockdowns", 0)), int(record.get("finishers", 0)),
 		("%.2f" % limp).replace(".", ","), "ano" if escaped_limping else "ne"]
+
+
+## Tělo a útěk 0.0.3e (pravidlo 56): konec strojového řádku. `chase_time` = sekundy, kdy byla
+## některá zombie scénáře v CHASE; `bursts` výpady, `bursts_missed` výpady, které skončily bez
+## chycení (přestřelení); `vaults` přeskoky hráče, `climbs` přelezení zombie, `climb_falls` pády z nich.
+static func body_text(record: Dictionary) -> String:
+	return ", honička %.1f s, výpady %d, minuté %d, přeskoky %d, přelezení %d, pády %d" % [
+		float(record.get("chase_time", 0.0)), int(record.get("bursts", 0)),
+		int(record.get("bursts_missed", 0)), int(record.get("vaults", 0)), int(record.get("climbs", 0)),
+		int(record.get("climb_falls", 0))]
 
 
 ## Rychlý reset do boje (Shift+F4): kde se objeví proměněná zombie. `distance` m od startu hráče

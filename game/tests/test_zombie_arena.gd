@@ -3,6 +3,7 @@ extends "res://tests/test_case.gd"
 
 const ArenaScript := preload("res://scenes/level/zombie_arena.gd")
 const InputActionsScript := preload("res://scripts/autoload/input_actions.gd")
+const VaultLogic := preload("res://scripts/level/vault_logic.gd")
 
 
 func test_arena_bakes_walkable_navmesh() -> void:
@@ -157,3 +158,35 @@ func test_playground_cover_keeps_all_pois_reachable() -> void:
 	for poi: Array in ArenaScript.POIS:
 		var id := Vector2i(roundi((float(poi[0]) + half) / cell), roundi((float(poi[1]) + half) / cell))
 		assert_true(not grid.get_point_path(start, id).is_empty(), "POI %s dosažitelný s kryty" % [poi])
+
+
+## Tělo a útěk, pravidla 22 a 52: nízký plot hřiště je `Vaultable` (ve skupině `vaultable`, překáží
+## v pohybu) a navmesh přes něj vede, zombie ho přeleze místo obcházení. Zídky a auta ne.
+func test_playground_low_fence_is_vaultable_and_navmesh_crosses_it() -> void:
+	var arena: Node3D = ArenaScript.new()
+	arena.set("with_cover", true)
+	arena.call("build")
+	var nav := (arena.get_node("NavigationRegion") as NavigationRegion3D).navigation_mesh
+	for i in ArenaScript.COVER.size():
+		var c: Array = ArenaScript.COVER[i]
+		var body := arena.find_child("Cover%d" % i, true, false)
+		var low := VaultLogic.is_vaultable_size(Vector3(c[2], c[4], c[3]))
+		assert_eq(body is Vaultable, low, "Cover%d přelezitelný podle velikosti" % i)
+		assert_eq(body.is_in_group("vaultable"), low, "Cover%d ve skupině" % i)
+		assert_eq(_navmesh_covers(nav, Vector2(c[0], c[1])), low, "Cover%d: navmesh přes střed" % i)
+	assert_eq(arena.find_children("Cover*", "Vaultable", true, false).size(), 1, "jen nízký plot")
+	arena.free()
+
+
+static func _navmesh_covers(nav: NavigationMesh, p: Vector2) -> bool:
+	var verts := nav.get_vertices()
+	for i in nav.get_polygon_count():
+		var poly := nav.get_polygon(i)
+		var pts := PackedVector2Array()
+		var ground := true
+		for idx in poly:
+			pts.append(Vector2(verts[idx].x, verts[idx].z))
+			ground = ground and verts[idx].y < 1.0  # střechy aut a zídek se nepočítají
+		if ground and Geometry2D.is_point_in_polygon(p, pts):
+			return true
+	return false

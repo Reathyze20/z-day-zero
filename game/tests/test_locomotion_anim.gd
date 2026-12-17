@@ -80,3 +80,8 @@ func test_ref_speeds_match_default_speeds() -> void:
 	assert_almost_eq(Loco.ref_speed_zombie("shamble"), zombie.tune_investigate_speed)
 	assert_almost_eq(Loco.ref_speed_zombie("run"), zombie.tune_burst_speed)
 	zombie.free()
+
+
+## Tělo a útěk: běh používá klip běhu (vlastní klip zatím není, greybox).
+func test_run_mode_uses_run_clip() -> void:
+	assert_eq(Loco.clip_for_player(4.5, Stamina.Mode.RUN, 0.2), "run")

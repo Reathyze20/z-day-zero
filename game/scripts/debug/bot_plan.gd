@@ -51,7 +51,8 @@ const STEPS: Dictionary = {
 	"goto": ["path"], "dance": ["center", "radius"], "stand": [], "pickup": ["item"], "fight": [],
 	"spawn_second": [], "approach": [],
 }
-const MODES: Array[String] = ["walk", "sprint", "sneak"]
+## `run` = běh (Tělo a útěk); bot ho drží přepínačem `SprintInput`, ne ťukem Shiftu.
+const MODES: Array[String] = ["walk", "run", "sprint", "sneak"]
 ## Podmínky kroku `stand` (`until`): zombie hledá, je zpět v procházení, nikdo hráče nevidí, honí.
 const UNTIL: Array[String] = ["search", "wander", "lost", "chase"]
 ## Stav zombie na startu: honí hráče, prochází, nebo stojí ve WANDER (`hold`, periferie P6).

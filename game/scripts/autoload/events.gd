@@ -14,11 +14,11 @@ signal zone_state_changed(zone_id: StringName, new_state: int)
 @warning_ignore("unused_signal")
 signal player_grabbed(player: Node3D, zombie: Node3D)
 
-## Kousač kousl souseda (0.0.3c). Okamžik kousnutí = čas 0 odpočtu proměny.
+## Kousač (instance zombie `Biter`) kousl souseda (0.0.3c). Okamžik kousnutí = čas 0 odpočtu proměny.
 @warning_ignore("unused_signal")
 signal neighbour_bitten(neighbour: Node3D, biter: Node3D)
 
-## Soused změnil stav proměny (NeighbourBrain.State: zdravý → kousnutý → křeče → ztuhnutí → proměněný).
+## Soused změnil stav proměny (NeighbourBrain.State: zdravý → kousnutý → leží (krmení) → křeče → ztuhnutí → proměněný).
 @warning_ignore("unused_signal")
 signal neighbour_state_changed(neighbour: Node3D, old_state: int, new_state: int)
 
@@ -29,6 +29,18 @@ signal neighbour_turned(neighbour: Node3D, zombie: Node3D)
 ## Pokus scénáře proměny skončil (NeighbourBrain.Outcome: chycen / utekl / nezpozorován).
 @warning_ignore("unused_signal")
 signal attempt_finished(index: int, outcome: int)
+
+## Kousač začal žrát souseda (0.0.3c, pravidlo 5).
+@warning_ignore("unused_signal")
+signal biter_feeding_started(biter: Node3D, neighbour: Node3D)
+
+## Žeroucího kousače něco vyrušilo (pravidlo 13): `cause` 0 blízkost, 1 zrak, 2 hluk.
+@warning_ignore("unused_signal")
+signal biter_disturbed(biter: Node3D, cause: int)
+
+## Nevyrušený kousač po proměně souseda odešel a zmizel (pravidlo 14).
+@warning_ignore("unused_signal")
+signal biter_left(biter: Node3D)
 
 ## Začal pokus scénáře proměny (start scény, F4, Shift+F4 = `quick`). Záznam pokusů (RunRecorder).
 @warning_ignore("unused_signal")
@@ -109,3 +121,22 @@ signal zombie_glimpsed(zombie: Node3D, player: Node3D, angle_deg: float, distanc
 ## `source` = &"noise" | &"glimpse" | &"glance", `at` = kam se otáčí.
 @warning_ignore("unused_signal")
 signal zombie_alerted(zombie: Node3D, source: StringName, at: Vector3)
+
+## Tělo a útěk (pravidla 19–21, 56): zombie ohlásila výpad (vrčení, předklon, barva), výpad začal
+## a výpad skončil (`missed` = nechytila, výpad minul).
+@warning_ignore("unused_signal")
+signal zombie_burst_telegraphed(zombie: Node3D)
+
+@warning_ignore("unused_signal")
+signal zombie_burst_started(zombie: Node3D)
+
+@warning_ignore("unused_signal")
+signal zombie_burst_ended(zombie: Node3D, missed: bool)
+
+## Tělo a útěk (pravidla 23, 24, 56): zombie přelezla přelezitelnou překážku, `fell` = spadla.
+@warning_ignore("unused_signal")
+signal zombie_climbed(zombie: Node3D, fell: bool)
+
+## Tělo a útěk (pravidla 30, 31, 56): hráč začal přeskok, `tired` = unavený (pomalejší).
+@warning_ignore("unused_signal")
+signal player_vaulted(player: Node3D, tired: bool)

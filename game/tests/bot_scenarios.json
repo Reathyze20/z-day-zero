@@ -8,7 +8,7 @@
     "zombie_tune {tune_*: číslo} (přepis na zombii; bot_runs --tune přebíjí), hold = WANDER bez chůze a pohledů (periferie P6).",
     "repeat_steps (po posledním kroku znovu od prvního; goto pokračuje v cestě, kde přestalo). jitter = náhodný posun startu hráče (m, výchozí 0,3), end_on_outcome (výchozí true),",
     "grab_ends_attempt (výchozí true; false = chycení z 0.0.3, pustí po 2 s a hledá, obrana 12.5).",
-    "Kroky (do): goto path [[x,z],…] mode walk|sprint|sneak stop loop; dance center radius [rx,rz] mode (drží překážku mezi sebou a zombií);",
+    "Kroky (do): goto path [[x,z],…] mode walk|run|sprint|sneak stop loop; dance center radius [rx,rz] mode (drží překážku mezi sebou a zombií);",
     "stand time sneak spin (rad/s, otáčení na místě) until search|wander|lost|chase; pickup item (id předmětu); fight swings (max úderů) mode sigma reaction [min,max] aim heavy|kick (obrana 14: heavy = nabíjí nápřah do hlavy, plný pustí, zombie dřív na dosah = kopne, ležící dorazí ranou; kick = jen kopá) aim_sigma (chyba načasování puštění, s) until_down (krok skončí, když zombie leží)",
     "click_dist [min,max] (klikne bez předstihu, když je zombie blíž než vzdálenost z rozmezí, jako člověk);",
     "approach dist mode (k bodu dist m za zády nejbližší zombie);",

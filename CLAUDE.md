@@ -73,6 +73,8 @@ Tomáš je **režisér**: zadává záměr, schvaluje, hraje a říká verdikt. 
 Tok: `/zadani <záměr>` → Tomáš schválí specifikaci v `docs/design/` → `/postav <funkce>`
 → Tomáš hraje (F1 ladění, F2 poznámky, F3 overlay, F12 screenshot) → `/verdikt <poznámky>`.
 Navíc `/status` (stav na max 15 řádků), `/asset` (model), `/release` (vydání).
+`/vize <téma>` je diskuze o představě hry: producent oponuje z pohledu realismu, techniky,
+zábavy a scope, závěry po schválení zapíše do GDD, logu, roadmapy a `docs/napady.md`.
 
 ## Pravidla týmu
 

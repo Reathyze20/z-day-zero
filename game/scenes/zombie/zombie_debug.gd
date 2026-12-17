@@ -6,6 +6,8 @@ extends Node3D
 ## naslouchání a kruh dohledávání.
 ## Periferní vidění (periferni_videni.md, pravidla 23, 24 a 30): světlejší vějíře periferie, oblouk
 ## dosahu na plížení, měřič zahlédnutí, ohlédnutí, „POZOR“ a čára ke zahlédnutému místu.
+## Krmení (0.0.3c): kružnice `tune_feed_disturb_distance`, zmenšený kužel a prstence zmenšeného
+## sluchu (kam doletí chůze a sprint hráče).
 ## Všechny děti mají `top_level`, takže se řídí světovými souřadnicemi.
 
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
@@ -13,6 +15,8 @@ const ZombieScript := preload("res://scenes/zombie/zombie.gd")
 const Melee := preload("res://scripts/player/melee_logic.gd")
 ## Názvy zón podle `Melee.Zone` (F3, kolo 2B).
 const ZONE_NAMES: PackedStringArray = ["NOHY", "TRUP", "HLAVA"]
+const Footsteps := preload("res://scripts/player/footsteps.gd")
+const Stamina := preload("res://scripts/player/stamina.gd")
 
 const NOISE_RING_SHOW_TIME: float = 4.0
 const CONE_SEGMENTS: int = 24
@@ -43,6 +47,11 @@ const POINT_NEXT_COLOR: Color = Color(1.0, 0.55, 0.1, 0.9)
 const POINT_DONE_COLOR: Color = Color(0.5, 0.5, 0.5, 0.8)
 const POINT_TODO_COLOR: Color = Color(1.0, 0.85, 0.4, 0.8)
 var _aim_line: MeshInstance3D
+# Tělo a útěk: rychlost a požadovaná rychlost v CHASE.
+const VELOCITY_COLOR: Color = Color(0.2, 0.95, 1.0)
+const DESIRED_COLOR: Color = Color(1.0, 1.0, 1.0)
+var _velocity_line: MeshInstance3D
+var _velocity_mesh: ImmediateMesh
 var _aim_line_mesh: ImmediateMesh
 var _aim_sphere: MeshInstance3D
 var _search_lines: MeshInstance3D
@@ -65,6 +74,9 @@ var _peri_arc_material: StandardMaterial3D
 var _peri_key: Vector4 = Vector4(-1.0, -1.0, -1.0, -1.0)
 var _glimpse_line: MeshInstance3D
 var _glimpse_line_mesh: ImmediateMesh
+# Krmení: kružnice vyrušení a prstence sluchu (chůze, sprint).
+var _feed_rings: Array[MeshInstance3D] = []
+var _feed_radii: Array[float] = [-1.0, -1.0, -1.0]
 
 
 func _ready() -> void:
@@ -95,7 +107,9 @@ func _process(_delta: float) -> void:
 	_label.global_position = _zombie.global_position + Vector3(0.0, 2.5, 0.0)
 	_label.modulate = color
 	var head := "%s  %.1f" % [Brain.State.keys()[_zombie.state], _zombie.debug_timer()]
-	if _zombie.state == Brain.State.WANDER:
+	if _zombie.scripted:
+		head = "SKRIPT"
+	elif _zombie.state == Brain.State.WANDER:
 		head = "WANDER/%s" % _zombie.wander_sub_name()
 	var st: Dictionary = _zombie.wander_stats()
 	_label.text = "%s\nzasek %d  sekt %d/9  stání max %.1f s (%.0f %%)\ntempo %.2f-%.2f" % [
@@ -116,6 +130,8 @@ func _process(_delta: float) -> void:
 	_update_ring()
 	_update_wander()
 	_update_hunt(hunt)
+	_update_velocity(hunt)
+	_update_feeding()
 
 
 func _build() -> void:
@@ -147,12 +163,18 @@ func _build() -> void:
 
 	_wander_line_mesh = ImmediateMesh.new()
 	_wander_line = _mesh_node(_wander_line_mesh, _unshaded(Color(0.2, 0.9, 1.0, 0.9)))
+	for c: Color in [Color(0.95, 0.15, 0.6, 0.85), Color(0.95, 0.85, 0.2, 0.6), Color(0.9, 0.12, 0.1, 0.6)]:
+		_feed_rings.append(_mesh_node(TorusMesh.new(), _unshaded(c)))
 	_poi_mesh = CylinderMesh.new()
 	_poi_mesh.top_radius = 0.25
 	_poi_mesh.bottom_radius = 0.25
 	_poi_mesh.height = 0.1
 	_poi_mesh.radial_segments = 12
 
+	_velocity_mesh = ImmediateMesh.new()
+	var vel_material := _unshaded(Color.WHITE)
+	vel_material.vertex_color_use_as_albedo = true
+	_velocity_line = _mesh_node(_velocity_mesh, vel_material)
 	_aim_line_mesh = ImmediateMesh.new()
 	_aim_line = _mesh_node(_aim_line_mesh, _unshaded(AIM_COLOR))
 	var aim_mesh := SphereMesh.new()
@@ -200,7 +222,7 @@ func _update_cone(color: Color) -> void:
 	_cone.global_position = _zombie.global_position + Vector3(0.0, 0.08, 0.0)
 	_cone.rotation = Vector3(0.0, _zombie.view_yaw(), 0.0)
 	_cone_material.albedo_color = Color(color.r, color.g, color.b, 0.16)
-	var key := Vector2(_zombie.tune_sight_range, _zombie.tune_sight_half_angle)
+	var key := Vector2(_zombie.current_sight_range(), _zombie.tune_sight_half_angle)
 	if key == _cone_key:
 		return
 	_cone_key = key
@@ -351,17 +373,13 @@ func _update_wander() -> void:
 			material.albedo_color = Color(v, v, v, 0.9)
 
 
-## Řádek honičky a hledání (pravidlo 27): stopa, přehození strany, hledání, naslouchání, dohledávání.
+## Řádek honičky a hledání (pravidlo 27): stopa, hledání, naslouchání, dohledávání.
 func _hunt_line(hunt: Dictionary) -> String:
 	match _zombie.state:
 		Brain.State.CHASE:
-			var line := "strana ×%d" % int(hunt["side_flips"])
+			var line := _body_line(hunt)
 			if bool(hunt["tracking"]):
-				line = "STOPA %.1f s  %s" % [float(hunt["track_left"]), line]
-			elif int(hunt["overrun"]) == 1:
-				line = "DOBÍHÁ  %s" % line
-			if float(hunt["feint_left"]) > 0.0:
-				line = "FINTA %.1f s  %s" % [float(hunt["feint_left"]), line]
+				line = "STOPA %.1f s\n%s" % [float(hunt["track_left"]), line]
 			return line
 		Brain.State.SEARCH:
 			var points: Array = hunt["points"]
@@ -376,6 +394,45 @@ func _hunt_line(hunt: Dictionary) -> String:
 			if float(hunt["linger_left"]) > 0.0:
 				return "DOHLEDÁVÁ %.0f s" % float(hunt["linger_left"])
 	return ""
+
+
+## Řádek těla v CHASE (Tělo a útěk, pravidla 17 a 57): rychlost, fáze výpadu a přestřelení.
+func _body_line(hunt: Dictionary) -> String:
+	var v: Vector3 = hunt["velocity"]
+	var phase := int(hunt["burst_phase"])
+	var t := float(hunt["burst_t"])
+	var tune: Dictionary = _zombie.burst_tune()
+	var burst := ""
+	match phase:
+		Brain.Burst.READY:
+			burst = "výpad připraven"
+		Brain.Burst.TELEGRAPH:
+			burst = "OHLÁŠENÍ %.1f s" % maxf(float(tune["telegraph"]) - t, 0.0)
+		Brain.Burst.BURST:
+			burst = "VÝPAD BĚH %.1f s" % maxf(float(tune["duration"]) - t, 0.0)
+		Brain.Burst.COOLDOWN:
+			burst = "pauza výpadu %.1f s" % maxf(float(tune["cooldown"]) - t, 0.0)
+	return "%.1f m/s · %s\npřestřelení %.1f m (poslední %.1f m)" % [v.length(), burst, float(hunt["overrun"]),
+		float(hunt["last_overrun"])]
+
+
+## Azurová čára = rychlost zombie (délka za 0,5 s), bílá = požadovaná rychlost (pravidlo 57).
+func _update_velocity(hunt: Dictionary) -> void:
+	var chasing := _zombie.state == Brain.State.CHASE
+	_velocity_line.visible = chasing
+	if not chasing:
+		return
+	var base := _zombie.global_position + Vector3(0.0, 0.3, 0.0)
+	_velocity_line.global_transform = Transform3D.IDENTITY
+	_velocity_mesh.clear_surfaces()
+	_velocity_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	_velocity_mesh.surface_set_color(VELOCITY_COLOR)
+	_velocity_mesh.surface_add_vertex(base)
+	_velocity_mesh.surface_add_vertex(base + (hunt["velocity"] as Vector3) * 0.5)
+	_velocity_mesh.surface_set_color(DESIRED_COLOR)
+	_velocity_mesh.surface_add_vertex(base + Vector3(0.0, 0.05, 0.0))
+	_velocity_mesh.surface_add_vertex(base + Vector3(0.0, 0.05, 0.0) + (hunt["desired"] as Vector3) * 0.5)
+	_velocity_mesh.surface_end()
 
 
 ## Fialová čára a koule k předpovězenému cíli, body hledání s pořadím, křížek ve středu
@@ -457,6 +514,32 @@ func _update_hunt(hunt: Dictionary) -> void:
 			torus.rings = 64
 			torus.ring_segments = 4
 		_linger_ring.global_position = Vector3(hunt["home"]) + Vector3(0.0, 0.05, 0.0)
+
+
+## Krmení: purpurová kružnice vyrušení blízkostí, žlutý a červený prstenec = odkud zombie
+## ještě uslyší chůzi a sprint hráče (zmenšený sluch, bez zdi).
+func _update_feeding() -> void:
+	var feeding := _zombie.is_feeding()
+	var radii: Array[float] = [
+		_zombie.tune_feed_disturb_distance,
+		Brain.feeding_hear_radius(Footsteps.radius(Stamina.Mode.WALK), _zombie.tune_hearing_factor,
+			_zombie.tune_feed_hearing_factor),
+		Brain.feeding_hear_radius(Footsteps.radius(Stamina.Mode.SPRINT), _zombie.tune_hearing_factor,
+			_zombie.tune_feed_hearing_factor),
+	]
+	for i in _feed_rings.size():
+		var ring := _feed_rings[i]
+		ring.visible = feeding and radii[i] > 0.0
+		if not ring.visible:
+			continue
+		if not is_equal_approx(radii[i], _feed_radii[i]):
+			_feed_radii[i] = radii[i]
+			var torus := ring.mesh as TorusMesh
+			torus.outer_radius = radii[i]
+			torus.inner_radius = maxf(radii[i] - 0.1, 0.01)
+			torus.rings = 48
+			torus.ring_segments = 4
+		ring.global_position = _zombie.global_position + Vector3(0.0, 0.07 + 0.01 * i, 0.0)
 
 
 ## Obrana (0.0.3d, pravidlo 33): pruh zdraví a odpočet zapotácení / odolnosti.

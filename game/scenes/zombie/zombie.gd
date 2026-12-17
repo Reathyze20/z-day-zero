@@ -7,11 +7,13 @@ extends CharacterBody3D
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 const Stamina := preload("res://scripts/player/stamina.gd")
 const Wander := preload("res://scripts/zombie/wander_logic.gd")
+const Turn := preload("res://scripts/neighbour/neighbour_brain.gd")
 const Melee := preload("res://scripts/player/melee_logic.gd")
 const Hunt := preload("res://scripts/zombie/hunt_logic.gd")
 const Feel := preload("res://scripts/player/hit_feel_logic.gd")
 const Peripheral := preload("res://scripts/zombie/peripheral_logic.gd")
 const Voice := preload("res://scenes/zombie/zombie_voice.gd")
+const Vault := preload("res://scripts/level/vault_logic.gd")
 
 ## Podstavy procházení (0.0.3b) uvnitř WANDER; automat `next_state` je nezná.
 ## BACK není samostatný podstav: je to WALK na úseku zpět na předchozí POI.
@@ -48,6 +50,16 @@ const DEAD_COLOR: Color = Color(0.45, 0.45, 0.45)
 ## Výpad před chycením (BUG-17): předklon `Visual` (rad) a natažení dopředu (m) na konci nápřahu.
 const LUNGE_TILT: float = 0.45
 const LUNGE_REACH_OUT: float = 0.25
+## Ohlášení výpadu (pravidlo 20): předklon `Visual` (rad) a barva greyboxu.
+const BURST_TELEGRAPH_TILT: float = 0.3
+const BURST_TELEGRAPH_COLOR: Color = Color(1.0, 0.85, 0.75)
+## Kratší přestřelení F3 neukazuje (m), jde o běžné dorovnávání za pohybujícím se hráčem.
+const OVERRUN_MIN: float = 0.3
+## Přelézání: od jaké vzdálenosti od líce (m, poloměr kapsle 0,35 + rezerva) a do jakého úhlu
+## pohybu k překážce se začne lézt, výška oblouku (m).
+const CLIMB_REACH: float = 0.55
+const CLIMB_ANGLE: float = deg_to_rad(60.0)
+const CLIMB_HOP: float = 0.6
 ## Kolo 2B (pravidla 61, 62, 72): podlomení nohy (rad kolem Z, s), kymácení při kulhání
 ## (rad na 1 − kulhání), délka kroku pro rytmus kymácení (m) a jak dlouho F3 ukazuje zónu (s).
 const BUCKLE_TILT: float = 0.2
@@ -124,9 +136,16 @@ const TRACK_RECENT: float = 2.0
 @export_range(0.1, 1.0, 0.05) var tune_stuck_min_move: float = 0.3
 @export_range(1.5, 3.5, 0.05) var tune_investigate_speed: float = 2.2
 @export_range(3.5, 6.5, 0.05) var tune_chase_speed: float = 4.5
-@export_range(4.5, 6.5, 0.05) var tune_burst_speed: float = 6.0
-@export_range(1.0, 5.0, 0.1) var tune_burst_duration: float = 3.0
-@export_range(2.0, 15.0, 0.5) var tune_burst_cooldown: float = 6.0
+## Setrvačnost v CHASE (Tělo a útěk, pravidla 16–18): o kolik m/s za s se smí změnit vektor rychlosti.
+## Menší = zombie víc přestřeluje v zatáčkách a útěk je snazší.
+@export_range(5.0, 14.0, 0.5) var tune_chase_accel: float = 8.0
+## Opakovaný výpad v CHASE (Tělo a útěk, pravidla 19–21): rychlost, délka, rozestup dvou výpadů
+## (od konce jednoho do začátku dalšího), ohlášení před výpadem a do jaké vzdálenosti od viděného hráče se spustí.
+@export_range(5.5, 7.0, 0.05) var tune_burst_speed: float = 6.0
+@export_range(1.5, 3.5, 0.1) var tune_burst_duration: float = 2.5
+@export_range(5.0, 12.0, 0.5) var tune_burst_cooldown: float = 7.0
+@export_range(0.25, 0.6, 0.05) var tune_burst_telegraph: float = 0.4
+@export_range(6.0, 14.0, 0.5) var tune_burst_trigger_distance: float = 10.0
 @export_range(0.0, 1.0, 0.05) var tune_notice_time: float = 0.35
 @export_range(0.5, 6.0, 0.1) var tune_lose_sight_time: float = 2.5
 ## Hledání od příchodu do středu (zombie_honicka: 18 s, dřív 6).
@@ -152,10 +171,6 @@ const TRACK_RECENT: float = 2.0
 ## Krátká stopa po ztrátě zraku: jak dlouho (s) a do jaké vzdálenosti po navmesh (m). 0 s = vypnuto.
 @export_range(0.0, 3.0, 0.05) var tune_track_time: float = 1.5
 @export_range(2.0, 10.0, 0.5) var tune_track_radius: float = 5.0
-## Doběh za posledním známým místem ve směru útěku (bez zraku a stopy), m.
-@export_range(0.0, 4.0, 0.1) var tune_chase_overrun: float = 2.0
-## Přehození strany u překážky nejdřív po tolika s od posledního.
-@export_range(0.0, 2.0, 0.05) var tune_side_commit: float = 0.8
 @export_range(2, 6, 1) var tune_search_points: int = 4
 @export_range(3.0, 8.0, 0.5) var tune_search_radius: float = 5.0
 @export_range(5.0, 15.0, 0.5) var tune_search_path_max: float = 8.0
@@ -167,10 +182,6 @@ const TRACK_RECENT: float = 2.0
 ## Dohledávání po hledání: jak dlouho (s) a poloměr domácí oblasti kolem středu hledání (m).
 @export_range(0.0, 90.0, 1.0) var tune_linger_time: float = 30.0
 @export_range(5.0, 20.0, 0.5) var tune_linger_radius: float = 10.0
-## Finta (zombie_honicka 9, P2): po kolika s obíhání překážky bez postupu zkusí druhou stranu
-## a s jakou pravděpodobností.
-@export_range(1.0, 8.0, 0.5) var tune_circle_time: float = 3.0
-@export_range(0.0, 1.0, 0.05) var tune_feint_chance: float = 0.4
 ## Předpověď z kroků (zombie_honicka 10, P2): podíl `tune_lead_time`, o který nadbíhá podle kroků.
 @export_range(0.0, 1.0, 0.05) var tune_noise_lead_factor: float = 0.6
 ## Hystereze SEARCH ↔ INVESTIGATE (nález z playtestu): nejkratší doba ve stavu (s), než ho hluk
@@ -209,6 +220,11 @@ const TRACK_RECENT: float = 2.0
 @export_range(2.0, 3.0, 0.1) var tune_down_time: float = 2.0
 @export_range(0.3, 1.2, 0.05) var tune_get_up_time: float = 0.3
 @export_range(0.0, 6.0, 0.5) var tune_down_immunity: float = 3.0
+## Tělo a útěk (pravidla 22–24): přelezení přelezitelné překážky (s), pravděpodobnost pádu po
+## přelezení v CHASE a jak dlouho pak leží (s, místo `tune_down_time`; platí `tune_down_immunity`).
+@export_range(0.7, 1.4, 0.05) var tune_climb_time: float = 1.0
+@export_range(0.0, 0.6, 0.05) var tune_climb_fall_chance: float = 0.3
+@export_range(0.6, 1.6, 0.05) var tune_climb_fall_time: float = 1.0
 # Periferní vidění (docs/design/periferni_videni.md, sekce 4). Dosah 0 periferii vypne (A/B).
 ## Poloviční úhel periferie (stupně); pásmo je mezi `tune_sight_half_angle` a tímto úhlem.
 @export_range(60.0, 150.0, 1.0) var tune_peripheral_half_angle: float = 100.0
@@ -257,6 +273,23 @@ var _collision_layer_on: int = 0
 var _collision_mask_on: int = 0
 @onready var _visual: Node3D = $Visual
 
+## Kousač (0.0.3c): skriptovaný režim (příchod a odchod) a krmení. Skriptovaná zombie nevidí,
+## neslyší, hráče ignoruje a nemá kolizní vrstvu; jen běží po navigaci k cíli.
+signal scripted_arrived(zombie: Node3D)
+## Smysly při krmení (pravidla 12, 13); u zombie, která nežere, se neuplatní.
+@export_range(0.0, 1.0, 0.05) var tune_feed_sight_factor: float = 0.4
+@export_range(0.0, 1.0, 0.05) var tune_feed_hearing_factor: float = 0.4
+@export_range(1.0, 5.0, 0.1) var tune_feed_disturb_distance: float = 2.5
+var scripted: bool = false
+## Poslední příčina vyrušení z krmení (0 blízkost, 1 zrak, 2 hluk), -1 = nevyrušena.
+var disturb_cause: int = -1
+var _scripted_goal: Vector3 = Vector3.ZERO
+var _scripted_speed: float = 0.0
+var _scripted_reach: float = 0.0
+var _scripted_arrived_sent: bool = false
+var _feed_victim: Vector3 = Vector3.ZERO
+var _feed_elapsed: float = 0.0
+
 var _home: Vector3
 var _rng := RandomNumberGenerator.new()
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -273,8 +306,20 @@ var _search_time_left: float = 0.0
 ## Běží čas hledání (zombie došla do středu)?
 var _search_looking: bool = false
 var _attack_time_left: float = 0.0
-var _burst_elapsed: float = INF
-var _since_last_burst: float = INF
+## Přelézání (pravidla 22–24): běží, odkud kam, uplynulý čas a zda začalo v CHASE.
+var _climbing: bool = false
+var _climb_from: Vector3 = Vector3.ZERO
+var _climb_to: Vector3 = Vector3.ZERO
+var _climb_t: float = 0.0
+var _climb_chasing: bool = false
+## Ležení po pádu z překážky (s); −1 = běžné sražení s `tune_down_time`.
+var _down_lie_override: float = -1.0
+## Fáze opakovaného výpadu (`Brain.burst_step`).
+var _burst: Dictionary = Brain.burst_initial()
+## Setrvačnost (F3, pravidlo 17): požadovaná rychlost v CHASE, rozběhnuté a poslední dokončené přestřelení (m).
+var _desired_velocity: Vector3 = Vector3.ZERO
+var _overrun_acc: float = 0.0
+var _last_overrun: float = 0.0
 var _daze_left: float = 0.0
 ## Obrana 12.5: arénový scénář chtěl, ať chycení drží až do resetu (`hold_grab`).
 var _grab_hold: bool = false
@@ -361,13 +406,6 @@ var _track_path_len: float = INF
 ## Předpovězený cíl (pravidlo 3), pro F3.
 var _chase_aim: Vector3 = Vector3.ZERO
 var _has_chase_aim: bool = false
-## Doběh (pravidlo 7): 0 = ještě ne, 1 = běží na bod doběhu, 2 = doběhla a stojí.
-var _overrun_stage: int = 0
-## Hystereze strany (pravidlo 8).
-var _since_side_flip: float = INF
-var _side_flips: int = 0
-var _side_pending: bool = false
-var _side_pending_pos: Vector3 = Vector3.ZERO
 ## Odkud zombie naposledy vnímala `last_known` (směr ke středu hledání, pravidlo 13).
 var _approach_from: Vector3 = Vector3.ZERO
 
@@ -388,11 +426,6 @@ var _state_time: float = 0.0
 var _heard_prev_pos: Vector3 = Vector3.ZERO
 var _heard_prev_t: float = -INF
 var _pending_noise_vel: Vector3 = Vector3.ZERO
-## Finta (P2): časovač obíhání, vzdálenost na jeho začátku, zbývající čas finty a počet.
-var _circle_elapsed: float = 0.0
-var _circle_ref: float = INF
-var _feint_left: float = 0.0
-var _feints: int = 0
 ## Stopa pro strojový řádek: ohlášená v této ztrátě, s od posledního sledování.
 var _track_reported: bool = false
 var _since_track: float = INF
@@ -504,14 +537,14 @@ func _physics_process(delta: float) -> void:
 		return
 	var stagger_ended := _tick_stagger(delta)
 	var got_up := _tick_down(delta)
+	if scripted:
+		_tick_scripted(delta)
+		return
 	last_noise_age += delta
-	_burst_elapsed += delta
-	_since_last_burst += delta
 	_daze_left = maxf(_daze_left - delta, 0.0)
 	_clock += delta
 	_glance_cooldown_left = maxf(_glance_cooldown_left - delta, 0.0)
 	_bias_left = maxf(_bias_left - delta, 0.0)
-	_since_side_flip += delta
 	_state_time += delta
 	_since_alert += delta
 	_glimpse_line_left = maxf(_glimpse_line_left - delta, 0.0)
@@ -539,16 +572,25 @@ func _physics_process(delta: float) -> void:
 	_tick_state_timers(delta)
 	if state == Brain.State.CHASE:
 		_update_last_known(target, heard, tracked)
-	_tick_feint(target if target != null else (_track_target if tracked else null), delta)
 
 	var distance := INF
 	if sees:
 		distance = _flat_distance(global_position, target.global_position)
+	_tick_burst(sees, distance, delta)
+	var nearest: Node3D = null
+	var nearest_d := INF
+	if state == Brain.State.FEEDING:
+		_feed_elapsed += delta
+		for p in players:
+			var d := _flat_distance(global_position, p.global_position)
+			if d < nearest_d:
+				nearest_d = d
+				nearest = p
 	# Výpad (BUG-17): do mozku jde „v dosahu chycení“ až na jeho konci. Zapotácení ho ruší
 	# (zásah se vyhodnotí dřív, Melee má vyšší prioritu, pravidlo 13).
 	# Ležící a vstávající zombie nechytá, rozběhnutý výpad se zruší (pravidlo 58).
 	var lunge := Brain.lunge_step(_lunge_left, state == Brain.State.CHASE, distance, tune_attack_distance,
-		tune_grab_lunge_reach, tune_grab_windup, is_staggered() or is_down(), delta)
+		tune_grab_lunge_reach, tune_grab_windup, is_staggered() or is_down() or _climbing, delta)
 	if _lunge_left <= 0.0 and float(lunge["lunge_left"]) > 0.0:
 		Events.zombie_lunge_started.emit(self)
 	_lunge_left = lunge["lunge_left"]
@@ -568,10 +610,19 @@ func _physics_process(delta: float) -> void:
 		"attack_distance": tune_attack_distance,
 		"attack_time_left": _attack_time_left,
 		"grab_hold": _grab_hold,
+		"feed_player_distance": nearest_d,
+		"feed_disturb_distance": tune_feed_disturb_distance,
 	}
 	var previous := state
 	var result := Brain.next_state(state, inputs)
 	var next: Brain.State = result["state"]
+	var disturbed: int = result["disturbed"]
+	if disturbed != Brain.DISTURB_NONE:
+		# Vyrušená žeroucí zombie je normální zombie z 0.0.3, honí s úvodním sprintem.
+		disturb_cause = disturbed - 1
+		_burst = Brain.burst_initial()
+		if disturbed == Brain.DISTURB_PROXIMITY and target == null:
+			target = nearest
 	if heard and next == Brain.State.INVESTIGATE:
 		_update_investigate_target(_pending_noise)
 		if _glimpse_pending:
@@ -579,6 +630,8 @@ func _physics_process(delta: float) -> void:
 			_start_look_back(_pending_noise)
 	if next != previous:
 		_enter_state(next, previous, target)
+		if disturbed != Brain.DISTURB_NONE:
+			Events.biter_disturbed.emit(self, disturb_cause)
 		if result["emit_caught"] and target != null:
 			_grab(target)
 	_pending_noise_valid = false
@@ -587,6 +640,10 @@ func _physics_process(delta: float) -> void:
 		# Po vstání honí útočníka bez reakční doby (pravidlo 60, jako 21).
 		_chase_attacker()
 
+	if _climbing:
+		# Přelézá (pravidlo 23): kinematicky přes překážku, neotáčí se, nechytá, nic ho nepřeruší.
+		_tick_climb(delta)
+		return
 	if is_down():
 		# Leží nebo vstává: nechodí, vidí a slyší dál (pravidlo 58). Kolize zůstává.
 		velocity.x = 0.0
@@ -601,11 +658,17 @@ func _physics_process(delta: float) -> void:
 	else:
 		_move(delta, target)
 		# Kulhání (pravidlo 53) zpomalí každý pohyb z mozku; výpad je jen póza, nemění se.
-		velocity.x *= limp
-		velocity.z *= limp
+		# V CHASE už je v požadované rychlosti (setrvačnost nese rychlost mezi snímky).
+		if state != Brain.State.CHASE:
+			velocity.x *= limp
+			velocity.z *= limp
 		_tick_limp_sway(delta)
 		_apply_lunge_pose()
+		if _try_start_climb():
+			return
 	_apply_gravity_and_slide(delta)
+	if state == Brain.State.FEEDING:
+		_apply_feed_pose()
 
 
 ## Hráči ve skupině `player` (co-op: žádný není „ten jediný“).
@@ -631,6 +694,9 @@ func _sense_players(players: Array[Node3D]) -> Dictionary:
 		if pl != null:
 			sneaking = pl.current_mode == Stamina.Mode.SNEAK
 		var range_m := Brain.sight_range(tune_sight_range, sneaking, tune_sight_sneak_factor)
+		if state == Brain.State.FEEDING:
+			range_m = Brain.feeding_sight_range(tune_sight_range, sneaking, tune_sight_sneak_factor,
+				tune_feed_sight_factor)
 		var target_eye := p.global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
 		# Blízký smysl: plížení počítá i stání s drženým plížením (BUG-16 kolo 2); dosah zraku ne.
 		var close_sneak := pl.is_sneaking() if pl != null else false
@@ -763,12 +829,16 @@ func _head_max() -> float:
 
 
 func _on_noise(noise_pos: Vector3, radius: float) -> void:
-	if radius <= 0.0 or state == Brain.State.ATTACK or debug_deaf:
+	if radius <= 0.0 or state == Brain.State.ATTACK or debug_deaf or scripted:
 		return
 	var eye := global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
 	var wall := _wall_between(eye, Vector3(noise_pos.x, global_position.y + SENSE_HEIGHT, noise_pos.z))
 	# Naslouchání na bodu hledání zesílí sluch (pravidlo 17), omámení po chycení ne.
 	var factor := Hunt.hearing_factor(tune_hearing_factor, is_listening(), tune_listen_hearing, _daze_left > 0.0)
+	if state == Brain.State.FEEDING:
+		# Žeroucí zombie slyší zmenšený poloměr (pravidlo 12 proměny), zeď tlumí jako vždy.
+		radius = Brain.feeding_hear_radius(radius, tune_hearing_factor, tune_feed_hearing_factor)
+		factor = 1.0
 	var effective := radius * factor * (tune_wall_muffle if wall else 1.0)
 	if not Brain.can_hear(global_position, noise_pos, radius, factor, wall, tune_wall_muffle):
 		# Pásmo „tuší“ (pravidlo 20) se vyhodnotí před návratem a `_pending_noise` nemění.
@@ -813,26 +883,22 @@ func _update_last_known(target: Node3D, heard: bool, tracked: bool) -> void:
 		last_known = known.global_position
 		has_last_known = true
 		_approach_from = global_position
-		_overrun_stage = 0
 		var flat := _flat_velocity(known)
 		if flat.length() > 0.2:
 			last_dir = flat.normalized()
 		elif previous.distance_to(last_known) > 0.05:
 			last_dir = Vector3(last_known.x - previous.x, 0.0, last_known.z - previous.z).normalized()
 		var aim := _predicted_aim(known)
-		if _feint_left <= 0.0:
-			_chase_retarget(aim)
+		_chase_retarget(aim)
 	elif heard:
 		last_known = _pending_noise
 		has_last_known = true
 		_approach_from = global_position
-		_overrun_stage = 0
 		_has_chase_aim = false
 		# Pravidlo 10 (P2): podle kroků nadbíhá o `v × tune_lead_time × tune_noise_lead_factor`.
 		var lead := _pending_noise_vel * tune_lead_time * tune_noise_lead_factor
 		var aim := _clip_aim(last_known, last_known + lead) if lead.length_squared() > 0.0001 else last_known
-		if _feint_left <= 0.0:
-			_chase_retarget(aim)
+		_chase_retarget(aim)
 
 
 static func _flat_velocity(node: Node3D) -> Vector3:
@@ -882,70 +948,6 @@ func tracked_recently() -> bool:
 	return _since_track <= TRACK_RECENT
 
 
-## Finta (pravidlo 9, P2): obíhá-li zombie překážku za známým hráčem `tune_circle_time` s bez
-## postupu o 1 m, s pravděpodobností `tune_feint_chance` poběží druhou stranou přes zrcadlenou
-## první zatáčku. Finta platí `2 × tune_side_commit` s nebo do dosažení mezibodu.
-func _tick_feint(known: Node3D, delta: float) -> void:
-	if state != Brain.State.CHASE:
-		_feint_left = 0.0
-		_circle_elapsed = 0.0
-		_circle_ref = INF
-		return
-	if _feint_left > 0.0:
-		_feint_left = maxf(_feint_left - delta, 0.0)
-		if _feint_left <= 0.0 or _arrived():
-			_feint_left = 0.0
-			_chase_retarget(_chase_aim if _has_chase_aim else last_known)
-		return
-	if known == null or not _has_target:
-		_circle_elapsed = 0.0
-		_circle_ref = INF
-		return
-	var dist := _flat_distance(global_position, known.global_position)
-	var detour := Hunt.is_detour(_remaining_path_length(), _flat_distance(global_position, _target_pos))
-	var circle := Hunt.circle_tick(_circle_elapsed, _circle_ref, dist, detour, delta)
-	_circle_elapsed = circle["elapsed"]
-	_circle_ref = circle["ref"]
-	if _circle_elapsed < tune_circle_time:
-		return
-	# Další finta je možná až po dalších `tune_circle_time` s obíhání.
-	_circle_elapsed = 0.0
-	_circle_ref = dist
-	if _rng.randf() >= tune_feint_chance:
-		return
-	var corner_i := _first_corner_index()
-	if corner_i < 0:
-		return
-	var point := Hunt.mirror_waypoint(global_position, known.global_position, _path[corner_i])
-	var map := get_world_3d().navigation_map
-	if NavigationServer3D.map_get_iteration_id(map) > 0:
-		point = NavigationServer3D.map_get_closest_point(map, point)
-	_feint_left = 2.0 * tune_side_commit
-	_feints += 1
-	_side_flips += 1
-	_since_side_flip = 0.0
-	_side_pending = false
-	_set_target(point)
-
-
-## Zbývající délka aktuální cesty od zombie (INF bez cesty).
-func _remaining_path_length() -> float:
-	if not _path_ready or _path_i >= _path.size():
-		return INF
-	var total := _flat_distance(global_position, _path[_path_i])
-	for i in range(_path_i + 1, _path.size()):
-		total += _path[i - 1].distance_to(_path[i])
-	return total
-
-
-## První zatáčka cesty: bod před cílem dál než 0,35 m od zombie (jako `_first_dir`), jinak -1.
-func _first_corner_index() -> int:
-	for i in range(_path_i, _path.size() - 1):
-		if _flat_distance(global_position, _path[i]) >= 0.35:
-			return i
-	return -1
-
-
 ## Délka cesty po navmesh od zombie k bodu; INF, když cesta neexistuje nebo mapa není hotová.
 func _path_length_to(pos: Vector3) -> float:
 	var map := get_world_3d().navigation_map
@@ -986,49 +988,49 @@ func _clip_aim(origin: Vector3, aim: Vector3) -> Vector3:
 
 
 func _chase_speed_now() -> float:
-	return Brain.chase_speed(_burst_elapsed, {
-		"burst_speed": tune_burst_speed, "burst_duration": tune_burst_duration,
-		"chase_speed": tune_chase_speed,
-	})
+	return Brain.burst_speed(_burst, tune_chase_speed, tune_burst_speed)
 
 
-## Cíl v CHASE s hysterezí strany (pravidlo 8): cestu, která obrací stranu u překážky, přijme
-## nejdřív `tune_side_commit` s po posledním přehození; do té doby drží dosavadní cestu.
+## Krok výpadu (pravidla 19–21). Ohlášení zavrčí, předkloní a přebarví zombie a vyšle
+## `Events.zombie_burst_telegraphed`; konec výpadu vyšle `zombie_burst_ended` (minul = nechytil).
+func _tick_burst(sees: bool, distance: float, delta: float) -> void:
+	var before: int = _burst["phase"]
+	_burst = Brain.burst_step(_burst, state == Brain.State.CHASE, sees, distance, delta, burst_tune())
+	var after: int = _burst["phase"]
+	if after == before:
+		return
+	if after == Brain.Burst.TELEGRAPH:
+		if _voice != null:
+			_voice.growl(tune_alert_sound_range)
+		Events.zombie_burst_telegraphed.emit(self)
+	elif after == Brain.Burst.BURST:
+		Events.zombie_burst_started.emit(self)
+	elif before == Brain.Burst.BURST:
+		Events.zombie_burst_ended.emit(self, state != Brain.State.ATTACK)
+	_apply_color()
+
+
+## Laditelná čísla výpadu pro `Brain.burst_step`.
+func burst_tune() -> Dictionary:
+	return Brain.burst_tune(tune_burst_telegraph, tune_burst_duration, tune_burst_cooldown,
+		tune_burst_trigger_distance)
+
+
+## Fáze výpadu (`Brain.Burst`) a čas v ní, pro F3 a záznam.
+func burst_phase() -> int:
+	return _burst["phase"]
+
+
+func burst_phase_time() -> float:
+	return _burst["t"]
+
+
+## Cíl v CHASE: vždy nejkratší cesta k předpovědi (Tělo a útěk, K5). Hystereze strany je pryč,
+## kmitání u překážky tlumí setrvačnost (`Hunt.steer_velocity`), ne skript.
 func _chase_retarget(pos: Vector3) -> void:
 	if _has_target and _target_pos.distance_squared_to(pos) < 0.0001:
-		_side_pending = false
 		return
-	var map := get_world_3d().navigation_map
-	if NavigationServer3D.map_get_iteration_id(map) <= 0 or not _has_target or not _path_ready:
-		_side_pending = false
-		_set_target(pos)
-		return
-	var new_path := NavigationServer3D.map_get_path(map, global_position, pos, true)
-	# Strana u překážky = obě cesty mají zatáčku. Přímá cesta (volné místo) se bere vždy.
-	var flipped := false
-	if new_path.size() > 2 and _path.size() - _path_i > 1:
-		flipped = Hunt.side_flipped(_first_dir(_path, _path_i), _first_dir(new_path, 0))
-	if not Hunt.accept_path(flipped, _since_side_flip, tune_side_commit):
-		_side_pending = true
-		_side_pending_pos = pos
-		return
-	if flipped:
-		_since_side_flip = 0.0
-		_side_flips += 1
-	_side_pending = false
-	_target_pos = pos
-	_has_target = true
-	_path = new_path
-	_path_i = 0
-	_path_ready = true
-
-
-## Směr k prvnímu bodu cesty dál než 0,35 m od zombie (jako `_advance_path`), vodorovně.
-func _first_dir(path: PackedVector3Array, from_i: int) -> Vector3:
-	for i in range(from_i, path.size()):
-		if _flat_distance(global_position, path[i]) >= 0.35:
-			return Vector3(path[i].x - global_position.x, 0.0, path[i].z - global_position.z)
-	return Vector3.ZERO
+	_set_target(pos)
 
 
 ## Nový slyšený hluk přepíše cíl, když zombie nešetřila, je blíž než dosavadní cíl
@@ -1051,6 +1053,9 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, aler
 	if next != previous:
 		_state_time = 0.0
 	_apply_color()
+	if previous == Brain.State.FEEDING and next != Brain.State.FEEDING:
+		_visual.rotation = Vector3.ZERO
+		_visual.position = Vector3.ZERO
 	if next != previous:
 		Events.zombie_state_changed.emit(self, previous, next)
 	if previous == Brain.State.WANDER and next != Brain.State.WANDER:
@@ -1087,19 +1092,11 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, aler
 				_try_alert(src, _look_back_pos if _look_back else (_target_pos if _has_target else last_known))
 		Brain.State.CHASE:
 			_lost_time = 0.0
-			_overrun_stage = 0
-			_side_pending = false
 			_has_chase_aim = false
-			_feint_left = 0.0
-			_circle_elapsed = 0.0
-			_circle_ref = INF
 			if target != null:
 				last_known = target.global_position
 				has_last_known = true
 				_set_target(last_known)
-			if Brain.burst_ready(_since_last_burst, tune_burst_cooldown):
-				_since_last_burst = 0.0
-				_burst_elapsed = 0.0
 		Brain.State.SEARCH:
 			# Pravidlo 13: střed = `last_known`, směr útěku `last_dir`, jinak od zombie ke středu.
 			_search_looking = false
@@ -1109,8 +1106,7 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, aler
 			else:
 				_search_center = global_position if is_inside_tree() else position
 			_search_dir = Hunt.search_dir(last_dir, _approach_from, _search_center, SEARCH_DIR_MIN)
-			# Po doběhu (pravidlo 7) stojí zombie až `tune_chase_overrun` za středem: nevrací se.
-			_search_arrive = tune_arrive_distance + (tune_chase_overrun if previous == Brain.State.CHASE else 0.0)
+			_search_arrive = tune_arrive_distance
 			_search_points.clear()
 			_search_i = 0
 			_listen_left = 0.0
@@ -1180,15 +1176,11 @@ func _move(delta: float, target: Node3D) -> void:
 		Brain.State.CHASE:
 			turn_rate = tune_chase_turn_speed
 			speed = _chase_speed_now()
-			if _side_pending and _since_side_flip >= tune_side_commit and _feint_left <= 0.0:
-				_chase_retarget(_side_pending_pos)
 			var known: Node3D = target if target != null else (_track_target if _tracking else null)
 			if known != null:
 				# Pravidlo 2: kužel míří na hráče, pohyb jde dál po cestě k předpovědi.
 				face_target = known.global_position
 				has_face_target = true
-			elif _has_target and _arrived() and _feint_left <= 0.0:
-				speed = _tick_overrun(delta)
 		Brain.State.SEARCH:
 			speed = _search_move(delta)
 		Brain.State.ATTACK:
@@ -1196,6 +1188,9 @@ func _move(delta: float, target: Node3D) -> void:
 			if target != null:
 				face_target = target.global_position
 				has_face_target = true
+		Brain.State.FEEDING:
+			face_target = _feed_victim
+			has_face_target = true
 	# Reakční doba: zombie zastaví a otočí se ke zjištěnému hráči.
 	if target != null and state != Brain.State.CHASE and state != Brain.State.ATTACK:
 		face_target = target.global_position
@@ -1211,8 +1206,21 @@ func _move(delta: float, target: Node3D) -> void:
 			var flat := Vector3(next_pos.x - global_position.x, 0.0, next_pos.z - global_position.z)
 			if flat.length() > 0.01:
 				move_dir = flat.normalized()
-	velocity.x = move_dir.x * speed
-	velocity.z = move_dir.z * speed
+	if state == Brain.State.CHASE:
+		# Setrvačnost (pravidlo 16): k požadované rychlosti nejvýš o `tune_chase_accel` m/s za s.
+		_desired_velocity = move_dir * speed * limp
+		var steered := Hunt.steer_velocity(velocity, _desired_velocity, tune_chase_accel, delta)
+		velocity.x = steered.x
+		velocity.z = steered.z
+		var over := Hunt.overrun_step(_overrun_acc, velocity, _desired_velocity, delta)
+		_overrun_acc = over["acc"]
+		if float(over["finished"]) >= OVERRUN_MIN:
+			_last_overrun = over["finished"]
+	else:
+		_desired_velocity = Vector3.ZERO
+		_overrun_acc = 0.0
+		velocity.x = move_dir.x * speed
+		velocity.z = move_dir.z * speed
 
 	if has_face_target:
 		_turn_towards(face_target.x - global_position.x, face_target.z - global_position.z, delta, turn_rate)
@@ -1220,8 +1228,6 @@ func _move(delta: float, target: Node3D) -> void:
 		_turn_to_yaw(_look_yaw, tune_turn_speed, delta)
 	elif move_dir != Vector3.ZERO:
 		_turn_towards(move_dir.x, move_dir.z, delta, turn_rate)
-	elif state == Brain.State.CHASE and _overrun_stage == 2 and last_dir != Vector3.ZERO:
-		_turn_towards(last_dir.x, last_dir.z, delta, turn_rate)
 	_wander_speed = Vector2(velocity.x, velocity.z).length()
 	_update_head(delta)
 	rotation.y = facing_yaw
@@ -1229,23 +1235,6 @@ func _move(delta: float, target: Node3D) -> void:
 
 func _turn_towards(dx: float, dz: float, delta: float, rate: float) -> void:
 	_turn_to_yaw(atan2(-dx, -dz), rate, delta)
-
-
-## Doběh (pravidlo 7): na dosaženém cíli bez zraku a stopy ještě `tune_chase_overrun` m ve směru
-## `last_dir`, pak stojí a dívá se tím směrem. Vrací rychlost.
-func _tick_overrun(_delta: float) -> float:
-	if _overrun_stage == 0:
-		_overrun_stage = 1
-		var goal := Brain.search_target(last_known, last_dir, tune_chase_overrun)
-		var map := get_world_3d().navigation_map
-		if NavigationServer3D.map_get_iteration_id(map) > 0:
-			goal = NavigationServer3D.map_get_closest_point(map, goal)
-		if _flat_distance(goal, global_position) > tune_arrive_distance:
-			_has_chase_aim = false
-			_set_target(goal)
-			return _chase_speed_now()
-	_overrun_stage = 2
-	return 0.0
 
 
 func _turn_to_yaw(wanted: float, rate: float, delta: float) -> void:
@@ -1658,7 +1647,7 @@ func _tick_wander_stats(delta: float, target: Node3D) -> void:
 		_stat_stand_run = 0.0
 
 
-## Vynuluje stopu, předpověď, hysterezi strany, body hledání, naslouchání a dohledávání
+## Vynuluje stopu, předpověď, body hledání, naslouchání a dohledávání
 ## (zombie_honicka, sekce 10: nový život po proměně a rychlý reset Shift+F4).
 func _reset_hunt() -> void:
 	_track_target = null
@@ -1668,10 +1657,6 @@ func _reset_hunt() -> void:
 	_track_sample_left = 0.0
 	_track_path_len = INF
 	_has_chase_aim = false
-	_overrun_stage = 0
-	_since_side_flip = INF
-	_side_flips = 0
-	_side_pending = false
 	_approach_from = Vector3.ZERO
 	_ssub = SearchSub.TO_CENTER
 	_search_center = Vector3.ZERO
@@ -1683,10 +1668,6 @@ func _reset_hunt() -> void:
 	_linger_left = 0.0
 	_heard_prev_t = -INF
 	_pending_noise_vel = Vector3.ZERO
-	_circle_elapsed = 0.0
-	_circle_ref = INF
-	_feint_left = 0.0
-	_feints = 0
 	_track_reported = false
 	_since_track = INF
 
@@ -1824,6 +1805,8 @@ func _apply_color() -> void:
 	if _material == null:
 		return  # mimo scénu (testy)
 	_material.albedo_color = Brain.STATE_COLORS[state]
+	if state == Brain.State.CHASE and int(_burst["phase"]) == Brain.Burst.TELEGRAPH:
+		_material.albedo_color = BURST_TELEGRAPH_COLOR
 
 
 ## Záznam pokusů: jak dlouho v CHASE nevidí hráče (s).
@@ -1850,10 +1833,6 @@ func debug_hunt() -> Dictionary:
 		"track_left": maxf(tune_track_time - _track_elapsed, 0.0) if _tracking else 0.0,
 		"has_aim": _has_chase_aim and state == Brain.State.CHASE,
 		"aim": _chase_aim,
-		"side_flips": _side_flips,
-		"overrun": _overrun_stage,
-		"feint_left": _feint_left,
-		"feints": _feints,
 		"search_sub": String(SearchSub.keys()[_ssub]),
 		"search_started": _search_looking,
 		"center": _search_center,
@@ -1864,6 +1843,12 @@ func debug_hunt() -> Dictionary:
 		"linger_left": _linger_left,
 		"linger_radius": tune_linger_radius,
 		"home": _home,
+		"velocity": Vector3(velocity.x, 0.0, velocity.z),
+		"desired": _desired_velocity,
+		"burst_phase": int(_burst["phase"]),
+		"burst_t": float(_burst["t"]),
+		"overrun": _overrun_acc,
+		"last_overrun": _last_overrun,
 	}
 
 
@@ -1897,6 +1882,8 @@ func debug_timer() -> float:
 			return _search_time_left if _search_looking else 0.0
 		Brain.State.ATTACK:
 			return _attack_time_left
+		Brain.State.FEEDING:
+			return _feed_elapsed
 	return _notice_progress
 
 
@@ -1919,6 +1906,7 @@ func deactivate() -> void:
 	collision_mask = 0
 	remove_from_group("zombie")
 	set_physics_process(false)
+	scripted = false
 	if Events.noise_emitted.is_connected(_on_noise):
 		Events.noise_emitted.disconnect(_on_noise)
 	_visual.rotation = Vector3.ZERO
@@ -1959,7 +1947,7 @@ func start_chase(target: Node3D) -> void:
 	if not active or target == null:
 		return
 	_daze_left = 0.0
-	_since_last_burst = INF
+	_burst = Brain.burst_initial()
 	_notice_progress = tune_notice_time
 	_enter_state(Brain.State.CHASE, state, target)
 
@@ -2031,9 +2019,16 @@ func _reset_brain() -> void:
 	_search_looking = false
 	_attack_time_left = 0.0
 	_reset_hunt()
-	_burst_elapsed = INF
-	_since_last_burst = INF
+	_burst = Brain.burst_initial()
 	_daze_left = 0.0
+	scripted = false
+	disturb_cause = -1
+	_scripted_goal = Vector3.ZERO
+	_scripted_speed = 0.0
+	_scripted_reach = 0.0
+	_scripted_arrived_sent = false
+	_feed_victim = Vector3.ZERO
+	_feed_elapsed = 0.0
 	# Obrana (0.0.3d, pravidla 17 a 27): plné zdraví, žádné zapotácení ani odolnost.
 	health = tune_health
 	dead = false
@@ -2054,6 +2049,8 @@ func _reset_brain() -> void:
 	# Kolo 2B: zdravé nohy, stojí, bez odolnosti proti sražení.
 	limp = 1.0
 	_down_t = -1.0
+	_down_lie_override = -1.0
+	_climbing = false
 	_down_immunity_left = 0.0
 	_last_zone_left = 0.0
 	_buckle_t = INF
@@ -2073,6 +2070,129 @@ func _reset_brain() -> void:
 	debug_deaf = false
 	_reset_wander()
 	_start_wander_pause()
+
+
+# --- Kousač: skriptovaný režim a krmení (0.0.3c, pravidla 4, 5, 12-14) -----
+
+## Objeví se na `at` ve skriptovaném režimu (bez vstávání, bez `risen`). Cíl dá `run_scripted`.
+func appear_scripted(at: Vector3, yaw: float) -> void:
+	global_position = at
+	facing_yaw = yaw
+	rotation.y = yaw
+	_home = Wander.wander_home(at, fixed_wander_home, wander_home)
+	_reset_brain()
+	active = true
+	visible = true
+	add_to_group("zombie")
+	set_physics_process(true)
+	_rise_left = 0.0
+	_visual.rotation = Vector3.ZERO
+	_visual.position = Vector3.ZERO
+	if not Events.noise_emitted.is_connected(_on_noise):
+		Events.noise_emitted.connect(_on_noise)
+	_set_scripted()
+
+
+## Skriptovaný běh rychlostí `speed` po navigaci k `goal`; v dosahu `reach` zastaví a vyšle
+## `scripted_arrived` (jednou). Smysly vypnuté, hráč jí neblokuje cestu.
+func run_scripted(goal: Vector3, speed: float, reach: float) -> void:
+	if not active:
+		return
+	_set_scripted()
+	_scripted_goal = goal
+	_scripted_speed = speed
+	_scripted_reach = reach
+	_scripted_arrived_sent = false
+	_has_target = false
+	_set_target(goal)
+
+
+## Začne žrát oběť na `victim`: konec skriptovaného režimu, zmenšené smysly, stojí na místě.
+func start_feeding(victim: Vector3) -> void:
+	if not active:
+		return
+	scripted = false
+	_apply_collision()
+	velocity = Vector3.ZERO
+	_has_target = false
+	_pending_noise_valid = false
+	_notice_progress = 0.0
+	_feed_victim = victim
+	_feed_elapsed = 0.0
+	disturb_cause = -1
+	facing_yaw = _yaw_to(victim)
+	rotation.y = facing_yaw
+	_enter_state(Brain.State.FEEDING, state, null)
+	_apply_feed_pose()
+
+
+## Je to žeroucí zombie (pro souseda a F3)?
+func is_feeding() -> bool:
+	return active and not scripted and state == Brain.State.FEEDING
+
+
+## Zbytek dosahu zraku, který zombie právě má (F3 kužel): při krmení zmenšený.
+func current_sight_range() -> float:
+	if state == Brain.State.FEEDING:
+		return Brain.feeding_sight_range(tune_sight_range, false, tune_sight_sneak_factor, tune_feed_sight_factor)
+	return tune_sight_range
+
+
+func _set_scripted() -> void:
+	scripted = true
+	_apply_collision()
+	state = Brain.State.WANDER
+	_apply_color()
+	_pending_noise_valid = false
+	_notice_progress = 0.0
+	head_yaw = 0.0
+	_visual.rotation = Vector3.ZERO
+	_visual.position = Vector3.ZERO
+
+
+func _tick_scripted(_delta: float) -> void:
+	var speed := 0.0
+	var move_dir := Vector3.ZERO
+	if _flat_distance(global_position, _scripted_goal) <= _scripted_reach:
+		if not _scripted_arrived_sent:
+			_scripted_arrived_sent = true
+			scripted_arrived.emit(self)
+	elif _has_target:
+		_ensure_path()
+		var next_pos := _scripted_goal
+		if _path_ready:
+			var waypoint: Variant = _advance_path()
+			if waypoint != null:
+				next_pos = waypoint
+		var flat := Vector3(next_pos.x - global_position.x, 0.0, next_pos.z - global_position.z)
+		if flat.length() > 0.01:
+			move_dir = flat.normalized()
+			speed = _scripted_speed
+	velocity.x = move_dir.x * speed
+	velocity.z = move_dir.z * speed
+	if move_dir != Vector3.ZERO:
+		# Běží rovnou za cílem, bez pomalého otáčení (skriptovaná scénka).
+		facing_yaw = atan2(-move_dir.x, -move_dir.z)
+	_wander_speed = Vector2(velocity.x, velocity.z).length()
+	rotation.y = facing_yaw
+	# Bez kolize by gravitace propadla podlahou: výška se drží, navigace vede po rovině (BUG-14).
+	velocity.y = 0.0
+	move_and_slide()
+
+
+## Vrstva a maska podle režimu: skriptovaný kousač nekoliduje s ničím, jinak normální (BUG-14).
+func _apply_collision() -> void:
+	var c := Brain.scripted_collision(scripted, _collision_layer_on, _collision_mask_on)
+	collision_layer = c.x
+	collision_mask = c.y
+
+
+## Krmení čte hráč z kapsle: nakloněná nad oběť a rytmicky se zvedá a sklání (pravidlo 7).
+func _apply_feed_pose() -> void:
+	var bob := Turn.feed_bob(_feed_elapsed, Turn.FEED_BOB_AMPLITUDE, Turn.FEED_BOB_RATE)
+	# Hlava je ~1,3 m od kotníků v náklonu: výchylka v m na úhel.
+	_visual.rotation = Vector3(-(deg_to_rad(Turn.FEED_LEAN_DEG) + bob / 1.3), 0.0, 0.0)
+	_visual.position = Vector3.ZERO
 
 
 # --- Obrana (0.0.3d, docs/design/obrana.md, pravidla 17–22) ---------------
@@ -2204,6 +2324,8 @@ func _apply_lunge_pose() -> void:
 	if _lunge_left > 0.0 and tune_grab_windup > 0.0:
 		k = clampf(1.0 - _lunge_left / tune_grab_windup, 0.0, 1.0)
 	_pose_tilt = -LUNGE_TILT * k
+	if int(_burst["phase"]) == Brain.Burst.TELEGRAPH and state == Brain.State.CHASE:
+		_pose_tilt = minf(_pose_tilt, -BURST_TELEGRAPH_TILT)
 	_apply_tilt()
 	_visual.position.z = -LUNGE_REACH_OUT * k
 
@@ -2241,11 +2363,11 @@ func is_down() -> bool:
 func down_phase() -> int:
 	if not is_down():
 		return Melee.DownPhase.NONE
-	return Melee.down_phase(_down_t, tune_fall_time, tune_down_time, tune_get_up_time)
+	return Melee.down_phase(_down_t, tune_fall_time, _lie_time(), tune_get_up_time)
 
 
 func down_time_left() -> float:
-	return maxf(0.0, tune_fall_time + tune_down_time - _down_t) if is_down() else 0.0
+	return maxf(0.0, tune_fall_time + _lie_time() - _down_t) if is_down() else 0.0
 
 
 func down_immunity_left() -> float:
@@ -2265,6 +2387,7 @@ func shown_hit_zone() -> int:
 ## Sražení nebo podražení (pravidla 54, 58, 100): konec zapotácení, odhozu a výpadu, začne pád.
 func _knock_down(zone: int) -> void:
 	_down_t = 0.0
+	_down_lie_override = -1.0
 	_down_zone = zone
 	_stagger_left = 0.0
 	_knockback_left = 0.0
@@ -2277,6 +2400,69 @@ func _knock_down(zone: int) -> void:
 	Events.zombie_tripped.emit(self, zone)
 
 
+## Doba ležení aktuálního sražení: po pádu z překážky `tune_climb_fall_time`, jinak `tune_down_time`.
+func _lie_time() -> float:
+	return _down_lie_override if _down_lie_override >= 0.0 else tune_down_time
+
+
+## Přelezitelná překážka, ke které zombie míří (do `CLIMB_REACH` od líce, pohyb do `CLIMB_ANGLE`),
+## spustí přelézání (pravidlo 22). Směr je v CHASE požadovaná rychlost (setrvačnost klouže podél
+## plotu), jinak rychlost. Vrací true, když začalo.
+func _try_start_climb() -> bool:
+	var want := _desired_velocity if state == Brain.State.CHASE else velocity
+	if Vector2(want.x, want.z).length_squared() < 0.01 or not is_inside_tree():
+		return false
+	for node in get_tree().get_nodes_in_group("vaultable"):
+		var v := node as Vaultable
+		if v == null or not v.can_vault(global_position, want, CLIMB_REACH, CLIMB_ANGLE):
+			continue
+		var c := v.crossing(global_position)
+		_climbing = true
+		_climb_from = global_position
+		_climb_to = c["landing"]
+		_climb_to.y = global_position.y
+		_climb_t = 0.0
+		_climb_chasing = state == Brain.State.CHASE
+		_lunge_left = 0.0
+		velocity = Vector3.ZERO
+		return true
+	return false
+
+
+## Krok přelézání: oblouk přes překážku za `tune_climb_time`, pak v CHASE s pravděpodobností
+## `tune_climb_fall_chance` pád na `tune_climb_fall_time` (pravidlo 24) a `Events.zombie_climbed`.
+func _tick_climb(delta: float) -> void:
+	_climb_t += delta
+	var k := _climb_t / maxf(tune_climb_time, 0.01)
+	global_position = Vault.arc(_climb_from, _climb_to, k, CLIMB_HOP)
+	velocity = Vector3.ZERO
+	if k < 1.0:
+		return
+	_climbing = false
+	var fell := Vault.climb_falls(_climb_chasing and state == Brain.State.CHASE, randf(), tune_climb_fall_chance)
+	if fell:
+		_fall_from_climb()
+	Events.zombie_climbed.emit(self, fell)
+
+
+## Pád po přelezení: stejné ležení jako sražení (zásahy na hlavu, odolnost po vstání), kratší.
+func _fall_from_climb() -> void:
+	_down_t = 0.0
+	_down_lie_override = tune_climb_fall_time
+	_down_zone = Melee.Zone.LEGS
+	_stagger_left = 0.0
+	_knockback_left = 0.0
+	_lunge_left = 0.0
+	_pose_tilt = 0.0
+	if _visual != null:
+		_visual.position.z = 0.0
+
+
+## Přelézá právě překážku (F3, záznam)?
+func is_climbing() -> bool:
+	return _climbing
+
+
 ## Odpočet sražení, odolnosti po vstání a ukazatele zóny. Vrací true, když zombie právě dovstávala.
 func _tick_down(delta: float) -> bool:
 	_down_immunity_left = maxf(_down_immunity_left - delta, 0.0)
@@ -2285,7 +2471,7 @@ func _tick_down(delta: float) -> bool:
 	if not is_down():
 		return false
 	_down_t += delta
-	if Melee.down_phase(_down_t, tune_fall_time, tune_down_time, tune_get_up_time) != Melee.DownPhase.NONE:
+	if Melee.down_phase(_down_t, tune_fall_time, _lie_time(), tune_get_up_time) != Melee.DownPhase.NONE:
 		return false
 	_down_t = -1.0
 	_down_immunity_left = tune_down_immunity
@@ -2299,7 +2485,7 @@ func _tick_down(delta: float) -> bool:
 func _apply_down_pose() -> void:
 	if _visual == null:
 		return
-	var lying := Melee.down_pose(_down_t, tune_fall_time, tune_down_time, tune_get_up_time)
+	var lying := Melee.down_pose(_down_t, tune_fall_time, _lie_time(), tune_get_up_time)
 	_visual.rotation = Vector3(-PI * 0.5 * lying, 0.0, 0.0)
 	_visual.position = Vector3(0.0, 0.35 * lying, 0.0)
 
