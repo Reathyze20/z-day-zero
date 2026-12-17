@@ -2455,13 +2455,16 @@ func take_hit(hit: HitInfo) -> float:
 	var rising := float(_bt["rise"]) > 0.0
 	var down := is_down()
 	# Kolo 2B: sražení (hlava) a podražení (nohy) od hybnosti, ne ležící ani s odolností (54, 59, 60, 100).
-	var knocked := not rising and Melee.knocks_down(hit.zone, hit.impulse, tune_trip_impulse,
+	# Pravidlo 114: kop do výpadu (nápřah nebo skok) nepodrazí ani nezapotácí, jen ubere zdraví a rozkulhá.
+	var lunge_holds := not down and Melee.kick_holds_lunge(hit.kick, _lunge_left)
+	var knocked := not rising and not lunge_holds and Melee.knocks_down(hit.zone, hit.impulse, tune_trip_impulse,
 		tune_head_knockdown_impulse, down, float(_bt["down_immunity"]))
 	# Ležící, vstávající a právě sražená zombie se nepotácí ani neodlétá (pravidla 59 a 105).
 	var still := rising or down or knocked
 	# Pravidlo 101: i lehký zásah rozhodí aspoň na `tune_stagger_floor`, odolnost platí dál.
 	var r := Melee.resolve_hit(health, float(_bt["stagger"]), float(_bt["immunity"]), hit.damage,
-		Body.hit_stagger(hit.stagger, tune_stagger_floor, still), 0.0 if still else hit.knockback)
+		Melee.kick_lunge_stagger(lunge_holds, Body.hit_stagger(hit.stagger, tune_stagger_floor, still)),
+		0.0 if still or lunge_holds else hit.knockback)
 	health = r["health"]
 	_hit_by = attacker
 	last_hit_zone = hit.zone
@@ -2483,7 +2486,7 @@ func take_hit(hit: HitInfo) -> float:
 	if knocked:
 		_knock_down(hit.zone)
 		hit.knocked_down = true
-	elif hit.zone == Melee.Zone.LEGS and not still:
+	elif hit.zone == Melee.Zone.LEGS and not still and not lunge_holds:
 		_buckle_t = 0.0
 	var new_stagger := 0.0
 	if r["staggered"]:

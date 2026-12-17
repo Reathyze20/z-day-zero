@@ -108,3 +108,28 @@ func test_hit_buffer_keeps_first_press_and_counts_window_from_rebound_end() -> v
 	var second := Logic.hit_buffer_press(early, 0.7, 0.1, 0.5)
 	assert_true(bool(second["ok"]), "druhý stisk první nepřepíše")
 	assert_true(not bool(Logic.hit_buffer_press(empty, 0.1, 0.1, 0.0)["ok"]), "okno 0 = dokročení vypnuto")
+
+
+## Pravidlo 114: kop zombii ve výpadu (nápřah nebo skok) nepodrazí ani nezapotácí; ležící, hráčův klik
+## ani zombie mimo výpad se nemění.
+func test_kick_does_not_stop_lunge() -> void:
+	assert_true(Logic.kick_holds_lunge(true, 0.3), "kop do výpadu je pozdě")
+	assert_true(not Logic.kick_holds_lunge(true, 0.0), "zombie mimo výpad se kopem podrazí")
+	assert_true(not Logic.kick_holds_lunge(false, 0.3), "klik rozhoduje jiné pravidlo, kop se ho netýká")
+	assert_almost_eq(Logic.kick_lunge_stagger(Logic.kick_holds_lunge(true, 0.3), 0.25), 0.0, 0.0001, "bez zapotácení ani podlahy")
+	assert_almost_eq(Logic.kick_lunge_stagger(Logic.kick_holds_lunge(false, 0.3), 0.25), 0.25, 0.0001, "klik do výpadu zapotácí jako dřív")
+
+
+## Pravidlo 115: minutý kop stojí navíc `tune_miss_recovery`, zásah ne.
+func test_missed_kick_costs_extra_recovery() -> void:
+	assert_almost_eq(Logic.kick_cycle(1.25, false, 0.3), 1.55, 0.0001, "minutý kop")
+	assert_almost_eq(Logic.kick_cycle(1.25, true, 0.3), 1.25, 0.0001, "zásah beze změny")
+
+
+## Pravidlo 116: podražení kopem nehlídá zapotácení ani jeho imunitu, jen ležení a imunitu po vstání.
+func test_kick_trips_even_while_stagger_immune() -> void:
+	var params := ItemsTest._params()
+	var imp := float(params["kick_impulse"])
+	var trip := float(ItemsTest._pillar_params()["trip_impulse"])
+	assert_true(Logic.knocks_down(Logic.Zone.LEGS, imp, trip, 99.0, false, 0.0), "kop podrazí (imunita zapotácení se do rozhodnutí nepočítá)")
+	assert_true(not Logic.knocks_down(Logic.Zone.LEGS, imp, trip, 99.0, true, 0.0), "ležící se nepodráží")

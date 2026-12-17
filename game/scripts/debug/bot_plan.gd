@@ -60,6 +60,9 @@ const ZOMBIE_STATES: Array[String] = ["chase", "wander", "hold"]
 ## Taktiky v kroku `fight` (`aim`, obrana sekce 14): „heavy“ = nápřah do hlavy nebo kopnutí, ležící dorazit
 ## (`heavy_step`), „kick“ = jen kopání.
 const AIM_TACTICS: Array[String] = ["heavy", "kick"]
+## Odpovědi na výpad v kroku `fight` (`react`, boj jako volba 114): bot stojí a ve chvíli, kdy zombie začne
+## nápřah výpadu, klikne („click“, rychlá rána) nebo kopne („kick“). Pokus měří, jestli ho zombie chytí.
+const REACTIONS: Array[String] = ["click", "kick"]
 
 ## Krok taktiky „heavy“ (`heavy_step`): čekat, pustit nápřah, kopnout (z nápřahu, pravidlo 92).
 enum HeavyStep { WAIT, RELEASE, KICK }
@@ -98,6 +101,8 @@ static func validate(scenario: Dictionary) -> PackedStringArray:
 			errors.append("%s krok %d: spin musí být číslo (rad/s)" % [label, i + 1])
 		if step.has("aim") and not AIM_TACTICS.has(String(step["aim"])):
 			errors.append("%s krok %d: neznámá taktika aim '%s'" % [label, i + 1, step["aim"]])
+		if step.has("react") and not REACTIONS.has(String(step["react"])):
+			errors.append("%s krok %d: neznámá odpověď react '%s'" % [label, i + 1, step["react"]])
 		if step.has("click_dist"):
 			var cd: Variant = step["click_dist"]
 			if not cd is Array or (cd as Array).size() != 2 or float(cd[0]) > float(cd[1]) or float(cd[0]) < 0.0:

@@ -5,6 +5,9 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Boj jako volba, krok 2 (pravidla 114–116)
+- Kop nezastaví výpad: zombie v nápřahu výpadu nebo ve skoku se kopem nepodrazí ani nezapotácí, jen ztratí zdraví a rozkulhá se (114). Minutý kop stojí navíc `tune_miss_recovery` (115). Test, že kop podrazí i v imunitě zapotácení (116). Boti O1v a O1vk (`react`), metrika přerušení výpadu v `tools/combat_flow_metrics.py`.
+
 ### Boj jako volba (pravidla 103–112)
 - Zásah ukončí švih (`tune_hit_ends_swing`), odraz `tune_hit_rebound`, rychlý nápřah lehkých zbraní (`tune_windup_light`), rearm (`tune_rearm_light`, `tune_rearm_light_per_inertia`), minutí stojí navíc `tune_miss_recovery`, buffer a dokročení od konce odrazu, únava prodlužuje rearm. Lať zabíjí 4 ranami do trupu. Testy `test_combat_flow.gd` (včetně pilíře 2 pro cestu kop + dobití hlavy), bot O1l, `tools/combat_flow_metrics.py`.
 

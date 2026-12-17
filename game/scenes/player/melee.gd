@@ -704,6 +704,9 @@ func _resolve_hit(p: Dictionary) -> void:
 		"zone": Logic.Zone.LEGS if _kicking else Logic.strike_zone(charged, false, held != null)}
 	if idx < 0:
 		# Máchnutí naprázdno: stamina už je pryč, ticho, předmět se neopotřebí.
+		if _kicking:
+			# Pravidlo 115: minutý kop stojí navíc `tune_miss_recovery`.
+			_profile["cycle"] = Logic.kick_cycle(float(_profile["cycle"]), false, tune_miss_recovery)
 		Events.melee_swing.emit(_player, _swing_item(), null, false, 0.0)
 		return
 	var target := zombies[idx]

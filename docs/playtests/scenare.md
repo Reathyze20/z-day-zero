@@ -68,6 +68,8 @@ jsou to pokusy 3a. Rozbor po zombie_honicka P1: `docs/playtests/runs/bots/2026-1
 | O4 | `fight_bare` | holé ruce | odstrčení, útěk | nezabije | B |
 | O1e | `fight_crowbar_early` | páčidlo, klikne už na 1,3–2,9 m (`click_dist`, jako člověk v playtestu 3) | zásahy %, čekání na úder | zásahy ≥ 60 % (playtest 3: 43 %) | B (obrana 12.3) |
 | O2e | `fight_knife_early` | nůž, klikání jako O1e | totéž | totéž | B (obrana 12.3) |
+| O1v | `lunge_click` | nůž, bot stojí a na začátek výpadu klikne | výpad přerušen (combat_flow_metrics) | přeruší ≥ 80 % (boj jako volba 114) | B |
+| O1vk | `lunge_kick` | totéž, bot kopne | výpad přerušen, chycení | nepřeruší, chycen ≥ 80 % (boj jako volba 114) | B |
 | O1l | `fight_lath` | lať, jen trup, jedna zombie | chycení, zásahy %, mezery mezi zásahy, dokročení | chycen aspoň v 5/20 (boj jako volba, kritérium 3) | B |
 | O4h | `fight_bare_hold` | holé ruce, pokus nekončí chycením (limit 20 s) | chycení na pokus, pohyb hráče po chycení | 1 chycení, hráč se nehýbe | B (obrana 12.5) |
 | O5 | `hit_and_run` | 1–2 rány, pak útěk | ESCAPED po zásahu | aspoň někdy uspěje | B |

@@ -207,3 +207,7 @@ krok 2 se nestaví a hledáme příčinu v záznamech, ne v dohadech.
 ## Stav po implementaci (krok 1, pravidla 103–112)
 
 Hotovo, 447 testů zelených, smoke ok. Boti (20 opakování, semínka 1001–1020, `docs/playtests/runs/bots/2026-12-17_103/`): s 103 mezera mezi zásahy lať 0,69 s a nůž 0,43 s (bez 103 1,20 a 0,45 s), O1 KILLED 0/20, O1z KILLED 11/20, V1z chycen 20/20, O1l chycen 20/20. Odchylky: `miss_cycle` lati je 0,99 s místo 0,82 s v tabulce. Nesplněno: dokročení u ≥ 25 % úderů po zásahu u bota (bot po odrazu volně doběhne a dokročení nepotřebuje, měřeno jen u nože early 50 %), O2 a O2e chycen 20/20 (cíl < 18/20). Kroky 113–117 zatím nejsou.
+
+## Stav po implementaci (krok 2, pravidla 113–117)
+
+Hotovo: 114 (`Logic.kick_holds_lunge` v `Zombie.take_hit`), 115 (`Logic.kick_cycle`), 116 (test), 117 beze změny kódu (využívá existující systémy). Tabulka akcí (113) je v této specifikaci, hlídají ji boti. Boti O1v a O1vk (20 opakování): klik přeruší výpad 20/20, kop 0/20 (kop zasáhl 14/20, 6 minul). Zombie po přerušení začne výpad znovu, bot odpovídá jen jednou, proto jsou oba pokusy CHYCEN. Výsledky: `docs/playtests/runs/bots/2026-12-17_103/krok2/`.

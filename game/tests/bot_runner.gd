@@ -371,6 +371,8 @@ func _fight_tick(step: Dictionary, _delta: float) -> bool:
 		return false
 	if max_swings >= 0 and done_swings >= max_swings and not _attack_held:
 		return true
+	if step.has("react"):
+		return _react_tick(step, z)
 	if String(step.get("aim", "")) == "kick":
 		return _kick_tick(step, melee, z)
 	# Ležící zombii dorazí taktika „heavy“ rychlými ranami (do hlavy, pravidlo 110), pokud zrovna nedrží nápřah.
@@ -497,6 +499,29 @@ func _aim_tick(step: Dictionary, melee: Node, z: Node3D) -> bool:
 
 ## Sekce 14 (pravidlo 111, K1): jen kopání. Nechá zombii přijít a kopne, aby byla při zásahu v dosahu
 ## kopnutí, se stejnou chybou načasování jako taktika „heavy“; když se nepřibližuje, dojde k ní.
+## Boj jako volba, pravidlo 114 (boti O1v a O1vk): bot stojí a nechá zombii přijít. Jakmile začne nápřah výpadu
+## (`lunge_time_left` > 0), po reakční době klikne (`react: click`) nebo kopne (`react: kick`) na ni, jednou.
+func _react_tick(step: Dictionary, z: Node3D) -> bool:
+	_release_moves()
+	if _st.has("react_done"):
+		return false
+	if float(z.call("lunge_time_left")) <= 0.0:
+		return false
+	if not _st.has("react_at"):
+		var reaction: Array = step.get("reaction", DEFAULT_REACTION)
+		_st["react_at"] = _step_t + _rng.randf_range(float(reaction[0]), float(reaction[1]))
+	if _step_t < float(_st["react_at"]):
+		return false
+	_face_zombie(step, z)
+	if String(step["react"]) == "kick":
+		_press("kick")
+	else:
+		_press("attack")
+	_st["react_done"] = true
+	_st["swings"] = int(_st.get("swings", 0)) + 1
+	return false
+
+
 func _kick_tick(step: Dictionary, melee: Node, z: Node3D) -> bool:
 	if _st.has("kick_at"):
 		_release_moves()

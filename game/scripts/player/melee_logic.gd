@@ -270,6 +270,22 @@ static func kick_hit(params: Dictionary, unaware: bool, tired: bool, target_down
 	return {"damage": minf(damage, cap), "stagger": stagger, "knockback": 0.0, "limp_step": limp_step}
 
 
+## Pravidlo 114: kop nezastaví výpad. Zombie v nápřahu výpadu nebo ve skoku (`lunge_left` > 0), zasažená
+## kopem, se nepodrazí ani nezapotácí, jen přijde o zdraví a rozkulhá se. Klik se tohoto pravidla netýká.
+static func kick_holds_lunge(is_kick: bool, lunge_left: float) -> bool:
+	return is_kick and lunge_left > 0.0
+
+
+## Zapotácení zásahu s ohledem na pravidlo 114: kop do výpadu dá 0 (bez podlahy), jinak `stagger`.
+static func kick_lunge_stagger(holds: bool, stagger: float) -> float:
+	return 0.0 if holds else stagger
+
+
+## Pravidlo 115: cyklus kopu. Minutý kop má navíc zotavení `miss_recovery` (stejné číslo jako minutá rána).
+static func kick_cycle(base_cycle: float, hit: bool, miss_recovery: float) -> float:
+	return base_cycle if hit else base_cycle + miss_recovery
+
+
 ## Násobič rychlosti kulhající zombie po zásahu do nohou (pravidlo 53): klesne o `step`, nejníž `floor`.
 static func limp_after(limp: float, step: float, floor_value: float) -> float:
 	return maxf(minf(floor_value, limp), limp - maxf(step, 0.0))
