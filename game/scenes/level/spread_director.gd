@@ -609,6 +609,10 @@ func _manage_nodes() -> void:
 				_release(z)
 			continue
 		var hunting: bool = HUNTING_STATES.has(z.get("state"))
+		# Přebytek nad kvótou zóny, který fronta nechala, mizí mimo dohled (kolo 2).
+		if bool(z.get_meta("leaving", false)) and not hunting and not _seen(z.global_position):
+			_release(z)
+			continue
 		if Budget.should_despawn(d, _seen(z.global_position), hunting, _p):
 			_release(z)
 			continue
@@ -623,7 +627,7 @@ func _manage_nodes() -> void:
 func _member_nodes() -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	for z in pool:
-		if _is_active_node(z) and bool(z.get("front_member")):
+		if _is_active_node(z) and bool(z.get("front_member")) and not bool(z.get_meta("leaving", false)):
 			out.append(z)
 	return out
 
@@ -676,7 +680,7 @@ func _manage_front(ppos: Vector3, max_active: int) -> void:
 			if Front.should_rejoin(head_dist, _p):
 				z.call("set_front_target", _member_target3(head, dir, idx, width), _member_speed(z, idx))
 			else:
-				_make_resident(z)
+				_leave_front(z)
 				used.erase(idx)
 			continue
 		if updates <= 0:
@@ -768,14 +772,70 @@ func _spawn_member(idx: int, at: Vector3, head: Vector2, dir: Vector2, width: fl
 	z.call("set_front_target", _member_target3(head, dir, idx, width), _member_speed(z, idx))
 
 
-## Člen se stane rezidentem zóny, kde stojí (odpadl nebo ho fronta nechala).
+## Člen, kterého fronta nechá (odpadl, pád zóny, konec fronty): rezidentem zóny, kde stojí, jen do kvóty
+## zóny; přebytek jde dál trasou a mizí mimo dohled (rozhodnutí producenta, kolo 2).
+func _leave_front(z: Node3D) -> void:
+	var zid := _zone_of(Vector2(z.global_position.x, z.global_position.z))
+	if Front.stays_resident(_zone_residents(zid), int(quotas.get(zid, 0))):
+		_make_resident(z)
+	else:
+		_make_leaver(z)
+
+
+## Člen se stane rezidentem zóny, kde stojí. Bonus zóny nepřeroste číslo z hustoty.
 func _make_resident(z: Node3D) -> void:
 	z.call("clear_front")
 	z.set("zone_id", String(_zone_of(Vector2(z.global_position.x, z.global_position.z))))
 	z.set_meta("lost", false)
+	z.set_meta("leaving", false)
 	front_n = maxi(0, front_n - 1)
 	var zid := StringName(String(z.get("zone_id")))
-	bonus[zid] = int(bonus.get(zid, 0)) + 1
+	bonus[zid] = Front.capped_bonus(int(bonus.get(zid, 0)), 1, _zone_base(zid))
+
+
+## Přebytečný člen: z fronty odejde (už není jejím členem pro formaci ani počet), jde dál směrem trasy
+## a `_manage_nodes` ho vrátí do poolu, jakmile ho hráč nevidí.
+func _make_leaver(z: Node3D) -> void:
+	front_n = maxi(0, front_n - 1)
+	z.set_meta("lost", false)
+	z.set_meta("leaving", true)
+	var goal := _leave_goal(z)
+	z.call("set_front_target", goal, float(_p["tune_front_speed"]))
+
+
+## Kam přebytečný člen odchází: konec trasy fronty, jinak 40 m před hlavou, bez fronty 40 m od hráče.
+func _leave_goal(z: Node3D) -> Vector3:
+	var f: Dictionary = model.get("front", {})
+	if not f.is_empty():
+		var route: PackedVector2Array = f.get("route", PackedVector2Array())
+		var end: Vector2 = route[route.size() - 1] if route.size() > 0 else Vector2.INF
+		if end == Vector2.INF or end.distance_to(Vector2(z.global_position.x, z.global_position.z)) < 10.0:
+			end = (f["head"] as Vector2) + (f["dir"] as Vector2) * 40.0
+		return Vector3(end.x, 0.0, end.y)
+	var away := Vector3.FORWARD
+	var player := _primary_player()
+	if player != null:
+		away = (z.global_position - player.global_position) * Vector3(1.0, 0.0, 1.0)
+		away = away.normalized() if away.length() > 0.01 else Vector3.FORWARD
+	return z.global_position + away * 40.0
+
+
+## Rezidenti (uzly mimo frontu) zóny `zid` v aktivní oblasti.
+func _zone_residents(zid: StringName) -> int:
+	var n: int = 0
+	for z in pool:
+		if _is_active_node(z) and not bool(z.get("front_member")) and StringName(String(z.get("zone_id"))) == zid:
+			n += 1
+	return n
+
+
+## Číslo zóny jen z hustoty (bez bonusu a zabitých).
+func _zone_base(id: StringName) -> float:
+	if not (graph["zones"] as Dictionary).has(id):
+		return 0.0
+	var poly: PackedVector2Array = graph["zones"][id]["polygon"]
+	var area: float = ZoneGraph.polygon_area(poly)
+	return Model.zone_density(int(model["state"][id]), int(graph["zones"][id]["dwellings"]), area, _p) * area
 
 
 ## Fronta nechá v zóně podíl členů jako rezidenty (pravidlo 36): nejdřív uzly, zbytek jako čísla.
@@ -784,18 +844,18 @@ func _drop_members(zone: StringName) -> void:
 	for z in _member_nodes():
 		if n <= 0:
 			break
-		_make_resident(z)
+		_leave_front(z)
 		n -= 1
 	if n > 0:
 		front_n -= n
-		bonus[zone] = int(bonus.get(zone, 0)) + n
+		bonus[zone] = Front.capped_bonus(int(bonus.get(zone, 0)), n, _zone_base(zone))
 
 
 func _end_front(zone: StringName) -> void:
 	for z in _member_nodes():
-		_make_resident(z)
+		_leave_front(z)
 	if front_n > 0:
-		bonus[zone] = int(bonus.get(zone, 0)) + front_n
+		bonus[zone] = Front.capped_bonus(int(bonus.get(zone, 0)), front_n, _zone_base(zone))
 	front_n = 0
 	front_live = false
 
@@ -946,6 +1006,7 @@ func _evict_one(ppos: Vector3) -> void:
 
 func _release(z: Node3D) -> void:
 	z.set("front_member", false)
+	z.set_meta("leaving", false)
 	z.set("slow_speed", 0.0)
 	z.call("deactivate")
 

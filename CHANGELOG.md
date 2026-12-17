@@ -23,9 +23,17 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
   hlavy, tabulka má průchod (hlava / člen), uzly fronty ve 40 m a průměr v kruhu pro B4.
   B1 se schová jen v zóně domova (obálka diagonálního domova sahá do sousední zóny), B2 na ploše stojí
   opravdu u domova (dřív v bodě 0,0).
+- Kolo 2 (rozhodnutí producenta): `tune_front_overshoot` 40 → 60 m a `tune_front_pass_dist` 30 → 20 m
+  (průchod nastane v téže etapě, fronta jde blíž domovu). Člen, kterého fronta nechá (pád zóny, odpadnutí,
+  konec fronty), zůstane rezidentem jen do kvóty zóny, přebytek jde dál trasou a zmizí, až ho hráč nevidí.
+  Čísla fronty zvednou bonus zóny nejvýš na číslo z hustoty. Boti: B2 platí při ≥ 8 členech fronty v dosahu
+  hluku v okamžiku hluku. Seedy vybírá `spread_bots.py --seeds distinct` (výchozí) podle různého pořadí pádu
+  zón (`SpreadSim.distinct_seeds`); město 2 × 2 má jen 2 různá pořadí, zbytek se doplní střídavě.
 
 ### Pilot: výkon města (BUG-37)
 
+- Honička přepočítá cestu (`map_get_path`) až po posunu cíle o víc než 1 m nebo po 0,1 s
+  (`HuntLogic.chase_repath_due`), ne při každém posunu hráče o 1 cm.
 - LOD AI zombií: klidná bloudící zombie dál než `tune_ai_lod_radius` (35 m) od hráčů přemýšlí jen každý
   `tune_ai_lod_every`-tý fyzikální krok (3), mezi tím jde dál. 30 vzdálených zombií na městě: AI 2,6 → 1,4 ms za krok.
   Test `test_ai_lod.gd`.

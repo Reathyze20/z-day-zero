@@ -131,3 +131,35 @@ func test_spread_speed_halves_axis() -> void:
 	var ta := _first_time(a["events"], src, Model.ZoneState.FALLEN)
 	var tb := _first_time(b["events"], src, Model.ZoneState.FALLEN)
 	assert_true(tb < ta * 0.7, "rychlost 2 zkrátí osu: %.1f → %.1f" % [ta, tb])
+
+
+## Kolo 2 (rozhodnutí producenta): boti berou seedy s navzájem různým pořadím pádu zón, jinak by pět seedů
+## nebylo pět nezávislých pokusů (v kole 1 daly seedy 1–5 jen dva průběhy).
+func test_distinct_seeds_have_distinct_fall_order() -> void:
+	var g := _graph(3, 2)
+	var p := Model.default_params()
+	p["tune_spread_speed"] = 2.0
+	var seeds := Sim.distinct_seeds(g, &"z_0_0", &"z_2_1", 3, p, 30.0)
+	assert_true(seeds.size() >= 2, "aspoň dva různé průběhy")
+	assert_eq(seeds[0], 1, "první je seed 1")
+	var seen: Dictionary = {}
+	for s in seeds:
+		var sig := Sim.fall_order(g, s, &"z_0_0", p, 30.0, &"", &"z_2_1")
+		assert_true(not seen.has(sig), "seed %d má jiné pořadí pádu než předchozí (%s)" % [s, sig])
+		seen[sig] = true
+
+
+## Když různých průběhů není dost (město 2 × 2 má jen 2 kandidáty zdroje), doplní se seedy střídavě po průbězích.
+func test_distinct_seeds_fill_round_robin_when_orders_run_out() -> void:
+	var g := _graph()
+	var p := Model.default_params()
+	p["tune_spread_speed"] = 2.0
+	var seeds := Sim.distinct_seeds(g, &"z_0_0", &"z_1_1", 5, p, 30.0, &"", 40)
+	assert_eq(seeds.size(), 5, "pět seedů i při dvou průbězích")
+	var per: Dictionary = {}
+	for s in seeds:
+		var sig := Sim.fall_order(g, s, &"z_0_0", p, 30.0, &"", &"z_1_1")
+		per[sig] = int(per.get(sig, 0)) + 1
+	var counts: Array = per.values()
+	assert_true(per.size() >= 2, "oba průběhy zastoupené")
+	assert_true(int(counts.max()) - int(counts.min()) <= 1, "průběhy rovnoměrně: %s" % str(per))

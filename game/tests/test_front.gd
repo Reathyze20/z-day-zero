@@ -142,3 +142,19 @@ func test_keep_out_moves_target_out_of_home() -> void:
 	assert_true(not Front.inside_any(Front.keep_out(Vector2(5, 4), home, 1.5), home), "výsledek je venku")
 	assert_true(Front.inside_any(Vector2(5, 4), home))
 
+
+
+## Kolo 2 (rozhodnutí producenta): člen, kterého fronta nechá (pád zóny, odpadnutí, konec fronty), zůstane
+## rezidentem jen do kvóty zóny; přebytek jde dál trasou a mizí mimo dohled.
+func test_member_stays_resident_only_below_zone_quota() -> void:
+	assert_true(Front.stays_resident(2, 3), "v zóně 2 rezidenti z kvóty 3: zůstane")
+	assert_true(not Front.stays_resident(3, 3), "kvóta plná: odejde")
+	assert_true(not Front.stays_resident(0, 0), "zóna mimo aktivní oblast (kvóta 0): odejde")
+
+
+## Čísla (virtuální členové) zvednou bonus zóny nejvýš na číslo z hustoty, číslo zóny tedy přes hustotu nepřeroste.
+func test_capped_bonus_never_above_density_target() -> void:
+	assert_eq(Front.capped_bonus(0, 4, 10.0), 4, "pod hustotou celé")
+	assert_eq(Front.capped_bonus(8, 5, 10.0), 10, "nad hustotu ne")
+	assert_eq(Front.capped_bonus(12, 3, 10.0), 12, "dřívější bonus se nesnižuje")
+	assert_eq(Front.capped_bonus(0, 3, 6.4), 3, "necelá hustota se zaokrouhlí nahoru")

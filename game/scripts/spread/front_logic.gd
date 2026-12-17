@@ -281,6 +281,18 @@ static func pass_event(model: Dictionary, dist: float, params: Dictionary) -> St
 	return &""
 
 
+## Zůstane člen, kterého fronta nechá, rezidentem? Jen když má zóna méně rezidentů (uzlů) než kvótu;
+## přebytek jde dál trasou a mizí mimo dohled (rozhodnutí producenta, kolo 2 šíření ve městě).
+static func stays_resident(zone_residents: int, zone_quota: int) -> bool:
+	return zone_residents < zone_quota
+
+
+## Bonus zóny po přidání `add` čísel (virtuálních členů): nejvýš číslo z hustoty `base` zaokrouhlené nahoru,
+## dřívější vyšší bonus se nesnižuje. Číslo zóny = max(hustota, bonus) tak přes hustotu nepřeroste.
+static func capped_bonus(bonus: int, add: int, base: float) -> int:
+	return mini(bonus + add, maxi(bonus, ceili(base - 0.0001)))
+
+
 ## Hluk se zdrojem zombie (a vlastní) frontu nikdy nestrhne ani nepřidá členy (pravidla 33, 35).
 static func noise_can_pull(source_kind: int) -> bool:
 	return source_kind != SRC_ZOMBIE and source_kind != SRC_SELF

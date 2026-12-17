@@ -49,9 +49,11 @@ class SpreadBotsTest(unittest.TestCase):
         self.assertFalse(sb.evaluate([res("B1", 1, head_min=None, member_min=None)])["b1_pass_ok"])
 
     def test_b2_counts_only_valid_lures_four_of_five(self) -> None:
-        runs = [res("B2", s, lured=3, nodes_40=8) for s in (1, 2, 3, 4)] + [res("B2", 5, lured=0, nodes_40=9)]
+        # Platnost (kolo 2): v okamžiku hluku je ≥ 8 členů fronty v dosahu hluku (`noise_members`).
+        runs = [res("B2", s, lured=3, noise_members=8, nodes_40=2) for s in (1, 2, 3, 4)] \
+            + [res("B2", 5, lured=0, noise_members=9)]
         self.assertTrue(sb.evaluate(runs)["b2_ok"])
-        runs[0] = res("B2", 1, lured=5, nodes_40=7)  # neplatné: v tu chvíli jen 7 členů uzlem
+        runs[0] = res("B2", 1, lured=5, noise_members=7, nodes_40=20)  # neplatné: v dosahu hluku jen 7 členů
         ev = sb.evaluate(runs)
         self.assertEqual(ev["b2_valid"], 4)
         self.assertFalse(ev["b2_ok"])
@@ -84,3 +86,9 @@ class SpreadBotsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ParseSeedsTest(unittest.TestCase):
+    def test_parse_seeds_line(self) -> None:
+        self.assertEqual(sb.parse_seeds("noise\n[seeds] [1,2,5,7,9]\n"), [1, 2, 5, 7, 9])
+        self.assertIsNone(sb.parse_seeds("[bot] {}\n"))

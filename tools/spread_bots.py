@@ -4,6 +4,7 @@
     python tools/spread_bots.py --bots B1,B2 --seeds 1,2
     python tools/spread_bots.py --scene city          # město se šířením (pilot), výstup sireni_boti_mesto.md
     python tools/spread_bots.py --scene city --jobs 3 # až 3 Godoty souběžně (pravidlo souběhu: max 3 celkem)
+    python tools/spread_bots.py --seeds distinct      # (výchozí) 5 seedů s navzájem různým pořadím zón (kolo 2)
 
 Výstup: docs/playtests/sireni_boti.md (tabulka kritérií G5). Každý běh = jeden proces Godotu, po jednom.
 Není součástí run_tests.py (je pomalý). Čistý výpočet kritérií je v `evaluate`, má test.
@@ -67,6 +68,31 @@ def _passed_b1(r: dict) -> bool:
     return head is not None and member is not None and head <= PASS_HEAD_M and member <= PASS_MEMBER_M
 
 
+def parse_seeds(output: str) -> list[int] | None:
+    """Řádek `[seeds] [..]` z režimu `--list-seeds` (seedy s navzájem různým pořadím zón)."""
+    for line in output.splitlines():
+        if line.startswith("[seeds] "):
+            try:
+                return [int(s) for s in json.loads(line[len("[seeds] "):])]
+            except (json.JSONDecodeError, TypeError, ValueError):
+                return None
+    return None
+
+
+def distinct_seeds(scene: str, count: int = 5) -> list[int]:
+    """Zeptá se Godotu na `count` seedů s různým pořadím zón pro danou scénu (stejná logika jako hra)."""
+    cmd = [str(godot()), "--headless", "--fixed-fps", "60", "--path", str(GAME), "-s", RUNNER, "--",
+           f"--list-seeds={count}"] + (["--scene=city"] if scene == "city" else [])
+    with _start_lock:
+        _wait_for_slot()
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=TIMEOUT_CITY_S)
+    seeds = parse_seeds(proc.stdout)
+    if not seeds:
+        raise SystemExit(f"Seedy se nepodařilo zjistit\n{proc.stdout[-600:]}")
+    return seeds
+
+
 def parse_result(output: str) -> dict | None:
     """Poslední řádek `[bot] {json}` z výstupu Godotu."""
     found = None
@@ -83,7 +109,8 @@ def evaluate(results: list[dict]) -> dict:
     """Kritéria G5 z výsledků všech botů (seznam slovníků z `spread_bots.gd`)."""
     by = {b: [r for r in results if r["bot"] == b] for b in ("B1", "B2", "B3", "B4")}
     fore = [r["foreshadow"] for r in results if r["bot"] in ("B1", "B2") and r["foreshadow"] >= 0.0]
-    b2_valid = [r for r in by["B2"] if r.get("nodes_40", LURE_VALID_NODES) >= LURE_VALID_NODES]
+    # Platnost B2 (kolo 2): v okamžiku hluku je ≥ 8 členů fronty v dosahu hluku (měří účinek hluku).
+    b2_valid = [r for r in by["B2"] if r.get("noise_members", LURE_VALID_NODES) >= LURE_VALID_NODES]
     b2_hits = sum(1 for r in b2_valid if r["lured"] >= LURE_MIN)
     b1_passes = sum(1 for r in by["B1"] if _passed_b1(r))
     b4_circle = sum(1 for r in by["B4"] if circle_ok(r))
@@ -109,20 +136,20 @@ def evaluate(results: list[dict]) -> dict:
 def render(results: list[dict], ev: dict, title: str = "Boti plochy šíření (G5)") -> str:
     lines = ["# " + title, "", "Rychlost šíření 2,0, seedy " + ", ".join(str(s) for s in sorted({r["seed"] for r in results})), "",
              "| Bot | Seed | Přežil | Chycení | Předzvěst s | Zvuk→průchod s | Hlava / člen nejblíž m | Uzlů fronty ve 40 m "
-             "| Odlákáno | Přidáno hlukem | Uzlů max | Kruh chaos / padlá (f) | Model s |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+             "| Členů v dosahu hluku | Odlákáno | Přidáno hlukem | Uzlů max | Kruh chaos / padlá (f) | Model s |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in sorted(results, key=lambda r: (r["bot"], r["seed"])):
         model = f"{r.get('model_s', '')}{' (limit reálného času)' if r.get('timeout') else ''}"
         lines.append(f"| {r['bot']} | {r['seed']} | {'ano' if r['survived'] else 'ne'} | {r['grabs']} | {r['foreshadow']} | "
                      f"{r['heard_to_passed']} | {_m(r.get('head_min'))} / {_m(r.get('member_min'))} | {r.get('nodes_40', '–')} | "
-                     f"{r['lured']} | {r['pulled']} | {r['max_nodes']} | {_circle_text(r)} | {model} |")
+                     f"{r.get('noise_members', '–')} | {r['lured']} | {r['pulled']} | {r['max_nodes']} | {_circle_text(r)} | {model} |")
     lines += ["", "## Kritéria",
               f"- B1 průchod (hlava ≤ {PASS_HEAD_M:.0f} m a člen ≤ {PASS_MEMBER_M:.0f} m) {ev['b1_passes']} z {ev['b1_runs']} "
               f"(cíl všechny): {'ok' if ev['b1_pass_ok'] else 'NE'}.",
               f"- B1 přežil {ev['b1_survived']} z {ev['b1_runs']} (cíl aspoň {SURVIVE_MIN} z 5).",
               f"- Předzvěst nejméně {ev['foreshadow_min']} s (cíl aspoň {FORESHADOW_MIN_S:.0f} s): {'ok' if ev['foreshadow_ok'] else 'NE'}.",
               f"- Zvuk→průchod (B1, B2) nejvýš {ev['span_max']} s (cíl nejvýš {HEARD_TO_PASSED_MAX_S:.0f} s): {'ok' if ev['span_ok'] else 'NE'}.",
-              f"- B2 odlákáno po seedech {ev['b2_lured']}, platných běhů {ev['b2_valid']} (≥ {LURE_VALID_NODES} členů uzlem; "
+              f"- B2 odlákáno po seedech {ev['b2_lured']}, platných běhů {ev['b2_valid']} (≥ {LURE_VALID_NODES} členů fronty v dosahu hluku; "
               f"cíl aspoň {LURE_MIN} ve 4 z 5): {'ok' if ev['b2_ok'] else 'NE'}.",
               f"- B4 průměr rezidentů v kruhu 50 m v cíl × f ± {CIRCLE_TOLERANCE:.0f} (chaos i padlá) {ev['b4_circle']} z {ev['b4_runs']} "
               f"(cíl 4 z 5): {'ok' if ev['b4_circle_ok'] else 'NE'}.",
@@ -190,13 +217,15 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bots", default="B1,B2,B3,B4")
-    ap.add_argument("--seeds", default="1,2,3,4,5")
+    ap.add_argument("--seeds", default="distinct", help="čísla oddělená čárkou, nebo distinct (5 různých pořadí zón)")
     ap.add_argument("--scene", choices=("plocha", "city"), default="plocha")
     ap.add_argument("--jobs", type=int, default=1, help="kolik Godotů běží souběžně (nejvýš 3)")
     args = ap.parse_args()
     out = OUT_CITY if args.scene == "city" else OUT
     title = "Boti šíření ve městě CZ-7K3QX (G5, pilot)" if args.scene == "city" else "Boti plochy šíření (G5)"
-    runs = [(bot, int(seed)) for bot in args.bots.split(",") for seed in args.seeds.split(",")]
+    seeds = distinct_seeds(args.scene) if args.seeds == "distinct" else [int(s) for s in args.seeds.split(",")]
+    print(f"seedy: {seeds}", flush=True)
+    runs = [(bot, seed) for bot in args.bots.split(",") for seed in seeds]
     results = []
     with ThreadPoolExecutor(max_workers=max(1, min(3, args.jobs))) as pool:
         for res in pool.map(lambda r: run_one(r[0], r[1], args.scene), runs):
