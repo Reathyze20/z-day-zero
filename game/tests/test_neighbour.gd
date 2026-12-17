@@ -208,7 +208,7 @@ func test_evaluate_attempt_waits_for_rise() -> void:
 		"chycení platí i během vstávání")
 	assert_eq(Brain.evaluate_attempt(true, false, false, false, -INF, 45.0), Brain.Outcome.CAUGHT,
 		"chycení kousačem před proměnou")
-	assert_eq(Brain.Outcome.size(), 5, "obrana (0.0.3d) přidala KILLED")
+	assert_eq(Brain.Outcome.size(), 8, "obrana (0.0.3d) přidala KILLED, rvačka (0.0.3e+) ESCAPED_GRAB, WOUNDED, DEAD")
 
 
 ## Obrana (0.0.3d, pravidlo 28): zabití zombie je výsledek; platí ten, který nastal první
@@ -424,3 +424,23 @@ func test_grab_ends_attempt_even_before_turn() -> void:
 	assert_true(Brain.should_evaluate(true, false))
 	assert_eq(Brain.evaluate_attempt(true, false, false, false, -INF, 45.0), Brain.Outcome.CAUGHT,
 		"chycení před kousnutím")
+
+
+## Rvačka při chycení, pravidlo 27: nové výsledky jsou na konci výčtu a výsledek pokusu je nejhorší
+## stav, kterého dosáhl (DEAD > WOUNDED > ESCAPED_GRAB > ostatní). DEAD končí pokus hned.
+func test_grapple_outcomes_appended_and_worst_wins() -> void:
+	var O := Brain.Outcome
+	assert_eq(O.KILLED, 4, "stávající čísla se nemění")
+	assert_eq([O.ESCAPED_GRAB, O.WOUNDED, O.DEAD], [5, 6, 7])
+	assert_eq(Brain.worse_grapple(O.RUNNING, O.ESCAPED_GRAB), O.ESCAPED_GRAB)
+	assert_eq(Brain.worse_grapple(O.WOUNDED, O.ESCAPED_GRAB), O.WOUNDED)
+	assert_eq(Brain.worse_grapple(O.WOUNDED, O.DEAD), O.DEAD)
+	assert_eq(Brain.attempt_outcome(O.RUNNING, O.RUNNING), O.RUNNING)
+	assert_eq(Brain.attempt_outcome(O.RUNNING, O.WOUNDED), O.RUNNING, "zranění pokus neukončí")
+	assert_eq(Brain.attempt_outcome(O.RUNNING, O.DEAD), O.DEAD, "smrt ano")
+	assert_eq(Brain.attempt_outcome(O.ESCAPED, O.ESCAPED_GRAB), O.ESCAPED_GRAB)
+	assert_eq(Brain.attempt_outcome(O.KILLED, O.WOUNDED), O.WOUNDED)
+	assert_eq(Brain.attempt_outcome(O.UNNOTICED, O.RUNNING), O.UNNOTICED)
+	var s := Brain.summarize([{"outcome": O.ESCAPED_GRAB}, {"outcome": O.WOUNDED}, {"outcome": O.DEAD},
+		{"outcome": O.DEAD}])
+	assert_eq([s["escaped_grab"], s["wounded"], s["dead"]], [1, 1, 2])

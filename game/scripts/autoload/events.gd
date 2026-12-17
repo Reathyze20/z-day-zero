@@ -169,3 +169,15 @@ signal player_stepped(player: Node3D, mode: int)
 ## Pravidlo 78: hráč po přeskoku dopadl, `tired` = unavený přeskok.
 @warning_ignore("unused_signal")
 signal player_landed(player: Node3D, tired: bool)
+
+# --- Rvačka při chycení (0.0.3e+, docs/design/rvacka_pri_chyceni.md) ---
+
+## Zombie chytila hráče a začala rvačka (`Player.grab_mode` 1). Po `player_grabbed`.
+@warning_ignore("unused_signal")
+signal grapple_started(player: Node3D, zombie: Node3D)
+
+## Rvačka skončila. `outcome` = NeighbourBrain.Outcome ESCAPED_GRAB (vyproštění, i zabitím zombie),
+## WOUNDED (první neúspěch) nebo DEAD (druhý neúspěch, druhá zombie). `info` = záznam rvačky
+## (pravidlo 28): start, reaction, method, item, stamina, duration, hits, near_start, near_end.
+@warning_ignore("unused_signal")
+signal grapple_ended(player: Node3D, zombie: Node3D, outcome: int, info: Dictionary)

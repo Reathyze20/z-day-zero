@@ -7,7 +7,9 @@ extends RefCounted
 enum State { HEALTHY, BITTEN, DOWN, CONVULSING, COLLAPSED, TURNED }
 ## Výsledek pokusu; RUNNING = pokus ještě běží.
 ## KILLED (0.0.3d Obrana) = hráč zombii zabil; přidáno na konec, ať se nemění čísla starších.
-enum Outcome { RUNNING, CAUGHT, ESCAPED, UNNOTICED, KILLED }
+## ESCAPED_GRAB, WOUNDED, DEAD: rvačka při chycení (docs/design/rvacka_pri_chyceni.md, pravidlo 27),
+## přidané na konec, čísla stávajících se nemění.
+enum Outcome { RUNNING, CAUGHT, ESCAPED, UNNOTICED, KILLED, ESCAPED_GRAB, WOUNDED, DEAD }
 ## Reakce zombie po vstání z proměny (pravidlo 9).
 enum RiseReaction { CHASE, INVESTIGATE, WANDER }
 
@@ -202,6 +204,32 @@ static func evaluate_attempt(caught: bool, settled: bool, any_chase_seen: bool,
 	return Outcome.RUNNING
 
 
+## Rvačka, pravidlo 27: horší ze dvou výsledků rvaček (DEAD > WOUNDED > ESCAPED_GRAB > ostatní).
+static func worse_grapple(a: Outcome, b: Outcome) -> Outcome:
+	return a if _grapple_rank(a) >= _grapple_rank(b) else b
+
+
+## Rvačka, pravidlo 27: výsledek pokusu z výsledku podmínek (`evaluate_attempt`) a nejhoršího výsledku
+## rvaček v pokusu. DEAD končí pokus hned, zranění ani vyproštění pokus neukončí, jen přebijí výsledek.
+static func attempt_outcome(base: Outcome, grapple_worst: Outcome) -> Outcome:
+	if grapple_worst == Outcome.DEAD:
+		return Outcome.DEAD
+	if base == Outcome.RUNNING:
+		return Outcome.RUNNING
+	return worse_grapple(base, grapple_worst)
+
+
+static func _grapple_rank(o: Outcome) -> int:
+	match o:
+		Outcome.DEAD:
+			return 3
+		Outcome.WOUNDED:
+			return 2
+		Outcome.ESCAPED_GRAB:
+			return 1
+	return 0
+
+
 ## Ukončí chycení pokus jako CAUGHT? S `grab_ends_attempt` (aréna, obrana 12.5) vždy, i zombií z F5
 ## před kousnutím souseda (BUG-27). Bez něj (chycení z 0.0.3) jen zombie scénáře (kousač nebo
 ## zombie ze souseda) po začátku pokusu (`started` = kousnutí nebo proměna, 0.0.3c).
@@ -240,7 +268,7 @@ static func sneaked_past(min_dist: float, disturbed: bool, distance: float) -> b
 ## a fází proměny; `quick` v souhrnu je jejich počet (ve výsledcích a boji jsou započtené).
 static func summarize(attempts: Array) -> Dictionary:
 	var s := {"total": 0, "quick": 0, "caught": 0, "escaped": 0, "unnoticed": 0, "killed": 0,
-		"saw_bite": 0, "watched_turn": 0, "fled_early": 0, "disturbed": 0, "sneaked": 0,
+		"escaped_grab": 0, "wounded": 0, "dead": 0, "saw_bite": 0, "watched_turn": 0, "fled_early": 0, "disturbed": 0, "sneaked": 0,
 		"fought": 0, "avoided": 0, "swings": 0, "hits": 0, "interrupted": 0, "broken": 0,
 		"max_hit_noise": 0.0,
 		"hit_and_run": 0, "fought_killed": 0, "fought_caught": 0, "items_used": 0}
@@ -260,6 +288,12 @@ static func summarize(attempts: Array) -> Dictionary:
 				s["unnoticed"] += 1
 			Outcome.KILLED:
 				s["killed"] += 1
+			Outcome.ESCAPED_GRAB:
+				s["escaped_grab"] += 1
+			Outcome.WOUNDED:
+				s["wounded"] += 1
+			Outcome.DEAD:
+				s["dead"] += 1
 		for flag: String in ["saw_bite", "watched_turn", "fled_early", "disturbed", "sneaked"]:
 			if a.get(flag, false):
 				s[flag] += 1
