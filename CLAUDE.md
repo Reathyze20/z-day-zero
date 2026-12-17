@@ -88,6 +88,25 @@ zábavy a scope, závěry po schválení zapíše do GDD, logu, roadmapy a `docs
 - Laditelné hodnoty jsou `@export var tune_*` na uzlech ve skupině `tunable` (panel F1);
   naladěný preset je v `game/presets/` a patří do gitu. F1 a F2 jsou jen v debug buildu.
 
+## Autonomní režim (režisér 2026-12-17)
+
+Tým staví pilot do 0.1.0 sám, Tomáš pak pilot hraje a ladí společně s týmem.
+
+- **Specifikace schvaluje producent**, když sedí na `docs/roadmap.md`, `docs/GDD.md` a ADR
+  (zapíše `[producent]` do logu). Tomáš dostane krátký přehled a může vetovat. Na Tomáše
+  jdou jen skutečné záměry: tón, gore, nový scope, rozpor s pilíři, změna pořadí milníků.
+- **Milníky běží souběžně**, každý ve vlastním worktree a větvi `exp/<téma>`; producent
+  je slučuje a řeší konflikty. Headless Godot běží vždy jen jeden (agenti čekají ve frontě).
+- **Model podle náročnosti** (parametr `model` u Agent; agenti nemají model ve frontmatter):
+  - `haiku`: mechanika – čtení záznamů a logů, souhrny botů, zápis bugů z hotového rozboru,
+    drobné úpravy dokumentů, kontrola kódu proti jednoduchému pravidlu,
+  - `sonnet`: většina práce – implementace podle hotové specifikace, QA, specifikace
+    přímočarých milníků, tech-artist,
+  - `opus`: těžké volby – specifikace s ostrými kompromisy (boj, šíření a fronta),
+    architektura (město, interiéry, výkon), záludné ladění, které `sonnet` nevyřešil.
+  Dražší model než `opus` jen na pokyn Tomáše.
+- Větve `exp/*` se průběžně pushují (záloha); `main` až po verdiktu Tomáše.
+
 ## Workflow změny
 
 1. Záměr → specifikace (`/zadani`) → schválení. U velké změny krátký plán a OK.
