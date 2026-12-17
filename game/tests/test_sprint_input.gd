@@ -21,7 +21,7 @@ func test_scheme_a_short_tap_toggles_run() -> void:
 	assert_eq(s["mode"], Stamina.Mode.WALK, "bez Shiftu chůze")
 	s = _run(s, 6, SprintInput.SCHEME_A, true, UP)  # 0,1 s ťuk
 	s = _run(s, 1, SprintInput.SCHEME_A, false, UP)
-	assert_eq(s["mode"], Stamina.Mode.RUN, "ťuk zapne běh")
+	assert_eq(s["mode"], Stamina.Mode.RUN, "ťuk zapne běh a sprint skončí")
 	s = _run(s, 120, SprintInput.SCHEME_A, false, UP)
 	assert_eq(s["mode"], Stamina.Mode.RUN, "běh drží bez Shiftu")
 	s = _run(s, 6, SprintInput.SCHEME_A, true, UP)
@@ -30,8 +30,11 @@ func test_scheme_a_short_tap_toggles_run() -> void:
 
 
 func test_scheme_a_hold_sprints_then_returns_to_toggle_state() -> void:
-	var s := _run(SprintInput.initial(), 6, SprintInput.SCHEME_A, true, UP)
-	assert_eq(s["mode"], Stamina.Mode.RUN, "v okně ťuku ještě běh")
+	# Pravidlo 68: sprint od prvního snímku stisku, i v okně ťuku.
+	var s := _run(SprintInput.initial(), 1, SprintInput.SCHEME_A, true, UP)
+	assert_eq(s["mode"], Stamina.Mode.SPRINT, "sprint hned při stisku")
+	s = _run(s, 5, SprintInput.SCHEME_A, true, UP)
+	assert_eq(s["mode"], Stamina.Mode.SPRINT, "v okně ťuku taky sprint")
 	s = _run(s, 12, SprintInput.SCHEME_A, true, UP)  # 0,3 s držení
 	assert_eq(s["mode"], Stamina.Mode.SPRINT, "držený Shift = sprint")
 	s = _run(s, 1, SprintInput.SCHEME_A, false, UP)

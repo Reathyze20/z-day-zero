@@ -2,7 +2,8 @@ extends RefCounted
 ## Ovládání běhu a sprintu (Tělo a útěk, pravidla 8–12). Čistá logika bez scény: hráč drží stav
 ## (`initial`) a každý snímek ho posune `tick` podle Shiftu a držených směrů. Obě varianty vrací
 ## stejný požadovaný režim (`Stamina.Mode`), liší se jen výkladem vstupu.
-##  A (výchozí): ťuk Shiftu (< `tap_time`) přepne běh, držený Shift = sprint, po puštění zpět přepínač.
+##  A (výchozí): stisk Shiftu = sprint hned (pravidlo 68), puštění dřív než `tap_time` je ťuk a přepne běh,
+##     pozdější puštění jen ukončí sprint a vrátí stav přepínače.
 ##     Přepínač se sám vypne po `TOGGLE_IDLE_OFF` s bez pohybového vstupu.
 ##  B: držený Shift = běh, dvojité ťuknutí stejného směru (< `double_tap`) při Shiftu = sprint,
 ##     dokud hráč drží ten směr a Shift.
@@ -41,15 +42,15 @@ static func tick(state: Dictionary, scheme: int, shift_down: bool, dirs: int, sn
 	s["idle"] = 0.0 if moving else float(state["idle"]) + delta
 	if float(s["idle"]) > TOGGLE_IDLE_OFF:
 		s["toggle"] = false
-	s["mode"] = requested_mode(scheme, shift_down, float(s["shift_held"]), tap_time, bool(s["toggle"]),
-		int(s["sprint_dir"]) != 0, moving, sneak)
+	s["mode"] = requested_mode(scheme, shift_down, bool(s["toggle"]), int(s["sprint_dir"]) != 0, moving, sneak)
 	return s
 
 
 ## Požadovaný režim z vyloženého vstupu (pravidlo 11). Plížení má přednost (pravidlo 7).
-## Ve variantě A je Shift držený kratší dobu než `tap_time` ještě běh: neví se, jestli jde o ťuk.
-static func requested_mode(scheme: int, shift_down: bool, shift_held_time: float, tap_time: float,
-		run_toggle: bool, dir_sprint: bool, moving: bool, sneak: bool) -> Stamina.Mode:
+## Ve variantě A dá držený Shift sprint od prvního snímku (pravidlo 68, nahrazuje 8); jestli šlo o ťuk,
+## se pozná až na hraně puštění v `tick`.
+static func requested_mode(scheme: int, shift_down: bool, run_toggle: bool, dir_sprint: bool, moving: bool,
+		sneak: bool) -> Stamina.Mode:
 	if not moving:
 		return Stamina.Mode.IDLE
 	if sneak:
@@ -59,7 +60,7 @@ static func requested_mode(scheme: int, shift_down: bool, shift_held_time: float
 			return Stamina.Mode.WALK
 		return Stamina.Mode.SPRINT if dir_sprint else Stamina.Mode.RUN
 	if shift_down:
-		return Stamina.Mode.SPRINT if shift_held_time >= tap_time else Stamina.Mode.RUN
+		return Stamina.Mode.SPRINT
 	return Stamina.Mode.RUN if run_toggle else Stamina.Mode.WALK
 
 
