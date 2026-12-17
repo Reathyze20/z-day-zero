@@ -8,5 +8,11 @@
 	"Player.tune_lean_max": 8.0,
 	"Melee.tune_light_hits": 3.0,
 	"Melee.tune_followup_window": 0.5,
-	"Melee.tune_followup_step": 0.45
+	"Melee.tune_followup_step": 0.45,
+	"Melee.tune_hit_ends_swing": 0.0,
+	"Melee.tune_hit_rebound": 0.1,
+	"Melee.tune_windup_light": 0.05,
+	"Melee.tune_rearm_light": 0.25,
+	"Melee.tune_rearm_light_per_inertia": 0.1,
+	"Melee.tune_miss_recovery": 0.3
 }

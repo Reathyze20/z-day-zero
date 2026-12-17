@@ -103,8 +103,16 @@ static func swing_profile(stats: Dictionary, tired: bool, tune: Dictionary) -> D
 	var result := stats.duplicate()
 	result["tired"] = tired
 	if tired:
+		var slowdown := float(tune["tired_slowdown"])
 		result["damage"] = float(stats["damage"]) * float(tune["tired_damage"])
-		result["cycle"] = float(stats["cycle"]) * float(tune["tired_slowdown"])
+		if bool(stats.get("hit_ends", false)):
+			# Pravidlo 110: únava prodlužuje připravenost a cyklus minutí, čas do zásahu ne.
+			var hit_time := float(stats["hit_time"])
+			result["rearm"] = float(stats["rearm"]) * slowdown
+			result["cycle"] = hit_time + float(result["rearm"])
+			result["miss_cycle"] = hit_time + (float(stats["miss_cycle"]) - hit_time) * slowdown
+		else:
+			result["cycle"] = float(stats["cycle"]) * slowdown
 	return result
 
 
@@ -180,6 +188,28 @@ static func followup_advance(left: float, dist: float, reach: float, speed: floa
 	if away or left <= 0.0:
 		return 0.0
 	return clampf(minf(speed * delta, left), 0.0, maxf(dist - reach, 0.0))
+
+
+## Pravidlo 104: je pohyb hráče ještě zpomalený úderem? Zásah (`hit_landed`) ukončí švih a po odrazu
+## `rebound` s od zásahu (`since_hit`) je pohyb volný, i když další rána ještě není připravená. Minutí
+## a švih do zásahu zpomalují dál.
+static func move_slowed(hit_landed: bool, since_hit: float, rebound: float) -> bool:
+	return not hit_landed or since_hit < rebound
+
+
+## Pravidlo 108: prázdná paměť stisku po zásahu (`pending` = stisk čeká, `ok` = padl do okna dokročení).
+static func hit_buffer_state() -> Dictionary:
+	return {"pending": false, "ok": false}
+
+
+## Pravidla 108 a 109: stisk útoku mezi zásahem a koncem připravenosti se zapamatuje (nejvýš jeden, další
+## se zahodí). `since_hit` = čas od zásahu, `rebound` = odraz, `window` = `tune_followup_window`. Okno
+## dokročení se počítá od konce odrazu, stisk během odrazu platí jako 0 s od jeho konce.
+static func hit_buffer_press(buf: Dictionary, since_hit: float, rebound: float, window: float) -> Dictionary:
+	if bool(buf["pending"]):
+		return buf
+	var since_rebound := maxf(since_hit - rebound, 0.0)
+	return {"pending": true, "ok": window > 0.0 and since_rebound <= window}
 
 
 ## Násobič poškození do hlavy (pravidlo 50): 1 + `head_bonus` × (1 − s). Tupé věci víc, nůž málo.

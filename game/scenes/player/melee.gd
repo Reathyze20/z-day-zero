@@ -57,6 +57,18 @@ const ZONE_NAMES: PackedStringArray = ["NOHY", "TRUP", "HLAVA"]
 ## zabije vědomou zombii do trupu nejméně za tolik ran, a aspoň za tolik, aby čas zabití držel pilíř 2
 ## (nůž a láhev 6, lať 3). 0 = vypnuto (fyzikální poškození: nůž 9, lať 14, láhev 21 ran).
 @export_range(0.0, 5.0, 1.0) var tune_light_hits: float = 3.0
+## Boj jako volba (boj_jako_volba.md, pravidla 103–112). 1 = zásah ukončí švih (103–110), 0 = chování po
+## pravidle 102 (A/B přepínač, pravidlo 112).
+@export_range(0.0, 1.0, 1.0) var tune_hit_ends_swing: float = 1.0
+## Pravidlo 103: po hit-stopu následuje jen odraz tolik s (nelze udeřit, pohyb × `tune_swing_move_slow`).
+@export_range(0.05, 0.2, 0.01) var tune_hit_rebound: float = 0.1
+## Pravidlo 105: nápřah lehké zbraně (štítek `light_weapon`) místo `tune_windup`, s.
+@export_range(0.03, 0.15, 0.01) var tune_windup_light: float = 0.05
+## Pravidlo 106: připravenost lehké zbraně po zásahu = `tune_rearm_light` + `tune_rearm_light_per_inertia` × I.
+@export_range(0.15, 0.45, 0.01) var tune_rearm_light: float = 0.25
+@export_range(0.0, 0.2, 0.01) var tune_rearm_light_per_inertia: float = 0.1
+## Pravidlo 107 a 115: minutí (rána i kop) stojí navíc tolik s.
+@export_range(0.1, 0.6, 0.05) var tune_miss_recovery: float = 0.3
 @export_range(0.5, 1.0, 0.01) var tune_reach_base: float = 0.7
 ## Kolo 2 (pravidla 37 a 39): kužel 90 → 120°, zpomalení při švihu 0,5 → 0,7.
 ## Pravidlo 100 (telo_a_utek.md): úder hráče nezasekne, zpomalení při švihu 0,7 → 0,85.
@@ -211,6 +223,13 @@ var followup_plan: float = 0.0
 var _followup_left: float = 0.0
 var _followup_speed: float = 0.0
 var _followup_done: float = 0.0
+## Pravidla 103–109: zásah ukončil švih (čas švihu `_swing.t` při zásahu), stisk zapamatovaný od zásahu do
+## konce připravenosti a jestli ten stisk přišel do okna dokročení.
+var _hit_landed: bool = false
+var _hit_t: float = 0.0
+var _hit_buffer: Dictionary = Logic.hit_buffer_state()
+var _from_hit_buffer: bool = false
+var _hit_buffer_ok: bool = false
 
 
 func _ready() -> void:
@@ -299,6 +318,7 @@ func _physics_process(delta: float) -> void:
 		_set_candidate(null)
 		_aim = Aim.aim_state()
 		_clear_followup()
+		_clear_hit_buffer()
 		return
 	if _player.is_frozen():
 		# Hit-stop (pravidlo 63): časovače úderu stojí, stisky počkají na konec zastavení.
@@ -398,7 +418,9 @@ func charge_visible() -> bool:
 func _step_swing(p: Dictionary, fired_zone: int, delta: float) -> void:
 	var fired := fired_zone >= 0
 	if fired:
-		_followup_click_ok = _followup_since <= tune_followup_window
+		# Pravidlo 109: u stisku z paměti po zásahu rozhoduje okamžik stisku, ne začátku úderu.
+		_followup_click_ok = _hit_buffer_ok if _from_hit_buffer else _followup_since <= tune_followup_window
+		_from_hit_buffer = false
 	var before := int(_swing["phase"])
 	if before == Logic.SwingPhase.SWING and fired and not _swing["buffered"]:
 		_buffered_yaw = _press_yaw
@@ -498,6 +520,14 @@ func is_picking_up() -> bool:
 	return _action == Action.PICKUP
 
 
+## Zpomaluje úder hráče (pravidla 103 a 104)? Švih do zásahu, odraz po zásahu a celé minutí ano, po odrazu
+## je pohyb volný, i když další rána ještě není připravená. Čekající úder (12.3) zpomaluje taky.
+func is_move_slowed() -> bool:
+	if _action == Action.READY:
+		return true
+	return _action == Action.SWING and Logic.move_slowed(_hit_landed, float(_swing["t"]) - _hit_t, tune_hit_rebound)
+
+
 ## Čeká připravený úder na zombii (sekce 12.3)? Cyklus ještě neběží, hráč je zpomalený.
 func is_ready_waiting() -> bool:
 	return _action == Action.READY
@@ -569,6 +599,11 @@ func _start_swing(p: Dictionary, yaw: float, zone: int) -> void:
 	_plan_followup(stats, yaw)
 	Events.melee_swing_started.emit(_player, _swing_item())
 	_profile = Logic.swing_profile(stats, tired, p)
+	if bool(_profile.get("hit_ends", false)):
+		# Pravidlo 107: běží cyklus minutí, zásah ho zkrátí na cyklus zásahu (pravidlo 103).
+		_profile["cycle"] = _profile["miss_cycle"]
+	_hit_landed = false
+	_hit_t = 0.0
 	_action = Action.SWING
 	_t = 0.0
 	_hit_done = false
@@ -613,6 +648,12 @@ func followup_motion(delta: float) -> Vector3:
 	if d <= 0.0 or to.length() < 0.0001:
 		return Vector3.ZERO
 	return to.normalized() * d
+
+
+func _clear_hit_buffer() -> void:
+	_hit_buffer = Logic.hit_buffer_state()
+	_hit_buffer_ok = false
+	_from_hit_buffer = false
 
 
 func _clear_followup() -> void:
@@ -700,6 +741,14 @@ func _resolve_hit(p: Dictionary) -> void:
 		_followup_since = 0.0
 	else:
 		_followup_target = null
+	if bool(_profile.get("hit_ends", false)):
+		# Pravidla 103–106: zásah ukončí švih, připravenost se počítá od zásahu (zahrnuje odraz).
+		_hit_landed = true
+		_hit_t = float(_swing["t"])
+		_profile["cycle"] = _hit_t + float(_profile["rearm"])
+		if _followup_target != null:
+			# Pravidlo 109: okno dokročení se počítá od konce odrazu.
+			_followup_since = -tune_hit_rebound
 	var noise := float(_profile["hit_noise"])
 	Events.noise_emitted.emit(target.global_position, noise, _player)
 	Events.melee_swing.emit(_player, _swing_item(), target, not unaware, noise)
@@ -759,7 +808,7 @@ func _break_held() -> void:
 ## Greybox švih: nápřah do strany, švih přes celý oblouk do zásahu, pak návrat do konce cyklu.
 func _update_swing_pose() -> void:
 	var half := tune_swing_arc * 0.5
-	var windup := minf(tune_windup, float(_profile["hit_time"]))
+	var windup := minf(float(_profile.get("windup", tune_windup)), float(_profile["hit_time"]))
 	var hit_time := float(_profile["hit_time"])
 	var cycle := maxf(float(_profile["cycle"]), hit_time + 0.001)
 	var angle := 0.0
@@ -806,13 +855,20 @@ func _cancel_action() -> void:
 	_t = 0.0
 	_pickup_target = null
 	_swing = Logic.swing_state()
+	_clear_hit_buffer()
 
 
 ## Stisky během zámku předá bufferu hráče (`Player.press_body`, pravidla 66 a 67) a smaže je,
 ## ať se neprovedou ještě v tomto snímku. `with_attack` = i LMB.
 func _route_locked_presses(with_attack: bool = true) -> void:
 	if with_attack and _attack_pressed:
-		_player.call("press_body", Buf.Action.ATTACK)
+		if _action == Action.SWING and _hit_landed:
+			# Pravidlo 108: od zásahu do konce připravenosti se stisk zapamatuje (nejvýš jeden).
+			_hit_buffer = Logic.hit_buffer_press(_hit_buffer, float(_swing["t"]) - _hit_t, tune_hit_rebound,
+				tune_followup_window)
+			_hit_buffer_ok = bool(_hit_buffer["ok"])
+		else:
+			_player.call("press_body", Buf.Action.ATTACK)
 		_attack_pressed = false
 		_attack_released = false
 	if _kick_pressed:
@@ -826,7 +882,13 @@ func _route_locked_presses(with_attack: bool = true) -> void:
 ## Provede stisk uložený v bufferu hráče, když je zase volno (pravidlo 66). LMB, která už není
 ## držená, se provede jako klik.
 func _take_buffered() -> void:
-	if _player.call("take_buffered", Buf.Action.ATTACK):
+	if bool(_hit_buffer["pending"]):
+		# Pravidlo 108: stisk zapamatovaný po zásahu začne úder hned, jak skončí připravenost.
+		_hit_buffer = Logic.hit_buffer_state()
+		_from_hit_buffer = true
+		_attack_pressed = true
+		_attack_released = not Input.is_action_pressed("attack")
+	elif _player.call("take_buffered", Buf.Action.ATTACK):
 		_attack_pressed = true
 		_attack_released = not Input.is_action_pressed("attack")
 	elif _player.call("take_buffered", Buf.Action.KICK):
@@ -998,8 +1060,11 @@ func debug_text() -> String:
 			last = "%s %s%s  KE×H %.0f J  hit-stop %.2f s" % ["KOPNUTÍ" if bool(last_swing["kick"]) else "ZÁSAH",
 				ZONE_NAMES[zone], "  " + Logic.down_word(zone) if bool(last_swing["knocked"]) else "",
 				last_swing["energy_h"], last_swing["hitstop"]]
-	return "%s: dmg %.1f  dosah %.2f m  cyklus %.2f s  stamina %.1f  hluk %.1f m  výdrž %s%s\n" % [
-		label, st["damage"], st["reach"], st["cycle"], st["stamina"], st["hit_noise"], dur, tired] \
+	var cycle_text := "%.2f s" % float(st["cycle"])
+	if bool(st.get("hit_ends", false)):
+		cycle_text = "zásah %.2f s / minutí %.2f s" % [st["cycle"], st["miss_cycle"]]
+	return "%s: dmg %.1f  dosah %.2f m  cyklus %s  stamina %.1f  hluk %.1f m  výdrž %s%s\n" % [
+		label, st["damage"], st["reach"], cycle_text, st["stamina"], st["hit_noise"], dur, tired] \
 		+ "poslední úder: %s  |  zásahy %d/%d (%s), přerušeno %d\n" % [last, hits, swings,
 			Brain.hit_ratio_text(swings, hits), interrupted] \
 		+ "nápřah do hlavy: %.2f s%s" % [charge_time(p),

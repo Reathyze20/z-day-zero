@@ -49,7 +49,7 @@ func test_parse_preset_ignores_garbage() -> void:
 
 ## A/B naslepo (pravidlo 97), srovnání pravidla 102 (telo_a_utek.md): oba presety mají stejné klíče,
 ## pohyb hráče ve výchozím (živém) stavu, a liší se jen bojem. Právě jeden má výchozí hodnoty `Melee`
-## (102 zapnuté), druhý `tune_light_hits` 0 a `tune_followup_window` 0 (stav po 101). Který je který,
+## (103 zapnuté), druhý `tune_hit_ends_swing` 0 (stav po 102, boj_jako_volba.md pravidlo 112). Který je který,
 ## test nerozlišuje jménem (klíč je v docs/playtests/ab_klic.md). Dřívější srovnání živý / pevný skončilo.
 func test_feel_presets_target_player_tunables() -> void:
 	var player: Node = (load("res://scenes/player/player.gd") as GDScript).new()
@@ -66,10 +66,12 @@ func test_feel_presets_target_player_tunables() -> void:
 			assert_almost_eq(float(p1[key]), float(player.get(parts[1])), 0.0001, "P1 pohyb výchozí: %s" % key)
 			assert_almost_eq(float(p2[key]), float(player.get(parts[1])), 0.0001, "P2 pohyb výchozí: %s" % key)
 	var p1_on := _is_default(p1, nodes)
-	assert_true(p1_on != _is_default(p2, nodes), "právě jeden preset má výchozí hodnoty (102 zapnuté)")
+	assert_true(p1_on != _is_default(p2, nodes), "právě jeden preset má výchozí hodnoty (103 zapnuté)")
 	var off := p2 if p1_on else p1
-	assert_almost_eq(float(off["Melee.tune_light_hits"]), 0.0, 0.0001, "bez kratšího souboje")
-	assert_almost_eq(float(off["Melee.tune_followup_window"]), 0.0, 0.0001, "bez dokročení")
+	assert_almost_eq(float(off["Melee.tune_hit_ends_swing"]), 0.0, 0.0001, "bez ukončení švihu zásahem")
+	assert_almost_eq(float(off["Melee.tune_light_hits"]), float(melee.get("tune_light_hits")), 0.0001, "kratší souboj v obou")
+	assert_almost_eq(float(off["Melee.tune_followup_window"]), float(melee.get("tune_followup_window")), 0.0001,
+		"dokročení v obou")
 	assert_true(not FileAccess.file_exists("res://presets/feel_pevny.json"), "pravidlo 97: žádná prozrazující jména")
 	assert_true(not FileAccess.file_exists("res://presets/feel_zivy.json"), "pravidlo 97: žádná prozrazující jména")
 	player.free()

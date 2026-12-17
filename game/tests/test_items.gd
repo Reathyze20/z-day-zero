@@ -403,13 +403,13 @@ func test_item_traits_follow_table() -> void:
 
 ## Pravidlo 102 (kratší souboj): lehké zbraně (nůž, lať, láhev, štítek `light_weapon`) zabijí vědomou
 ## zombii ranami do trupu nejmenším počtem, který drží pilíř 2: rychlý nůž a láhev 6 (5 ran by bylo
-## pod 2 s), pomalá lať 3. Ostatní předměty beze změny. Pilíř 2 hlídá `test_pillar_two_with_zones`.
+## pod 2 s), lať 4 (po pravidle 103 má cyklus zásahu 0,62 s, 3 rány by byly 1,44 s). Ostatní předměty beze změny. Pilíř 2 hlídá `test_pillar_two_with_zones`.
 func test_rule_102_light_weapons_kill_in_fewest_hits_pillar_allows() -> void:
 	var p := _pillar_params()
 	var health := float(p["health"])
 	var items := _arena_items()
 	var all := _all_stats()
-	var expected := {&"knife": 6, &"bottle": 6, &"lath": 3, &"crowbar": 4, &"hammer": 9, &"pan": 17,
+	var expected := {&"knife": 6, &"bottle": 6, &"lath": 4, &"crowbar": 4, &"hammer": 9, &"pan": 17,
 		&"chair": 19, &"bucket": 129}
 	for id: StringName in expected:
 		var torso := float(Logic.zone_hit(all[id], Logic.Zone.TORSO, (items[id] as ItemData).sharpness, false,

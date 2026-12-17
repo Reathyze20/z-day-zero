@@ -159,7 +159,8 @@ func _write_sample() -> void:
 		var swinging := false
 		if p.melee != null:
 			held = _item_id(p.melee.get("held") as Node3D)
-			swinging = p.melee.call("is_swinging")
+			# Boj jako volba (pravidlo 104): pole `swinging` = úder drží hráče zpomaleného (po odrazu je volný).
+			swinging = p.melee.call("is_move_slowed")
 		prows.append(RunRecord.player_row(_player_id(p), p.global_position, p.facing_yaw,
 			RunRecord.move_mode(p.current_mode, p.sneak_held), float(p.stamina_state["value"]), held,
 			p.is_grabbed(), swinging, p.velocity, p.input_dir))

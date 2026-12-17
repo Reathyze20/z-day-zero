@@ -113,7 +113,9 @@ const FEEL_TUNES: Array[String] = ["tune_accel_initial", "tune_accel", "tune_dec
 
 
 ## `tune_*` boje (uzel `Melee` hráče), které mění presety A/B od pravidla 102, ve stejném pořadí.
-const FEEL_MELEE_TUNES: Array[String] = ["tune_light_hits", "tune_followup_window", "tune_followup_step"]
+const FEEL_MELEE_TUNES: Array[String] = ["tune_light_hits", "tune_followup_window", "tune_followup_step",
+	"tune_hit_ends_swing", "tune_hit_rebound", "tune_windup_light", "tune_rearm_light",
+	"tune_rearm_light_per_inertia", "tune_miss_recovery"]
 
 
 ## Aktuální hodnoty `FEEL_TUNES` hráčů a `FEEL_MELEE_TUNES` jejich boje (`player.melee`) s klíči jako

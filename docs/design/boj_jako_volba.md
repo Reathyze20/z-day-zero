@@ -203,3 +203,7 @@ krok 2 se nestaví a hledáme příčinu v záznamech, ne v dohadech.
 | P20, P21 Nejdřív hračka, nejistotu řešit stavbou | Krok 1 jde hrát samostatně, krok 2 se staví jen po úspěšném A/B. |
 | Rogers kap. 10: rána hned po stisku, tabulka akcí, každá akce vyhrává jinde, bez komb, QTE, lock-onu a bloků | Část B a „Mimo rozsah“. |
 | Sylvester 02/04: zotavení jako okno pro pohyb (hit-and-run), žádná degenerovaná strategie | Pravidlo 104. Dominanci kopu brzdí pravidla 114 a 115 a boti O1v a O1vk. |
+
+## Stav po implementaci (krok 1, pravidla 103–112)
+
+Hotovo, 447 testů zelených, smoke ok. Boti (20 opakování, semínka 1001–1020, `docs/playtests/runs/bots/2026-12-17_103/`): s 103 mezera mezi zásahy lať 0,69 s a nůž 0,43 s (bez 103 1,20 a 0,45 s), O1 KILLED 0/20, O1z KILLED 11/20, V1z chycen 20/20, O1l chycen 20/20. Odchylky: `miss_cycle` lati je 0,99 s místo 0,82 s v tabulce. Nesplněno: dokročení u ≥ 25 % úderů po zásahu u bota (bot po odrazu volně doběhne a dokročení nepotřebuje, měřeno jen u nože early 50 %), O2 a O2e chycen 20/20 (cíl < 18/20). Kroky 113–117 zatím nejsou.

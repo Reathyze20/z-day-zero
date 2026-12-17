@@ -5,6 +5,9 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Boj jako volba (pravidla 103–112)
+- Zásah ukončí švih (`tune_hit_ends_swing`), odraz `tune_hit_rebound`, rychlý nápřah lehkých zbraní (`tune_windup_light`), rearm (`tune_rearm_light`, `tune_rearm_light_per_inertia`), minutí stojí navíc `tune_miss_recovery`, buffer a dokročení od konce odrazu, únava prodlužuje rearm. Lať zabíjí 4 ranami do trupu. Testy `test_combat_flow.gd` (včetně pilíře 2 pro cestu kop + dobití hlavy), bot O1l, `tools/combat_flow_metrics.py`.
+
 - BUG-35: otočení kamery Q/R už nestáčí směr běhu, když hráč drží stejné klávesy; úhel pohybu se drží, dokud se sada kláves nezmění nebo je hráč nepustí (`Player.next_move_hold`).
 
 ### Po hraní 2026-12-17: boj bez zaseknutí, tělo zombie (pravidla 86, 96, 100, 101, 102)

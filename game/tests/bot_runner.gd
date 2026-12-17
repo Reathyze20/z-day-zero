@@ -364,7 +364,9 @@ func _fight_tick(step: Dictionary, _delta: float) -> bool:
 	if bool(step.get("until_down", false)) and bool(z.call("is_down")):
 		_release_all()
 		return true
-	if bool(melee.call("is_swinging")) or bool(melee.call("is_ready_waiting")):
+	if bool(melee.call("is_move_slowed")):
+		# Švih do zásahu, odraz a minutí drží bota na místě; po odrazu je pohyb volný (pravidlo 104), takže
+		# jde za zombií a klik si uloží do paměti (108), jako hráč.
 		_release_moves()
 		return false
 	if max_swings >= 0 and done_swings >= max_swings and not _attack_held:

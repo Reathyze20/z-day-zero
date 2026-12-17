@@ -48,14 +48,32 @@ static func compute(item: ItemData, material: Dictionary, params: Dictionary) ->
 	var energy := 0.5 * inertia * omega * omega
 	var momentum := m * omega * lever
 	var arc: float = params["swing_arc"]
-	var windup: float = params["windup"]
+	var light := item.tags.has("light_weapon")
+	# Pravidla 103–107: zásah ukončí švih. Lehká zbraň má kratší nápřah (105) a po zásahu je připravená
+	# za `rearm` (106), ostatní mají zbytek švihu jako dnes. `cycle` je cyklus zásahu (pilíř 2, pravidlo 111),
+	# `miss_cycle` cyklus minutí (107). Bez přepínače je vše jako po pravidle 102.
+	var ends := hit_ends_swing(params)
+	var windup: float = float(params["windup_light"]) if ends and light else float(params["windup"])
 	var impact := energy * hardness
+	var hit_time := windup + arc / omega
+	var old_cycle := windup + 2.0 * arc / omega + float(params["recovery_per_inertia"]) * inertia
+	var rearm := old_cycle - hit_time
+	var miss_cycle := old_cycle
+	if ends:
+		if light:
+			rearm = float(params["rearm_light"]) + float(params["rearm_light_per_inertia"]) * inertia
+		rearm = maxf(rearm, float(params["hit_rebound"]))
+		miss_cycle = old_cycle + float(params["miss_recovery"])
 	return {
 		"damage": float(params["damage_scale"]) * impact * (1.0 + float(params["sharp_bonus"]) * s)
 			* (1.0 - float(params["face_spread"]) * f),
 		"reach": float(params["reach_base"]) + length,
-		"hit_time": windup + arc / omega,
-		"cycle": windup + 2.0 * arc / omega + float(params["recovery_per_inertia"]) * inertia,
+		"hit_time": hit_time,
+		"cycle": hit_time + rearm,
+		"rearm": rearm,
+		"miss_cycle": miss_cycle,
+		"windup": windup,
+		"hit_ends": ends,
 		"stamina": float(params["stamina_base"]) + float(params["stamina_per_inertia"]) * inertia_total,
 		"stagger": minf(float(params["stagger_max"]),
 			float(params["stagger_per_impulse"]) * momentum + float(params["stun_per_joule"]) * impact * f),
@@ -72,6 +90,11 @@ static func compute(item: ItemData, material: Dictionary, params: Dictionary) ->
 		# Pravidlo 102: lehká zbraň, poškození do trupu zvedá `Logic.light_damage`.
 		"light": item.tags.has("light_weapon"),
 	}
+
+
+## Pravidlo 112: platí pravidla 103 až 110 (zásah ukončí švih)? Bez klíčů v `params` ne.
+static func hit_ends_swing(params: Dictionary) -> bool:
+	return float(params.get("hit_ends_swing", 0.0)) >= 0.5 and params.has("windup_light")
 
 
 ## Sekce 12.4 (pravidlo 90): podíl poškození do trupu vědomé zombie a jejího zdraví.
