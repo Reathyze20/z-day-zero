@@ -254,6 +254,8 @@ const TRACK_RECENT: float = 2.0
 @export_range(0.0, 6.0, 0.1) var tune_alert_cooldown: float = 2.0
 
 var state: Brain.State = Brain.State.WANDER
+## Důvod posledního přechodu stavu (Brain.Reason, pravidlo 88), F3 ho ukáže.
+var last_reason: int = Brain.Reason.NONE
 ## Poslední známá pozice hráče (viděná nebo slyšená) a zda nějaká je.
 var last_known: Vector3 = Vector3.ZERO
 var has_last_known: bool = false
@@ -639,7 +641,7 @@ func _physics_process(delta: float) -> void:
 			# Pravidla 9 a 13: po zahlédnutí (i novém v INVESTIGATE) začíná ohlédnutím.
 			_start_look_back(_pending_noise)
 	if next != previous:
-		_enter_state(next, previous, target)
+		_enter_state(next, previous, target, true, result["reason"])
 		if disturbed != Brain.DISTURB_NONE:
 			Events.biter_disturbed.emit(self, disturb_cause)
 		if result["emit_caught"] and target != null:
@@ -1071,7 +1073,8 @@ func _update_investigate_target(noise: Vector3) -> void:
 
 
 ## `alert` = false: vstup do INVESTIGATE bez signálu pozornosti (zombie z F5 hned po objevení).
-func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, alert: bool = true) -> void:
+func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, alert: bool = true,
+		reason: int = Brain.Reason.NONE) -> void:
 	state = next
 	if next != previous:
 		_state_time = 0.0
@@ -1080,7 +1083,8 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, aler
 		_visual.rotation = Vector3.ZERO
 		_visual.position = Vector3.ZERO
 	if next != previous:
-		Events.zombie_state_changed.emit(self, previous, next)
+		last_reason = reason
+		Events.zombie_state_changed.emit(self, previous, next, reason)
 	if previous == Brain.State.WANDER and next != Brain.State.WANDER:
 		# BUG-9: vyrušení čekající na další snímek i zvýhodnění směru k hluku patří jen k procházení.
 		_glance_requested = false
@@ -1972,7 +1976,7 @@ func start_chase(target: Node3D) -> void:
 	_daze_left = 0.0
 	_burst = Brain.burst_initial()
 	_notice_progress = tune_notice_time
-	_enter_state(Brain.State.CHASE, state, target)
+	_enter_state(Brain.State.CHASE, state, target, true, Brain.Reason.SCRIPT)
 
 
 ## Šetření na `pos` bez slyšeného hluku (proměněný soused tuší hráče za zdí, pravidlo 9 z 0.0.3c).
@@ -1982,7 +1986,7 @@ func start_investigate(pos: Vector3, alert: bool = true) -> void:
 		return
 	_daze_left = 0.0
 	_update_investigate_target(pos)
-	_enter_state(Brain.State.INVESTIGATE, state, null, alert)
+	_enter_state(Brain.State.INVESTIGATE, state, null, alert, Brain.Reason.SCRIPT)
 
 
 ## Vstává? (F3 souseda ukazuje zbývající čas.)
@@ -2026,7 +2030,8 @@ func _reset_brain() -> void:
 	sees_target = false
 	_apply_color()
 	if previous != state:
-		Events.zombie_state_changed.emit(self, previous, state)
+		last_reason = Brain.Reason.RESET
+		Events.zombie_state_changed.emit(self, previous, state, Brain.Reason.RESET)
 	last_known = Vector3.ZERO
 	has_last_known = false
 	last_dir = Vector3.ZERO
@@ -2145,7 +2150,7 @@ func start_feeding(victim: Vector3) -> void:
 	disturb_cause = -1
 	facing_yaw = _yaw_to(victim)
 	rotation.y = facing_yaw
-	_enter_state(Brain.State.FEEDING, state, null)
+	_enter_state(Brain.State.FEEDING, state, null, true, Brain.Reason.SCRIPT)
 	_apply_feed_pose()
 
 
@@ -2570,7 +2575,7 @@ func _chase_attacker() -> void:
 		_lost_time = 0.0
 		_set_target(last_known)
 		return
-	_enter_state(Brain.State.CHASE, state, _hit_by)
+	_enter_state(Brain.State.CHASE, state, _hit_by, true, Brain.Reason.HIT)
 
 
 ## Smrt (pravidlo 22): lehne si, zešedne, bez kolize, smyslů a skupiny `zombie`. Leží do resetu.

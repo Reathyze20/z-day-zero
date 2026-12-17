@@ -111,6 +111,9 @@ func _process(_delta: float) -> void:
 		head = "SKRIPT"
 	elif _zombie.state == Brain.State.WANDER:
 		head = "WANDER/%s" % _zombie.wander_sub_name()
+	if _zombie.last_reason != Brain.Reason.NONE and not _zombie.scripted:
+		# Důvod posledního přechodu (pravidlo 88).
+		head += "  ← %s" % Brain.reason_name(_zombie.last_reason)
 	var st: Dictionary = _zombie.wander_stats()
 	_label.text = "%s\nzasek %d  sekt %d/9  stání max %.1f s (%.0f %%)\ntempo %.2f-%.2f" % [
 		head, st["stuck"], st["sectors"], st["longest_stand"], float(st["stand_fraction"]) * 100.0,

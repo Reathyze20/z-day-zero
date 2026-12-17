@@ -135,6 +135,23 @@ class Findings(unittest.TestCase):
         self.assertEqual([(f["kind"], f["t"]) for f in found], [("search_end_near", 1.0)])
 
 
+    def test_flicker_needs_more_than_two_chase_search_switches_in_window(self) -> None:
+        """Pravidlo 88: kmitání = víc než FLICKER_MAX přechodů CHASE <-> SEARCH jedné zombie za FLICKER_WINDOW s."""
+        def zs(t: float, zid: int, a: str, b: str) -> dict:
+            return ev(t, "zstate", zid=zid, **{"from": a}, to=b, why="", x=0, z=0, dist=2.0)
+        rows = [zs(1.0, 1, "CHASE", "SEARCH"), zs(1.3, 1, "SEARCH", "CHASE"), zs(1.6, 1, "CHASE", "SEARCH"),
+                zs(1.8, 1, "SEARCH", "CHASE"),
+                # Dva přechody za 1 s nejsou kmitání, tři rozložené přes 2 s taky ne.
+                zs(5.0, 2, "CHASE", "SEARCH"), zs(5.5, 2, "SEARCH", "CHASE"), zs(6.6, 2, "CHASE", "SEARCH"),
+                # Jiné přechody se nepočítají.
+                zs(8.0, 3, "CHASE", "SEARCH"), zs(8.2, 3, "SEARCH", "INVESTIGATE"), zs(8.4, 3, "INVESTIGATE", "SEARCH"),
+                zs(8.6, 3, "SEARCH", "CHASE")]
+        found = ar.find_flicker(attempt(rows))
+        self.assertEqual([(f["kind"], f["t"]) for f in found], [("flicker", 1.0)])
+        self.assertIn("4", found[0]["text"])
+        self.assertEqual(ar.KIND_LABEL["flicker"], "kmitání")
+
+
     def test_stuck_zombie_with_target_that_does_not_move(self) -> None:
         n = int((ar.STUCK_TIME + 1.0) / 0.1)
         rows = [sample(0.1 * i, (0, 0), [

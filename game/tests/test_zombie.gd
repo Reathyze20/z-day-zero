@@ -447,3 +447,25 @@ func test_zombie_noise_never_feeds_chase() -> void:
 		assert_true(Brain.noise_counts(s, Brain.NoiseSource.ZOMBIE), "stav %s slyší zombie" % s)
 	assert_true(not Brain.noise_counts(Brain.State.WANDER, Brain.NoiseSource.SELF), "vlastní nikdy")
 	assert_eq(_next(Brain.State.WANDER, {"heard_noise": true}), Brain.State.INVESTIGATE, "hluk = INVESTIGATE")
+
+
+func _reason(state: Brain.State, overrides: Dictionary = {}) -> int:
+	return Brain.next_state(state, _inputs(overrides))["reason"]
+
+
+## Pravidlo 88: každý přechod z `next_state` nese důvod, bez přechodu NONE.
+func test_next_state_reports_reason() -> void:
+	assert_eq(_reason(Brain.State.WANDER), Brain.Reason.NONE, "bez přechodu")
+	assert_eq(_reason(Brain.State.WANDER, {"sees_target": true, "notice_progress": 1.0}), Brain.Reason.SAW)
+	assert_eq(_reason(Brain.State.WANDER, {"sees_target": true, "notice_progress": 1.0, "touched": true}),
+		Brain.Reason.TOUCH, "dotek bez paprsku")
+	assert_eq(_reason(Brain.State.WANDER, {"heard_noise": true}), Brain.Reason.HEARD_NOISE)
+	assert_eq(_reason(Brain.State.INVESTIGATE, {"arrived": true}), Brain.Reason.ARRIVED)
+	assert_eq(_reason(Brain.State.SEARCH, {"search_time_left": 0.0}), Brain.Reason.SEARCH_EXPIRED)
+	assert_eq(_reason(Brain.State.CHASE, {"lost_time": 3.0}), Brain.Reason.LOST)
+	assert_eq(_reason(Brain.State.CHASE, {"distance_to_target": 0.5}), Brain.Reason.GRAB)
+	assert_eq(_reason(Brain.State.ATTACK, {"attack_time_left": 0.0}), Brain.Reason.RELEASED)
+	assert_eq(_reason(Brain.State.FEEDING, {"heard_noise": true}), Brain.Reason.DISTURBED)
+	assert_eq(_reason(Brain.State.INVESTIGATE, {"heard_noise": true}), Brain.Reason.NONE, "zůstává")
+	assert_eq(Brain.reason_name(Brain.Reason.HEARD_STEP), "krok")
+	assert_eq(Brain.reason_name(Brain.Reason.SAW), "viděla")

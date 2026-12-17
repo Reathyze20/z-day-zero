@@ -55,6 +55,9 @@ STUCK_TARGET_DIST = 1.5
 MULTI_MIN = 2
 MULTI_DIST = 6.0
 MULTI_MIN_TIME = 1.0
+# Kmitání (pravidlo 88): víc než FLICKER_MAX přechodů CHASE <-> SEARCH jedné zombie za FLICKER_WINDOW s.
+FLICKER_MAX = 2
+FLICKER_WINDOW = 1.0
 
 
 @dataclass
@@ -346,9 +349,31 @@ def _circling_finding(zid: int, seg: list[tuple], episode: tuple[int, int]) -> d
                    f"zombie {zid} v CHASE nejblíž {min(dists):.1f} m, nevidí {blind:.0%} času")
 
 
-FINDERS = (find_circling, find_close_loss, find_search_end_near, find_stuck, find_multi)
+def find_flicker(a: Attempt) -> list[dict]:
+    """Zombie kmitá mezi CHASE a SEARCH (pravidlo 88): víc než FLICKER_MAX přechodů za FLICKER_WINDOW s.
+    Jedna série těsně po sobě jdoucích přechodů = jeden nález."""
+    times: dict[int, list[float]] = {}
+    for e in a.events:
+        if e["k"] == "zstate" and {e.get("from"), e.get("to")} == {"CHASE", "SEARCH"}:
+            times.setdefault(e.get("zid"), []).append(e["t"])
+    out: list[dict] = []
+    for zid, ts in times.items():
+        i = 0
+        while i < len(ts):
+            j = i
+            while j + 1 < len(ts) and ts[j + 1] - ts[j] <= FLICKER_WINDOW:
+                j += 1
+            run = ts[i:j + 1]
+            if any(sum(1 for u in run if t <= u <= t + FLICKER_WINDOW) > FLICKER_MAX for t in run):
+                out.append(finding("flicker", run[0], f"zombie {zid} kmitá CHASE ↔ SEARCH: {len(run)} přechodů "
+                                   f"za {run[-1] - run[0]:.1f} s"))
+            i = j + 1
+    return out
+
+
+FINDERS = (find_circling, find_close_loss, find_search_end_near, find_stuck, find_multi, find_flicker)
 KIND_LABEL = {"circling": "kroužení", "close_loss": "ztráta zblízka", "search_end_near": "konec hledání u hráče",
-              "stuck": "zaseklá", "multi": "víc zombie"}
+              "stuck": "zaseklá", "multi": "víc zombie", "flicker": "kmitání"}
 NOISE_LABEL = {"hit": "zásah", "break": "rozbití", "drop": "pád", "step": "krok", "other": "jiný"}
 
 

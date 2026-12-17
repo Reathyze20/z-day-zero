@@ -330,7 +330,7 @@ func _is_scenario_zombie(zombie: Node3D) -> bool:
 
 
 ## zombie_honicka 28: kolikrát přešla do hledání a kolikrát hráče při hledání našla.
-func _on_zombie_state_changed(zombie: Node3D, old_state: int, new_state: int) -> void:
+func _on_zombie_state_changed(zombie: Node3D, old_state: int, new_state: int, _reason: int) -> void:
 	if outcome != Brain.Outcome.RUNNING or not _is_scenario_zombie(zombie):
 		return
 	if new_state == ZombieBrain.State.SEARCH:

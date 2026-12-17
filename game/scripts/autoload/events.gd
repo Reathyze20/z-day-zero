@@ -48,8 +48,9 @@ signal biter_left(biter: Node3D)
 signal attempt_started(index: int, quick: bool)
 
 ## Zombie přešla do jiného stavu automatu (ZombieBrain.State). Záznam pokusů (RunRecorder).
+## `reason` = ZombieBrain.Reason (Tělo a útěk, pravidlo 88).
 @warning_ignore("unused_signal")
-signal zombie_state_changed(zombie: Node3D, old_state: int, new_state: int)
+signal zombie_state_changed(zombie: Node3D, old_state: int, new_state: int, reason: int)
 
 ## Zombie začala sledovat ztraceného hráče krátkou stopou (zombie_honicka 4, strojový řádek 28).
 @warning_ignore("unused_signal")

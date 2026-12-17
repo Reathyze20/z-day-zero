@@ -353,13 +353,14 @@ func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
 		"x": RunRecord.r2(player.global_position.x), "z": RunRecord.r2(player.global_position.z)})
 
 
-func _on_zombie_state_changed(zombie: Node3D, old_state: int, new_state: int) -> void:
+func _on_zombie_state_changed(zombie: Node3D, old_state: int, new_state: int, reason: int) -> void:
 	var players: Array[Node3D] = []
 	for node in get_tree().get_nodes_in_group("player"):
 		players.append(node as Node3D)
 	var dist := _nearest_distance(zombie, players)
 	_write("zstate", {"zid": _zombie_id(zombie), "from": ZombieBrain.State.keys()[old_state],
-		"to": ZombieBrain.State.keys()[new_state], "x": RunRecord.r2(zombie.global_position.x),
+		"to": ZombieBrain.State.keys()[new_state], "why": ZombieBrain.reason_name(reason),
+		"x": RunRecord.r2(zombie.global_position.x),
 		"z": RunRecord.r2(zombie.global_position.z), "dist": RunRecord.opt(is_finite(dist), RunRecord.r2(dist))})
 
 

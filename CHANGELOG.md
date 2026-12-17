@@ -6,6 +6,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ## [Unreleased]
 
 ### Zombie podle knih (0.0.3e, pravidla 79–85, 87, 88, 2026-12-17)
+- Důvod přechodu stavu (pravidlo 88): `Brain.next_state` vrací `reason` (`Brain.Reason`: viděla, dotek, krok, hluk, ztratila, došla, hledání vypršelo, chycení, pustila, vyrušení, zásah, skript, reset), `Events.zombie_state_changed` ho nese jako 4. parametr. F3 ho ukáže za stavem („CHASE 1.2 ← viděla“), záznam pokusů ho píše do `zstate` jako `why`, `analyze_runs` hlásí nový nález „kmitání“ (víc než 2 přechody CHASE ↔ SEARCH jedné zombie za 1 s).
 - Hluk má zdroj (pravidlo 87): `Events.noise_emitted(position, radius, source)`, hráč posílá sebe, svět null. Zombie vlastní hluk neslyší, dosah hluku kontroluje před paprskem zdi (vzdálený hluk paprsek nestojí), hluk jiné zombie bere s poloměrem × `tune_zombie_noise_factor` (1,0, F1 0–1) a nikdy z něj nevznikne ani nepokračuje CHASE.
 
 ### Ovládání podle knih, hráč (0.0.3e, pravidla 65–78, 89, 90, 2026-12-17)

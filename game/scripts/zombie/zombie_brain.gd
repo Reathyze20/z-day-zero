@@ -45,6 +45,20 @@ static func can_hear(listener_pos: Vector3, noise_pos: Vector3, radius: float,
 	return d <= effective
 
 
+## Důvod přechodu stavu (Tělo a útěk, pravidlo 88) pro F3, záznam pokusů a nález „kmitání“.
+## Přechody z `next_state` a vstupy zvenku (zásah, skript, reset, žraní).
+enum Reason { NONE, SAW, TOUCH, HEARD_STEP, HEARD_NOISE, LOST, ARRIVED, SEARCH_EXPIRED, GRAB, RELEASED,
+	DISTURBED, HIT, SCRIPT, RESET }
+
+const REASON_NAMES: PackedStringArray = ["", "viděla", "dotek", "krok", "hluk", "ztratila", "došla",
+	"hledání vypršelo", "chycení", "pustila", "vyrušení", "zásah", "skript", "reset"]
+
+
+## Krátký český název důvodu (F3, záznam pokusů).
+static func reason_name(reason: int) -> String:
+	return REASON_NAMES[reason] if reason >= 0 and reason < REASON_NAMES.size() else "?"
+
+
 ## Zdroj hluku z pohledu posluchače (Tělo a útěk, pravidlo 87): svět (`source` = null), sama
 ## posluchačka, hráč, jiná zombie, nebo jiný uzel (dveře).
 enum NoiseSource { WORLD, SELF, PLAYER, ZOMBIE, OTHER }
@@ -246,12 +260,14 @@ static func grab_released(time_left: float, hold: bool) -> bool:
 ## Výstup: {"state": State, "emit_caught": bool, "disturbed": int} (emit_caught = právě začal
 ## ATTACK, disturbed = příčina vyrušení z FEEDING, jinak DISTURB_NONE).
 static func next_state(state: State, inputs: Dictionary) -> Dictionary:
-	var result := {"state": state, "emit_caught": false, "disturbed": DISTURB_NONE}
+	var result := {"state": state, "emit_caught": false, "disturbed": DISTURB_NONE, "reason": Reason.NONE}
 	if state == State.ATTACK:
 		if grab_released(float(inputs["attack_time_left"]), bool(inputs.get("grab_hold", false))):
 			result["state"] = State.SEARCH
+			result["reason"] = Reason.RELEASED
 		return result
 	var noticed: bool = inputs["sees_target"] and float(inputs["notice_progress"]) >= float(inputs["notice_time"])
+	var saw_reason := Reason.TOUCH if inputs.get("touched", false) else Reason.SAW
 	if state == State.FEEDING:
 		# Žere, dokud ho nic nevyruší; odchod po proměně souseda řídí scéna (pravidlo 14).
 		var cause := feeding_disturbed(float(inputs.get("feed_player_distance", INF)),
@@ -261,24 +277,33 @@ static func next_state(state: State, inputs: Dictionary) -> Dictionary:
 			result["state"] = State.CHASE
 		elif cause == DISTURB_NOISE:
 			result["state"] = State.INVESTIGATE
+		if cause != DISTURB_NONE:
+			result["reason"] = Reason.DISTURBED
 		return result
 	if state == State.CHASE:
 		if float(inputs["distance_to_target"]) <= float(inputs["attack_distance"]):
 			result["state"] = State.ATTACK
 			result["emit_caught"] = true
+			result["reason"] = Reason.GRAB
 		elif float(inputs["lost_time"]) > float(inputs["lose_sight_time"]):
 			result["state"] = State.SEARCH
+			result["reason"] = Reason.LOST
 		return result
 	if noticed:
 		result["state"] = State.CHASE
+		result["reason"] = saw_reason
 		return result
 	if inputs["heard_noise"]:
 		result["state"] = State.INVESTIGATE
+		if state != State.INVESTIGATE:
+			result["reason"] = Reason.HEARD_NOISE
 		return result
 	if state == State.INVESTIGATE and inputs["arrived"]:
 		result["state"] = State.SEARCH
+		result["reason"] = Reason.ARRIVED
 	elif state == State.SEARCH and float(inputs["search_time_left"]) <= 0.0:
 		result["state"] = State.WANDER
+		result["reason"] = Reason.SEARCH_EXPIRED
 	return result
 
 
