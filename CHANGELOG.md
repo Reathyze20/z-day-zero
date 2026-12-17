@@ -5,6 +5,10 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Přidáno (0.0.9a Šíření, krok 5)
+- Horda roste hlukem hráče a bariér: rezident v INVESTIGATE blíž než `tune_front_pull_radius` od hlavy se přidá k frontě; hluk zombií ji nikdy nestrhne.
+- Boti plochy `python tools/spread_bots.py` (B1 přečkej, B2 hlučný, B3 výkon, B4 osa), výsledky v `docs/playtests/sireni_boti.md`. G5 zatím nesplněno (B1 2 z 5, B2 max 2 odlákaní, FPS neměřeno), viz spec kap. 14.
+
 ### Přidáno (0.0.9a Šíření, krok 4)
 - Rytmus intenzity ve scéně (náběh, vrchol, doznění, oddech): v oddechu a před frontou se nedoplňují zombie; F3 ukazuje intenzitu a fázi.
 - Rozhlas: titulek v dolní části obrazovky podle stavu zóny hráče, hlášení o směru fronty, odstup `tune_broadcast_gap_s`; šablony v `game/data/broadcast_cs.json`, logika `broadcast_logic.gd` s testy. Zvuk je zatím jen signál `Events.broadcast_said`.

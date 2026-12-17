@@ -168,6 +168,8 @@ var _pick: int = 0
 var _caption: Label
 var _caption_left: float = 0.0
 var _silent: bool = false
+var _player_noise_clock: float = -100.0
+var pulled_total: int = 0
 
 
 func _ready() -> void:
@@ -177,6 +179,7 @@ func _ready() -> void:
 	_build_overlay()
 	_load_broadcast()
 	Events.zombie_killed.connect(_on_zombie_killed)
+	Events.noise_emitted.connect(_on_noise)
 	restart(tune_seed)
 
 
@@ -207,6 +210,8 @@ func restart(seed_arg: int = 0, source: StringName = &"") -> void:
 	_intensity_sec = 0.0
 	_last_said = -1.0
 	_said_fallen = false
+	_player_noise_clock = -100.0
+	pulled_total = 0
 	_tick_acc = 0.0
 	_manage_acc = 0.0
 	_clock = 0.0
@@ -532,6 +537,7 @@ func _manage_front(ppos: Vector3, max_active: int) -> void:
 		if flat_distance(want, z.get("front_target")) > 3.0:
 			z.call("set_front_target", want, _member_speed(z, idx))
 			updates -= 1
+	_pull_residents(head, dir, width, used, max_active)
 	# Virtuální členové se stanou uzly jen v aktivní oblasti, mimo zorné pole a za hlavou (pravidlo 38).
 	var virtual_left: int = front_n - members.size()
 	var spawned: int = 0
@@ -549,6 +555,37 @@ func _manage_front(ppos: Vector3, max_active: int) -> void:
 			virtual_left -= 1
 			spawned += 1
 		idx2 += 1
+
+
+## Hluk hráče nebo světa (rozbité sklo, dveře) si pamatujeme; hluk zombií frontu nikdy nestrhne (pravidla 33, 35).
+func _on_noise(_pos: Vector3, _radius: float, source: Node) -> void:
+	if Front.noise_can_pull(int(Brain.noise_source_kind(source, null))):
+		_player_noise_clock = _clock
+
+
+## Horda roste jen hlukem (pravidlo 35): rezident, kterého čerstvý hluk hráče / bariér dostal do INVESTIGATE
+## a který je blíž než `tune_front_pull_radius` od hlavy, se k frontě přidá.
+func _pull_residents(head: Vector2, dir: Vector2, width: float, used: Dictionary, max_active: int) -> void:
+	if _clock - _player_noise_clock > 2.0:
+		return
+	for z in pool:
+		if not bool(z.get("active")) or bool(z.get("dead")) or bool(z.get("front_member")):
+			continue
+		if int(z.get("state")) != Brain.State.INVESTIGATE or float(z.get("last_noise_age")) > 1.5:
+			continue
+		var hd: float = flat_distance(z.global_position, Vector3(head.x, 0.0, head.y))
+		if not Front.should_pull(hd, front_n, max_active, _p):
+			continue
+		var idx: int = 0
+		while used.has(idx):
+			idx += 1
+		used[idx] = true
+		front_n += 1
+		pulled_total += 1
+		z.set_meta("front_index", idx)
+		z.set_meta("lost", false)
+		z.call("set_front_target", _member_target3(head, dir, idx, width), _member_speed(z, idx))
+		print("[šíření %.0f s] hluk přidal zombii k frontě (členů %d)" % [float(model["t"]), front_n])
 
 
 func _member_target3(head: Vector2, dir: Vector2, idx: int, width: float) -> Vector3:

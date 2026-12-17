@@ -481,3 +481,21 @@ Upřesnění pravidel, která vyšla ze simulace:
 - **Pojistka (pravidlo 7)** běží až od vyražení fronty a `tune_fall_timeout_s` je 360 s (původně 240 s od dosažení stropu). Zóny sousedící se zdrojem dosáhnou stropu v 5,5 min a s původním počítáním by padly v 9,5 min dřív, než fronta vůbec vyrazí.
 - **Shoda `p` při výběru cíle (pravidlo 28):** startovní zóna je v pořadí ze seedu první. Bez toho by fronta v 2 × 2 šla k hráči jen v polovině seedů (oba sousedé zdroje mají stejné `p`).
 - Padlá zóna má `p` 1,0 (sousedé ji počítají do součtu), zdroj padá přes práh a pásmo (0,82).
+
+### Stav po implementaci (kroky 3–5, 2026-12-17)
+
+Hotovo: fronta ve scéně (členové jako uzly za hlavou mimo zorné pole, odpadlí se vracejí, rezidenti po zónách), rytmus intenzity a rozhlas s titulkem (`broadcast_logic.gd`, `game/data/broadcast_cs.json`), záznam pokusů, `export_runs.py --intensity`, růst hordy hlukem (`tune_front_pull_radius`), F6 menu plochy (1 start, 2 fronta za 60 s, 3 chaos, 4 padlá), boti `tools/spread_bots.py` + `game/tests/spread_bots.gd` (samostatný runner, `bot_runner.gd` je vázaný na arénu).
+
+Škrtnuto: civilisté; zvuk rozhlasu a sirén (jen událost `broadcast_said`); zranění jako vstup intenzity (hra nemá signál); tlumené signály sousedních zón; zavíratelné dveře (v greyboxu jsou jen otvory).
+
+Měření botů (rychlost 2,0, seedy 1–5, `docs/playtests/sireni_boti.md`):
+
+| Kritérium | Cíl | Výsledek |
+|---|---|---|
+| Předzvěst (zvuk → ulice hráče) | aspoň 20 s | 30 s ve všech během (B3 u 4 seedů neměřeno, bot běží proti frontě) |
+| B1 přežije průchod | 4 z 5 | **2 z 5** (v domově bez dveří zombie dovnitř vejdou) |
+| Zvuk → průchod | nejvýš 180 s | 60–101 s, B3 až 201 s (bot běží do fronty) |
+| B2 odláká aspoň 3 členy | 3 | **max 2** (seedy 1 a 3: 1 a 2) |
+| FPS 1% low a AI ms při 30 zombiích | 50 FPS, 3 ms | **neměřeno**: boti dosáhli max 17 uzlů a FPS vyžaduje okenní běh s výhradním Godotem |
+
+G5 tedy není splněno. Příčiny a další krok: B1 padá, protože plocha nemá zavíratelné dveře a členové fronty vstoupí do domova (potřeba blokace vstupu nebo dveře jako překážka); B2 vyžaduje silnější přitažlivost hluku nebo víc uzlů u hlavy; rozpočet 30 uzlů se při této ploše nenaplní, na výkon je třeba větší plocha (město).
