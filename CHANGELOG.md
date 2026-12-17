@@ -6,6 +6,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ## [Unreleased]
 
 ### Smysly 0.0.4a (smysly.md, větev exp/smysly)
+- Zvuková scéna hráče (`SoundScape`): poslouchač ve výšce hlavy, kroky zombie podle stavu s dosahem 10/14/26 m, útlum akustickou zdí (dolní propust, kratší dosah), priority a limit 12 hlasů; zachrčení a řev výpadu slyší hráč jen v dosahu (`tune_hear_*`, `tune_audio_*`). Výchozí hodnoty smyslů v `presets/default.json`.
 - Zorné pole hráče (`ViewField`): zombie a sousedé mimo pole mizí (fade, hystereze), F3 je ukáže jako duchy s důvodem; výpad nezačne blíž než `tune_burst_min_distance` (1,5 m) a jen když hráč ohlášení slyšel; záznam pokusů má události `view_enter/leave`, `burst_telegraph`, `reaction`, `heard`.
 - Krok 1: `scripts/player/view_logic.gd` (čistá logika výhledu, ohlédnutí, slyšitelnosti a ochrany výpadu) + `test_view.gd`. Hráč má `view_yaw` (sleduje kurzor rychlostí `tune_view_turn_speed` 720 °/s) a cena ohlédnutí `look_slow_factor`: odklon pohledu od pohybu do `tune_look_free_angle` (90 °) zadarmo, k 180 ° lineárně na `tune_look_back_factor` (0,7), ve všech režimech pohybu.
 - Zrušeno: `tune_backpedal_factor` (0,75 jen v chůzi a plížení) a `Player.backpedal_factor`; nahrazeno `look_slow_factor`. Animace chůze pozpátku zůstává (`Player.moving_backward`), rychlost už nemění. Presety klíč neobsahovaly.

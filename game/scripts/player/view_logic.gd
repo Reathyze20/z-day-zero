@@ -178,3 +178,37 @@ static func sector_points(origin: Vector3, yaw: float, half_deg: float, radius: 
 		var a := yaw - half + (2.0 * half) * float(i) / float(steps)
 		pts.append(origin + Vector3(-sin(a), 0.0, -cos(a)) * radius)
 	return pts
+
+
+## Výsledky `voice_to_steal`: volné místo v poolu, zahodit nový zvuk, vzít hlas navíc (jen priorita 1).
+const VOICE_FREE: int = -2
+const VOICE_DROP: int = -1
+const VOICE_EXTRA: int = -3
+
+
+## Kam s novým zvukem (pravidlo 20, limit hlasů)? `active` = [{priority, distance}] právě hrajících.
+## Vrací `VOICE_FREE`, index hlasu k přebití, `VOICE_DROP`, nebo `VOICE_EXTRA` (priorita 1 se nikdy nevypne
+## ani nezahodí, proto smí překročit limit). Přebít jde nejhorší hlas (vyšší číslo priority, pak dál);
+## stejně důležitý jen když je nový blíž. Hlas s prioritou 1 se nepřebíjí.
+static func voice_to_steal(active: Array, priority: int, distance: float, max_voices: int) -> int:
+	if active.size() < max_voices:
+		return VOICE_FREE
+	var worst := -1
+	for i in active.size():
+		var a: Dictionary = active[i]
+		if int(a["priority"]) <= 1:
+			continue
+		if worst < 0:
+			worst = i
+			continue
+		var w: Dictionary = active[worst]
+		if int(a["priority"]) > int(w["priority"]) or (int(a["priority"]) == int(w["priority"])
+				and float(a["distance"]) > float(w["distance"])):
+			worst = i
+	if worst < 0:
+		return VOICE_EXTRA if priority <= 1 else VOICE_DROP
+	var w2: Dictionary = active[worst]
+	if priority <= 1 or priority < int(w2["priority"]) or (priority == int(w2["priority"])
+			and distance < float(w2["distance"])):
+		return worst
+	return VOICE_DROP

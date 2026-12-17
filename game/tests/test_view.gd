@@ -222,3 +222,36 @@ func test_sector_points_cover_the_cone() -> void:
 	assert_vec_almost_eq(pts[3], Vector3(0.0, 0.0, -20.0), 0.0001)
 	# Krajní body svírají s osou 55°.
 	assert_almost_eq(absf(rad_to_deg(Vector2(0.0, -1.0).angle_to(Vector2(pts[1].x, pts[1].z)))), 55.0, 0.01)
+
+
+func test_voice_to_steal_free_slot_and_priorities() -> void:
+	var active: Array = [{"priority": 5, "distance": 10.0}, {"priority": 2, "distance": 4.0}]
+	assert_eq(View.voice_to_steal(active, 5, 3.0, 3), View.VOICE_FREE, "volné místo")
+	assert_eq(View.voice_to_steal(active, 5, 3.0, 2), 0, "stejná priorita 5 a bližší než 10 m krade")
+	active = [{"priority": 5, "distance": 2.0}, {"priority": 2, "distance": 4.0}]
+	assert_eq(View.voice_to_steal(active, 5, 3.0, 2), View.VOICE_DROP, "horší než všichni: zahodit")
+	assert_eq(View.voice_to_steal(active, 3, 9.0, 2), 0, "lepší priorita vezme nejhorší hlas")
+	assert_eq(View.voice_to_steal(active, 1, 50.0, 2), 0, "priorita 1 se vždy prosadí")
+
+
+func test_voice_priority_one_is_never_stolen() -> void:
+	var active: Array = [{"priority": 1, "distance": 30.0}, {"priority": 1, "distance": 2.0}]
+	assert_eq(View.voice_to_steal(active, 1, 1.0, 2), View.VOICE_EXTRA, "samé jedničky: hlas navíc, ne krádež")
+	assert_eq(View.voice_to_steal(active, 2, 1.0, 2), View.VOICE_DROP)
+
+
+## Vztahy mezi laditelnými hodnotami ze specifikace (část 4) platí pro výchozí hodnoty.
+func test_default_tunables_keep_documented_relations() -> void:
+	var player: Node = load("res://scenes/player/player.gd").new()
+	assert_true(float(player.tune_view_half_angle) < float(player.tune_view_peripheral_angle))
+	assert_true(float(player.tune_view_peripheral_range) <= float(player.tune_view_range))
+	assert_true(float(player.tune_look_free_angle) <= 180.0)
+	assert_true(float(player.tune_look_back_factor) >= 0.4 and float(player.tune_look_back_factor) <= 1.0)
+	player.free()
+	var scape: Node = load("res://scenes/player/sound_scape.gd").new()
+	assert_true(float(scape.tune_hear_range_chase) * 0.5 >= 8.0, "zaručený sluch u CHASE aspoň 8 m")
+	scape.free()
+	var zombie: Node = load("res://scenes/zombie/zombie.gd").new()
+	assert_true(float(zombie.tune_burst_min_distance) >= 0.8)
+	assert_true(float(zombie.tune_burst_telegraph) >= 0.3)
+	zombie.free()

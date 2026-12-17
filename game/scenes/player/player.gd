@@ -194,6 +194,9 @@ func _ready() -> void:
 	var field := ViewField.new()
 	field.name = "ViewField"
 	add_child(field)
+	var scape := SoundScape.new()
+	scape.name = "SoundScape"
+	add_child(scape)
 	_build_run_mark()
 	Events.action_denied.connect(_on_action_denied)
 	Events.press_resolved.connect(_on_press_resolved)
