@@ -44,7 +44,7 @@ možnost odstrčení ramenem.“, „Zombie mají být spíš agresivnější, k
 3. Běh čerpá výdrž rychlostí `tune_run_drain` (2/s), takže z plné výdrže vydrží asi 50 s. Během běhu se výdrž nedoplňuje.
 4. Sprint čerpá `tune_sprint_drain` (25/s). Regenerace 15/s po 1 s, zámek do 30 a plížení −3/s se nemění,
    jen se z konstant stanou laditelné hodnoty.
-5. Když výdrž klesne na 0, běh i sprint přejdou do chůze, dokud výdrž nedosáhne 30 (zámek jako u sprintu).
+5. ~~Když výdrž klesne na 0, běh i sprint přejdou do chůze, dokud výdrž nedosáhne 30.~~ Nahrazeno pravidlem 58 (2026-12-17).
 6. Z klidu na plnou rychlost sprintu se hráč dostane do 0.1 s (`tune_acceleration` 65 m/s²). Totéž platí
    pro zastavení a obrat.
 7. Plížení (Ctrl) má přednost před během i sprintem.
@@ -138,6 +138,24 @@ možnost odstrčení ramenem.“, „Zombie mají být spíš agresivnější, k
 
 53. Na volném prostranství bez překážek zombie běžícího hráče dožene (bot U1, kap. 7).
 54. Rameno ani přeskok neudělají ze dvou zombie zvládnutelný souboj (bot U4, V1z beze změny).
+
+### Únava bez srázu a výdrž na očích (po hraní části 1, schváleno 2026-12-17)
+
+Z hraní: pohyb působil těžkopádně, protože sprint vydržel asi 4 s a pak hráče na ~3 s shodil na chůzi
+3,5 m/s, pomaleji než zombie. Výdrž přitom nebyla vidět (jen v F3). Inspirace: postupná únava
+(Project Zomboid) a výdrž ukázaná u postavy (Zelda: Breath of the Wild).
+
+58. (nahrazuje 5) Když výdrž klesne na 0, je hráč **vyčerpaný**, dokud výdrž nedosáhne `tune_unlock_at`.
+    Vyčerpaný hráč nesprintuje. Požadavek na běh nebo sprint dá **unavený běh** `tune_tired_run_speed`
+    (4,0 m/s): pomalejší než zombie v CHASE, rychlejší než chůze. Unavený běh výdrž nečerpá, ale ani
+    nedoplňuje; vydechnout jde jen chůzí, plížením nebo stáním. Hluk kroků jako běh.
+59. **Výdrž u postavy** (platí i mimo debug build): na zemi kolem hráče greybox oblouk, jehož délka
+    odpovídá výdrži. Ukáže se, když výdrž není plná, a zmizí 1 s po naplnění. Barva bílá, pod 30 %
+    oranžová, vyčerpaný hráč červená a pomalé blikání.
+60. **Dech:** vyčerpaný hráč hlasitě oddychuje (zástupný zvuk ze `synth.gd`), dokud vyčerpání nepřejde.
+    Slyší ho jen hráč, zombie ne (nejde o hluk). Škrtá se jako první, když se kousek nestihne.
+61. Nové výchozí hodnoty: `tune_sprint_drain` 25 → 15 (sprint z plné asi 7 s), `tune_unlock_at` 30 → 15,
+    `tune_regen_delay` 1,0 → 0,5 s. Rozsahy beze změny. Nové `tune_tired_run_speed` 4,0 (rozsah 3,5–4,5).
 
 ### Ladění a měření
 
