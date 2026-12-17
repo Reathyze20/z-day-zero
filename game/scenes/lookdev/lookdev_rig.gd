@@ -115,7 +115,7 @@ func _apply() -> void:
 		_env.adjustment_saturation = tune_saturation
 		_env.adjustment_contrast = tune_contrast
 	if _attrs:
-		var focus := _rig.distance if _rig else 18.0
+		var focus := _rig.tune_camera_distance if _rig else 18.0
 		var bounds := dof_bounds(focus, tune_focus_range)
 		_attrs.dof_blur_amount = tune_dof_amount
 		_attrs.dof_blur_near_distance = bounds.x

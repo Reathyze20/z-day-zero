@@ -4,6 +4,7 @@ extends "res://tests/test_case.gd"
 const Spawn := preload("res://scripts/level/playground_spawn.gd")
 const ArenaScript := preload("res://scenes/level/zombie_arena.gd")
 const InputActionsScript := preload("res://scripts/autoload/input_actions.gd")
+const Floor := preload("res://scripts/level/floor_pattern.gd")
 
 const PLAYER := Vector3(8.0, 0.1, 12.0)
 
@@ -100,3 +101,26 @@ func test_f7_switches_between_playground_and_scenario() -> void:
 	f6.pressed = true
 	assert_true(InputMap.event_is_action(f6, "debug_scenarios"), "F6 = menu scénářů")
 	assert_true(not InputMap.event_is_action(f6, "debug_switch_mode"), "F6 už nepřepíná")
+
+
+## Pravidlo 74: dlaždice 1 × 1 m ze 2 × 2 px textury (šachovnice dvou šedých), opakování podle rozměru.
+func test_floor_tiles_are_one_metre_checker_of_two_greys() -> void:
+	var img := Floor.checker_image(Floor.BETON_SVETLY, Floor.BETON)
+	assert_eq(img.get_width(), 2)
+	assert_eq(img.get_height(), 2)
+	assert_true(img.get_pixel(0, 0).is_equal_approx(Floor.BETON_SVETLY), "světlá vlevo nahoře")
+	assert_true(img.get_pixel(1, 0).is_equal_approx(Floor.BETON), "tmavší vedle")
+	assert_true(img.get_pixel(0, 1).is_equal_approx(Floor.BETON), "tmavší pod")
+	assert_true(img.get_pixel(1, 1).is_equal_approx(Floor.BETON_SVETLY), "světlá na diagonále")
+	assert_vec_almost_eq(Floor.uv_scale(Vector2(30.0, 20.0)), Vector3(15.0, 10.0, 1.0))
+
+
+## Pravidlo 74: sloupky podél okrajů po 6 m, kousek od zdi.
+func test_edge_posts_every_six_metres() -> void:
+	var posts := Floor.post_positions(15.0, 6.0, 0.3)
+	assert_eq(posts.size(), 20)
+	for p in posts:
+		var edge := maxf(absf(p.x), absf(p.z))
+		assert_almost_eq(edge, 14.7, 0.0001)
+		var along := p.z if absf(p.x) > absf(p.z) else p.x
+		assert_almost_eq(fposmod(along, 6.0), 0.0, 0.0001)

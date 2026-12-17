@@ -10,7 +10,8 @@ const Buf := preload("res://scripts/player/input_buffer.gd")
 @export var target_path: NodePath
 @export_range(0.0, 360.0) var yaw_degrees: float = 45.0
 @export_range(10.0, 80.0) var tune_pitch_degrees: float = 55.0
-@export var distance: float = 18.0
+## Vzdálenost kamery od hráče (m, pravidlo 75); kolečko ji mění v mezích `min_distance` a `max_distance`.
+@export_range(10.0, 22.0, 0.5) var tune_camera_distance: float = 14.0
 @export var min_distance: float = 8.0
 @export var max_distance: float = 40.0
 @export_range(0.5, 20.0, 0.1) var tune_follow_speed: float = 6.0
@@ -89,9 +90,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		press_rotate(1)
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			distance = maxf(min_distance, distance - tune_zoom_step)
+			tune_camera_distance = maxf(min_distance, tune_camera_distance - tune_zoom_step)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			distance = minf(max_distance, distance + tune_zoom_step)
+			tune_camera_distance = minf(max_distance, tune_camera_distance + tune_zoom_step)
 
 
 ## Cílové natočení po jednom kroku otáčení. direction: +1 = R (po směru
@@ -186,5 +187,5 @@ func _sync_target_yaw() -> void:
 func _apply_transform() -> void:
 	rotation = Vector3(0.0, deg_to_rad(yaw_degrees), 0.0)
 	var pitch := deg_to_rad(tune_pitch_degrees)
-	_camera.position = Vector3(0.0, sin(pitch) * distance, cos(pitch) * distance)
+	_camera.position = Vector3(0.0, sin(pitch) * tune_camera_distance, cos(pitch) * tune_camera_distance)
 	_camera.rotation = Vector3(-pitch, 0.0, 0.0)

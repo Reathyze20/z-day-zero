@@ -13,6 +13,7 @@ const ArenaScript := preload("res://scenes/level/zombie_arena.gd")
 const TurnScenario := preload("res://scenes/neighbour/turn_scenario.gd")
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
+const Floor := preload("res://scripts/level/floor_pattern.gd")
 
 ## Nejmenší rozestup zombií od sebe a odstup od zdí a krytů (poloměr navmesh agenta 0,5 m + rezerva), m.
 const MIN_SPACING: float = 4.0
@@ -56,6 +57,9 @@ func _ready() -> void:
 	Events.player_grabbed.connect(_on_player_grabbed)
 	Events.zombie_killed.connect(_on_zombie_killed)
 	_caught_label = TurnScenario.make_caught_label(self)
+	# Dlaždice 1 × 1 m a sloupky po 6 m, ať jde rychlost vidět (pravidlo 74).
+	var side := 2.0 * ArenaScript.HALF
+	Floor.build(self, Vector3.ZERO, Vector2(side, side), ArenaScript.HALF, ArenaScript.WORLD_LAYER)
 	_build_ui()
 	restart(false)
 
