@@ -89,3 +89,27 @@ func test_tired_run_speed_and_new_stamina_defaults() -> void:
 	assert_almost_eq(player.tune_unlock_at, 15.0)
 	assert_almost_eq(player.tune_regen_delay, 0.5)
 	player.free()
+
+
+## Pravidlo 62: v běhu, unaveném běhu a sprintu se postava natáčí po směru pohybu, ke kurzoru jen
+## při úderu, nápřahu a kopu; v chůzi, plížení a ve stoje vždy ke kurzoru. Přepínač vrací staré chování.
+func test_facing_follows_movement_when_running_and_cursor_otherwise() -> void:
+	var M := StaminaScript.Mode
+	var east := Vector3(1.0, 0.0, 0.0)  # yaw −π/2
+	var move_yaw := -PI * 0.5
+	var cursor := 0.3
+	for mode in [M.RUN, M.TIRED_RUN, M.SPRINT]:
+		assert_almost_eq(float(PlayerScript.facing_target(mode, true, false, cursor, east)), move_yaw, 0.0001,
+			"běh po směru pohybu (%d)" % mode)
+		assert_almost_eq(float(PlayerScript.facing_target(mode, true, true, cursor, east)), cursor, 0.0001,
+			"úder ke kurzoru i v běhu (%d)" % mode)
+		assert_almost_eq(float(PlayerScript.facing_target(mode, false, false, cursor, east)), cursor, 0.0001,
+			"přepínač vypnutý: ke kurzoru (%d)" % mode)
+	for mode in [M.WALK, M.SNEAK, M.IDLE]:
+		assert_almost_eq(float(PlayerScript.facing_target(mode, true, false, cursor, east)), cursor, 0.0001,
+			"chůze, plížení a stání ke kurzoru (%d)" % mode)
+	# Bez kurzoru (headless, bot): po směru pohybu, ve stoje zůstává.
+	assert_almost_eq(float(PlayerScript.facing_target(M.WALK, true, false, null, east)), move_yaw, 0.0001)
+	assert_eq(PlayerScript.facing_target(M.IDLE, true, false, null, Vector3.ZERO), null)
+	# Běh bez pohybového vstupu (dobíhá): ke kurzoru.
+	assert_almost_eq(float(PlayerScript.facing_target(M.RUN, true, false, cursor, Vector3.ZERO)), cursor, 0.0001)

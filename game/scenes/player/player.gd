@@ -2,7 +2,8 @@ class_name Player
 extends CharacterBody3D
 ## Hráč v greyboxu: chůze, běh, sprint, plížení se staminou a hlukem po krocích.
 ## Pohyb je relativní ke kameře, takže W jde vždy „nahoru“ na obrazovce.
-## Postava se otáčí k ukazateli myši (jako v Path of Exile), ne ve směru chůze.
+## V chůzi, plížení a ve stoje se postava otáčí k ukazateli myši (jako v Path of Exile); v běhu
+## a sprintu po směru pohybu a ke kurzoru jen při úderu (Tělo a útěk, pravidlo 62).
 
 const Stamina := preload("res://scripts/player/stamina.gd")
 const Footsteps := preload("res://scripts/player/footsteps.gd")
@@ -39,6 +40,9 @@ const StaminaRing := preload("res://scenes/player/stamina_ring.gd")
 @export_range(0.2, 0.4, 0.01) var tune_sprint_double_tap: float = 0.3
 ## Rychlost natáčení ke kurzoru (kolo 2 obrany, pravidlo 39: 12 → 25).
 @export_range(10.0, 40.0, 0.5) var tune_turn_speed: float = 25.0
+## Pravidlo 62: 1 = v běhu, unaveném běhu a sprintu natočení po směru pohybu (ke kurzoru jen úder,
+## nápřah a kop), 0 = vždy ke kurzoru jako dřív. Celé číslo, protože panel F1 neumí bool.
+@export_range(0, 1, 1) var tune_face_move_when_running: int = 1
 ## Přeskok (Tělo a útěk, pravidla 27–31): dosah od hrany (m), největší úhel pohybu k překážce (°),
 ## od jaké vzdálenosti se hrana zvýrazní (m), doba přeskoku a unaveného přeskoku (s), cena ve výdrži
 ## a hluk (m).
@@ -145,7 +149,10 @@ func _physics_process(delta: float) -> void:
 
 	# Od začátku úderu do zásahu je směr zamčený, tělo se za myší neotáčí (kolo 2, pravidlo 36).
 	var locked: bool = melee != null and melee.call("is_aim_locked")
-	var target_yaw: Variant = null if locked else _target_yaw(direction)
+	var target_yaw: Variant = null
+	if not locked:
+		target_yaw = facing_target(current_mode, tune_face_move_when_running != 0, _in_combat(), cursor_yaw(),
+			direction)
 	if target_yaw != null:
 		_visual.rotation.y = lerp_angle(_visual.rotation.y, target_yaw, tune_turn_speed * delta)
 		facing_yaw = _visual.rotation.y
@@ -241,13 +248,26 @@ static func held_dirs() -> int:
 	return dirs
 
 
-## Kam se má postava otočit: k myši (průsečík paprsku z kamery s rovinou země na výšce
-## hráče). Bez kamery nebo myši (headless) se otáčí ve směru chůze, jinak zůstává.
-func _target_yaw(direction: Vector3) -> Variant:
-	var cursor: Variant = cursor_yaw()
+## Bojuje hráč (nápřah, úder, kopnutí, čekající úder)? Pak se i v běhu otáčí ke kurzoru (pravidlo 62).
+func _in_combat() -> bool:
+	if melee == null:
+		return false
+	return melee.call("is_aiming") or melee.call("is_swinging") or melee.call("is_ready_waiting")
+
+
+## Kam se má postava otočit (pravidlo 62), nebo null (zůstat). `cursor` = yaw ke kurzoru (null bez
+## kamery nebo myši, headless), `direction` = požadovaný směr pohybu. V běhu, unaveném běhu a sprintu
+## s pohybem po směru pohybu (když `face_move` a hráč nebojuje), jinak ke kurzoru. Bez kurzoru po
+## směru pohybu, ve stoje zůstává. Statická kvůli testům.
+static func facing_target(mode: Stamina.Mode, face_move: bool, combat: bool, cursor: Variant,
+		direction: Vector3) -> Variant:
+	var moving := direction.length_squared() > 0.001
+	var running := mode == Stamina.Mode.RUN or mode == Stamina.Mode.TIRED_RUN or mode == Stamina.Mode.SPRINT
+	if moving and running and face_move and not combat:
+		return atan2(-direction.x, -direction.z)
 	if cursor != null:
 		return cursor
-	if direction.length_squared() > 0.001:
+	if moving:
 		return atan2(-direction.x, -direction.z)
 	return null
 
