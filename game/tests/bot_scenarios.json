@@ -305,6 +305,24 @@
                 {"do": "grapple", "method": "combo", "reaction": 0.3},
                 {"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-12.0, 12.5], [-12.0, 1.0], [-6.0, 0.4]]},
                 {"do": "stand"}]
+    },
+    {
+      "id": "O1zg", "name": "fight_crowbar_heavy_grapple", "goal": "měření: O1z s rvačkou (grab_mode 1), KILLED a výsledky rvaček", "limit": 30,
+      "grab_mode": 1,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "fight", "aim": "heavy"}]
+    },
+    {
+      "id": "O2g", "name": "fight_knife_grapple", "goal": "měření: O2 s rvačkou (grab_mode 1), KILLED a výsledky rvaček", "limit": 30,
+      "grab_mode": 1,
+      "start": {"player": [-7.6, 5.2], "zombie": [4.0, 8.0]},
+      "steps": [{"do": "pickup", "item": "knife", "mode": "walk"}, {"do": "fight"}]
+    },
+    {
+      "id": "O2eg", "name": "fight_knife_early_grapple", "goal": "měření: O2e s rvačkou (grab_mode 1), KILLED a výsledky rvaček", "limit": 30,
+      "grab_mode": 1,
+      "start": {"player": [-7.6, 5.2], "zombie": [4.0, 8.0]},
+      "steps": [{"do": "pickup", "item": "knife", "mode": "walk"}, {"do": "fight", "click_dist": [1.3, 2.9]}]
     }
   ]
 }

@@ -5,6 +5,14 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Sloučení boje jako volby, rvačky a smyslů (2026-12-17)
+
+- Jedna sestava: zásah ukončí švih (103) a v rvačce jde bodat, ochrana výpadu smyslů platí vedle rvačky a boje,
+  zombie v rvačce je vždy vidět. Presety mají klíče všech tří větví, `feel_p1` a `feel_p2` se liší jen
+  v `Melee.tune_hit_ends_swing`.
+- Bot scénáře O1zg, O2g, O2eg (O1z, O2, O2e s rvačkou, `grab_mode` 1) a přeměření v
+  `docs/playtests/runs/bots/2026-12-17_slouceni/`.
+
 ### Smysly 0.0.4a (smysly.md, větev exp/smysly)
 - Zvuková scéna hráče (`SoundScape`): poslouchač ve výšce hlavy, kroky zombie podle stavu s dosahem 10/14/26 m, útlum akustickou zdí (dolní propust, kratší dosah), priority a limit 12 hlasů; zachrčení a řev výpadu slyší hráč jen v dosahu (`tune_hear_*`, `tune_audio_*`). Výchozí hodnoty smyslů v `presets/default.json`.
 - Zorné pole hráče (`ViewField`): zombie a sousedé mimo pole mizí (fade, hystereze), F3 je ukáže jako duchy s důvodem; výpad nezačne blíž než `tune_burst_min_distance` (1,5 m) a jen když hráč ohlášení slyšel; záznam pokusů má události `view_enter/leave`, `burst_telegraph`, `reaction`, `heard`.

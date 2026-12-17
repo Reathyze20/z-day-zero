@@ -10,7 +10,7 @@ Stav: **B** = baseline (jde už teď), **H** = po `zombie_honicka`, **Z** = po o
 
 Cíle jsou ze specifikací (`docs/design/`). Kde cíl ještě není, je „—“ a doplní ho spec.
 
-**Bot umí (2026-12-17):** H1–H4, H7, S1–S4, S4g, S8, S9, P1–P3, P6a–P6l, O1–O5, O1e, O1z, O2e, K1, O4h, O7, V1, V1z, V2, R1, G1, G1k, G1b, G1b7, G1t, G2
+**Bot umí (2026-12-17):** H1–H4, H7, S1–S4, S4g, S8, S9, P1–P3, P6a–P6l, O1–O5, O1e, O1z, O1l, O1v, O1vk, O2e, K1, O4h, O7, V1, V1z, V2, R1, G1, G1k, G1b, G1b7, G1t, G2, O1zg, O2g, O2eg
 (40 scénářů v `game/tests/bot_scenarios.json`). R1 zatím neměří pokrytí oktantů. Rodinu variant pustí
 `python tools/bot_runs.py --scenario P6`. Baseline před chytřejší honičkou:
 `docs/playtests/runs/bots/2026-12-16_15-26/vysledky.md`. Spuštění: `python tools/bot_runs.py`.
@@ -91,6 +91,9 @@ jsou to pokusy 3a. Rozbor po zombie_honicka P1: `docs/playtests/runs/bots/2026-1
 | G1b7 | `grapple_crowbar_slow` | páčidlo, jen LMB, reakce 0,7 s | totéž | WOUNDED ≥ 80 % | B |
 | G1t | `grapple_tired` | výdrž 0 při chycení, prázdné ruce, RMB | totéž | WOUNDED 100 % | B |
 | G2 | `grapple_two` | dvě zombie, nůž, rvačka LMB + RMB, pak sprint pryč | DEAD, druhá zombie | DEAD ≥ 90 % do 20 s | B |
+| O1zg | `fight_crowbar_heavy_grapple` | jako O1z, ale chycení = rvačka (bot v ní dál bojuje svou taktikou) | KILLED, výsledky rvaček | měření pro ladění minutí těžkých zbraní (log 2026-12-17) | B |
+| O2g | `fight_knife_grapple` | jako O2, chycení = rvačka (bot dál kliká, tedy bodá) | totéž | měření | B |
+| O2eg | `fight_knife_early_grapple` | jako O2e, chycení = rvačka | totéž | měření | B |
 
 ## 5. Víc zombií (pilíř 2: víc než jedna = sebevražda)
 
