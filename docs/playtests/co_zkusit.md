@@ -1,8 +1,8 @@
-# Co zkusit: 0.0.3e část 1 – běh, výdrž, tělo zombie, přeskok (2026-12-17)
+# Co zkusit: živý pohyb – únava, výdrž u postavy, natočení, náklon (2026-12-17)
 
-- Ťukni Shift = běh (stejně rychlý jako zombie), drž Shift = sprint. Je to přirozené? V F1 přepni `tune_sprint_scheme` na B a porovnej.
-- Utíkej a prudce zatoč: zombie přestřelí (F3 ukáže o kolik). Dá se tím získat náskok?
-- Zombie se před výpadem předkloní, zesvětlá a zavrčí. Stihneš uhnout?
-- Mezerník u nízkého plotu = přeskok. Zombie ho přeleze pomaleji a někdy spadne. Pomůže ti to?
-- Obcházej sloup chůzí: bot zombii takhle uteče pokaždé (cíl byl opak). Je to pro tebe podvod, nebo v pořádku?
-- F2 = poznámka (řádek `[auto]` má délku honičky, výpady, přeskoky). F4 = nový pokus, F7 = hřiště / aréna.
+- Drž Shift a sprintuj do vyčerpání: oblouk u nohou zoranžoví, pak bliká červeně, postava oddychuje a přejde do unaveného běhu (ne do chůze). Chůzí si vydechneš.
+- Ťukni Shift (běh) a utíkej od kurzoru: postava běží po směru, ne pozpátku. Klik levým za běhu = rána na kurzor.
+- Couvej chůzí od kurzoru (S): pomalejší, animace pozpátku. Působí to přirozeně?
+- Prudce zabrzdi nebo zatoč, nech se honit kolem auta: náklon těla tvého i zombie. Je vidět? (F1: `tune_lean_max`)
+- Pro srovnání v F1 `Player.tune_face_move_when_running` = 0 (staré natáčení ke kurzoru).
+- Hlavní otázka: je to teď lehčí a živější? Co je pořád těžkopádné? (F2 poznámka hned)
