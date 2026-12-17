@@ -429,10 +429,12 @@ func _query_occluders(eye: Vector3, radius: float) -> void:
 		_occ_version += 1
 
 
-## Rohy tvaru v jeho souřadnicích: Box přesně, ostatní z ladicího meshe tvaru.
+## Rohy tvaru v jeho souřadnicích: Box a konvexní hranol (budovy města) přesně, ostatní z ladicího meshe tvaru.
 func _shape_points(shape: Shape3D) -> PackedVector3Array:
 	if shape is BoxShape3D:
 		return Occ.box_corners((shape as BoxShape3D).size)
+	if shape is ConvexPolygonShape3D:
+		return (shape as ConvexPolygonShape3D).points
 	var mesh := shape.get_debug_mesh()
 	if mesh == null or mesh.get_surface_count() == 0:
 		return PackedVector3Array()

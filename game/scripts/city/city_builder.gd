@@ -1,7 +1,8 @@
 extends RefCounted
 ## Stavba výřezu města z plánu (`CityPlan.make`, 0.0.4b, docs/design/mesto.md, pravidla 13–30).
 ## Greybox: budovy a nepřelezitelné kvádry ve sloučené síti na dlaždici 100 × 100 m (jeden draw call
-## a jedna `ConcavePolygonShape3D` ve vrstvách světa a zdí), přelezitelné ploty a branky jako uzly
+## a jedna `ConcavePolygonShape3D` ve vrstvě světa; vrstvu zdí, kterou čte zrak a stín Smyslů, nese
+## na dlaždici `ViewBody_*` s konvexními hranoly půdorysů, smysly.md §13), přelezitelné ploty a branky jako uzly
 ## `Vaultable` (jen vrstva světa, do navmeshe se nepečou), okolní město jako MultiMesh bez kolize,
 ## neviditelná kolize po obvodu výřezu, navmesh jen výřezu a POI ve skupině `wander_poi`.
 
@@ -39,11 +40,14 @@ static func build(parent: Node3D, plan: Dictionary) -> Dictionary:
 	_build_ground(parent, plan, mat)
 	var solid := {}
 	var deco := {}
+	## dlaždice → [[ring, výška], …] pro konvexní hranoly ve vrstvě zdí.
+	var views := {}
 	for b: Dictionary in plan["buildings"]:
 		var ring: PackedVector2Array = b["ring"]
 		var key := _tile(_ring_center(ring))
 		var col: Color = b["color"]
 		(solid.get_or_add(key, CityMesh.new()) as CityMesh).add_prism(ring, 0.0, float(b["height"]), col, col.darkened(0.15))
+		(views.get_or_add(key, []) as Array).append([ring, float(b["height"])])
 		for door: Array in b["doors"]:
 			_add_door(deco.get_or_add(key, CityMesh.new()) as CityMesh, door[0], door[1])
 	for box: Dictionary in plan["boxes"]:
@@ -54,6 +58,8 @@ static func build(parent: Node3D, plan: Dictionary) -> Dictionary:
 			_add_vaultable(parent, box)
 		else:
 			(solid.get_or_add(key, CityMesh.new()) as CityMesh).add_prism(ring, 0.0, float(box["height"]), box["color"], box["color"])
+			if box["blocks_view"]:
+				(views.get_or_add(key, []) as Array).append([ring, float(box["height"])])
 	var tris := 0
 	var keys := solid.keys() + deco.keys().filter(func(k: Vector2i) -> bool: return not solid.has(k))
 	keys.sort()
@@ -74,7 +80,7 @@ static func build(parent: Node3D, plan: Dictionary) -> Dictionary:
 			var faces: PackedVector3Array = (solid[key] as CityMesh).verts
 			var body := StaticBody3D.new()
 			body.name = "TileBody_%d_%d" % [key.x, key.y]
-			body.collision_layer = CityMetrics.WORLD_LAYER | CityMetrics.WALL_LAYER
+			body.collision_layer = CityMetrics.WORLD_LAYER
 			var shape := CollisionShape3D.new()
 			var concave := ConcavePolygonShape3D.new()
 			concave.set_faces(faces)
@@ -82,6 +88,8 @@ static func build(parent: Node3D, plan: Dictionary) -> Dictionary:
 			body.add_child(shape)
 			parent.add_child(body)
 			nav_src.add_faces(faces, Transform3D.IDENTITY)
+		if views.has(key):
+			_build_view_body(parent, key, views[key])
 	_build_ring(parent, plan)
 	_build_border(parent, slice)
 	var t0 := Time.get_ticks_msec()
@@ -89,6 +97,54 @@ static func build(parent: Node3D, plan: Dictionary) -> Dictionary:
 	var bake_ms := Time.get_ticks_msec() - t0
 	_add_pois(parent, plan)
 	return {"region": region, "tiles": keys.size(), "triangles": tris, "bake_ms": bake_ms}
+
+
+## Konvexní kusy půdorysu `ring` (stín a zrak počítají jen s konvexními půdorysy, `view_occlusion.gd`).
+## Konvexní půdorys zůstane celý; když rozklad selže, padne na trojúhelníky, nakonec na konvexní obal.
+static func view_parts(ring: PackedVector2Array) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	if ring.size() < 3:
+		return out
+	var hull := Geometry2D.convex_hull(ring)
+	if hull.size() - 1 == ring.size():
+		out.append(ring)
+		return out
+	var parts := Geometry2D.decompose_polygon_in_convex(ring)
+	if not parts.is_empty():
+		for part: PackedVector2Array in parts:
+			if part.size() >= 3:
+				out.append(part)
+		return out
+	var tri := Geometry2D.triangulate_polygon(ring)
+	if not tri.is_empty():
+		for t in range(0, tri.size(), 3):
+			out.append(PackedVector2Array([ring[tri[t]], ring[tri[t + 1]], ring[tri[t + 2]]]))
+		return out
+	hull.resize(hull.size() - 1)
+	out.append(hull)
+	return out
+
+
+## Vrstva zdí dlaždice (jen zrak a stín Smyslů, ne pohyb): konvexní hranol na každý kus půdorysu budovy
+## a překážky, která blokuje výhled. Sloučená `ConcavePolygonShape3D` by měla půdorys celé dlaždice.
+static func _build_view_body(parent: Node3D, key: Vector2i, items: Array) -> void:
+	var body := StaticBody3D.new()
+	body.name = "ViewBody_%d_%d" % [key.x, key.y]
+	body.collision_layer = CityMetrics.WALL_LAYER
+	body.collision_mask = 0
+	for item: Array in items:
+		var h := float(item[1])
+		for part: PackedVector2Array in view_parts(item[0]):
+			var pts := PackedVector3Array()
+			for p in part:
+				pts.append(Vector3(p.x, 0.0, p.y))
+				pts.append(Vector3(p.x, h, p.y))
+			var convex := ConvexPolygonShape3D.new()
+			convex.points = pts
+			var shape := CollisionShape3D.new()
+			shape.shape = convex
+			body.add_child(shape)
+	parent.add_child(body)
 
 
 static func _tile(p: Vector2) -> Vector2i:

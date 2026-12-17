@@ -5,6 +5,7 @@ const CityBuilder := preload("res://scripts/city/city_builder.gd")
 const CityPlan := preload("res://scripts/city/city_plan.gd")
 const CityData := preload("res://scripts/city/city_data.gd")
 const CitySeed := preload("res://scripts/city/city_seed.gd")
+const CityMesh := preload("res://scripts/city/city_mesh.gd")
 
 const CODE := "CZ-7K3QX"
 
@@ -33,7 +34,33 @@ func test_dobris_slice_builds_tiles_vaultables_navmesh_and_pois() -> void:
 	var bodies := root.find_children("TileBody_*", "StaticBody3D", false, false)
 	assert_true(not bodies.is_empty())
 	for b in bodies:
-		assert_eq((b as StaticBody3D).collision_layer, 3, "budovy a zdi ve vrstvách 1 + 2")
+		assert_eq((b as StaticBody3D).collision_layer, 1, "sloučená kolize jen ve vrstvě světa")
+	var views := root.find_children("ViewBody_*", "StaticBody3D", false, false)
+	assert_true(not views.is_empty(), "vrstva zdí pro zrak a stín")
+	for v in views:
+		assert_eq((v as StaticBody3D).collision_layer, 2, "zrak a stín ve vrstvě zdí")
+		for c in v.get_children():
+			assert_true((c as CollisionShape3D).shape is ConvexPolygonShape3D, "konvexní hranol půdorysu")
 	assert_true(root.get_node_or_null("RingCity") != null, "okolní město")
 	assert_true(root.get_node_or_null("Border") != null, "neviditelná hranice")
 	root.free()
+
+
+func test_view_parts_split_l_shape_into_convex_pieces_with_same_area() -> void:
+	# Půdorys L (12 × 12 bez rohu 6 × 6): stín Smyslů potřebuje konvexní kusy (view_occlusion.front_edges).
+	var ring := PackedVector2Array([Vector2(0, 0), Vector2(12, 0), Vector2(12, 6), Vector2(6, 6), Vector2(6, 12),
+		Vector2(0, 12)])
+	var parts := CityBuilder.view_parts(ring)
+	assert_true(parts.size() >= 2, "L se rozdělí")
+	var area := 0.0
+	for part: PackedVector2Array in parts:
+		assert_eq(Geometry2D.convex_hull(part).size() - 1, part.size(), "kus je konvexní")
+		area += absf(CityMesh.signed_area(part))
+	assert_almost_eq(area, 108.0, 0.01, "kusy pokryjí celý půdorys")
+
+
+func test_view_parts_keep_convex_ring_whole() -> void:
+	var ring := PackedVector2Array([Vector2(0, 0), Vector2(4, 0), Vector2(4, 2), Vector2(0, 2)])
+	var parts := CityBuilder.view_parts(ring)
+	assert_eq(parts.size(), 1)
+	assert_almost_eq(absf(CityMesh.signed_area(parts[0])), 8.0, 0.001)
