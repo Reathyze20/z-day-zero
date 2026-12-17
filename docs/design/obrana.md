@@ -57,7 +57,7 @@ Ostatní: „Co NEDĚLÁME“ v GDD se nedotýká, ADR 0002 ani pravidlo „nejd
 13a. *(Kolo oprav po QA, BUG-17.)* Zombie v dosahu chycení nechytí hned: `tune_grab_windup` s se napřahuje (výpad, předklon v greyboxu, F3 „VÝPAD“ s odpočtem) a dál běží za hráčem. Chytí na konci výpadu, jen když je hráč pořád do `tune_attack_distance` + `tune_grab_lunge_reach`. Zásah, který ji během výpadu zapotácí, výpad zruší. *(Kolo 2: doplněno pravidlem 48.)*
 14. Každý úder stojí staminu podle vzorce a nastaví prodlevu obnovy jako sprint. Když stamina nestačí, úder proběhne jako **unavený**: poškození × `tune_tired_damage`, cyklus × `tune_tired_slowdown`, stamina klesne na 0 a zamkne se jako po sprintu.
 15. Hráč s prázdnýma rukama místo úderu **odstrčí**: pevné hodnoty `tune_shove_*`, žádné poškození, jen zapotácení a odhození. *(Kolo 2: doplněno pravidlem 49.)*
-16. Chycený hráč nemůže útočit ani sbírat (chycení z 0.0.3 beze změny). *(Přepsáno v 12.5: v aréně chycení drží až do resetu.)*
+16. Chycený hráč nemůže útočit ani sbírat (chycení z 0.0.3 beze změny). *(Přepsáno v 12.5: v aréně chycení drží až do resetu.)* *(Přepsáno v `rvacka_pri_chyceni.md`: platí s výjimkou rány zblízka, pravidlo 11.)*
 
 ### Zombie po zásahu
 
@@ -213,7 +213,7 @@ Rozmístění drží „nejlepší věci daleko“: u startu hráče [8, 12] je 
 ## 6. Mimo rozsah
 
 - **Inventář, jídlo, pití, hlad a žízeň, „sebrat cokoliv“ z kontejnerů:** 0.0.6. Datový model je připravený (pravidlo 1), nic z toho se teď neimplementuje.
-- **Zdraví, zranění, nákaza a smrt hráče, rvačka při chycení, vyprostění z chycení úderem:** budoucí milník (`infikovany.md`, sekce 5). Chycení zůstává znehybnění na 2 s a prohraný pokus. *(Chycení: přepsáno v 12.5, v aréně drží až do resetu.)*
+- **Zdraví, zranění, nákaza a smrt hráče, vyprostění z chycení úderem:** budoucí milník (`infikovany.md`, sekce 5). Chycení zůstává znehybnění na 2 s a prohraný pokus. *(Chycení: přepsáno v 12.5, v aréně drží až do resetu.)*
 - **Házení předmětů** (zbraň nebo odlákání hlukem), dvě věci v rukou, střelné zbraně, výroba a opravy předmětů. ~~Zásahy do hlavy a končetin.~~ *(Kolo 2: přepsáno sekcí 11, výška rány hlava / trup / nohy.)*
 - **Hmotnost drženého předmětu jako zpomalení** pohybu (GDD a log: váha se nepoužívá).
 - **Víc zombií** na aréně (0.0.9). Výjimka je jen ladicí druhá zombie v P2, pokud ji režisér chce (otázka 4).
@@ -754,6 +754,8 @@ Až kolo 2B sníží poškození do trupu (log 2026-12-16, „trupem 4–5 ran�
 - Čitelnost změří jen člověk (12.8).
 
 ### 12.5 Chycení = konec pokusu
+
+> Platí jen pro `grab_mode` 0 (`TurnScenario`, bot scénáře H1, O1, O1z, V1z). Výchozí režim 1 je rvačka podle `rvacka_pri_chyceni.md`. Přepínač `grab_ends_attempt` nahradil `grab_mode` (0 = chycení drží do resetu, 1 = rvačka, 2 = stará zástupná 2 s).
 
 **Pravidla**
 

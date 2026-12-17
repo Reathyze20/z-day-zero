@@ -505,6 +505,11 @@ class GrappleStats(unittest.TestCase):
         self.assertAlmostEqual(two["near0_median"], 2.5)
         self.assertEqual(ar.scenario_stats(groups["grapple_two"])["outcomes"]["TIMEOUT"], 0, "DEAD není TIMEOUT")
 
+    def test_grapple_result_is_not_timeout(self) -> None:
+        # Pravidlo 27: pokus, který bot ukončil po rvačce, má výsledek nejhorší rvačky, ne TIMEOUT.
+        s = ar.scenario_stats(ar.by_scenario(self.runs())["grapple_knife"])
+        self.assertEqual(s["outcomes"]["TIMEOUT"], 0)
+
     def test_grapple_table(self) -> None:
         md = ar.render_scenarios(ar.by_scenario(self.runs()), "x")
         self.assertIn("## Rvačka", md)

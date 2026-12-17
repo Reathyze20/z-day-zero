@@ -105,7 +105,7 @@ Kontrola vztahů (výchozí hodnoty): `1,0 < 2,2 < 3,5 < 4,5 < 6,0 < 6,5` (wande
 
 - Více zombií, hordy, skupinová koordinace (GDD pilíř 2, ale milník 0.0.9 Šíření).
 - Navigace městem, spawn podle zón (0.0.4, 0.0.9).
-- Rvačka s chyceným hráčem, nákaza, zdraví a smrt, zbraně, animace útoku. V 0.0.3 je chycení jen signál `player_grabbed`, znehybnění hráče na `tune_grab_duration` s a čítač (ověří zábavnost honičky, ne přežití). Rvačka a nákaza hráče si vyžádají vlastní milník a specifikaci.
+- Rvačka s chyceným hráčem, nákaza, zdraví a smrt, zbraně, animace útoku. V 0.0.3 je chycení jen signál `player_grabbed`, znehybnění hráče na `tune_grab_duration` s a čítač (ověří zábavnost honičky, ne přežití). Rvačka a nákaza hráče si vyžádají vlastní milník a specifikaci. *(Rvačka s chyceným hráčem, zranění a smrt: `rvacka_pri_chyceni.md`, 0.0.3e+.)*
 - Druhy zombií (rychlé, silné, tiché). V 0.0.3 jen jeden druh, ale hodnoty jsou `tune_*`, takže další druh je jen jiná sada čísel.
 - Barikády, dveře, otevírání, vylamování (0.0.7). Zombie ignoruje dveře.
 - Noc, tma, zhoršené vidění (0.0.8) – jen předpřipravené parametrem.

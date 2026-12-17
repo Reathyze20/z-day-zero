@@ -565,7 +565,7 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
     glimpse_angle: list[float] = []
     glimpse_dist: list[float] = []
     for a in attempts:
-        outcome = a.outcome if a.outcome in outcomes or a.outcome in GRAPPLE_OUTCOMES else "TIMEOUT"
+        outcome = a.outcome if a.outcome in outcomes or a.outcome in GRAPPLE_OUTCOMES else _worst_grapple(a)
         events = _until_end(a)
         if outcome in outcomes:
             outcomes[outcome] += 1
@@ -612,6 +612,12 @@ def scenario_stats(attempts: list[Attempt]) -> dict:
     s.update(outcomes=outcomes, caught_median=_median(caught_t), notice_median=_median(notice_d), findings=findings,
              knockback_median=_median(knockbacks))
     return s
+
+
+def _worst_grapple(a: Attempt) -> str:
+    """Pokus bez výsledku, který bot ukončil po rvačce: nejhorší výsledek rvačky (pravidlo 27), jinak TIMEOUT."""
+    seen = [e.get("outcome") for e in _until_bot_end(a) if e["k"] == "grapple"]
+    return next((o for o in reversed(GRAPPLE_OUTCOMES) if o in seen), "TIMEOUT")
 
 
 def grapple_stats(attempts: list[Attempt]) -> dict:

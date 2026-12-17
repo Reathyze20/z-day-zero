@@ -5,6 +5,13 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Rvačka při chycení (0.0.3e+, `docs/design/rvacka_pri_chyceni.md`)
+- Chycení už není konec: začne rvačka. Zombie se 1,4 s naklání k hráči (kruh na zemi ukazuje odpočet hlavy a sevření). RMB = vytrhnout se (dech: s plnou výdrží 0,6 s, vyběhaný 1,6 s a nestihne), LMB = rána zblízka tím, co držíš (nůž 2 rány, ostatní předměty 3, prázdné ruce gesto „nejde“). Rána zraní zombii jako zásah do trupu, ale nerozhodí ji. Rvačka hlučí (12 m každých 0,5 s), na oblouku výdrže je vidět cena vytržení.
+- Vyproštění: zombie odletí o 1,5 m a vrávorá 1,2 s, hráč se 0,3 s vzpamatovává (jen chůze). První neúspěch = zranění do konce běhu (o 10 % pomalejší, o 30 % hlasitější kroky, tmavě červený kvádr přes rameno, kulhání), žádný ukazatel zdraví. Druhý neúspěch nebo chycení druhou zombií během rvačky = kousnutí, „MRTEV – F4 znovu“.
+- Nový uzel `Grapple` u hráče (skupina `tunable`, 19 hodnot `Grapple.tune_*` v F1 a ve všech presetech se stejnou hodnotou). Zombie ztratila `tune_grab_duration` a `tune_post_grab_daze` (zůstaly jako konstanty pro `grab_mode` 2).
+- `TurnScenario.grab_mode` (0 = chycení drží do resetu, 1 = rvačka, výchozí; 2 = stará zástupná 2 s) nahradil `grab_ends_attempt`. Výsledky pokusu ESCAPED_GRAB, WOUNDED, DEAD na konci výčtu.
+- Záznam pokusu: událost `grapple` (reakce, metoda, předmět, výdrž, délka, výsledek, vzdálenost další zombie). `analyze_runs` má tabulku „Rvačka“. Boti G1, G1k, G1b, G1b7, G1t, G2 (krok `grapple`), regresní H1, O1, O1z, V1z běží s `grab_mode` 0 a jsou beze změny. Výsledky v `docs/playtests/runs/bots/2026-12-17_rvacka/`. G1k není kratší než G1 (obojí 0,6 s), viz log.
+
 ### Po hraní 2026-12-17: boj bez zaseknutí, tělo zombie (pravidla 86, 96, 100, 101, 102)
 - BUG-33: metrika návratu k minutému rohu (`wp_return`) nepočítá roh odškrtnutý před odhozem zásahem, sražením, přelézáním nebo změnou stavu zombie. Šest návratů z hraní byla nová cesta po odstrčení (4×), po přechodu do SEARCH (1×) a po přeskoku předpovědi za konec zdi (1×), ne chyba pravidla 93. Chování zombie beze změny.
 - Záznam pokusu: událost `press` u každého odloženého, z bufferu provedeného a zahozeného stisku (čas, akce, řádek tabulky 67, zbývající zámek). Dřív nesl záznam jen počty za pokus a u 2 zahozených kopů z hraní nešlo zjistit, kdy přišly.
