@@ -5,6 +5,8 @@ extends Node
 
 const Rules := preload("res://scripts/loot/loot_rules.gd")
 const LootState := preload("res://scripts/loot/loot_state.gd")
+const WaterSupply := preload("res://scripts/loot/water_supply.gd")
+const WATER_TAP_POSITION := Vector2(11.5, 13.5)
 
 ## Doba hledání základního kontejneru (s) a jeho hluk (m) při začátku a konci (pravidla 11, 12).
 @export_range(0.5, 6.0, 0.1) var tune_search_time: float = 2.0
@@ -17,6 +19,8 @@ const LootState := preload("res://scripts/loot/loot_state.gd")
 @export_range(0.0, 1.0, 0.05) var tune_zone_mult_chaos: float = 0.5
 ## Pevný seed obsahu (0 = nový náhodný při každém pokusu, pravidlo 21).
 @export var loot_seed: int = 0
+## Do kolika sekund od začátku pokusu teče kohoutek (pravidlo 29); 0 = nikdy, 99999 = vždy.
+@export_range(0.0, 99999.0, 10.0) var tune_tap_off_time: float = 480.0
 
 ## Seed právě běžícího pokusu.
 var loot_seed_used: int = 0
@@ -26,11 +30,17 @@ var max_distance: float = 30.0
 ## Stav zóny pro `zone_id` (háček: 0.0.9a nahradí voláním šíření). Výchozí klid.
 var zone_state_provider: Callable = Callable()
 
+## Čas od začátku pokusu (s), z něj se pozná, jestli teče kohoutek (`WaterSupply`).
+var run_time: float = 0.0
+
 var _containers: Array[LootContainer] = []
+var _tap: Node3D
+var _tap_label: Label3D
 
 
 func _ready() -> void:
 	add_to_group("tunable")
+	add_to_group("loot_field")
 	_new_seed()
 	Events.attempt_started.connect(_on_attempt_started)
 
@@ -44,12 +54,60 @@ func build(parent: Node3D, entries: Array, home: Vector3, farthest: float) -> vo
 	anchor.position = home
 	anchor.add_to_group("home")
 	parent.add_child(anchor)
+	_build_tap(parent)
 	for entry: Array in entries:
 		var container := LootContainer.new()
 		container.setup(String(entry[2]), StringName(entry[3]), 0, self)
 		container.position = Vector3(float(entry[0]), 0.0, float(entry[1]))
 		parent.add_child(container)
 		_containers.append(container)
+
+
+## Kohoutek u domova (pravidlo 29): modrý sloupek ve skupině `interactable`.
+func _build_tap(parent: Node3D) -> void:
+	_tap = Node3D.new()
+	_tap.name = "WaterTap"
+	_tap.position = Vector3(WATER_TAP_POSITION.x, 0.0, WATER_TAP_POSITION.y)
+	_tap.add_to_group("interactable")
+	_tap.set_meta("water_tap", true)
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.25, 1.0, 0.25)
+	mesh.mesh = box
+	mesh.position.y = 0.5
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.2, 0.45, 0.8)
+	mesh.material_override = material
+	_tap.add_child(mesh)
+	_tap_label = Label3D.new()
+	_tap_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_tap_label.no_depth_test = true
+	_tap_label.font_size = 40
+	_tap_label.outline_size = 8
+	_tap_label.pixel_size = 0.005
+	_tap_label.position.y = 1.5
+	_tap_label.visible = false
+	_tap.add_child(_tap_label)
+	parent.add_child(_tap)
+
+
+## Teče kohoutek právě teď?
+func tap_on() -> bool:
+	return WaterSupply.is_on(0, run_time, tune_tap_off_time)
+
+
+func _physics_process(delta: float) -> void:
+	run_time += delta
+	if _tap_label == null:
+		return
+	var near := false
+	for node in get_tree().get_nodes_in_group("player"):
+		var player := node as Node3D
+		if player != null and Vector2(player.global_position.x - _tap.global_position.x,
+				player.global_position.z - _tap.global_position.z).length() <= 3.0:
+			near = true
+	_tap_label.visible = near
+	_tap_label.text = "F: napít se" if tap_on() else "nic neteče"
 
 
 ## Štědrost kontejneru na místě `at` v zóně `zone_id` (pravidla 17, 18).
@@ -73,6 +131,7 @@ func _new_seed() -> void:
 ## Nový pokus (F4): nový seed, vysypané předměty pryč, stav kontejnerů zpět.
 func _on_attempt_started(_index: int, _quick: bool) -> void:
 	_new_seed()
+	run_time = 0.0
 	LootState.reset()
 	for node in get_tree().get_nodes_in_group("item"):
 		if node.has_meta("spilled"):

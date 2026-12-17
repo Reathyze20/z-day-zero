@@ -9,6 +9,8 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 - Krok 1: data a logika. 5 nových předmětů (voda, kompot, prkna, bateri, kanystr), třída nesení (`carry.gd`), obsah kontejnerů ze seedu (`loot_rules.gd`), žízeň (`thirst.gd`), zdroj vody, logika batohu a hledání, vstupy `slot_1`..`slot_8` a `use`; testy `test_loot.gd`, `test_thirst.gd`.
 - Krok 2: batoh (`Inventory`, osm míst, klávesy 1–8, HUD čtverce), E bere do ruky / batohu / výměnou, náklad (kanystr, prkna) v rukou zpomalí a vyřadí zbraň, přebírání zbraně 0,3 s se zapamatovaným úderem, nové signály v `Events`.
+- Krok 3: kontejnery (`LootContainer`, `LootField` uzel „Loot“), hledání držením E s pruhem a hlukem, vysypání obsahu ze seedu, 6 prohledávatelných kontejnerů a prázdná police v aréně, domov (`HomeAnchor`), reset F4 s novým seedem.
+- Krok 4: žízeň (`Needs`, tři pásma), pití předmětu nebo z kohoutku (F), kašel vyschlého, vliv na obnovu a strop výdrže, ikona, F3, měření loot pokusu v `RunRecorder`, presety s novými `tune_*`.
 
 ### Sloučení boje jako volby, rvačky a smyslů (2026-12-17)
 

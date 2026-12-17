@@ -92,9 +92,6 @@ const LOOT_CONTAINERS: Array = [
 	[-12.0, 12.5, "obchod_1", "obchod_police"],
 ]
 
-## Kohoutek (0.0.6, pravidlo 29): [X, Z].
-const WATER_TAP_POSITION := Vector2(11.5, 13.5)
-
 
 ## Nejvzdálenější bod výřezu od domova (jmenovatel vzdálenostního bonusu), rohy arény.
 static func loot_max_distance() -> float:

@@ -1103,6 +1103,16 @@ func _finish_pickup(p: Dictionary) -> void:
 	Events.inventory_changed.emit(_player)
 
 
+## Spotřebuje věc v ruce (vypití): zmizí, vrátí se až s resetem pokusu.
+func consume_hand() -> void:
+	var item := hand_item()
+	held = null
+	carried = null
+	if item != null:
+		item.break_apart()
+		Events.inventory_changed.emit(_player)
+
+
 ## Klávesa 1–8 (pravidlo 5): výměna ruky s místem batohu. Vrací false, když nejde (gesto „nejde“).
 func swap_slot(index: int) -> bool:
 	var inv := _inventory()
@@ -1214,6 +1224,31 @@ func _drop_point(item: PickupItem) -> Vector3:
 
 
 # --- Debug (F3) ----------------------------------------------------------------
+
+## Loot v F3 (pravidlo 33): ruka, třída nesení, batoh, nejbližší kontejner.
+func loot_debug_text() -> String:
+	var inv := _inventory()
+	if inv == null:
+		return ""
+	var cp := inv.carry_params()
+	var item := hand_item()
+	var hand := "–"
+	if item != null:
+		hand = "%s [%s]%s" % [item.data.display_name, Carry.class_name_cs(Carry.class_of(item.data, cp)),
+			" NÁKLAD" if carried != null else ""]
+	var names: Array[String] = []
+	for it: Variant in inv.view():
+		names.append(String((it as PickupItem).data.id) if it != null else "·")
+	var text := "ruka: %s  |  batoh %d/%d: %s  |  přebírání %.2f s" % [hand, inv.count(), inv.tune_pack_slots,
+		" ".join(names), inv.draw_left]
+	var container := LootContainer.nearest(get_tree(), _player.global_position, 3.0)
+	if container != null:
+		var field := container.field
+		text += "\nkontejner %s (%s) postup %.2f bohatost %.2f" % [container.container_id, container.kind,
+			container.progress, float(field.call("richness_at", container.global_position, container.zone_id))
+			if field != null else 1.0]
+	return text
+
 
 ## Řádek pro F3: držený předmět a jeho vypočtené statistiky (pravidlo 33).
 func debug_text() -> String:
