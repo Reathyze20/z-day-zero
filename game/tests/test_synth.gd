@@ -103,6 +103,23 @@ func test_deny_is_short_dull_knock() -> void:
 	assert_eq(Synth.deny_samples(RATE), s, "deterministické")
 
 
+## Pravidla 77 a 78: krok je krátký „ťap“, dopad delší a hlubší „dup“; oba dozní do ticha.
+func test_step_is_short_tap_and_landing_is_longer_deeper_thud() -> void:
+	var step := Synth.step_samples(RATE)
+	var land := Synth.land_samples(RATE)
+	assert_true(step.size() > 0 and step.size() <= roundi(0.08 * RATE), "krok krátký: %s" % step.size())
+	assert_true(land.size() > step.size(), "dopad delší než krok")
+	for s in [step, land]:
+		var edge := roundi(0.01 * RATE)
+		assert_true(_rms(s, s.size() - edge, s.size()) < _rms(s, 0, s.size()) * 0.2, "dozní do ticha")
+		assert_true(_peak(s, 0, s.size()) > 0.5, "slyšitelná špička")
+	# Hustota průchodů nulou: krok je jasnější (víc šumu), dopad hlubší.
+	var step_rate := float(_zero_crossings(step)) / step.size()
+	var land_rate := float(_zero_crossings(land)) / land.size()
+	assert_true(step_rate > land_rate, "krok jasnější než dopad: %s vs %s" % [step_rate, land_rate])
+	assert_eq(Synth.step_samples(RATE), step, "deterministické")
+
+
 static func _zero_crossings(s: PackedFloat32Array) -> int:
 	var n := 0
 	for i in range(1, s.size()):

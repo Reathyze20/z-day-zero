@@ -47,6 +47,10 @@ const BREATH_HEIGHT: float = 1.5
 @export_range(0.35, 0.5, 0.01) var tune_run_step_interval: float = 0.42
 ## Krok (hluk i zvuk) jen při skutečné rychlosti aspoň této (m/s), proti zdi se nekrokuje (pravidlo 72).
 @export_range(0.2, 1.5, 0.05) var tune_step_min_speed: float = 0.5
+## Zvuky těla jen pro hráče (pravidla 77, 78), dB: krok v běhu (plížení −18, chůze −6, sprint +3 proti
+## němu) a dopad po přeskoku (unavený +4).
+@export_range(-30.0, 0.0, 0.5) var tune_step_volume_db: float = -12.0
+@export_range(-30.0, 0.0, 0.5) var tune_land_volume_db: float = -8.0
 ## Ovládání sprintu (pravidla 8–12): 0 = A (ťuk Shiftu = běh, držení = sprint), 1 = B (Shift = běh,
 ## dvojité ťuknutí směru = sprint). Platí hned.
 @export_range(0, 1, 1) var tune_sprint_scheme: int = 0
@@ -120,6 +124,8 @@ var _vault_from: Vector3 = Vector3.ZERO
 var _vault_to: Vector3 = Vector3.ZERO
 var _vault_t: float = 0.0
 var _vault_duration: float = 0.0
+## Unavený přeskok (pro hlasitost dopadu, pravidlo 78).
+var _vault_tired: bool = false
 var _vault_exit_speed: float = 0.0
 ## Náklon vizuálu (předklon, úklon) a vodorovná rychlost minulého snímku (pravidlo 64).
 var _lean: Vector2 = Vector2.ZERO
@@ -439,6 +445,7 @@ func _start_vault(v: Vaultable) -> void:
 	var value := float(stamina_state["value"])
 	_vault_duration = Vault.duration(value, tune_vault_stamina, tune_vault_time, tune_vault_tired_time)
 	var tired := value < tune_vault_stamina
+	_vault_tired = tired
 	stamina_state = Stamina.spend(stamina_state, tune_vault_stamina, tune_regen_delay)
 	_vault_exit_speed = Vector3(velocity.x, 0.0, velocity.z).length()
 	_vaulting = true
@@ -462,6 +469,7 @@ func _tick_vault(delta: float) -> void:
 		return
 	_vaulting = false
 	if not is_grabbed():
+		Events.player_landed.emit(self, _vault_tired)
 		var dir := (_vault_to - _vault_from)
 		dir.y = 0.0
 		velocity = dir.normalized() * Motion.exit_speed(_vault_exit_speed, _move_speed())

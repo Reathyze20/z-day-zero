@@ -212,6 +212,30 @@ static func deny_samples(rate: int) -> PackedFloat32Array:
 	return thump_samples(DENY_LENGTH, DENY_HZ, DENY_LP, DENY_NOISE, DENY_SEED, rate)
 
 
+## Krok hráče (pravidlo 77): krátký „ťap“, víc šumu a jasnější filtr než gesto.
+const STEP_LENGTH: float = 0.06
+const STEP_HZ: float = 140.0
+const STEP_LP: float = 0.3
+const STEP_NOISE: float = 0.7
+const STEP_SEED: int = 7171
+## Dopad po přeskoku (pravidlo 78): delší hluboký „dup“.
+const LAND_LENGTH: float = 0.16
+const LAND_HZ: float = 80.0
+const LAND_LP: float = 0.06
+const LAND_NOISE: float = 0.4
+const LAND_SEED: int = 8181
+
+
+## Vzorky kroku hráče (mono, -1..1). Slyší ho jen hráč; hluk pro zombie je zvlášť (`Footsteps`).
+static func step_samples(rate: int) -> PackedFloat32Array:
+	return thump_samples(STEP_LENGTH, STEP_HZ, STEP_LP, STEP_NOISE, STEP_SEED, rate)
+
+
+## Vzorky dopadu po přeskoku (mono, -1..1). Jen pro hráče.
+static func land_samples(rate: int) -> PackedFloat32Array:
+	return thump_samples(LAND_LENGTH, LAND_HZ, LAND_LP, LAND_NOISE, LAND_SEED, rate)
+
+
 ## Krátký tupý zvuk: nízký tón a šum přes dolní propust (`lp` = koeficient jednopólového filtru),
 ## rychlý nástup a exponenciální doznění do ticha. Normalizovaný na `PEAK`, deterministický (`seed`).
 static func thump_samples(length: float, tone_hz: float, lp: float, noise: float, seed: int,

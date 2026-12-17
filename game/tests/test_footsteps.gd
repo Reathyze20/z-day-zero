@@ -61,3 +61,14 @@ func test_no_steps_below_real_minimum_speed() -> void:
 	assert_almost_eq(float(blocked["timer"]), 0.0, 0.0001)
 	var moving := Footsteps.step(0.0, Stamina.Mode.RUN, 0.42, Footsteps.RUN_INTERVAL, 4.5, 0.5)
 	assert_true(moving["stepped"], "v běhu krok po 0,42 s")
+
+
+## Pravidla 77 a 78: hlasitost zvuku kroku podle režimu proti základu a dopad unaveného přeskoku.
+func test_step_volume_by_mode_and_tired_landing_is_louder() -> void:
+	assert_almost_eq(Footsteps.volume_db(Stamina.Mode.SNEAK, -12.0), -30.0, 0.0001)
+	assert_almost_eq(Footsteps.volume_db(Stamina.Mode.WALK, -12.0), -18.0, 0.0001)
+	assert_almost_eq(Footsteps.volume_db(Stamina.Mode.RUN, -12.0), -12.0, 0.0001)
+	assert_almost_eq(Footsteps.volume_db(Stamina.Mode.TIRED_RUN, -12.0), -12.0, 0.0001)
+	assert_almost_eq(Footsteps.volume_db(Stamina.Mode.SPRINT, -12.0), -9.0, 0.0001)
+	assert_almost_eq(Footsteps.landing_volume_db(-8.0, false), -8.0, 0.0001)
+	assert_almost_eq(Footsteps.landing_volume_db(-8.0, true), -4.0, 0.0001)

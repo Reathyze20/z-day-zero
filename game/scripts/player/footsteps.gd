@@ -52,3 +52,21 @@ static func radius(mode: Stamina.Mode, sneak_radius: float = SNEAK_RADIUS, run_r
 		Stamina.Mode.SPRINT:
 			return 18.0
 	return 0.0
+
+
+## Hlasitost zvuku kroku (dB) podle režimu proti základu `base_db` (`Player.tune_step_volume_db`,
+## platí pro běh a unavený běh): plížení −18, chůze −6, sprint +3 (pravidlo 77).
+static func volume_db(mode: Stamina.Mode, base_db: float) -> float:
+	match mode:
+		Stamina.Mode.SNEAK:
+			return base_db - 18.0
+		Stamina.Mode.WALK, Stamina.Mode.IDLE:
+			return base_db - 6.0
+		Stamina.Mode.SPRINT:
+			return base_db + 3.0
+	return base_db
+
+
+## Hlasitost dopadu po přeskoku (dB): unavený přeskok o 4 dB hlasitější (pravidlo 78).
+static func landing_volume_db(base_db: float, tired: bool) -> float:
+	return base_db + (4.0 if tired else 0.0)
