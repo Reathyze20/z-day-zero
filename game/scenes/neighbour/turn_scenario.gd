@@ -191,7 +191,7 @@ func restart(quick: bool = false) -> void:
 func summary_text() -> String:
 	var lines: PackedStringArray = []
 	var status: String = "běží" if outcome == Brain.Outcome.RUNNING else Brain.Outcome.keys()[outcome]
-	lines.append("Pokus %d%s: %s   (F4 = nový pokus, Shift+F4 = rovnou boj, F6 = scénáře)" % [attempt_index,
+	lines.append("Pokus %d%s: %s   (F4 = nový pokus, Shift+F4 = rovnou boj, F6 = scénáře, F7 = hřiště)" % [attempt_index,
 		" (quick)" if current.get("quick", false) else "", status])
 	if current.has("dist_bite"):
 		lines.append("  kousnutí %s m%s" % [_num(current["dist_bite"]), ", viděl" if current["saw_bite"] else ""])

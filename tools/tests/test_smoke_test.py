@@ -28,5 +28,19 @@ class FindErrors(unittest.TestCase):
         self.assertEqual(smoke_test.find_errors(log), [])
 
 
+class Check(unittest.TestCase):
+    def test_nedobehla(self):
+        self.assertEqual(smoke_test._check("x", None, None), 1)
+
+    def test_chybi_znacka_areny(self):
+        self.assertEqual(smoke_test._check("aréna", (0, "[scénář 1] Od začátku\n"), smoke_test.OK_MARKER), 1)
+
+    def test_hlavni_scena_bez_znacky_je_ok(self):
+        self.assertEqual(smoke_test._check("hlavní scéna", (0, "[hřiště 1] rozestavení 1\n"), None), 0)
+
+    def test_chyba_v_logu(self):
+        self.assertEqual(smoke_test._check("x", (0, "ERROR: boom\n[smoke] ok\n"), smoke_test.OK_MARKER), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

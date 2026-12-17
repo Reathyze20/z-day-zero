@@ -120,7 +120,7 @@ func summary_text() -> String:
 	var status: String = "běží" if outcome == Brain.Outcome.RUNNING else Brain.Outcome.keys()[outcome]
 	return "Hřiště, pokus %d: %s   rozestavení %d, zombie živé %d / %d\n" % [attempt_index, status,
 		layout_seed, alive, zombies.size()] \
-		+ "F4 nové rozestavení, Shift+F4 stejné znovu, F5 další zombie, F6 scénář proměny\n" \
+		+ "F4 nové rozestavení, Shift+F4 stejné znovu, F5 další zombie, F7 scénář proměny\n" \
 		+ "chycen %d×, zabitých zombií %d" % [caught_total, killed_total]
 
 

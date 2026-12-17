@@ -33,7 +33,8 @@ const ACTIONS: Dictionary = {
 	# Ladicí druhá zombie (0.0.3d, P2), funguje jen v debug buildu.
 	"debug_spawn_zombie": [KEY_F5],
 	# Přepnutí hřiště ↔ scénář proměny (2026-12-16), funguje jen v debug buildu.
-	"debug_switch_mode": [KEY_F6],
+	# F7, protože F6 je menu scénářů z 0.0.3c (merge 2026-12-17).
+	"debug_switch_mode": [KEY_F7],
 	"debug_capture": [KEY_F12],
 }
 

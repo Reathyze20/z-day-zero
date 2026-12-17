@@ -86,12 +86,17 @@ func test_playground_scene_is_main_and_has_no_neighbour() -> void:
 	scenario.free()
 
 
-## F6 přepíná hřiště ↔ scénář proměny.
-func test_f6_switches_between_playground_and_scenario() -> void:
+## F7 přepíná hřiště ↔ scénář proměny (po merge 0.0.3c je F6 menu scénářů).
+func test_f7_switches_between_playground_and_scenario() -> void:
 	assert_eq(ArenaScript.other_mode_scene(ArenaScript.PLAYGROUND_SCENE), ArenaScript.SCENARIO_SCENE)
 	assert_eq(ArenaScript.other_mode_scene(ArenaScript.SCENARIO_SCENE), ArenaScript.PLAYGROUND_SCENE)
 	InputActionsScript.register()
+	var f7 := InputEventKey.new()
+	f7.physical_keycode = KEY_F7
+	f7.pressed = true
+	assert_true(InputMap.event_is_action(f7, "debug_switch_mode"), "F7 = debug_switch_mode")
 	var f6 := InputEventKey.new()
 	f6.physical_keycode = KEY_F6
 	f6.pressed = true
-	assert_true(InputMap.event_is_action(f6, "debug_switch_mode"), "F6 = debug_switch_mode")
+	assert_true(InputMap.event_is_action(f6, "debug_scenarios"), "F6 = menu scénářů")
+	assert_true(not InputMap.event_is_action(f6, "debug_switch_mode"), "F6 už nepřepíná")
