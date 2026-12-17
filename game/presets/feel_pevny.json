@@ -1,0 +1,8 @@
+{
+	"Player.tune_accel_initial": 65.0,
+	"Player.tune_accel": 65.0,
+	"Player.tune_decel": 65.0,
+	"Player.tune_reverse_accel": 65.0,
+	"Player.tune_input_buffer": 0.0,
+	"Player.tune_lean_max": 0.0
+}

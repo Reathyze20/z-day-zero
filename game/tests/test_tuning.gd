@@ -45,3 +45,22 @@ func test_parse_preset_ignores_garbage() -> void:
 	assert_eq(Tuning.parse_preset("tohle není json"), {})
 	assert_eq(Tuning.parse_preset("[1, 2]"), {})
 	assert_eq(Tuning.parse_preset('{"a": "text", "b": 2.0}'), {"b": 2.0})
+
+
+## Pravidlo 90: presety pro A/B „pevný“ a „živý“ míří na existující `tune_*` hráče; živý = výchozí
+## hodnoty, pevný = zrychlení 65, bez bufferu a bez náklonu.
+func test_feel_presets_target_player_tunables() -> void:
+	var player: Node = (load("res://scenes/player/player.gd") as GDScript).new()
+	var firm := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/feel_pevny.json"))
+	var lively := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/feel_zivy.json"))
+	assert_true(firm.size() >= 6, "pevný preset: %s" % firm)
+	assert_eq(firm.keys(), lively.keys())
+	for key: String in lively:
+		var prop := key.trim_prefix("Player.")
+		assert_true(key.begins_with("Player.") and prop in player, "klíč %s" % key)
+		assert_almost_eq(float(lively[key]), float(player.get(prop)), 0.0001)
+	for name in ["tune_accel_initial", "tune_accel", "tune_decel", "tune_reverse_accel"]:
+		assert_almost_eq(float(firm["Player." + name]), 65.0, 0.0001)
+	assert_almost_eq(float(firm["Player.tune_input_buffer"]), 0.0, 0.0001)
+	assert_almost_eq(float(firm["Player.tune_lean_max"]), 0.0, 0.0001)
+	player.free()
