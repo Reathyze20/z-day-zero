@@ -139,24 +139,13 @@ func _physics_process(delta: float) -> void:
 		return
 	grab_time_left = grab_step(grab_time_left, delta)
 	if _vaulting:
+		# Shift a směry se čtou i během přeskoku: režim po dopadu určí výstupní rychlost (pravidlo 71).
+		_update_mode(_input_direction(), delta, false)
 		_tick_vault(delta)
 		_update_lean(Vector3.ZERO, delta)
 		return
-	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	if is_grabbed():
-		input = Vector2.ZERO
-	var direction := camera_relative(input, camera_yaw)
-
-	sneak_held = Input.is_action_pressed("sneak")
-	var dirs := 0 if is_grabbed() else held_dirs()
-	if direction.length_squared() <= 0.001:
-		dirs = 0
-	sprint_input = SprintInput.tick(sprint_input, tune_sprint_scheme, Input.is_action_pressed("sprint"), dirs,
-		sneak_held, delta, tune_sprint_tap_time, tune_sprint_double_tap)
-	var requested: Stamina.Mode = sprint_input["mode"]
-	current_mode = Stamina.effective_mode(stamina_state, requested)
-	stamina_state = Stamina.step(stamina_state, requested, delta, stamina_params())
-	_breath.call("update", Stamina.is_exhausted(stamina_state))
+	var direction := _input_direction()
+	_update_mode(direction, delta, true)
 
 	if not is_grabbed() and _update_vault(direction):
 		return
@@ -190,6 +179,29 @@ func _physics_process(delta: float) -> void:
 	if target_yaw != null:
 		_visual.rotation.y = lerp_angle(_visual.rotation.y, target_yaw, tune_turn_speed * delta)
 		facing_yaw = _visual.rotation.y
+
+
+## Požadovaný směr pohybu z kláves vůči kameře (chycený hráč stojí).
+func _input_direction() -> Vector3:
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if is_grabbed():
+		input = Vector2.ZERO
+	return camera_relative(input, camera_yaw)
+
+
+## Výklad Shiftu a směrů (`SprintInput`) a režim pohybu. `spend` = krok výdrže a dech (ne během přeskoku).
+func _update_mode(direction: Vector3, delta: float, spend: bool) -> void:
+	sneak_held = Input.is_action_pressed("sneak")
+	var dirs := 0 if is_grabbed() else held_dirs()
+	if direction.length_squared() <= 0.001:
+		dirs = 0
+	sprint_input = SprintInput.tick(sprint_input, tune_sprint_scheme, Input.is_action_pressed("sprint"), dirs,
+		sneak_held, delta, tune_sprint_tap_time, tune_sprint_double_tap)
+	var requested: Stamina.Mode = sprint_input["mode"]
+	current_mode = Stamina.effective_mode(stamina_state, requested)
+	if spend:
+		stamina_state = Stamina.step(stamina_state, requested, delta, stamina_params())
+		_breath.call("update", Stamina.is_exhausted(stamina_state))
 
 
 ## Náklon vizuálu podle skutečného zrychlení (pravidlo 64). Jen `Visual.rotation.x/z`:
@@ -252,7 +264,8 @@ func _start_vault(v: Vaultable) -> void:
 
 
 ## Krok přeskoku: oblouk přes překážku, bez řízení, útoku a sbírání; chycení ho ukončí na bližší
-## straně. Po dopadu pokračuje rychlostí, kterou měl před skokem, ve směru přeskoku.
+## straně. Po dopadu pokračuje ve směru přeskoku rychlostí, kterou měl před skokem, nejvýš ale cílem
+## režimu, který právě drží (pravidlo 71).
 func _tick_vault(delta: float) -> void:
 	_vault_t += delta
 	var k := _vault_t / maxf(_vault_duration, 0.01)
@@ -266,7 +279,7 @@ func _tick_vault(delta: float) -> void:
 	if not is_grabbed():
 		var dir := (_vault_to - _vault_from)
 		dir.y = 0.0
-		velocity = dir.normalized() * _vault_exit_speed
+		velocity = dir.normalized() * Motion.exit_speed(_vault_exit_speed, _move_speed())
 
 
 ## Přeskakuje hráč právě překážku? (Melee pak nepřijímá stisky.)

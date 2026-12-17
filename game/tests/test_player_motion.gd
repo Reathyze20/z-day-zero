@@ -73,3 +73,12 @@ func test_slowing_to_lower_mode_uses_decel_and_ignores_vertical() -> void:
 func test_first_frame_already_moves() -> void:
 	var v := Motion.accel_step(Vector3.ZERO, Vector3(0, 0, -SPRINT), WALK, _p(), DT)
 	assert_true(v.length() > 0.5, "první snímek %s m/s" % v.length())
+
+
+func test_vault_exit_speed_never_exceeds_target_of_held_mode() -> void:
+	# Pravidlo 71: sprint před skokem, po dopadu drží jen chůzi → vystoupí rychlostí chůze.
+	assert_almost_eq(Motion.exit_speed(SPRINT, WALK), WALK)
+	# Pomalejší než cíl: rychlost nepřidá.
+	assert_almost_eq(Motion.exit_speed(2.0, SPRINT), 2.0)
+	# Bez směru po dopadu (cíl 0) zůstane stát.
+	assert_almost_eq(Motion.exit_speed(SPRINT, 0.0), 0.0)

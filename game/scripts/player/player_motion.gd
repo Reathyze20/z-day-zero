@@ -52,3 +52,9 @@ static func along_step(along: float, target: float, walk_speed: float, p: Dictio
 		t -= need
 	return minf(target, along + float(p["accel"]) * t)
 
+
+
+## Pravidlo 71: rychlost po přeskoku (a budoucím ramenu, pravidlo 48) nikdy nad cílem režimu, který hráč
+## drží po akci (`mode_target`, m/s); pomalejší rychlost se nezvětší.
+static func exit_speed(speed_before: float, mode_target: float) -> float:
+	return clampf(speed_before, 0.0, maxf(mode_target, 0.0))
