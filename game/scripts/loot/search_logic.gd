@@ -36,3 +36,9 @@ static func nearest(origin: Vector3, points: Array[Vector3], radius: float) -> i
 			best_d = d
 			best = i
 	return best
+
+
+## Patří držené E hledání kontejneru? Přednost mají dveře v dosahu a natočení (Interiéry, pravidlo 32)
+## a bližší volný předmět (sebrání), hledání nesmí běžet, když je hráč zablokovaný.
+static func e_searches(holding: bool, blocked: bool, item_nearer: bool, door_in_use: bool) -> bool:
+	return holding and not blocked and not item_nearer and not door_in_use

@@ -191,3 +191,13 @@ func test_give_in_hand_null_is_noop() -> void:
 	assert_true(melee.call("hand_item") == null, "ruka zůstala prázdná")
 	assert_true(melee.has_method("give_in_hand"), "veřejná metoda existuje")
 	melee.free()
+
+
+func test_e_searches_container_only_without_door_or_nearer_item() -> void:
+	# E: dveře v dosahu a natočení > bližší předmět > kontejner (log 2026-12-17, sloučení interiérů a lootu).
+	var Search := preload("res://scripts/loot/search_logic.gd")
+	assert_true(Search.e_searches(true, false, false, false), "drží E, nic jiného: hledá")
+	assert_true(not Search.e_searches(false, false, false, false), "nedrží E")
+	assert_true(not Search.e_searches(true, true, false, false), "blokováno (útok, chycení, zaneprázdněn)")
+	assert_true(not Search.e_searches(true, false, true, false), "bližší předmět má přednost")
+	assert_true(not Search.e_searches(true, false, false, true), "dveře mají přednost")

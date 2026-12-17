@@ -5,6 +5,12 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Pilot: sloučení interiérů (kroky 0–4)
+
+- E u dveří má přednost před hledáním kontejneru (pořadí E: dveře > bližší předmět > kontejner), dřív držené E u dveří
+  zároveň prohledávalo kontejner. Test `test_e_searches_container_only_without_door_or_nearer_item`.
+- Kouřový test spouští i testovací ulici interiérů.
+
 ### Pilot: šíření ve městě (sireni.md kap. 10, mesto.md §6)
 
 - Nová scéna `city_spread.tscn` (F6 v aréně „Město se šířením“): výřez Dobříše CZ-7K3QX, zóny šíření jsou zóny
@@ -36,6 +42,14 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Krok 2: batoh (`Inventory`, osm míst, klávesy 1–8, HUD čtverce), E bere do ruky / batohu / výměnou, náklad (kanystr, prkna) v rukou zpomalí a vyřadí zbraň, přebírání zbraně 0,3 s se zapamatovaným úderem, nové signály v `Events`.
 - Krok 3: kontejnery (`LootContainer`, `LootField` uzel „Loot“), hledání držením E s pruhem a hlukem, vysypání obsahu ze seedu, 6 prohledávatelných kontejnerů a prázdná police v aréně, domov (`HomeAnchor`), reset F4 s novým seedem.
 - Krok 4: žízeň (`Needs`, tři pásma), pití předmětu nebo z kohoutku (F), kašel vyschlého, vliv na obnovu a strop výdrže, ikona, F3, měření loot pokusu v `RunRecorder`, presety s novými `tune_*`.
+
+### Interiéry 0.0.5a, kroky 0–4 (interiery.md, větev exp/interiery)
+- Dveře (`Door`, Tělo a útěk 32–40): otevřít a zavřít přes E, zabouchnutí hlučí, zamčené jde vypáčit držením E (rachot, prasknutí). Zombie dveře neotevírá, za zavřenými dveřmi bouchá (`tune_door_bang_*`) a pak hledá od dveří. Ladění na uzlu `Door` (F1).
+- Plán budovy (`BuildingPlan`): z půdorysu a seedu vzniknou místnosti, chodby, hala, schodiště (rampa), vnitřní a vstupní dveře, okna a stabilní id. Test běží na všech budovách 3 výřezů Dobříše a 3 seedů.
+- Testovací ulice `scenes/building/interior_street.tscn` se 3 kvádrovými budovami (1, 2 a 3 podlaží). Interiér má zdi, desky, rampu, zábradlí, okna a dveře a navigaci napojenou na ulici. Zombie jde za hráčem dovnitř a po schodech, k cíli za zavřenými dveřmi jde dveřmi a bouchá.
+- Průhled: patra nad hráčem a střecha zmizí, zdi mezi kamerou a hráčem se skryjí, místnosti mimo dohled zakrývá tlumená tmavá barva (ne černá). Postavy pod krytem vidí hráč jen jako obrys, a to jen ty, které vidí (`ViewField`). Ladění na uzlu `Interiors` (`tune_floor_switch_height`, `tune_room_cover_*`, `tune_room_peek*`, `tune_silhouette_alpha`, `tune_cutaway_fade` a plánové `tune_*`). A/B `interier_p1.json` a `interier_p2.json`.
+- Okna (`WindowPane`): zombie, která hráče vidí oknem a nemá cestu, bouchá do okna, na okno v patře jen vrčí. `BuildingDiff` drží stav dveří, takže znovu postavený interiér (F4) má dveře, jak byly.
+- Boti I1, I2, I3, I3z a I4 (`tests/interior_bots.gd`): I1–I3z 20/20, I4 (7 m za rohem) a I4o (12 m volně) po přestavbě 20/20. Výsledky jsou v `docs/playtests/interiery_boti.md`.
 
 ### Sloučení boje jako volby, rvačky a smyslů (2026-12-17)
 

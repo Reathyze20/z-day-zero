@@ -150,7 +150,8 @@ func _step_search(players: Array, delta: float) -> void:
 			or bool(player.call("is_vaulting")) or _player_busy(melee)
 		var velocity: Vector3 = player.get("velocity")
 		var moving := Search.moving(Vector2(velocity.x, velocity.z).length())
-		if holding and not blocked and not _item_nearer(player, melee, radius):
+		var door := melee != null and melee.has_method("door_in_use") and bool(melee.call("door_in_use"))
+		if Search.e_searches(holding, blocked, _item_nearer(player, melee, radius), door):
 			searcher = player
 			active = not moving
 			break

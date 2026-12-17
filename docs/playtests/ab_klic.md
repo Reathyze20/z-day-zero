@@ -2,6 +2,15 @@
 
 **Neukazovat režisérovi před verdiktem.** Producent prozradí, co je co, až po verdiktu z hraní.
 
+## Aktuální srovnání: kryt místností, Interiéry 0.0.5a (od 2026-12-17)
+
+| Preset | Soubor | Obsah |
+|---|---|---|
+| P1 | `game/presets/interier_p1.json` | **HIDDEN**: skryté místnosti mají plný kryt (`Interiors.tune_room_peek` 0) |
+| P2 | `game/presets/interier_p2.json` | **PEEK**: místnosti za otevřenými dveřmi jen přitlumené (`Interiors.tune_room_peek` 1, alfa `tune_room_peek_alpha` 0,4) |
+
+Ostatní hodnoty jsou v obou stejné (výchozí). Platí souběžně se srovnáním 103 (jiné presety, jiná scéna).
+
 ## Aktuální srovnání: pravidlo 103 (od 2026-12-17)
 
 | Preset | Soubor | Obsah |
