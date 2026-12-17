@@ -452,3 +452,32 @@ je pro něj neviditelný.
 | AI for Games kap. 2, 4, 12: LOD, rozpočet 2–3 ms, fronta cest, rozložení jako reakční doba | Kap. 9 a kritérium G5 4. |
 | AI for Games: zombie se navzájem strhávají jen se schválením | Nestaví se (kap. 6). Horda roste jen hlukem hráče a bariér (pravidlo 35). |
 | Schell kap. 7: nejdřív simulace na papíře, pak hra | `sim_spread.py` a HTML osa hned první den, tempo se ladí před hraním (pravidlo 46). |
+
+---
+
+## 14. Stav po implementaci
+
+### Krok 1 (den 1): čistá logika a simulace mimo hru
+
+Hotovo: `ZoneGraph`, `SpreadModel`, `FrontLogic`, `SpreadSim` (společný tik), `SpawnBudget`, `IntensityLogic`
+v `game/scripts/spread/`, testy `test_zone_graph`, `test_spread`, `test_front`, `test_spawn_budget`, `test_intensity`,
+simulace `python tools/sim_spread.py --seeds 1-10` → `docs/sim/sireni.html`.
+
+Výsledek simulace s výchozími hodnotami, mřížka 2 × 2 po 200 m, 10 seedů (osa je deterministická, všechny seedy dají stejné časy, liší se jen zdroj):
+
+| Milník | Okno (pravidlo 11) | Simulace |
+|---|---|---|
+| Startovní zóna v nervozitě | do 1 min | 0,9 min |
+| Startovní zóna v chaosu | kolem 3 min | 3,3 min |
+| Zdroj padne | kolem 9 min | 9,4 min |
+| Fronta vyrazí | – | 10,9 min (90 s po pádu zdroje) |
+| Fronta vstoupí do zóny hráče | 12–16 min | 12,6 min (hlava jde 100 s z `center` zdroje k hraně) |
+| Padne všechno | do 19 min | 15,4 min |
+
+Předzvěst: od vyražení fronty do vstupu do zóny hráče uplyne 100 s (z toho fronta je slyšet od 120 m, tedy posledních ~2 min cesty).
+
+Upřesnění pravidel, která vyšla ze simulace:
+
+- **Pojistka (pravidlo 7)** běží až od vyražení fronty a `tune_fall_timeout_s` je 360 s (původně 240 s od dosažení stropu). Zóny sousedící se zdrojem dosáhnou stropu v 5,5 min a s původním počítáním by padly v 9,5 min dřív, než fronta vůbec vyrazí.
+- **Shoda `p` při výběru cíle (pravidlo 28):** startovní zóna je v pořadí ze seedu první. Bez toho by fronta v 2 × 2 šla k hráči jen v polovině seedů (oba sousedé zdroje mají stejné `p`).
+- Padlá zóna má `p` 1,0 (sousedé ji počítají do součtu), zdroj padá přes práh a pásmo (0,82).

@@ -1,0 +1,133 @@
+class_name SpreadModel
+extends RefCounted
+## Míra nákazy zón a stavový automat s hysterezí (0.0.9a, sireni.md pravidla 2–11).
+## Čistá logika: model je Dictionary, krok je deterministický pro seed a čas.
+
+enum ZoneState { CALM, NERVOUS, CHAOS, FALLEN }
+
+const LONG_AGO: float = -1.0e9
+
+
+## Výchozí laditelné hodnoty (sireni.md kap. 4). Klíče = názvy `tune_*` na SpreadDirectoru.
+static func default_params() -> Dictionary:
+	return {
+		"tune_spread_speed": 1.0, "tune_spread_rate": 0.05, "tune_spread_neighbour": 0.2,
+		"tune_seed_start": 0.35, "tune_spread_cap": 0.75, "tune_fall_timeout_s": 360.0,
+		"tune_th_nervous": 0.05, "tune_th_chaos": 0.3, "tune_th_fallen": 0.8,
+		"tune_state_band": 0.02, "tune_signal_min_s": 20.0, "tune_spread_tick_s": 1.0,
+		"tune_capacity_per_dwelling": 0.05, "tune_capacity_min": 6.0, "tune_capacity_max": 40.0,
+		"tune_share_nervous": 0.0, "tune_share_chaos": 0.25, "tune_share_fallen": 0.5,
+		"tune_front_gather_s": 90.0, "tune_front_size": 14.0, "tune_front_speed": 1.0,
+		"tune_front_width": 8.0, "tune_front_pull_radius": 15.0, "tune_front_rejoin_dist": 25.0,
+		"tune_front_drop_share": 0.3, "tune_front_audio_radius": 120.0, "tune_front_warn_dist": 80.0,
+	}
+
+
+## Kapacita zóny (pravidlo 1, kap. 10).
+static func capacity(dwellings: int, params: Dictionary) -> int:
+	var raw: float = roundf(float(dwellings) * float(params["tune_capacity_per_dwelling"]))
+	return int(clampf(raw, float(params["tune_capacity_min"]), float(params["tune_capacity_max"])))
+
+
+## Podíl kapacity v daném stavu (pravidlo 18).
+static func state_share(state: int, params: Dictionary) -> float:
+	match state:
+		ZoneState.NERVOUS:
+			return float(params["tune_share_nervous"])
+		ZoneState.CHAOS:
+			return float(params["tune_share_chaos"])
+		ZoneState.FALLEN:
+			return float(params["tune_share_fallen"])
+	return 0.0
+
+
+## Další stav automatu: nejvýš o stupeň výš, až když `p` přesáhne práh o pásmo hystereze a od poslední
+## změny uplynulo `tune_signal_min_s`. Zpět se nikdy nevrací (pravidla 8, 9).
+static func next_state(p: float, state: int, since_change: float, params: Dictionary) -> int:
+	if state >= ZoneState.FALLEN:
+		return ZoneState.FALLEN
+	var th: float = [params["tune_th_nervous"], params["tune_th_chaos"], params["tune_th_fallen"]][state]
+	if p >= th + float(params["tune_state_band"]) and since_change >= float(params["tune_signal_min_s"]):
+		return state + 1
+	return state
+
+
+## Nový model. `start_zone` = zóna hráče. Zdroj vybere seed z kandidátů (pravidlo 3), když `source` není zadán.
+static func new_model(graph: Dictionary, seed_value: int, start_zone: StringName, params: Dictionary,
+		source: StringName = &"") -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var src: StringName = source
+	if src == &"":
+		var cand := ZoneGraph.source_candidates(graph, start_zone)
+		if cand.is_empty():
+			cand.assign(ZoneGraph.ids(graph).filter(func(i: StringName) -> bool: return i != start_zone))
+		src = cand[rng.randi() % cand.size()]
+	var order: Array = ZoneGraph.ids(graph).duplicate()
+	for i in range(order.size() - 1, 0, -1):
+		var j: int = rng.randi() % (i + 1)
+		var tmp: Variant = order[i]
+		order[i] = order[j]
+		order[j] = tmp
+	# Při shodě `p` má přednost startovní zóna: fronta v pilotu musí projít hráčovou ulicí (log 2026-12-17).
+	order.erase(start_zone)
+	order.push_front(start_zone)
+	var m := {"t": 0.0, "seed": seed_value, "start": start_zone, "source": src, "order_seed": order,
+		"p": {}, "state": {}, "changed_at": {}, "at_cap": {}, "front": {}}
+	for id: StringName in ZoneGraph.ids(graph):
+		m["p"][id] = 0.0
+		m["state"][id] = ZoneState.CALM
+		m["changed_at"][id] = LONG_AGO
+		m["at_cap"][id] = 0.0
+	m["p"][src] = float(params["tune_seed_start"])
+	return m
+
+
+## Krok o `dt` s. Vrátí změny stavů `[{zone, state}]` (pořadí podle `order`).
+static func step(model: Dictionary, graph: Dictionary, dt: float, params: Dictionary) -> Array:
+	var events: Array = []
+	var speed: float = float(params["tune_spread_speed"])
+	var old_p: Dictionary = model["p"].duplicate()
+	var cap: float = float(params["tune_spread_cap"])
+	model["t"] = float(model["t"]) + dt
+	for id: StringName in ZoneGraph.ids(graph):
+		if int(model["state"][id]) == ZoneState.FALLEN:
+			continue
+		var p: float = old_p[id]
+		if id == model["source"]:
+			p += float(params["tune_spread_rate"]) * speed * dt / 60.0
+		else:
+			var sum: float = 0.0
+			for n: StringName in ZoneGraph.neighbors(graph, id):
+				sum += float(old_p[n])
+			p = minf(p + float(params["tune_spread_neighbour"]) * speed * sum * dt / 60.0, cap)
+			# Pojistka běží až od vyražení fronty: zóna, kam fronta nedojde, padne `tune_fall_timeout_s` po ní.
+			if p >= cap - 0.0001 and not (model["front"] as Dictionary).is_empty():
+				model["at_cap"][id] = float(model["at_cap"][id]) + dt
+		model["p"][id] = maxf(p, old_p[id])
+		var ns := next_state(model["p"][id], model["state"][id], float(model["t"]) - float(model["changed_at"][id]), params)
+		if ns != model["state"][id]:
+			_set_state(model, id, ns)
+			events.append({"zone": id, "state": ns})
+		elif id != model["source"] and float(model["at_cap"][id]) >= float(params["tune_fall_timeout_s"]):
+			if force_fall(model, id):
+				events.append({"zone": id, "state": ZoneState.FALLEN})
+	return events
+
+
+## Zóna padne hned (vstup fronty, pojistka). Vrátí false, když už padlá byla.
+static func force_fall(model: Dictionary, id: StringName) -> bool:
+	if int(model["state"][id]) == ZoneState.FALLEN:
+		return false
+	model["p"][id] = 1.0
+	_set_state(model, id, ZoneState.FALLEN)
+	return true
+
+
+static func _set_state(model: Dictionary, id: StringName, state: int) -> void:
+	model["state"][id] = state
+	model["changed_at"][id] = model["t"]
+
+
+static func is_fallen(model: Dictionary, id: StringName) -> bool:
+	return int(model["state"][id]) == ZoneState.FALLEN
