@@ -10,7 +10,7 @@ const BotPlan := preload("res://scripts/debug/bot_plan.gd")
 const SPEED: float = 2.0
 const MAX_MODEL_S: float = 1500.0
 const AFTER_PASS_S: float = 25.0
-const HIDE_AT_S: float = 240.0
+const HIDE_AT_S: float = 5.0
 const NOISE_HEAD_DIST: float = 40.0
 const NOISE_RADIUS: float = 30.0
 const NOISE_WINDOW_S: float = 12.0
@@ -28,6 +28,9 @@ var _noise_t: float = -1.0
 var _after: float = -1.0
 var _done: bool = false
 var _grabs: int = 0
+var _first_grab: float = -1.0
+var _grab_member: bool = false
+var _grab_zone: String = ""
 var _heard: float = -1.0
 var _street: float = -1.0
 var _passed: float = -1.0
@@ -57,7 +60,12 @@ func _initialize() -> void:
 	ev.connect("front_heard", func() -> void: _heard = _model_t())
 	ev.connect("front_at_street", func() -> void: _street = _model_t())
 	ev.connect("front_passed_player", func() -> void: _passed = _model_t())
-	ev.connect("player_grabbed", func(_p: Node3D, _z: Node3D) -> void: _grabs += 1)
+	ev.connect("player_grabbed", func(_p: Node3D, z: Node3D) -> void:
+		_grabs += 1
+		if _first_grab < 0.0:
+			_first_grab = _model_t()
+			_grab_member = bool(z.get("front_member"))
+			_grab_zone = String(z.get("zone_id")))
 	ev.connect("zone_state_changed", func(zone: StringName, state: int) -> void:
 		if zone == _director.get("start_zone"):
 			var key := "z%d" % state
@@ -94,7 +102,9 @@ func _physics_process(delta: float) -> bool:
 			if not _hidden and t >= HIDE_AT_S:
 				_hidden = true
 				var home: Node3D = get_nodes_in_group("safe_home")[0] as Node3D
-				_player.call("reset_to", home.global_position + Vector3(0.0, 0.1, 0.0))
+				# Do rohu domova mimo osu dveří (dveře jsou uprostřed jižní stěny), ne doprostřed na očích z ulice.
+				var rect: Rect2 = home.get_meta("rect", Rect2())
+				_player.call("reset_to", Vector3(rect.position.x + 1.5, 0.1, rect.position.y + 1.5))
 		"B2":
 			_bot_noise(t)
 		"B3":
@@ -171,7 +181,7 @@ func _finish(t: float) -> void:
 	_done = true
 	var res := {
 		"bot": _bot, "seed": _seed, "model_s": snappedf(t, 0.1), "survived": _grabs == 0,
-		"grabs": _grabs, "heard": snappedf(_heard, 0.1), "street": snappedf(_street, 0.1),
+		"grabs": _grabs, "first_grab": snappedf(_first_grab, 0.1), "grab_member": _grab_member, "grab_zone": _grab_zone, "heard": snappedf(_heard, 0.1), "street": snappedf(_street, 0.1),
 		"passed": snappedf(_passed, 0.1),
 		"foreshadow": snappedf(_street - _heard, 0.1) if _heard >= 0.0 and _street >= 0.0 else -1.0,
 		"heard_to_passed": snappedf(_passed - _heard, 0.1) if _heard >= 0.0 and _passed >= 0.0 else -1.0,
