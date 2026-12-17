@@ -243,3 +243,10 @@
 - Očekávání: Pod textem F3 hráče je vidět pruh staminy (`debug_overlay.gd`, `_bar`).
 - Skutečnost: `VBoxContainer` má pevnou pozici `Vector2(16, 800)`. Text hráče má 4 řádky (101 px), takže `ProgressBar` leží na y 905–923, mimo okno 900 px. Na screenshotu `docs/review/screenshots/qa_2c_napruh_plny.png` je poslední řádek „nápřah do hlavy: 1.38 s NABÍJÍ 100 %“ u spodní hrany a pruh není vidět. Během nápřahu a kopnutí (stamina 12 a víc) tak hráč v F3 nevidí, kolik staminy mu zbývá.
 - Závažnost: kosmetika (jen ladicí F3)
+
+## BUG-33: Zombie se ve hře vrací k minutému rohu cesty, boti návraty nemají  [otevřený]
+- Verze / milník: 0.0.3e Tělo a útěk, pravidlo 93 (VERSION 0.0.2, větev exp/feel-podle-knih, 2cfb109)
+- Kroky: 1. Hřiště (`playground.tscn`), nech se honit kolem zdí a rohů. 2. Záznam `runs/2026-12-17_12-26-14.jsonl`, události `wp_return`.
+- Očekávání: Po pravidle 93 se zombie k odškrtnutému rohu nevrací (boti H1 a H7: 0 návratů ve 20 bězích).
+- Skutečnost: Režisér při hraní: 6× `wp_return`, z toho v pokusu 5 zombie 1 čtyřikrát za 12 s (t 257,9; 266,4; 268,3; 270,2; souřadnice v záznamu), zombie 3 jednou, v pokusu 1 zombie 2 jednou. Hráč to nehlásil. Hřiště má jiné rohy než scénáře botů (zdi 0,4 m, sloupy 1 × 1 m). Ověřit, jestli jde o skutečný návrat, nebo o legitimní novou cestu, když hráč oběhne roh dokola.
+- Závažnost: vadí (kroužení u rohu kazí honičku, pilíř 1)
