@@ -1,6 +1,6 @@
 # Tělo a útěk (milník 0.0.3e)
 
-Stav: návrh ke schválení. Navazuje na `zombie_honicka.md`, `infikovany.md`, `obrana.md` (kap. 13–14),
+Stav: schváleno režisérem 2026-12-17 (stavba ve dvou částech, viz log). Navazuje na `zombie_honicka.md`, `infikovany.md`, `obrana.md` (kap. 13–14),
 GDD „Pohyb a útěk“ a log 2026-12-16 (vize pohybu, nový milník 0.0.3e, pravidlo scope).
 
 ## 0. Konflikty a překryvy (nic neblokuje, rozhodnuto takto)
