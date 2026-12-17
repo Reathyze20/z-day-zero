@@ -107,14 +107,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Seed z příkazové řádky, z `seed_code`, jinak náhodný.
+## Seed z příkazové řádky, z `seed_code`, jinak náhodný (neplatný `--seed=` se ignoruje, viz `CitySeed.from_args`).
 func _initial_code() -> String:
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--seed="):
-			return CitySeed.normalize(arg.trim_prefix("--seed="))
-	var fixed := CitySeed.normalize(seed_code)
-	if fixed != "":
-		return fixed
+	var known := CitySeed.from_args(OS.get_cmdline_user_args(), seed_code)
+	if known != "":
+		return known
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	return CitySeed.from_int(rng.randi())

@@ -9,6 +9,17 @@ const ALPHABET: String = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 const LENGTH: int = 5
 
 
+## Seed z příkazové řádky (`--seed=`), jinak `fixed` (seed scény); nic platného = "" (volající losuje).
+## Neplatný `--seed=` se ignoruje: boti šíření jím předávají číselný seed šíření.
+static func from_args(args: PackedStringArray, fixed: String) -> String:
+	for arg in args:
+		if arg.begins_with("--seed="):
+			var from_arg := normalize(arg.trim_prefix("--seed="))
+			if from_arg != "":
+				return from_arg
+	return normalize(fixed)
+
+
 ## Kanonický tvar seedu z textu hráče, neplatný = "". Malá písmena, mezery a chybějící předpona
 ## nevadí; O se čte jako 0, I a L jako 1 (Crockford).
 static func normalize(text: String) -> String:

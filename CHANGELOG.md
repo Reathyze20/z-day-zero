@@ -15,6 +15,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - BUG-37: fronta cest (`tune_paths_per_frame`, 4 dotazy na snímek pro všechny zombie). Úsek bloudění na městě
   dřív stál až 7 ms a víc zombií najednou dělalo špičky 38 ms. Měření výkonu (`spread_perf.gd`) má volbu `--zombies=N`
   a počítá skutečnou délku snímku. Boti šíření mají `--scene city` a limit reálného času s částečným výsledkem.
+- Město ignoruje neplatný `--seed=` z příkazové řádky (dřív se výřez nepostavil, boti šíření na městě visely).
 
 ### Sloučení boje jako volby, rvačky a smyslů (2026-12-17)
 

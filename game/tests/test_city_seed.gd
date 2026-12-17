@@ -46,3 +46,11 @@ func test_center_follows_seed_and_attempt() -> void:
 	assert_eq(CitySeed.center_index("CZ-7K3QX", 0, 0), -1, "bez platných středů nic")
 	# Náhodný seed z čísla je platný a kanonický.
 	assert_true(CitySeed.is_valid(CitySeed.from_int(123456789)))
+
+
+## Pilot: boti šíření posílají `--seed=1` (seed šíření); neplatný seed města z příkazové řádky se ignoruje
+## a platí `seed_code` scény, jinak by se výřez nepostavil.
+func test_code_from_args_skips_invalid_city_seed() -> void:
+	assert_eq(CitySeed.from_args(PackedStringArray(["--seed=cz-1a2b3"]), "CZ-7K3QX"), "CZ-1A2B3")
+	assert_eq(CitySeed.from_args(PackedStringArray(["--bot=B1", "--seed=1"]), "CZ-7K3QX"), "CZ-7K3QX")
+	assert_eq(CitySeed.from_args(PackedStringArray(["--seed=1"]), ""), "", "nic platného = náhodný seed volajícího")

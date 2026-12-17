@@ -98,6 +98,11 @@ func _physics_process(delta: float) -> bool:
 		_booted = true
 		return false
 	if (_director.get("model") as Dictionary).is_empty():
+		if _real_limit_s > 0.0 and float(Time.get_ticks_msec()) / 1000.0 > _real_limit_s:
+			print("[bot-progress] model šíření nevznikl, reálně %.0f s, fyzika %.0f s" % [
+				float(Time.get_ticks_msec()) / 1000.0, _wall_t])
+			_done = true
+			quit(1)
 		return false  # město se ještě staví
 	var t: float = _model_t()
 	if t >= _progress_at:
