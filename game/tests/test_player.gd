@@ -19,6 +19,23 @@ func test_forward_follows_camera_yaw() -> void:
 	assert_vec_almost_eq(dir, Vector3(-1, 0, 0), 0.001)
 
 
+func test_move_hold_starts_on_rotation_with_same_keys() -> void:
+	assert_true(PlayerScript.next_move_hold(1, 1, false, true))
+
+
+func test_move_hold_persists_after_rotation_ends() -> void:
+	assert_true(PlayerScript.next_move_hold(1, 1, true, false))
+
+
+func test_move_hold_not_without_rotation() -> void:
+	assert_true(not PlayerScript.next_move_hold(1, 1, false, false))
+
+
+func test_move_hold_ends_when_keys_change_or_release() -> void:
+	assert_true(not PlayerScript.next_move_hold(3, 1, true, true))
+	assert_true(not PlayerScript.next_move_hold(0, 1, true, true))
+
+
 func test_diagonal_is_not_faster() -> void:
 	var dir := PlayerScript.camera_relative(Vector2(1, -1), 0.0)
 	assert_true(dir.length() <= 1.0001, "délka %s" % dir.length())

@@ -89,6 +89,11 @@ const BREATH_HEIGHT: float = 1.5
 const BACKPEDAL_ANGLE_DEG: float = 110.0
 ## Natočení kamery kolem osy Y (radiány). Nastavuje CameraRig.
 var camera_yaw: float = deg_to_rad(45.0)
+# Držení úhlu pohybu při otočce kamery (BUG-35).
+var _prev_camera_yaw: float = deg_to_rad(45.0)
+var _held_move_yaw: float = 0.0
+var _move_yaw_hold: bool = false
+var _prev_dirs: int = 0
 ## Stav staminy (viz Stamina). Čte ho debug overlay.
 var stamina_state: Dictionary = Stamina.initial()
 ## Režim pohybu v posledním kroku (Stamina.Mode). Čte ho debug overlay.
@@ -241,7 +246,16 @@ func _input_direction() -> Vector3:
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if is_grabbed():
 		input = Vector2.ZERO
-	input_dir = camera_relative(input, camera_yaw)
+	# BUG-35: při otočce Q/R drží úhel pohybu z doby před ní, dokud se nezmění sada kláves.
+	var dirs := held_dirs()
+	var rotating := absf(wrapf(camera_yaw - _prev_camera_yaw, -PI, PI)) > 0.00001
+	var was_holding := _move_yaw_hold
+	_move_yaw_hold = next_move_hold(dirs, _prev_dirs, was_holding, rotating)
+	if not was_holding and _move_yaw_hold:
+		_held_move_yaw = _prev_camera_yaw
+	_prev_dirs = dirs
+	_prev_camera_yaw = camera_yaw
+	input_dir = camera_relative(input, _held_move_yaw if _move_yaw_hold else camera_yaw)
 	return input_dir
 
 
@@ -736,6 +750,14 @@ static func sneak_stance(mode: Stamina.Mode, held: bool) -> bool:
 
 func is_sneaking() -> bool:
 	return sneak_stance(current_mode, sneak_held)
+
+
+## Má se úhel pohybu držet na hodnotě před otočkou kamery? Drží se od začátku otočky při nezměněné
+## (neprázdné) sadě směrových kláves, dokud se sada nezmění nebo hráč nepustí; pak platí úhel kamery.
+static func next_move_hold(dirs: int, prev_dirs: int, holding: bool, rotating: bool) -> bool:
+	if dirs == 0 or dirs != prev_dirs:
+		return false
+	return holding or rotating
 
 
 ## Převede vstup (osa X = doleva/doprava, osa Y = dopředu/dozadu, -1 = dopředu)

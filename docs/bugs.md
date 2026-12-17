@@ -263,7 +263,7 @@
 - Skutečnost: Plán dokročení 0,45 m a hráč ujde celých 0,45 m. Nejmenší vzdálenost středů hráč–B je 0,67 m (přímo) a 0,683 m (šikmo), součet poloměrů kapslí je 0,70 m, takže kapsle se o ~0,03 m překryjí. Ránu pak dostane B, ne A, na kterou dokročení mířilo. Malý průnik je jen proto, že B ránu odhodí (posun B ~0,08 m). U nízké překážky ve vrstvě 1 se krok zastaví správně (posun 0,05 m, průnik 0). Příčina: `move_and_collide(follow)` v `player.gd` používá masku hráče 1, zombie jsou ve vrstvě 4 a hráč je fyzicky necítí (záměr z logu 2026-12-15, „hráče zombie fyzicky neblokuje“). Dokročení tak jinou zombii nevidí. Řešení vybere tým (např. dokročení zastavit u kterékoli zombie blíž než dosah, nebo tvarový dotaz s maskou 4).
 - Závažnost: kosmetika (průnik je pár cm a ránu stejně dostane bližší zombie, ve skupině ale dokročení míří ke vzdálenější zombii skrz bližší)
 
-## BUG-35: Otočení kamery Q/R stočí běh postavy, i když hráč drží pořád stejnou klávesu  [otevřený]
+## BUG-35: Otočení kamery Q/R stočí běh postavy, i když hráč drží pořád stejnou klávesu  [opravený]
 - Verze / milník: 0.0.3e Tělo a útěk (VERSION 0.0.2, větev exp/feel-podle-knih, d289ce7). Ověřeno jen čtením kódu (Godot a testy se nespouštěly), podezření z dřívějšího hraní.
 - Kroky: 1. Hřiště nebo aréna, drž W (běh dopředu, klidně se Shiftem). 2. Bez puštění W stiskni Q nebo R.
 - Očekávání: Postava dál běží stejným směrem ve světě, dokud hráč nezmění nebo nepustí klávesu. Specifikace (`telo_a_utek.md` 66/67, `obrana.md`) ani log rozhodnutí neříká, že se má směr běhu měnit s kamerou; log 2026-12-15 (řádek 20) naopak chce natočení postavy „nezávislé na otočení kamery Q/R“. Uprostřed útěku otočka kamery nesmí poslat hráče jinam (pilíř honička / útěk).
