@@ -19,6 +19,7 @@ const NeighbourScript := preload("res://scenes/neighbour/neighbour.gd")
 const ZombieScript := preload("res://scenes/zombie/zombie.gd")
 const ScenarioMenu := preload("res://scenes/debug/scenario_menu.gd")
 const PlaytestNotes := preload("res://scripts/debug/playtest_notes.gd")
+const MoveMetrics := preload("res://scripts/player/move_metrics.gd")
 
 ## O kolik metrů se hráč během krmení a křečí vzdálí, aby to bylo „utíkal předem“ (pravidlo 19).
 const FLED_THRESHOLD: float = 3.0
@@ -455,7 +456,12 @@ func _save_machine_line() -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	var position := player.global_position if player != null else Vector3.ZERO
 	var version: String = ProjectSettings.get_setting("application/config/version", "?")
-	var note := PlaytestNotes.make_note(Brain.machine_line(attempt_index, current),
+	var line := Brain.machine_line(attempt_index, current)
+	if player != null and player.has_method("metrics_record"):
+		# Pohyb a stisky hráče (pravidlo 89).
+		var rec: Dictionary = player.call("metrics_record")
+		line += MoveMetrics.auto_text(rec["move"], rec["presses"])
+	var note := PlaytestNotes.make_note(line,
 		Time.get_ticks_msec() / 1000.0, position, version)
 	if not PlaytestNotes.save(note):
 		push_warning("Strojový řádek pokusu se nepodařilo uložit do %s" % PlaytestNotes.FILE)

@@ -216,6 +216,16 @@ func _on_attempt_finished(index: int, outcome: int) -> void:
 	_flush_noise()
 	_attempt = index
 	_write("outcome", {"outcome": NeighbourBrain.Outcome.keys()[outcome]})
+	# Pohyb a stisky každého hráče za pokus (Tělo a útěk, pravidlo 89).
+	for node in get_tree().get_nodes_in_group("player"):
+		if not node.has_method("metrics_record"):
+			continue
+		var rec: Dictionary = node.call("metrics_record")
+		var move: Dictionary = rec["move"]
+		_write("move", {"pid": _player_id(node), "t_run90": RunRecord.r2(float(move["t_run90"])),
+			"t_sprint90": RunRecord.r2(float(move["t_sprint90"])),
+			"brake_sprint": RunRecord.r2(float(move["brake_sprint"])),
+			"t_turn180": RunRecord.r2(float(move["t_turn180"])), "presses": rec["presses"]})
 
 
 ## Krok hráče se pozná podle místa hned; ostatní hluk čeká na signál ve stejném snímku.

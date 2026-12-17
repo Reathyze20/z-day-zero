@@ -15,6 +15,7 @@ const BodyLean := preload("res://scripts/anim/body_lean.gd")
 const PlayerBreath := preload("res://scenes/player/player_breath.gd")
 const PlayerBodySound := preload("res://scenes/player/player_body_sound.gd")
 const Buf := preload("res://scripts/player/input_buffer.gd")
+const MoveMetrics := preload("res://scripts/player/move_metrics.gd")
 ## Výška dechu nad zemí (m), u hlavy.
 const BREATH_HEIGHT: float = 1.5
 
@@ -125,6 +126,9 @@ var _lean_prev_velocity: Vector3 = Vector3.ZERO
 var _breath: AudioStreamPlayer3D = null
 ## Oblouk výdrže (pravidlo 59), pulzuje při gestu u Shiftu (65).
 var _ring: StaminaRing = null
+## Měření pohybu a počitadla stisků za pokus (pravidlo 89), nuluje je `Events.attempt_started`.
+var _move_metrics: Dictionary = MoveMetrics.initial()
+var _press_counts: Dictionary = MoveMetrics.press_counts()
 ## Čas od posledního gesta „nejde“ (s), INF = žádné.
 var _deny_elapsed: float = INF
 ## Mezerník stisknutý v tomto snímku ve volném stavu (vyhodnotí `_update_vault`).
@@ -149,6 +153,8 @@ func _ready() -> void:
 	body_sound.name = "BodySound"
 	add_child(body_sound)
 	Events.action_denied.connect(_on_action_denied)
+	Events.press_resolved.connect(_on_press_resolved)
+	Events.attempt_started.connect(_on_attempt_started)
 
 
 func _physics_process(delta: float) -> void:
@@ -183,6 +189,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= _gravity * delta
 
 	move_and_slide()
+	_move_metrics = MoveMetrics.step(_move_metrics, Vector2(velocity.x, velocity.z),
+		Vector2(direction.x, direction.z), _move_speed() * back, tune_run_speed, tune_sprint_speed, delta)
 	var flat_velocity := Vector3(velocity.x, 0.0, velocity.z)
 	_update_lean((flat_velocity - _lean_prev_velocity) / delta, delta)
 
@@ -374,6 +382,21 @@ func deny(kind: int) -> void:
 		return
 	Events.press_resolved.emit(self, kind, Buf.Outcome.DROPPED)
 	Events.action_denied.emit(self, kind)
+
+
+func _on_press_resolved(player: Node3D, kind: int, outcome: int) -> void:
+	if player == self:
+		_press_counts = MoveMetrics.count_press(_press_counts, kind, outcome)
+
+
+func _on_attempt_started(_index: int, _quick: bool) -> void:
+	_move_metrics = MoveMetrics.initial()
+	_press_counts = MoveMetrics.press_counts()
+
+
+## Měření za pokus pro F2 `[auto]` a záznam pokusu (pravidlo 89): {"move": průměry, "presses": počty}.
+func metrics_record() -> Dictionary:
+	return {"move": MoveMetrics.summary(_move_metrics), "presses": _press_counts.duplicate(true)}
 
 
 func _on_action_denied(player: Node3D, kind: int) -> void:
