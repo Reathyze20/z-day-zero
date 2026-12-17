@@ -147,7 +147,7 @@ func _apply_loot_start(start: Dictionary) -> void:
 		_scene.add_child(item)
 		(item as Node3D).global_position = _player.global_position + Vector3(0.0, 0.0, 0.5 + 0.4 * i)
 		if i == 0 and bool(start.get("give_in_hand", false)):
-			(_player.get("melee") as Node).call("_equip", item)
+			(_player.get("melee") as Node).call("give_in_hand", item)
 
 
 # --- Opakování ---------------------------------------------------------------
@@ -203,6 +203,12 @@ func _start_rep() -> void:
 		for key: String in _tune:
 			if key in melee:
 				melee.set(key, float(_tune[key]))
+	for node_name: String in ["inventory", "needs"]:
+		var target := _player.get(node_name) as Node
+		if target != null:
+			for key: String in _tune:
+				if key in target:
+					target.set(key, float(_tune[key]))
 	_running = true
 	_t = 0.0
 	_step_i = 0
@@ -325,6 +331,13 @@ func _step_grapple(step: Dictionary) -> bool:
 
 
 func _step_goto(step: Dictionary) -> bool:
+	# `drop_cargo_within` (m): pustí náklad (G), když je zombie blíž (L3p, loot kritérium 4).
+	if step.has("drop_cargo_within"):
+		var melee := _player.get("melee") as Node
+		var z := _nearest_zombie()
+		if melee != null and melee.get("carried") != null and z != null \
+				and _flat(z.global_position).distance_to(_flat(_player.global_position)) < float(step["drop_cargo_within"]):
+			_press("drop")
 	var path: Array = step["path"]
 	var i: int = _path_i.get(_step_i, 0)
 	if _steer(_xz(path[i]), float(step.get("stop", 0.5)), String(step.get("mode", "walk"))):

@@ -1,4 +1,4 @@
-# Boti: loot_20b
+# Boti: loot_L3
 
 Bot (tools/bot_runs.py), 20 opakování, semínka 1001…1020. Scénáře: game/tests/bot_scenarios.json, katalog docs/playtests/scenare.md.
 
@@ -6,8 +6,7 @@ Výsledky C/E/K/U/T = CAUGHT / ESCAPED / KILLED / UNNOTICED / TIMEOUT (bot pokus
 
 | ID | scénář | n | C/E/K/U/T | medián do chycení s | zásahy/údery | ztráty zblízka | SEARCH | nalezen v SEARCH | chycen | všimla si (vzdál.) | nálezy | cíl |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| L2 | loot_cileny | 20 | 0/0/0/0/20 | - | - | 0 | 0 | 0 | 0 | 0/20 | - | cílený (2 nejbližší kontejnery, pak domů; arénou prochází zombie, bot se nebrání): zraněn/chycen/vyschlý v <= 25 % běhů (kritérium 3) |
-| L3 | loot_kanystr_zraneny | 20 | 0/0/0/0/0 | - | - | 0 | 0 | 0 | 20 | 0/20 | - | zraněný s kanystrem v rukou doběhne domů (30 m) aspoň ve 3 z 10 (kritérium 4) |
+| L3 | loot_kanystr_zraneny | 20 | 0/0/0/0/9 | - | - | 0 | 0 | 0 | 11 | 0/20 | - | zraněný s kanystrem v rukou doběhne domů (30 m) aspoň ve 3 z 10 (kritérium 4) |
 
 ## Boj (sekce 12.8 obrany)
 
@@ -15,7 +14,7 @@ Reakce = nezabíjející zásahy se zapotácením, cukem nebo pádem (kolo 2B). 
 
 | ID | scénář | reakce | odhoz m | KILLED s výpadem | chycení max | posun drženého m |
 |---|---|---|---|---|---|---|
-| L3 | loot_kanystr_zraneny | - | - | 0/0 | 1 | 0.00 |
+| L3 | loot_kanystr_zraneny | - | - | 0/0 | 1 | 0.11 |
 
 ## Rvačka (rvacka_pri_chyceni.md, pravidlo 28)
 
@@ -23,4 +22,4 @@ Rvačky = události `grapple` (do konce pokusu botem). V/Z/M = výsledky rvaček
 
 | ID | scénář | rvačky | V/Z/M | mrtev | metoda | reakce s | délka s | další zombie m | druhá zombie |
 |---|---|---|---|---|---|---|---|---|---|
-| L3 | loot_kanystr_zraneny | 20 | 0/0/20 | 20/20 (6.5 s) | none 20 | - | 1.40 | - | 0 |
+| L3 | loot_kanystr_zraneny | 11 | 0/0/11 | 11/20 (6.5 s) | none 11 | - | 1.40 | - | 0 |

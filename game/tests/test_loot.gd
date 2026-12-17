@@ -182,3 +182,12 @@ func test_pillar_two_for_all_items() -> void:
 			assert_true(unaware < health, "pravidlo 69: %s zóna %d zezadu %.1f HP" % [id, zone, unaware])
 		var t := Stats.min_kill_time(item, p)
 		assert_true(t >= 2.0, "pravidlo 70: %s zabije za %.2f s" % [id, t])
+
+
+## Veřejné `give_in_hand` (boti místo volání privátního `_equip`): null je bez účinku.
+func test_give_in_hand_null_is_noop() -> void:
+	var melee: Node = preload("res://scenes/player/melee.gd").new()
+	melee.call("give_in_hand", null)
+	assert_true(melee.call("hand_item") == null, "ruka zůstala prázdná")
+	assert_true(melee.has_method("give_in_hand"), "veřejná metoda existuje")
+	melee.free()

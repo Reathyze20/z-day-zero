@@ -1047,6 +1047,14 @@ func hand_item() -> PickupItem:
 	return carried if carried != null else held
 
 
+## Veřejně: dá `item` rovnou do ruky bez sebrání (ladění, boti, scénáře). Dosavadní věc v ruce zůstane viset,
+## proto volat jen s prázdnou rukou. `null` nedělá nic.
+func give_in_hand(item: PickupItem) -> void:
+	if item == null:
+		return
+	_equip(item)
+
+
 ## Vezme `item` do ruky: náklad (`cargo`) do `carried`, jinak do `held`. Předchozí věc musí být už pryč.
 func _equip(item: PickupItem) -> void:
 	var inv := _inventory()
