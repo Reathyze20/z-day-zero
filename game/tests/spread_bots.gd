@@ -4,8 +4,11 @@ extends SceneTree
 ## B1 přečkává uvnitř domova od 4. minuty, B2 hlukem odláká členy fronty, B3 běží proti frontě a měří čas
 ## simulace, B4 jen pozoruje (milníky osy). Výstup: řádek `[bot] {json}` s výsledkem. Rychlost šíření je 2,0.
 ## Bot B1 stojí v domově, ne za „zavřenými dveřmi“: dveře v plochě nejdou zavřít (greybox).
+## `--scene=city`: město se šířením (pilot, `city_spread.tscn`, CZ-7K3QX). Budovy města nemají interiéry (0.0.5a),
+## B1 proto stojí u dveří domova (`home_position()`, uvnitř obdélníku `safe_home`).
 
 const SCENE := "res://scenes/level/sireni_plocha.tscn"
+const CITY_SCENE := "res://scenes/level/city_spread.tscn"
 const BotPlan := preload("res://scripts/debug/bot_plan.gd")
 const SPEED: float = 2.0
 const MAX_MODEL_S: float = 1500.0
@@ -40,6 +43,8 @@ var _lured: int = 0
 var _frame_ms: Array = []
 var _wall_t: float = 0.0
 var _hunted_peak: int = 0
+var _city: bool = false
+var _progress_at: float = 0.0
 
 
 func _initialize() -> void:
@@ -48,7 +53,9 @@ func _initialize() -> void:
 			_bot = arg.trim_prefix("--bot=")
 		elif arg.begins_with("--seed="):
 			_seed = arg.trim_prefix("--seed=").to_int()
-	_scene = (load(SCENE) as PackedScene).instantiate()
+		elif arg == "--scene=city":
+			_city = true
+	_scene = (load(CITY_SCENE if _city else SCENE) as PackedScene).instantiate()
 	_scene.get_node("RunRecorder").set("output_dir", "user://runs_bots_spread")
 	_scene.get_node("SpreadDirector").set("tune_spread_speed", SPEED)
 	_scene.get_node("SpreadDirector").set("tune_seed", _seed)
@@ -74,7 +81,8 @@ func _initialize() -> void:
 
 
 func _model_t() -> float:
-	return float(_director.get("model")["t"])
+	var model: Dictionary = _director.get("model")
+	return float(model.get("t", 0.0))
 
 
 func _physics_process(delta: float) -> bool:
@@ -84,7 +92,14 @@ func _physics_process(delta: float) -> bool:
 	if not _booted:
 		_booted = true
 		return false
+	if (_director.get("model") as Dictionary).is_empty():
+		return false  # město se ještě staví
 	var t: float = _model_t()
+	if t >= _progress_at:
+		# Průběh pro `spread_bots.py` (při vypršení času je vidět, kam běh došel).
+		_progress_at += 60.0
+		print("[bot-progress] model %.0f s, reálně %.0f s, fronta %s, průchod %.0f" % [t,
+			float(Time.get_ticks_msec()) / 1000.0, str(_director.get("front_live")), _passed])
 	var nodes: int = 0
 	var hunted: int = 0
 	for z: Node3D in _director.get("pool"):
@@ -101,6 +116,9 @@ func _physics_process(delta: float) -> bool:
 		"B1":
 			if not _hidden and t >= HIDE_AT_S:
 				_hidden = true
+				if _city:
+					_player.call("reset_to", _scene.get_node("City").call("home_position"))
+					return false
 				var home: Node3D = get_nodes_in_group("safe_home")[0] as Node3D
 				# Do rohu domova mimo osu dveří (dveře jsou uprostřed jižní stěny), ne doprostřed na očích z ulice.
 				var rect: Rect2 = home.get_meta("rect", Rect2())
@@ -180,7 +198,7 @@ func _percentile(values: Array, q: float) -> float:
 func _finish(t: float) -> void:
 	_done = true
 	var res := {
-		"bot": _bot, "seed": _seed, "model_s": snappedf(t, 0.1), "survived": _grabs == 0,
+		"bot": _bot, "seed": _seed, "scene": "city" if _city else "plocha", "model_s": snappedf(t, 0.1), "survived": _grabs == 0,
 		"grabs": _grabs, "first_grab": snappedf(_first_grab, 0.1), "grab_member": _grab_member, "grab_zone": _grab_zone, "heard": snappedf(_heard, 0.1), "street": snappedf(_street, 0.1),
 		"passed": snappedf(_passed, 0.1),
 		"foreshadow": snappedf(_street - _heard, 0.1) if _heard >= 0.0 and _street >= 0.0 else -1.0,

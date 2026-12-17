@@ -3,7 +3,9 @@ extends SceneTree
 ##   godot --path game -s res://tests/spread_perf.gd
 ## Řízení rozpočtu ředitele se vypne a 30 zombií z poolu se rozmístí kolem hráče (bloumají). Měří délku snímku
 ## (1% low FPS = FPS nejhoršího percentilu snímků), průměr FPS a čas fyzikálního kroku (zahrnuje AI zombií).
+## `-- --scene=city`: město se šířením (pilot, CZ-7K3QX); zombie dostanou `zone_id` své zóny (POI jako ve hře).
 const SCENE := "res://scenes/level/sireni_plocha.tscn"
+const CITY_SCENE := "res://scenes/level/city_spread.tscn"
 const ZOMBIES := 30
 const WARMUP_S := 5.0
 const MEASURE_S := 60.0
@@ -13,10 +15,12 @@ var _setup: bool = false
 var _frames: Array = []
 var _phys: Array = []
 var _last_us: int = 0
+var _city: bool = false
 
 
 func _initialize() -> void:
-	_scene = (load(SCENE) as PackedScene).instantiate()
+	_city = OS.get_cmdline_user_args().has("--scene=city")
+	_scene = (load(CITY_SCENE if _city else SCENE) as PackedScene).instantiate()
 	_scene.get_node("RunRecorder").set("output_dir", "user://runs_perf")
 	root.add_child(_scene)
 	current_scene = _scene
@@ -25,7 +29,7 @@ func _initialize() -> void:
 func _process(delta: float) -> bool:
 	_t += delta
 	if not _setup:
-		if _t < 1.0:
+		if _t < 1.0 or (_scene.get_node("SpreadDirector").get("model") as Dictionary).is_empty():
 			return false
 		_setup = true
 		var d: Node = _scene.get_node("SpreadDirector")
@@ -41,6 +45,8 @@ func _process(delta: float) -> bool:
 			var at := p.global_position + Vector3(cos(a) * r, 0.1, sin(a) * r)
 			var map := (_scene as Node3D).get_world_3d().navigation_map
 			at = NavigationServer3D.map_get_closest_point(map, at) + Vector3(0, 0.1, 0)
+			if _city:
+				z.set("zone_id", String(d.call("_zone_of", Vector2(at.x, at.z))))
 			z.call("activate", at, a, 0.0)
 			n += 1
 		print("[perf] aktivních zombií: %d, pool %d" % [n, pool.size()])
@@ -67,6 +73,7 @@ func _process(delta: float) -> bool:
 		var psum: float = 0.0
 		for v: float in ph:
 			psum += v
+		print("[perf] scéna %s" % ("město CZ-7K3QX" if _city else "plocha"))
 		print("[perf] RESULT snímků %d, průměr FPS %.1f, 1%% low FPS %.1f, fyzikální krok průměr %.2f ms, p99 %.2f ms" % [
 			f.size(), 1000.0 / mean, 1000.0 / worst, psum / ph.size(), float(ph[int(ph.size() * 0.99)])])
 		quit(0)

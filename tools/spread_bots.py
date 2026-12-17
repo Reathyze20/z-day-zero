@@ -2,6 +2,8 @@
 
     python tools/spread_bots.py                      # B1–B4, seedy 1–5
     python tools/spread_bots.py --bots B1,B2 --seeds 1,2
+    python tools/spread_bots.py --scene city          # město se šířením (pilot), výstup sireni_boti_mesto.md
+    python tools/spread_bots.py --scene city --jobs 3 # až 3 Godoty souběžně (pravidlo souběhu: max 3 celkem)
 
 Výstup: docs/playtests/sireni_boti.md (tabulka kritérií G5). Každý běh = jeden proces Godotu, po jednom.
 Není součástí run_tests.py (je pomalý). Čistý výpočet kritérií je v `evaluate`, má test.
@@ -10,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from concurrent.futures import ThreadPoolExecutor
 import subprocess
 import sys
 from pathlib import Path
@@ -17,8 +20,11 @@ from pathlib import Path
 from zdz_paths import GAME, ROOT, godot
 
 OUT = ROOT / "docs" / "playtests" / "sireni_boti.md"
+OUT_CITY = ROOT / "docs" / "playtests" / "sireni_boti_mesto.md"
 RUNNER = "res://tests/spread_bots.gd"
 TIMEOUT_S = 400
+# Město je těžší (440 budov, větší navmesh) a headless běží zhruba v reálném čase; bot sám končí po 30 min.
+TIMEOUT_CITY_S = 1900
 FORESHADOW_MIN_S = 20.0
 HEARD_TO_PASSED_MAX_S = 180.0
 LURE_MIN = 3
@@ -57,8 +63,8 @@ def evaluate(results: list[dict]) -> dict:
     }
 
 
-def render(results: list[dict], ev: dict) -> str:
-    lines = ["# Boti plochy šíření (G5)", "", "Rychlost šíření 2,0, seedy " + ", ".join(str(s) for s in sorted({r["seed"] for r in results})), "",
+def render(results: list[dict], ev: dict, title: str = "Boti plochy šíření (G5)") -> str:
+    lines = ["# " + title, "", "Rychlost šíření 2,0, seedy " + ", ".join(str(s) for s in sorted({r["seed"] for r in results})), "",
              "| Bot | Seed | Přežil | Chycení | Předzvěst s | Zvuk→průchod s | Odlákáno | Přidáno hlukem | Uzlů max |",
              "|---|---|---|---|---|---|---|---|---|"]
     for r in sorted(results, key=lambda r: (r["bot"], r["seed"])):
@@ -74,13 +80,17 @@ def render(results: list[dict], ev: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def run_one(bot: str, seed: int) -> dict | None:
+def run_one(bot: str, seed: int, scene: str = "plocha") -> dict | None:
     cmd = [str(godot()), "--headless", "--fixed-fps", "60", "--path", str(GAME), "-s", RUNNER, "--",
-           f"--bot={bot}", f"--seed={seed}"]
+           f"--bot={bot}", f"--seed={seed}"] + (["--scene=city"] if scene == "city" else [])
+    timeout = TIMEOUT_CITY_S if scene == "city" else TIMEOUT_S
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT_S)
-    except subprocess.TimeoutExpired:
-        print(f"{bot} seed {seed}: vypršel čas", file=sys.stderr)
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        out = exc.stdout if isinstance(exc.stdout, str) else (exc.stdout or b"").decode("utf-8", "replace")
+        progress = [line for line in out.splitlines() if line.startswith("[bot-progress]")]
+        print(f"{bot} seed {seed}: vypršel čas ({timeout} s), poslední průběh: {progress[-1] if progress else 'žádný'}",
+              file=sys.stderr)
         return None
     res = parse_result(proc.stdout)
     if res is None:
@@ -93,18 +103,22 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bots", default="B1,B2,B3,B4")
     ap.add_argument("--seeds", default="1,2,3,4,5")
+    ap.add_argument("--scene", choices=("plocha", "city"), default="plocha")
+    ap.add_argument("--jobs", type=int, default=1, help="kolik Godotů běží souběžně (nejvýš 3)")
     args = ap.parse_args()
+    out = OUT_CITY if args.scene == "city" else OUT
+    title = "Boti šíření ve městě CZ-7K3QX (G5, pilot)" if args.scene == "city" else "Boti plochy šíření (G5)"
+    runs = [(bot, int(seed)) for bot in args.bots.split(",") for seed in args.seeds.split(",")]
     results = []
-    for bot in args.bots.split(","):
-        for seed in (int(s) for s in args.seeds.split(",")):
-            res = run_one(bot, seed)
+    with ThreadPoolExecutor(max_workers=max(1, min(3, args.jobs))) as pool:
+        for res in pool.map(lambda r: run_one(r[0], r[1], args.scene), runs):
             if res:
-                print(json.dumps(res, ensure_ascii=False))
+                print(json.dumps(res, ensure_ascii=False), flush=True)
                 results.append(res)
     if not results:
         raise SystemExit("Žádné výsledky")
-    OUT.write_text(render(results, evaluate(results)), encoding="utf-8")
-    print(f"✔ {OUT.relative_to(ROOT)}")
+    out.write_text(render(results, evaluate(results), title), encoding="utf-8")
+    print(f"✔ {out.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
