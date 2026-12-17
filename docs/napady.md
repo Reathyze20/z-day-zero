@@ -39,3 +39,7 @@ nápad, proč odložený / co je otevřené. Rozhodnuté věci patří do `GDD.m
 - 2026-12-16 **Skuteční politici ve hře.** Otevřené; návrh producenta: ne, jen vymyšlení soudruzi a funkcionáři.
 - 2026-12-16 **Satira v angličtině.** Otevřené: obstojí kontrast i v překladu, nebo potřebuje vlastní lokalizaci vtipu?
 - 2026-12-16 **Proč režim nepadl.** Otevřené; návrh producenta: nevysvětlovat, je to fakt světa.
+- 2026-12-17 **Křivka zájmu z dat.** Měřit hustotu událostí po minutách běhu (honička, klid, loot) a porovnat s křivkou, kterou nakreslí režisér. Až bude celý oblouk výprava → domov → noc (Schell kap. 14, `knowledge/art-of-game-design.md`).
+- 2026-12-17 **Šíření nákazy jako Markovův automat.** Jedno číslo nákazy na zónu 2 × 2, výchozí přelévání po čase, jiné při hluku; 2–3 `tune_spread_*` místo matice. Pro 0.0.9a (Millington kap. 5, `knowledge/ai-for-games.md`).
+- 2026-12-17 **„Čichová“ mapa pro hordu.** Signál hluku šířený po mřížce, zombie jdou ve směru silnějšího signálu bez hledání cesty. Pro 0.0.9a, až bude 20–30 zombií (Millington kap. 5).
+- 2026-12-17 **Co tě prozradilo.** Po běhu krátce ukázat, čím hráče zombie odhalila (zvuk kroků, zahlédnutí, dotek). Z výtahu Schell kap. 9; až po 0.0.4a (smysly).
