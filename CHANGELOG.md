@@ -5,6 +5,10 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Boti loot
+- Boti: krok `loot`, scénáře L1 (hamoun), L2 (cílený), L3 (zraněný s kanystrem), výsledky v `docs/playtests/loot_boti_2026-12-17.md`.
+- Oprava: typ proměnné v `needs.gd` (neprošlo kompilací).
+
 ### Loot a potřeby 0.0.6 (2026-12-17)
 
 - Krok 1: data a logika. 5 nových předmětů (voda, kompot, prkna, bateri, kanystr), třída nesení (`carry.gd`), obsah kontejnerů ze seedu (`loot_rules.gd`), žízeň (`thirst.gd`), zdroj vody, logika batohu a hledání, vstupy `slot_1`..`slot_8` a `use`; testy `test_loot.gd`, `test_thirst.gd`.

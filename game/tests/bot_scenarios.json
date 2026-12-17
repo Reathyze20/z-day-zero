@@ -323,6 +323,9 @@
       "grab_mode": 1,
       "start": {"player": [-7.6, 5.2], "zombie": [4.0, 8.0]},
       "steps": [{"do": "pickup", "item": "knife", "mode": "walk"}, {"do": "fight", "click_dist": [1.3, 2.9]}]
-    }
+    },
+    {"id": "L1", "name": "loot_hamoun", "end_on_steps": true, "quick": false, "goal": "hamoun (všech 6 kontejnerů, pak domů): zraněn/chycen/vyschlý v >= 40 % běhů (kritérium 3)", "limit": 240, "grab_mode": 1, "start": {"player": [8.0, 12.0]}, "steps": [{"do": "loot", "container": "popelnice_1"}, {"do": "loot", "container": "auto_kufr_1"}, {"do": "goto", "path": [[5.0, 2.0], [3.0, -1.0], [3.0, -7.0], [6.0, -12.2]]}, {"do": "loot", "container": "kryt_1"}, {"do": "loot", "container": "garaz_1"}, {"do": "goto", "path": [[6.0, -12.2], [-8.0, -12.2]]}, {"do": "loot", "container": "sklep_1"}, {"do": "goto", "path": [[-3.0, -8.0], [3.0, -6.0], [3.0, -2.0], [-4.0, 1.0], [-4.0, 6.0], [-8.0, 6.0]]}, {"do": "loot", "container": "skrinka_1"}, {"do": "goto", "path": [[-4.0, 6.0], [4.0, 7.0], [6.0, 12.0], [9.0, 12.5]], "stop": 1.5}]},
+    {"id": "L2", "name": "loot_cileny", "end_on_steps": true, "quick": false, "goal": "cílený (2 nejbližší kontejnery, pak domů; arénou prochází zombie, bot se nebrání): zraněn/chycen/vyschlý v <= 25 % běhů (kritérium 3)", "limit": 90, "grab_mode": 1, "start": {"player": [8.0, 12.0]}, "steps": [{"do": "loot", "container": "popelnice_1"}, {"do": "loot", "container": "auto_kufr_1"}, {"do": "goto", "path": [[7.0, 7.0], [7.0, 12.5], [9.0, 12.5]], "stop": 1.5}]},
+    {"id": "L3", "name": "loot_kanystr_zraneny", "end_on_steps": true, "goal": "zraněný s kanystrem v rukou doběhne domů (30 m) aspoň ve 3 z 10 (kritérium 4)", "limit": 60, "grab_mode": 1, "start": {"player": [3.0, -12.0], "zombie": [-10.0, -12.0], "wounded": true, "give": ["kanystr"], "give_in_hand": true}, "steps": [{"do": "goto", "path": [[3.0, -7.0], [3.0, -1.0], [7.0, 2.0], [7.0, 7.0], [7.0, 12.5], [9.0, 12.5]], "stop": 1.5, "mode": "run"}]}
   ]
 }

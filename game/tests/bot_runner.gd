@@ -129,6 +129,27 @@ func _physics_process(delta: float) -> bool:
 	return false
 
 
+## Start loot scénářů: `give` = předměty položené hráči k nohám (bot je zvedne krokem `pickup`),
+## `wounded` = hráč začíná zraněný (kritérium 4).
+func _apply_loot_start(start: Dictionary) -> void:
+	if bool(start.get("wounded", false)):
+		var grapple := _player.get("grapple") as Node
+		if grapple != null:
+			grapple.set("wounded", true)
+	var scene: PackedScene = load("res://scenes/items/pickup_item.tscn")
+	var give: Array = start.get("give", [])
+	for i in give.size():
+		var data := load("res://data/items/%s.tres" % String(give[i])) as Resource
+		if data == null or scene == null:
+			continue
+		var item := scene.instantiate()
+		item.set("data", data)
+		_scene.add_child(item)
+		(item as Node3D).global_position = _player.global_position + Vector3(0.0, 0.0, 0.5 + 0.4 * i)
+		if i == 0 and bool(start.get("give_in_hand", false)):
+			(_player.get("melee") as Node).call("_equip", item)
+
+
 # --- Opakování ---------------------------------------------------------------
 
 func _start_rep() -> void:
@@ -148,7 +169,7 @@ func _start_rep() -> void:
 	# Co udělá chycení (rvačka, pravidlo 26): bez klíče 0 = drží do resetu a ukončí pokus (obrana 12.5,
 	# stávající scénáře), 1 = rvačka, 2 = chycení z 0.0.3 (hledání po chycení, BUG-23).
 	_scenario_node.set("grab_mode", int(_scenario.get("grab_mode", 0)))
-	_scenario_node.call("restart", true)
+	_scenario_node.call("restart", bool(_scenario.get("quick", true)))
 	var zombie := _main_zombie()
 	if zombie != null:
 		if start.has("zombie"):
@@ -175,6 +196,7 @@ func _start_rep() -> void:
 		for key: String in tune:
 			zombie.set(key, float(tune[key]))
 		_seed_zombie(zombie, seed_value)
+	_apply_loot_start(start)
 	# Přepis z příkazové řádky platí i pro boj hráče (`Melee`, např. `tune_kick_recovery`, sekce 14).
 	var melee := _player.get("melee") as Node
 	if melee != null:
@@ -225,6 +247,9 @@ func _run_steps(delta: float) -> void:
 		_step_i = 0
 	if _step_i >= steps.size():
 		_release_moves()
+		if bool(_scenario.get("end_on_steps", false)):
+			# Loot (0.0.6): kroky dojely (doma) = pokus uspěl, než ho stihla zombie chytit.
+			_end_rep("done")
 		return
 	var step: Dictionary = steps[_step_i]
 	var done := false
@@ -237,6 +262,8 @@ func _run_steps(delta: float) -> void:
 			done = _step_stand(step)
 		"pickup":
 			done = _step_pickup(step)
+		"loot":
+			done = _step_loot(step)
 		"fight":
 			done = _step_fight(step, delta)
 		"approach":
@@ -356,7 +383,7 @@ func _step_pickup(step: Dictionary) -> bool:
 	if melee == null:
 		return true
 	var wanted := String(step["item"])
-	if _held_id(melee) == wanted:
+	if _held_id(melee) == wanted or _carried_id(melee) == wanted:
 		return true
 	var item := _find_item(wanted)
 	if item == null or int(_st.get("tries", 0)) >= PICKUP_TRIES:
@@ -711,6 +738,72 @@ func _find_item(item_id: String) -> Node3D:
 		if data != null and String((data as Resource).get("id")) == item_id:
 			return node as Node3D
 	return null
+
+
+## Loot (0.0.6): dojde ke kontejneru `container`, drží E, dokud se neprohledá (nejdéle `max_search` s), a pak
+## sebere vysypané předměty u něj (nejvýš `take`, výchozí 3; každý nejvýš PICKUP_TRIES pokusů).
+## Při chycení nebo rvačce krok skončí (bot se loot neučí zachraňovat, scénář ho ukončí).
+func _step_loot(step: Dictionary) -> bool:
+	var container: Node3D = null
+	for node in get_nodes_in_group("container"):
+		if String(node.get("container_id")) == String(step["container"]):
+			container = node as Node3D
+	var melee := _player.get("melee") as Node
+	if container == null or melee == null:
+		return true
+	var phase := String(_st.get("phase", "go"))
+	var mode := String(step.get("mode", "walk"))
+	if phase == "go":
+		if not bool(container.call("is_searchable")):
+			_st["phase"] = "gather"
+			return false
+		if float(container.call("edge_distance", _player.global_position)) > 0.9:
+			_steer(_flat(container.global_position), 0.0, mode)
+			return _step_t > float(step.get("max_walk", 40.0))
+		_release_moves()
+		_st["phase"] = "search"
+		_st["t_search"] = _step_t
+		return false
+	if phase == "search":
+		if bool(container.get("searched")) or _step_t - float(_st["t_search"]) > float(step.get("max_search", 8.0)):
+			_hold("interact", false)
+			_st["phase"] = "gather"
+			_st["picked"] = 0
+			return false
+		_hold("interact", true)
+		return false
+	# gather
+	var target: Node3D = null
+	var best := 3.5
+	for node in get_nodes_in_group("item"):
+		var it := node as Node3D
+		if it == null or not it.has_meta("spilled") or not bool(it.call("is_available")):
+			continue
+		var d := _flat(it.global_position).distance_to(_flat(container.global_position))
+		if d < best:
+			best = d
+			target = it
+	if target == null or int(_st.get("picked", 0)) >= int(step.get("take", 3)) or int(_st.get("tries", 0)) >= PICKUP_TRIES * 3:
+		return true
+	if not _steer(_flat(target.global_position), PICKUP_STOP, mode):
+		return false
+	if bool(melee.call("is_picking_up")):
+		return false
+	if float(_st.get("next_try", 0.0)) <= _step_t:
+		_press("interact")
+		_st["tries"] = int(_st.get("tries", 0)) + 1
+		_st["next_try"] = _step_t + 0.9
+		if _st["tries"] % PICKUP_TRIES == 0:
+			_st["picked"] = int(_st.get("picked", 0)) + 1
+	return false
+
+
+func _carried_id(melee: Node) -> String:
+	var carried: Variant = melee.get("carried")
+	if carried == null:
+		return ""
+	var data: Variant = (carried as Node).get("data")
+	return String((data as Resource).get("id")) if data != null else ""
 
 
 func _held_id(melee: Node) -> String:
