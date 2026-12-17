@@ -21,6 +21,9 @@ OK_MARKER = "[smoke] ok"
 SCENARIO_SCENE = "res://scenes/level/zombie_arena.tscn"
 # Hřiště pohybu (Tělo a útěk, pravidlo 76): scénář F6, který přepne scénu, smoke v aréně ho přeskočí.
 MOVEMENT_SCENE = "res://scenes/level/movement_playground.tscn"
+# Procedurální město (0.0.4b): výřez Dobříše s pevným seedem.
+CITY_SCENE = "res://scenes/level/city.tscn"
+CITY_SEED = "CZ-7K3QX"
 # Kolik snímků běží hlavní scéna (hřiště), než se hra sama ukončí (`--quit-after`).
 MAIN_FRAMES = 600
 # Řádky, které znamenají chybu (Godot píše chyby jako „ERROR:“ a „SCRIPT ERROR:“).
@@ -73,8 +76,10 @@ def run() -> int:
     code = _check("aréna", _godot([SCENARIO_SCENE, "--", "--smoke"]), OK_MARKER)
     code = code or _check("hlavní scéna", _godot(["--quit-after", str(MAIN_FRAMES)]), None)
     code = code or _check("hřiště pohybu", _godot([MOVEMENT_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
+    code = code or _check("město", _godot([CITY_SCENE, "--quit-after", str(MAIN_FRAMES), "--",
+                                            f"--seed={CITY_SEED}"]), None)
     if code == 0:
-        print("[zdz-smoke] ok: scénáře v aréně, hlavní scéna i hřiště pohybu proběhly bez chyby")
+        print("[zdz-smoke] ok: scénáře v aréně, hlavní scéna, hřiště pohybu i město proběhly bez chyby")
     return code
 
 

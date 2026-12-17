@@ -321,3 +321,28 @@ s velkou rezervou, krok 2 může pokračovat. Integrovaná grafika a 30 zombie: 
 
 Půdorysy: 69 % má 4 vrcholy, 18 % 6, zbytek 8–18 (všechny pravoúhlé, odchylka od 90° pod 1°, žádná stěna kratší než `--simplify_tol`). Soubor je deterministický
 (dvakrát stejný MD5). Pole prvků se jmenuje `osm_id` podle pravidla 6.
+
+### Krok 3: čistá logika
+
+`game/scripts/city/`: `city_metrics.gd` (jediná tabulka rozměrů greyboxu), `city_data.gd`
+(načtení souboru města, budovy po dlaždicích), `city_seed.gd` (`CZ-` + 5 znaků Crockford Base32,
+proudy splitmix64 podle jména), `city_zones.gd` (mřížka `z_<sloupec>_<řádek>` ve světových
+souřadnicích, sousednost), `city_layout.gd` (výřez, auta, POI). Testy `test_city_data`,
+`test_city_seed`, `test_city_zones`, `test_city_layout` (15), malá data `tests/data/mini.city.json`.
+
+### Krok 4: stavba výřezu
+
+`CityPlan.make` (čistý plán, test determinismu) a `CityBuilder.build` (scéna). Scéna
+`scenes/level/city.tscn`, scénář F6 „mesto“, smoke test se seedem `CZ-7K3QX`.
+
+| Měření (seed `CZ-7K3QX`, střed 200, −450) | Hodnota |
+|---|---|
+| Budovy / kvádry (ploty, zdi, auta, zátarasy) / POI | 365 / 394 / 36 |
+| Auta (v testu determinismu, hustota 0,5) | 203 |
+| Dlaždice / trojúhelníky výřezu | 22 / 9 174 |
+| Plán / stavba / z toho pečení navmeshe | 38 ms / 780 ms / 717 ms |
+
+Dočasné do kroku 5: start hráče je osa ulice nejblíž středu výřezu (5 m od okraje), zombie stojí
+na POI aspoň 30 m vzdušnou čarou a mimo výhled. Vzdálenost po trase a kontrola průchodů 1,2 m
+mezi auty přijdou se `SeedReport`. Střechy a vnitřky budov dávají v navmeshi izolované ostrůvky,
+hráč ani zombie se na ně nedostanou, takže nevadí.

@@ -123,6 +123,9 @@ const TRACK_RECENT: float = 2.0
 ## nebo aktivace. Po SEARCH platí dál pravidlo 10 (domov = aktuální pozice). Nejsou to `tune_*`.
 @export var fixed_wander_home: bool = false
 @export var wander_home: Vector3 = Vector3.ZERO
+## Zóna vzniku ve městě (0.0.4b, pravidlo 31): procházení bere jen POI s meta `zone_id` téže zóny.
+## Prázdná = všechna POI (aréna, hřiště).
+@export var home_zone: StringName = &""
 @export_range(0.5, 1.5, 0.05) var tune_wander_speed: float = 1.0
 ## Dosah domácí oblasti pro procházení (0.0.3b: 20 m, dřív 8).
 @export_range(5.0, 40.0, 0.5) var tune_wander_radius: float = 20.0
@@ -1805,7 +1808,7 @@ func _ensure_pois(map: RID) -> void:
 	_pois_ready = true
 	for node in get_tree().get_nodes_in_group("wander_poi"):
 		var marker := node as Node3D
-		if marker == null:
+		if marker == null or not Wander.poi_in_home_zone(StringName(marker.get_meta("zone_id", &"")), home_zone):
 			continue
 		_poi_pos.append(NavigationServer3D.map_get_closest_point(map, marker.global_position))
 		_poi_type.append(String(marker.get_meta("poi_type", "open")))
@@ -1875,6 +1878,16 @@ func _reset_hunt() -> void:
 	_pending_noise_vel = Vector3.ZERO
 	_track_reported = false
 	_since_track = INF
+
+
+## Město 0.0.4b: body zájmu se při příštím úseku načtou znovu (nový výřez, jiná zóna domova
+## `home_zone`). Volá úroveň před `activate`.
+func reload_pois() -> void:
+	_pois_ready = false
+	_poi_pos.clear()
+	_poi_type.clear()
+	_poi_blocked_until.clear()
+	_reset_wander()
 
 
 ## Vynuluje procházení (nový život zombie po proměně souseda). Body zájmu zůstávají.

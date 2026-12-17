@@ -40,6 +40,8 @@ const ACTIONS: Dictionary = {
 	# F7, protože F6 je menu scénářů z 0.0.3c (merge 2026-12-17).
 	"debug_switch_mode": [KEY_F7],
 	"debug_capture": [KEY_F12],
+	# Město (0.0.4b, pravidlo 8): ladicí pole seedu, jen debug build.
+	"debug_city_seed": [KEY_F9],
 }
 
 

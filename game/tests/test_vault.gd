@@ -91,3 +91,22 @@ func test_climb_fall_roll_once_from_rng() -> void:
 	var e := RandomNumberGenerator.new()
 	e.seed = 1
 	assert_true(Vault.climb_fall_roll(e, true, 1.0), "šance 1 padá vždy")
+
+
+func test_rotated_fence_crossing_matches_axis_aligned_one() -> void:
+	# Plot z OSM může stát šikmo (město 0.0.4b): natočený kvádr se chová jako zarovnaný v jeho rámci.
+	var size := Vector3(4.0, 1.0, 0.1)
+	var yaw := deg_to_rad(30.0)
+	var basis := Basis(Vector3.UP, yaw)
+	var center := Vector3(10.0, 0.5, -3.0)
+	var local := Vector3(0.5, 0.0, 1.2)
+	var c := Vault.crossing_yawed(center, size, yaw, center + basis * local)
+	var ref := Vault.crossing(Vector3.ZERO, size, local)
+	assert_almost_eq(c["distance"], ref["distance"])
+	assert_eq(c["in_span"], ref["in_span"])
+	assert_vec_almost_eq(c["normal"], basis * (ref["normal"] as Vector3))
+	assert_vec_almost_eq(c["landing"], center + basis * (ref["landing"] as Vector3))
+	assert_true(Vault.can_vault_yawed(center, size, yaw, center + basis * local, basis * Vector3(0, 0, -1), 1.5, 0.6))
+	assert_true(not Vault.can_vault_yawed(center, size, yaw, center + basis * local, Vector3(0, 0, -1).rotated(Vector3.UP, yaw + 1.2), 1.5, 0.6))
+	# Nulové natočení = původní výsledek.
+	assert_eq(Vault.crossing_yawed(center, size, 0.0, center + local), Vault.crossing(center, size, center + local))

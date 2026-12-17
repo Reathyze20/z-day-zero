@@ -8,6 +8,8 @@ const Course := preload("res://scripts/level/movement_course.gd")
 
 ## Hřiště pohybu bez zombií (Tělo a útěk, pravidlo 76), vlastní scéna.
 const MOVEMENT_SCENE := "res://scenes/level/movement_playground.tscn"
+## Procedurální město (0.0.4b), vlastní scéna; start hráče si určí seed.
+const CITY_SCENE := "res://scenes/level/city.tscn"
 
 ## Jak scénář nastaví souseda: zdravý (běžný pokus), kousač hned vyběhne, nebo skok do fáze.
 ## SCENE = přepnutí na jinou scénu (`scene`), soused a pokus se tam nepoužívají.
@@ -27,6 +29,8 @@ const LIST: Array = [
 		"mode": Mode.PHASE, "phase": NeighbourBrain.State.TURNED, "time_left": 0.0},
 	{"id": "pohyb", "name": "Hřiště pohybu: sloupy, auta, plot, slalom, rovinka (bez zombií)",
 		"player": Course.START, "mode": Mode.SCENE, "scene": MOVEMENT_SCENE},
+	{"id": "mesto", "name": "Město: výřez Dobříše podle seedu (F9 jiný seed)",
+		"player": Vector3.ZERO, "mode": Mode.SCENE, "scene": CITY_SCENE},
 ]
 
 
