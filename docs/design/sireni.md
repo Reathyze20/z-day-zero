@@ -122,6 +122,9 @@ Fronta přejde a nechá za sebou ticho a pár zbloudilých. Hráč žije dál.
     generacích podle pravidla 87. Nikdy nespustí CHASE a nikdy nestrhne frontu ani rezidenty.
 34. Kdo z fronty odpadl (INVESTIGATE, CHASE, zablokovaná cesta), vrátí se do ní, je-li hlava blíž než
     `tune_front_rejoin_dist`. Jinak zůstane jako rezident zóny, kde je.
+35a. **Domov bez dveří:** cíle bloudění ani cíle členů fronty nikdy neleží v obdélníku `safe_home`
+    (`FrontLogic.keep_out`, filtr POI v zombii). Dovnitř vejde zombie jen v honičce, tedy když hráče vidí nebo slyší.
+    Tichý hráč doma přečká frontu i bez dveří; dveře a barikády patří do 0.0.5a / 0.0.7.
 35. **Horda roste jen hlukem hráče a bariér** (rozbité sklo, vyražené dveře). Rezident, kterého takový
     hluk dostane do INVESTIGATE a který skončí blíž než `tune_front_pull_radius` od hlavy, se k frontě
     přidá. Velikost fronty omezuje `tune_max_active`.
@@ -499,3 +502,15 @@ Měření botů (rychlost 2,0, seedy 1–5, `docs/playtests/sireni_boti.md`):
 | FPS 1% low a AI ms při 30 zombiích | 50 FPS, 3 ms | **neměřeno**: boti dosáhli max 17 uzlů a FPS vyžaduje okenní běh s výhradním Godotem |
 
 G5 tedy není splněno. Příčiny a další krok: B1 padá, protože plocha nemá zavíratelné dveře a členové fronty vstoupí do domova (potřeba blokace vstupu nebo dveře jako překážka); B2 vyžaduje silnější přitažlivost hluku nebo víc uzlů u hlavy; rozpočet 30 uzlů se při této ploše nenaplní, na výkon je třeba větší plocha (město).
+
+### Stav po 2. kole G5 (2026-12-17)
+
+Po pravidlu 35a (domov bez dveří), B1 skrytém v rohu domova od začátku (ne od 4. minuty: stojící bot na ulici ho chytili rezidenti dřív než fronta) a presetu `tune_active_radius` 50, `tune_front_pull_radius` 30:
+
+| Kritérium | Cíl | Výsledek |
+|---|---|---|
+| B1 přežije průchod | 4 z 5 | **5 z 5** |
+| Předzvěst | ≥20 s | 30 s |
+| Zvuk → průchod (jen B1, B2; B3 běží frontě naproti, nepočítá se) | ≤180 s | 60–97 s |
+| B2 odláká ≥3 členy | 3 | maximum 5 (seed 5), po seedech 0, 2, 1, 0, 5: splněno jen v 1 z 5 seedů, málo členů je uzlem (2–17 uzlů) |
+| FPS 1% low a AI ms při 30 zombiích | 50 FPS, 3 ms | **neměřeno, odloženo** (režisér hraje souběžně, výsledek by byl zkreslený) |

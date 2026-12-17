@@ -5,6 +5,9 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Změněno (0.0.9a Šíření, G5 kolo 2)
+- Cíle bloudění a fronty nevedou do domova hráče (pravidlo 35a); bot B1 přežil 5 z 5. Preset plochy: `tune_active_radius` 50, `tune_front_pull_radius` 30. B2 odlákal max 5 členů (jen 1 z 5 seedů ≥3). FPS neměřeno, odloženo.
+
 ### Přidáno (0.0.9a Šíření, krok 5)
 - Horda roste hlukem hráče a bariér: rezident v INVESTIGATE blíž než `tune_front_pull_radius` od hlavy se přidá k frontě; hluk zombií ji nikdy nestrhne.
 - Boti plochy `python tools/spread_bots.py` (B1 přečkej, B2 hlučný, B3 výkon, B4 osa), výsledky v `docs/playtests/sireni_boti.md`. G5 zatím nesplněno (B1 2 z 5, B2 max 2 odlákaní, FPS neměřeno), viz spec kap. 14.

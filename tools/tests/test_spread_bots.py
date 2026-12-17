@@ -34,6 +34,11 @@ class SpreadBotsTest(unittest.TestCase):
         ev = sb.evaluate([res("B1", 1, foreshadow=12.0)])
         self.assertFalse(ev["foreshadow_ok"])
 
+    def test_span_ignores_b3(self) -> None:
+        ev = sb.evaluate([res("B1", 1), res("B3", 1, heard_to_passed=250.0)])
+        self.assertEqual(ev["span_max"], 100.0)
+        self.assertTrue(ev["span_ok"])
+
     def test_render_lists_every_run(self) -> None:
         results = [res("B1", 1), res("B2", 1)]
         text = sb.render(results, sb.evaluate(results))

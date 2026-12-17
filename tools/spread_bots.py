@@ -41,7 +41,8 @@ def evaluate(results: list[dict]) -> dict:
     """Kritéria G5 z výsledků všech botů (seznam slovníků z `spread_bots.gd`)."""
     by = {b: [r for r in results if r["bot"] == b] for b in ("B1", "B2", "B3", "B4")}
     fore = [r["foreshadow"] for r in results if r["foreshadow"] >= 0.0]
-    span = [r["heard_to_passed"] for r in results if r["heard_to_passed"] >= 0.0]
+    # B3 běží frontě naproti, do kritéria se nepočítá (rozhodnutí producenta, G5 kolo 2).
+    span = [r["heard_to_passed"] for r in results if r["bot"] in ("B1", "B2") and r["heard_to_passed"] >= 0.0]
     perf = [r["phys_ms_p99"] for r in by["B3"] if r["phys_ms_p99"] >= 0.0]
     return {
         "b1_survived": sum(1 for r in by["B1"] if r["survived"]), "b1_runs": len(by["B1"]),
@@ -66,7 +67,7 @@ def render(results: list[dict], ev: dict) -> str:
     lines += ["", "## Kritéria",
               f"- B1 přežil {ev['b1_survived']} z {ev['b1_runs']} (cíl aspoň {SURVIVE_MIN} z 5).",
               f"- Předzvěst nejméně {ev['foreshadow_min']} s (cíl aspoň {FORESHADOW_MIN_S:.0f} s): {'ok' if ev['foreshadow_ok'] else 'NE'}.",
-              f"- Zvuk→průchod nejvýš {ev['span_max']} s (cíl nejvýš {HEARD_TO_PASSED_MAX_S:.0f} s): {'ok' if ev['span_ok'] else 'NE'}.",
+              f"- Zvuk→průchod (B1, B2) nejvýš {ev['span_max']} s (cíl nejvýš {HEARD_TO_PASSED_MAX_S:.0f} s): {'ok' if ev['span_ok'] else 'NE'}.",
               f"- B2 odlákáno po seedech {ev['b2_lured']} (cíl aspoň {LURE_MIN}): {'ok' if ev['b2_ok'] else 'NE'}.",
               f"- B3 nejvíc uzlů {ev['b3_nodes']}, 99. percentil fyzikálního snímku {ev['b3_ms_p99']} ms (headless, bez vykreslení; "
               "FPS se headless změřit nedá)."]
