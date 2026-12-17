@@ -45,14 +45,15 @@ možnost odstrčení ramenem.“, „Zombie mají být spíš agresivnější, k
 4. Sprint čerpá `tune_sprint_drain` (25/s). Regenerace 15/s po 1 s, zámek do 30 a plížení −3/s se nemění,
    jen se z konstant stanou laditelné hodnoty.
 5. ~~Když výdrž klesne na 0, běh i sprint přejdou do chůze, dokud výdrž nedosáhne 30.~~ Nahrazeno pravidlem 58 (2026-12-17).
-6. Z klidu na plnou rychlost sprintu se hráč dostane do 0.1 s (`tune_acceleration` 65 m/s²). Totéž platí
-   pro zastavení a obrat.
+6. ~~Z klidu na plnou rychlost sprintu se hráč dostane do 0.1 s (`tune_acceleration` 65 m/s²). Totéž platí
+   pro zastavení a obrat.~~ Nahrazeno pravidlem 70 (2026-12-17).
 7. Plížení (Ctrl) má přednost před během i sprintem.
 
 ### Ovládání sprintu (dvě varianty, přepínač v F1)
 
 8. `tune_sprint_scheme` = 0 (varianta A, výchozí): stisk Shiftu kratší než `tune_sprint_tap_time` (0.2 s)
    přepne běh zap/vyp. Shift držený déle znamená sprint po dobu držení. Po puštění se vrátí stav přepínače.
+   **Upřesněno pravidlem 68 (2026-12-17):** sprint naskočí hned při stisku, ťuk se rozpozná až při puštění.
 9. Ve variantě A se přepínač běhu vypne sám, když hráč stojí (bez pohybového vstupu) déle než 1 s.
 10. `tune_sprint_scheme` = 1 (varianta B, režisérova): držený Shift = běh. Dvojité ťuknutí stejného směru
     do `tune_sprint_double_tap` (0.3 s) při drženém Shiftu = sprint, dokud hráč drží tento směr.
@@ -114,7 +115,9 @@ možnost odstrčení ramenem.“, „Zombie mají být spíš agresivnější, k
 ### Odstrčení ramenem
 
 41. LMB v běhu nebo sprintu při rychlosti aspoň `tune_shoulder_min_speed` (4 m/s) je vždy odstrčení ramenem,
-    i se zbraní v ruce. LMB ve stoje nebo v chůzi zůstává úder nebo nabití podle obrany kap. 14.
+    i se zbraní v ruce. **Upřesnění 2026-12-17 (žádný skrytý práh, principy 5):** o ramenu rozhoduje režim
+    pohybu (běh, unavený běh, sprint), ne rychlost; `tune_shoulder_min_speed` jen brání ramenu při rozjezdu
+    z klidu a musí být pod rychlostí unaveného běhu (výchozí 3,6). LMB ve stoje nebo v chůzi zůstává úder nebo nabití podle obrany kap. 14.
 42. Rameno trvá `tune_shoulder_time` (0.25 s), hráč běží dál, stojí `tune_shoulder_stamina` (15),
     nezraňuje a vydá hluk `tune_shoulder_noise` (8 m).
 43. Rameno zasáhne zombii v kuželu ±45° před hráčem do `tune_shoulder_reach` (1.3 m).
@@ -172,6 +175,138 @@ rozjezd, brzdu ani zatáčku. Jen kód nad stávající postavou a animacemi (ž
     kolize ani míření se nemění. Totéž pro zombie s `Zombie.tune_lean_max` (6°), ať setrvačnost (pravidlo 13–18)
     je vidět i na těle.
 
+### Ovládání a vnímání podle knih (režisér 2026-12-17)
+
+Záměr: „Udělej vše, co doporučují knihy, a pak uvidíme, jak to změní ovládání a feel ze hry.“ Výchozí pocit
+z hraní: „těžkopádné, mačkání kláves nedělá, co bych čekal“. Cíl: „lehce, reálně, živě“. Zdroje: Swink
+(game feel: 100 ms, obálka rozjezdu, kontext prostoru), Millington (blízký smysl, orbita kolem sloupu,
+stabilní náhoda), Nystrom (stav × vstup, souběžné automaty, zdroj události), Schell (skryté módy,
+čočka hračky, playtest s očekáváním). Jen greybox a zástupné zvuky. **Pilíř 2 se nesmí rozbít** (kap. 7).
+
+**A. Každý stisk odpoví**
+
+65. Na každý stisk hráč do 100 ms uvidí nebo uslyší odezvu: akci, nebo gesto **„nejde“**. Gesto: kapsle
+    hráče cukne do strany o `tune_deny_shake` (0,06 m) na `tune_deny_time` (0,12 s) a zazní zástupný tupý
+    „ťuk“ ze `synth.gd` (slyší jen hráč, není to hluk). Spouští ho každý stisk, který tabulka v pravidle 67
+    zahodí, a Shift u vyčerpaného hráče (navíc jednou pulzne oblouk výdrže, pravidlo 59). Během chycení
+    se gesto nehraje (chycení má vlastní odezvu z obrany).
+66. **Buffer vstupu:** stisk mezerníku, LMB, RMB, E a Q/R, který nejde provést hned, ale zamčený stav
+    skončí do `tune_input_buffer` (0,15 s), se uloží a provede první snímek, kdy to jde. Stisk, kdy zbývá
+    víc, se zahodí s gestem „nejde“ (hráč hned ví, že bylo moc brzy). Akce tělem mají jedno místo
+    (novější stisk přepíše starší), Q/R má vlastní místo a ve frontě nejvýš 1 otočku.
+    Mezerník stisknutý, když podmínky pravidla 28 ještě neplatí, ale hrana je do `tune_vault_hint_distance`:
+    hrana hned blikne (odezva) a přeskok proběhne, jakmile podmínky začnou platit do `tune_input_buffer`.
+    Jinak gesto „nejde“. Mezerník bez přelezitelné hrany do `tune_vault_hint_distance` nedělá nic.
+    **Nahrazuje** v pravidle 30 „nemůže útočit ani sbírat“ (stisky na konci přeskoku se odloží, nepropadnou)
+    a dosavadní chování kamery „Q/R během rotace nejde“.
+67. **Tabulka stav × vstup** (P = provést, O = odložit podle 66, Z = zahodit):
+
+    | Stav \ vstup | Mezerník | LMB | RMB (kop) | E | Q/R |
+    |---|---|---|---|---|---|
+    | Volný pohyb | P (nebo O podle 66) | P | P | P | P |
+    | Švih nebo kop běží | O | O (už funguje) | O | O | P |
+    | Nápřah (držené LMB) | O | obrana beze změny | O | P (zruší nápřah, obrana) | P |
+    | Hit-stop | O | O (už funguje) | O (už funguje) | O (už funguje) | O |
+    | Přeskok | O | O | O | O | P |
+    | Rotace kamery | P | P | P | P | O |
+    | Vrávorání po rameni (45) | O | O | O | O | P |
+    | Chycen | Z bez gesta | obrana beze změny | obrana beze změny | Z bez gesta | P |
+
+68. **Sprint bez čekání (varianta A), nahrazuje pravidlo 8:** stisk Shiftu dá sprint od prvního snímku.
+    Puštění dřív než za `tune_sprint_tap_time` (0,2 s) je ťuk: přepne běh zap/vyp a sprint skončí. Puštění
+    později jen ukončí sprint a vrátí stav přepínače. Výdrž za sprint během ťuku se nevrací (nejvýš 3).
+    Vyčerpaný hráč dostane unavený běh a gesto podle 65. Pravidlo 9 a varianta B beze změny.
+69. **Viditelné režimy** (platí i mimo debug build): každý režim jde rozlišit na screenshotu z výchozí kamery.
+    - Přepínač běhu zapnutý (varianta A): krátká bílá čárka na zemi před postavou ve směru natočení, zmizí s vypnutím přepínače.
+    - Unavený běh: postava shrbená o `tune_tired_hunch` (10°) navíc k náklonu, k tomu dech (60) a červený oblouk (59).
+    - Zamčený sprint: červený blikající oblouk (59) a pulz při stisku Shiftu (65).
+    - Plížení: přikrčená animace (existuje). Když není z 14 m čitelná, kapsle se ztmaví o jeden odstín palety.
+
+**B. Pohyb hráče: rozjezd, brzda, obrat**
+
+70. **Nahrazuje pravidlo 6 a `tune_acceleration`:** rychlost hráče se mění podle čtyř zrychlení:
+    - rozjezd pod rychlost chůze `tune_accel_initial` (60 m/s², chůze za 0,06 s),
+    - zrychlení nad chůzí `tune_accel` (20 m/s², běh z klidu za 0,11 s, sprint za 0,21 s),
+    - zpomalení ve směru pohybu i po puštění kláves `tune_decel` (45 m/s², sprint → stání 0,14 s, dráha 0,47 m),
+    - složka rychlosti kolmá na nový směr nebo proti němu (zatáčka, obrat) `tune_reverse_accel` (70 m/s²,
+      obrat ze sprintu za 0,19 s).
+
+    První viditelná změna pohybu po stisku nastane do 1 snímku. „Odezva 0.1 s“ v kap. 8 (Neškrtá se) se teď
+    měří jako čas z klidu do rychlosti chůze.
+71. Přeskok ani rameno nikdy nedají rychlost nad cílovou rychlost režimu, který hráč drží po akci: výstupní
+    rychlost se ořízne na cíl. **Upřesňuje pravidlo 48:** rameno bez cíle je gesto vpřed (náklon a posun
+    v rámci cílové rychlosti), rychlost nepřidá.
+72. **Kroky podle skutečné rychlosti:** krok (hluk pro zombie i zvuk z pravidla 77) nastane jen při skutečné
+    rychlosti aspoň `tune_step_min_speed` (0,5 m/s). Proti zdi se tedy „neběží na místě“ a zombie neslyší
+    kroky, které hráč nedělá. Interval a poloměr podle režimu beze změny.
+73. **Animace bez klouzání:** pod skutečnou rychlostí `tune_run_clip_min` (3,0 m/s) hraje klip chůze i v režimu
+    běhu, sprintu a unaveného běhu (rozjezd a dojezd nebudou „běh na místě“). Tempo podle rychlosti beze změny.
+
+**C. Prostor, ve kterém jde rychlost vidět**
+
+74. **Vzor na zemi:** hřiště a testovací ulice (až vznikne) mají dlaždice 1 × 1 m ve dvou blízkých šedých
+    z palety a podél okrajů sloupky (kvádr 0,15 × 1 × 0,15 m) po 6 m. Greybox, žádná nová grafika.
+75. **Kamera:** vzdálenost je `tune_camera_distance`, výchozí 14 m (dosud `distance` 18), rozsah 10–22.
+    Zoom kolečkem zůstává v mezích `min_distance` a `max_distance`.
+76. **Scénář F6 „hřiště pohybu“** (`movement_playground`): žádné zombie. Sloup 1 × 1 m, sloup 2 × 2 m, řada
+    3 aut s mezerami, nízký přelezitelný plot, slalom 5 sloupků po 3 m, rovinka 30 m s čarou po metru,
+    dveře, až existují (32–40). Slouží k testu „prázdné hřiště 30 s“ a k botovi P1 (kap. 7).
+
+**D. Zvuk těla (jen pro hráče)**
+
+77. **Kroky:** zástupný syntetický „ťap“ ze `synth.gd` zazní přesně při události kroku `Footsteps`, tedy ve
+    stejnou chvíli jako hluk pro zombie (hráč slyší, co slyší zombie). Základní hlasitost `tune_step_volume_db`
+    platí pro běh a unavený běh, plížení −18 dB, chůze −6 dB, sprint +3 dB proti ní.
+78. **Dopad po přeskoku:** tupý „dup“ při dopadu s hlasitostí `tune_land_volume_db`, unavený přeskok o 4 dB
+    hlasitější. Hluk přeskoku (30) beze změny. Zvuky 65, 77 a 78 slyší jen hráč, zombie nic navíc.
+    **Výjimka z K7** s precedentem pravidla 60 (malý kousek 0.0.4a vytažený dopředu). Škrtají se hned po dechu.
+
+**E. Zombie zblízka: tělo, ne orbita**
+
+79. **Dotek:** do `tune_touch_range` (1,0 m) zombie hráče cítí bez paprsku, přes sloup i roh. Plížícího jen do
+    menší z hodnot `tune_touch_range` a `tune_close_sense_sneak`. Mezi `tune_touch_range` a `tune_sense_radius`
+    platí blízký smysl s paprskem jako dosud.
+80. **Ostré otáčení zblízka:** zombie v CHASE, která hráče právě nevidí (zná ho z hluku nebo doteku) a je od něj
+    do `tune_close_range` (2,5 m), mění rychlost až o `tune_close_accel` (30 m/s²) místo `tune_chase_accel`.
+    Kolem sloupu tedy neobíhá v kruhu. Když hráče vidí, platí `tune_chase_accel`, takže přestřelení podle
+    pravidel 17 a 18 zůstává beze změny i zblízka.
+81. **Nadbíhání se vypne**, když paprsek k předpovězenému bodu (pravidlo 14) narazí do překážky, nebo když je
+    hráč do `tune_close_range`. Zombie pak míří přímo na hráče nebo na jeho poslední známé místo.
+82. Kroky hráče slyšené do `tune_step_chase_range` (2,5 m) spustí CHASE, ne INVESTIGATE. Neplatí pro kroky
+    plížení a pro hluk, jehož zdrojem není hráč.
+83. **Kroužení:** zombie v CHASE nebo SEARCH, která se za posledních `tune_loop_detect_time` (4 s) otočila
+    o víc než 360° a celou dobu zůstala v kruhu o poloměru `tune_loop_radius` (3 m), obrátí směr obcházení
+    na `tune_loop_reverse_time` (1,5 s). Není to klička (pravidlo 15): spouští ji vlastní kroužení, ne hráč.
+    Vrací funkci odstraněného `tune_circle_time` (K4), ale detekcí místo časovače.
+84. **Dojití (arrive):** ve WANDER, INVESTIGATE a SEARCH zombie od `tune_arrive_slow_radius` (2 m) před cílem
+    zpomaluje úměrně vzdálenosti, nejvýš na `tune_arrive_min_factor` (0,3) své rychlosti. CHASE nezpomaluje nikdy.
+85. **Stabilní náhoda:** pád po přelezení (24) se losuje přesně jednou na přelezení, na jeho začátku, z generátoru
+    zombie (`_rng`). F3 ukáže výsledek dopředu a boti se stejným seedem dají stejný výsledek.
+
+**F. Stavba zombie (beze změny chování)**
+
+86. Tělo zombie je souběžný automat `Body {FREE, STAGGERED, DOWN, RISING, CLIMBING}` vedle mozku (`Brain.State`).
+    Mozek si drží svůj stav i během těla mimo FREE. Refaktor nemění chování: boti H1, S8, S9, O1, O1z a V1z
+    před pravidly 79–85 dají stejné výsledky jako `docs/playtests/runs/bots/2026-12-17_0.0.3e-cast1/` (± 2/20).
+87. **Hluk se zdrojem:** událost hluku nese `source` (hráč, zombie, dveře, nebo nic = svět). Zombie ignoruje
+    vlastní hluk. Obsluha hluku nikdy sama hluk nevysílá. Dosah se zkontroluje dřív než paprsek zdi.
+    Hluk se zdrojem zombie slyší ostatní zombie s poloměrem × `tune_zombie_noise_factor` (1,0, takže bouchání
+    z pravidla 37 beze změny) a nikdy z něj nevznikne CHASE, jen INVESTIGATE (žádné řetězení hordy).
+88. **Důvod přechodu:** každý přechod stavu zombie nese důvod (viděla, slyšela krok, slyšela hluk, dotek,
+    ztratila zrak, došla, hledání vypršelo, zásah, chycení ap.). F3 ho ukáže u zombie, `RunRecorder` ho zapíše
+    a `export_runs` / `analyze_runs` z něj hlásí nález „kmitání“ (víc než 2 přechody CHASE ↔ SEARCH za 1 s).
+
+**G. Měření a playtest**
+
+89. F2 `[auto]` a záznam pokusu zapisují: čas z klidu na 90 % rychlosti běhu a sprintu, brzdnou dráhu ze sprintu,
+    čas obratu o 180° (od změny vstupu do 90 % rychlosti v novém směru) a počet odložených, z bufferu
+    provedených a zahozených stisků podle akce.
+90. V `game/presets/` jsou dva presety pro A/B: **pevný** (všechna čtyři zrychlení 65, `tune_input_buffer` 0,
+    `tune_lean_max` 0) a **živý** (výchozí hodnoty této sekce).
+91. `docs/playtests/co_zkusit.md` (panel F8) je přepsaný na otázky s předem zapsaným očekáváním („Čekám, že…“)
+    a má vždy dvě pevné otázky: „Co tě překvapilo?“ a „Tři nejhorší chvíle“. Pocit se zapisuje zvlášť
+    po první minutě a po 10 minutách.
+
 ### Ladění a měření
 
 55. Všechny nové hodnoty jsou `@export var tune_*` na uzlech ve skupině `tunable` a dají se ladit v F1.
@@ -184,7 +319,7 @@ rozjezd, brzdu ani zatáčku. Jen kód nad stávající postavou a animacemi (ž
 | Název | Výchozí | Jednotka | Rozmezí | Když zvětším |
 |---|---|---|---|---|
 | `tune_run_speed` (Player) | 4.5 | m/s | 4.0–5.0 | Hráč na rovině déle drží odstup a honička se prodlouží. |
-| `tune_acceleration` (Player, z 18) | 65 | m/s² | 40–90 | Postava reaguje ostřeji a méně klouže. |
+| ~~`tune_acceleration` (Player, z 18)~~ | ~~65~~ | m/s² | – | Nahrazeno čtyřmi zrychleními podle pravidla 70. |
 | `tune_run_drain` | 2 | výdrž/s | 1–4 | Běh vydrží kratší dobu. |
 | `tune_sprint_drain` (dosud konstanta) | 25 | výdrž/s | 15–35 | Sprint je kratší a dražší. |
 | `tune_stamina_regen` (dosud konstanta) | 15 | výdrž/s | 8–25 | Hráč se rychleji vydýchá. |
@@ -219,7 +354,7 @@ rozjezd, brzdu ani zatáčku. Jen kód nad stávající postavou a animacemi (ž
 | `tune_door_bang_time` (Zombie) | 6 | s | 3–12 | Zombie déle drží hráče uvnitř a přiláká víc zombie. |
 | `tune_door_bang_interval` | 0.8 | s | 0.5–1.5 | Bouchání je řidší a tišší v součtu. |
 | `tune_door_bang_noise` | 15 | m | 10–20 | Bouchání přiláká zombie z větší dálky. |
-| `tune_shoulder_min_speed` | 4.0 | m/s | 3.6–5 | Rameno půjde jen v plném běhu nebo sprintu. |
+| `tune_shoulder_min_speed` | 3.6 | m/s | 3.0–3.9 | Rameno nepůjde hned po rozjezdu z klidu; o ramenu jinak rozhoduje režim (pravidlo 41). |
 | `tune_shoulder_reach` | 1.3 | m | 1–1.6 | Snazší trefa. |
 | `tune_shoulder_time` | 0.25 | s | 0.15–0.4 | Delší akce, delší zranitelnost. |
 | `tune_shoulder_stamina` | 15 | výdrž | 8–25 | Méně ramen za honičku. |
@@ -228,8 +363,32 @@ rozjezd, brzdu ani zatáčku. Jen kód nad stávající postavou a animacemi (ž
 | `tune_shoulder_front_factor` | 0.5 | 0–1 | 0.2–1 | Čelní rameno je účinnější (riziko pro pilíř 2). |
 | `tune_shoulder_self_stagger` | 0.3 | s | 0–0.8 | Čelní střet víc trestá hráče. |
 | `tune_shoulder_noise` | 8 | m | 4–12 | Náraz přiláká víc zombie. |
+| `tune_deny_shake` (Player, pravidlo 65) | 0.06 | m | 0–0.15 | Gesto „nejde“ je výraznější, ale víc ruší. |
+| `tune_deny_time` | 0.12 | s | 0.05–0.25 | Gesto je čitelnější, ale táhne se. |
+| `tune_input_buffer` (66) | 0.15 | s | 0–0.3 | Odpustí dřívější stisk; moc velký spustí akci, kterou hráč už nechce (0 = vypnuto). |
+| `tune_accel_initial` (70) | 60 | m/s² | 30–120 | Rozjezd do chůze je ostřejší. |
+| `tune_accel` (70) | 20 | m/s² | 10–40 | Běh a sprint naskočí dřív, postava ztrácí váhu. |
+| `tune_decel` (70) | 45 | m/s² | 25–80 | Kratší brzdná dráha, méně klouže, méně živé. |
+| `tune_reverse_accel` (70) | 70 | m/s² | 40–120 | Ostřejší zatáčky a obraty. |
+| `tune_tired_hunch` (69) | 10 | ° | 0–20 | Unavený běh je na postavě výraznější. |
+| `tune_step_min_speed` (72) | 0.5 | m/s | 0.2–1.5 | Pomalý pohyb přestane vydávat kroky (zvuk i hluk). |
+| `tune_run_clip_min` (CharacterVisual, 73) | 3.0 | m/s | 2.0–3.5 | Klip běhu naskočí při rozjezdu později. |
+| `tune_camera_distance` (CameraRig, dosud `distance`, 75) | 14 | m | 10–22 | Hráč vidí víc okolí, rychlost a tělo působí menší a pomalejší. |
+| `tune_step_volume_db` (77) | −12 | dB | −30–0 | Kroky jsou hlasitější. |
+| `tune_land_volume_db` (78) | −8 | dB | −30–0 | Dopad po přeskoku je hlasitější. |
+| `tune_touch_range` (Zombie, 79) | 1.0 | m | 0–1.5 | Zombie cítí hráče za sloupem z větší dálky. |
+| `tune_close_range` (80, 81) | 2.5 | m | 0–4 | Ostré otáčení a vypnutí nadbíhání platí dál od hráče. |
+| `tune_close_accel` (80) | 30 | m/s² | 8–40 | Zombie zblízka za překážkou zatáčí ostřeji (hodnota = `tune_chase_accel` pravidlo vypíná). |
+| `tune_step_chase_range` (82) | 2.5 | m | 0–4 | Blízké kroky spustí honičku z větší dálky. |
+| `tune_loop_detect_time` (83) | 4 | s | 2–8 | Kroužení se pozná později. |
+| `tune_loop_radius` (83) | 3 | m | 2–5 | Za kroužení se bere i obcházení větší překážky. |
+| `tune_loop_reverse_time` (83) | 1.5 | s | 0.5–3 | Obrácený směr drží déle. |
+| `tune_arrive_slow_radius` (84) | 2.0 | m | 0–4 | Zombie začne před cílem brzdit dřív (0 = vypnuto). |
+| `tune_arrive_min_factor` (84) | 0.3 | 0–1 | 0.1–1 | Zombie dojde k cíli rychleji. |
+| `tune_zombie_noise_factor` (87) | 1.0 | 0–1 | 0–1 | Hluk zombií slyší ostatní zombie z větší dálky. |
 
 Odstraňují se: `tune_feint_chance`, `tune_circle_time`, `tune_chase_overrun`, `tune_side_commit`.
+Sekce „Ovládání a vnímání podle knih“ navíc odstraňuje `tune_acceleration` (nahrazuje ho pravidlo 70).
 
 ## 5. Testovací ulice: požadavky na plán pro `/level`
 
@@ -272,6 +431,9 @@ Producent napíše `docs/levels/test_ulice.json` (formát podle hlavičky `tools
   (`docs/napady.md`).
 - Vozidla (GDD Co NEDĚLÁME), nová finální grafika (pravidlo „nejdřív zábava“).
 - Kulhání a pády z obrany kola 2B (zůstávají v 0.0.3d).
+- Ze sekce podle knih: křivka zájmu počítaná z dat, šíření nákazy po zónách, „čichová“ mapa hordy (0.0.9a),
+  GOAP a behavior trees (automat stačí, pravidla 86–88), gamepad. Jiné nové zvuky než kroky, dopad
+  a „nejde“ (pravidla 65, 77, 78) zůstávají v 0.0.4a.
 
 ## 7. Jak poznáme, že je to zábavné
 
@@ -298,6 +460,34 @@ Otázka pilotu: „Je zábavné utíkat před rychlou zombií, schovávat se a v
 | K1 | Stávající, kop a útěk | Útěk ≥ 4/20 (dosud 0/20, jen informativní) |
 | S1, S2 | Hřiště, ztráta zraku s nízkým plotem | Měří se, cíl až po verdiktu |
 
+**Ovládání podle knih (pravidla 65–91), otázka „je teď ovládání lehké, reálné a živé?“:**
+
+5. **Prázdné hřiště 30 s:** na hřišti pohybu (76) Tomáš bez úkolu aspoň 30 s sám od sebe běhá, kličkuje
+   a přeskakuje a nepoužije slovo „těžkopádné“ (čočka hračky: pohyb baví i bez zombie).
+6. **A/B (90):** producent bez ohlášení přepne preset pevný a živý, Tomáš ve 2 ze 3 kol vybere živý.
+7. Mezi „třemi nejhoršími chvílemi“ (91) není „mačkal jsem a nic se nestalo“.
+8. Zombie zblízka Tomáš nepopíše jako „krouží kolem sloupu/auta“ ani „vidí přes zeď“.
+
+| Měření (záznam, pravidlo 89, výchozí hodnoty) | Cíl |
+|---|---|
+| První viditelná změna po stisku (pohyb, gesto nebo akce) | ≤ 0,1 s u 100 % stisků |
+| Z klidu na 90 % běhu / sprintu | ≤ 0,15 s / ≤ 0,25 s |
+| Brzdná dráha ze sprintu | 0,3–0,7 m |
+| Obrat o 180° ze sprintu | ≤ 0,25 s |
+| Zahozené stisky bez gesta (mimo chycení) | 0 |
+| Nález „kmitání“ (88) | 0 ve všech botech |
+
+| Bot | Popis | Cíl |
+|---|---|---|
+| Refaktor (86) | H1, S8, S9, O1, O1z, V1z před pravidly 79–85 | Jako cast1 ± 2/20 |
+| H1 | Stávající, chůze kolem sloupu 1 × 1 m | Chycen ≥ 18/20 (cast1: 0/20, opravují pravidla 79–83) |
+| H1b | Nový: chůze kolem sloupu 2 × 2 m | Chycen ≥ 18/20, medián do 10 s |
+| S8, S9 | Stávající | Útěk ≥ 15/20 (cast1: 15/20 a 20/20, nesmí klesnout) |
+| O1, O1z, V1z | Stávající | Jako cast1 (buffer kopu nesmí pomoct proti dvěma zombie) |
+| Přestřelení | 90° obrat ve volném prostoru, zombie hráče vidí | 1–1,5 m (17), výpad asi 2 m (18), jako před změnou |
+| P1 | Nový, hřiště pohybu: sprint diagonálně podél řady aut | Ztráta rychlosti ≤ 10 % |
+| U1 | Až bude ulice | Chycen ≥ 16/20 (beze změny cíle) |
+
 ## 8. Rozsah a priority (max 1 týden)
 
 | Den | Obsah |
@@ -320,6 +510,31 @@ Otázka pilotu: „Je zábavné utíkat před rychlou zombií, schovávat se a v
 s boucháním, ulice s boty U1–U3.
 
 Odhad: 5 dní práce, rezerva 1–2 dny na ladění podle botů.
+
+**Kolo „ovládání podle knih“ (pravidla 65–91), odhad 4 dny.** Pořadí podle rizika: ovládání hráče první
+(nejvíc mění pocit a nezávisí na zombie), refaktor zombie před změnami jejího chování (jinak nepoznáme,
+co rozbilo boty).
+
+| Den | Obsah |
+|---|---|
+| A | Hráč: zrychlení a ořez (70, 71), sprint bez čekání (68), buffer a tabulka (66, 67), gesto „nejde“ (65), metriky (89), presety (90). Hned krátký A/B playtest. |
+| B | Vnímání: vzor (74), kamera (75), hřiště pohybu (76), kroky a klip (72, 73), režimy (69), zvuky (77, 78), `co_zkusit.md` (91). Playtest „prázdné hřiště“. |
+| C | Stavba zombie beze změny chování: tělo (86), zdroj hluku (87), důvody (88). Boti proti cast1 musí sedět. |
+| D | Zombie zblízka (79–85). Boti H1, H1b, S8, S9, O1, O1z, V1z, P1, přestřelení. |
+
+**Pořadí škrtání v kole** (od prvního):
+1. Dopad po přeskoku (78)
+2. Zvuk kroků (77)
+3. Dojití (84)
+4. Viditelné režimy kromě unaveného běhu (69)
+5. Hřiště pohybu jako samostatný scénář (76; stačí vzor na hřišti)
+6. Tlumení hluku zombií a zákaz CHASE z něj (87; `source` a pořadí kontrol zůstávají)
+
+**Neškrtá se v kole:** gesto, buffer, tabulka a sprint bez čekání (65–68), zrychlení a ořez (70, 71),
+zombie zblízka kvůli H1 (79–82), metriky (89).
+
+Kolo přidává asi 4 dny k části 2 (dveře, rameno, ulice). Podle pravidla „milník max 1 týden“ o zařazení
+(samostatný týden před částí 2, nebo zúžení) rozhoduje producent s režisérem.
 
 ## 9. Otevřené otázky pro režiséra
 
@@ -370,3 +585,62 @@ Odhad: 5 dní práce, rezerva 1–2 dny na ladění podle botů.
   Jednoduchý předchůdce, 0.0.5a ho nahradí.
 - **Boti:** scénáře U1–U4 jako data v `bot_scenarios.json`. Bot potřebuje akce `vault` a `interact` (dveře).
 - **Log:** zapsat K3–K6, odstranění tunables a priority E.
+
+**Ovládání a vnímání podle knih (pravidla 65–91):**
+
+- **Co už funguje a nestaví se znovu:** buffer LMB během švihu (`Logic.swing_step`), čekání LMB, RMB a E
+  na konec hit-stopu (`melee.gd` vrací před `_clear_presses()`), tempo animace podle rychlosti v ustálených
+  rychlostech (bez klouzání), obsluha hluku zombie nic nevysílá, odpojení `_on_noise` při `deactivate()`.
+- **Buffer (66, 67):** čistá třída `InputBuffer` (`scripts/player/input_buffer.gd`):
+  `static func decide(state: int, action: int, lock_left: float, buffer: float) -> int` (EXECUTE / DEFER / DROP)
+  a `static func tick(slot: Dictionary, delta: float) -> Dictionary`. Tabulka 67 je konstanta, test
+  `test_input_buffer.gd` projde všechny buňky. `InputBuffer` doplní jen chybějící buňky (přeskok, kop ve švihu,
+  E v akci, vše na konci přeskoku, Q/R). Přeskok přestane číst `is_action_just_pressed` jen v dosahu hrany,
+  čte slot bufferu, i během hit-stopu. Kamera drží frontu 1 otočky.
+- **Gesto (65):** `Events.action_denied(kind: int)`; hráč cukne jen vizuálem (ne kolizí), oblouk výdrže
+  pulzne, zvuk pustí přehrávač zvuků těla.
+- **Sprint A (68):** `SprintInput.requested_mode` ve variantě A vrací SPRINT hned při `shift_down`; ťuk se
+  vyhodnotí v `tick` na hraně puštění (`shift_held_time < tap_time` → přepnout). Nejdřív upravit
+  `test_sprint_input.gd` (červený → zelený).
+- **Zrychlení (70):** `static func accel_step(velocity: Vector3, desired: Vector3, walk_speed: float,
+  p: Dictionary, delta: float) -> Vector3` rozloží rychlost na složku podél požadovaného směru (rozjezd,
+  zrychlení, zpomalení) a kolmou nebo protisměrnou (`reverse_accel`); test na časy a dráhy z kap. 7.
+  `BodyLean.target` bere jako referenci `tune_reverse_accel` (plný náklon = obrat). `tune_acceleration`
+  zmizí i z presetu `default.json`.
+- **Ořez (71):** výstupní rychlost přeskoku = min(rychlost před skokem, cíl režimu při dopadu), totéž v rameni.
+- **Kroky a klip (72, 73, 77):** `Footsteps.step` dostane skutečnou vodorovnou rychlost; při kroku vyšle
+  stávající hluk a `Events.player_stepped(mode: int)`. Dopad: `Events.player_landed(tired: bool)` na konci
+  přeskoku (`player_vaulted` zůstává pro začátek). Volba klipu v `locomotion_anim.gd` podle skutečné rychlosti,
+  `tune_run_clip_min` na `CharacterVisual`.
+- **Zvuky (65, 77, 78):** `synth.gd` dostane `step_samples()`, `land_samples()` a `deny_samples()` (krátký
+  filtrovaný šum s obálkou, statická cache jako u dechu). Přehrávač `player_body_sound.gd`
+  (AudioStreamPlayer3D na hráči). Žádné zvukové soubory, žádný hluk navíc.
+- **Vzor a kamera (74, 75):** dlaždice jako `StandardMaterial3D` s texturou 2 × 2 px vytvořenou v kódu (filtr
+  nearest, `uv1_scale` podle rozměru plochy), barvy jménem z palety; sloupky jako kvádry `MeshInstance3D`
+  v `playground.gd` (a v ulici). Nic v `game/assets/models/`. `camera_rig.gd`: `distance` → `@export var
+  tune_camera_distance`, uzel do skupiny `tunable`, převést presety.
+- **Hřiště pohybu (76):** položka v `scripts/debug/scenarios.gd` s nulou zombií, geometrie v kódu jako
+  u ostatních scénářů. Bot P1 jako data v `bot_scenarios.json`.
+- **Zombie zblízka (79–84):** blízký smysl volá `_wall_between` jen nad `tune_touch_range`. Výběr zrychlení
+  `static func chase_accel_now(dist, sees, close_range, close_accel, chase_accel) -> float`. Nadbíhání:
+  `_clip_aim` při zásahu překážky vrátí cíl bez předpovědi. Kroužení: `static func loop_step(acc: Dictionary,
+  pos: Vector2, yaw: float, delta: float, p: Dictionary) -> Dictionary` (součet otočení, kotva kruhu,
+  reset při opuštění kruhu). Dojití: `static func arrive_factor(dist, slow_r, stop_r, min_f) -> float`.
+  Vše s testy v `test_zombie.gd` nebo `test_hunt.gd`.
+- **Pád (85):** dnes se losuje na konci přelezení přes globální `randf()`. Nově los v začátku přelezení přes
+  `_rng.randf()`, uložit do `_climb_will_fall`; `_tick_climb` jen čte. Boti nastaví seed `_rng`.
+- **Tělo (86):** `scripts/zombie/zombie_body.gd` se `static func body_step(body: int, timers: Dictionary,
+  inputs: Dictionary, delta: float) -> Dictionary`; přesunou se do něj `_freeze_left`, `_rise_left`,
+  `_climbing` a ticky vrávorání a ležení. Postup: testy na stávající chování → přesun → boti proti cast1.
+  Samostatný commit, ať jde vrátit.
+- **Hluk (87):** `Events.noise_emitted(position, radius, source: Node)`, všechna volání doplní zdroj
+  (`null` = svět). V `_on_noise` pořadí: `source == self` → konec, `Brain.can_hear` (dosah) → `_wall_between`.
+  Test, že obsluha nic nevysílá.
+- **Důvod (88):** `Brain.next_state` vrací navíc `reason: int` (enum `Brain.Reason`),
+  `Events.zombie_state_changed` dostane 4. parametr `reason`, `RunRecorder` ho zapíše, `tools/analyze_runs.py`
+  přidá nález „kmitání“.
+- **Metriky (89):** čistá třída `MoveMetrics` (vzorky čas, rychlost, vstup → časy a dráhy) s testem,
+  zapisuje `RunRecorder` a `[auto]` v F2.
+- **Presety (90):** `game/presets/feel_pevny.json` a `feel_zivy.json` ve formátu `default.json`.
+- **Log:** zapsat nahrazení pravidel 6 a 8 a části 30, upřesnění 48, výjimku z K7 (zvuky 65, 77, 78),
+  přejmenování `distance`, obrácení kolem překážky (83) proti K4.
