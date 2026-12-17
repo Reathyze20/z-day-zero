@@ -4,11 +4,24 @@ extends RefCounted
 ## testovat bez scény. Pohyb (odhoz, oblouk přelézání) a pózy zůstávají v `zombie.gd`.
 
 const Melee := preload("res://scripts/player/melee_logic.gd")
+const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 
 ## FREE = tělo poslouchá mozek; STAGGERED = zapotácení (stojí, nese ji odhoz); DOWN = leží nebo
 ## vstává po sražení, podražení či pádu z plotu; RISING = vstává po proměně (nevidí, neslyší);
 ## CLIMBING = přelézá překážku. Hit-stop (`freeze`) není stav, jen na chvíli zastaví všechno.
 enum State { FREE, STAGGERED, DOWN, RISING, CLIMBING }
+
+## Tělesný projev přechodu stavu (pravidlo 96), greybox bez animace: STARTLE = zarazí se (krátký záklon),
+## CROUCH = přikrčí se k rozběhu (předklon), LOOK = otočí hlavu (rozhlédne se), SWAY = zakolísá.
+enum Cue { NONE, STARTLE, CROUCH, LOOK, SWAY }
+## Délky projevů (s) a jejich největší náklon (rad), greybox podle oka.
+const CUE_TIMES: Dictionary = {Cue.STARTLE: 0.25, Cue.CROUCH: 0.3, Cue.LOOK: 0.6, Cue.SWAY: 0.5}
+const CUE_STARTLE_TILT: float = 0.15
+const CUE_CROUCH_TILT: float = 0.25
+const CUE_LOOK_HEAD: float = 0.6
+const CUE_LOOK_ROLL: float = 0.06
+const CUE_SWAY_ROLL: float = 0.2
+const CUE_SWAY_TILT: float = 0.05
 
 
 ## Časovače těla (s). `down_t` −1 = neleží; `down_lie` −1 = ležení `down_time` ze vstupů, jinak vlastní
@@ -103,6 +116,50 @@ static func recoil_tilt(pose_tilt: float, flinch: float, recoil: Vector2) -> Vec
 	if back <= 0.0:
 		return Vector2(back, 0.0)
 	return recoil * back
+
+
+## Projev přechodu mozku `from` → `to` z důvodu `reason` (`Brain.Reason`), pravidlo 96. `alerted` = právě
+## běží signál pozornosti (3F), ten je projevem příchodu do INVESTIGATE sám. Zásah (cuk), skript, reset,
+## chycení (výpad) a žraní (vlastní póza) projev nepřidávají.
+static func transition_cue(from: int, to: int, reason: int, alerted: bool) -> Cue:
+	if from == to or reason == Brain.Reason.HIT or reason == Brain.Reason.SCRIPT or reason == Brain.Reason.RESET:
+		return Cue.NONE
+	if from == Brain.State.ATTACK:
+		return Cue.SWAY
+	match to:
+		Brain.State.INVESTIGATE:
+			return Cue.NONE if alerted else Cue.STARTLE
+		Brain.State.CHASE:
+			return Cue.CROUCH
+		Brain.State.SEARCH, Brain.State.WANDER:
+			return Cue.LOOK
+	return Cue.NONE
+
+
+## Délka projevu `cue` (s), NONE = 0.
+static func cue_time(cue: int) -> float:
+	return float(CUE_TIMES.get(cue, 0.0))
+
+
+## Póza projevu `cue` v čase `t` od začátku: x = záklon, y = úklon doleva (náklon `Visual` jako
+## `BodyLean`), z = natočení hlavy doleva (rad). Na začátku a od `cue_time` dál nula.
+static func cue_pose(cue: int, t: float) -> Vector3:
+	var time := cue_time(cue)
+	if time <= 0.0 or t <= 0.0 or t >= time:
+		return Vector3.ZERO
+	var u := t / time
+	var bump := sin(PI * u)
+	var wave := sin(TAU * u)
+	match cue:
+		Cue.STARTLE:
+			return Vector3(CUE_STARTLE_TILT * bump, 0.0, 0.0)
+		Cue.CROUCH:
+			return Vector3(-CUE_CROUCH_TILT * bump, 0.0, 0.0)
+		Cue.LOOK:
+			return Vector3(0.0, CUE_LOOK_ROLL * wave, CUE_LOOK_HEAD * wave)
+		Cue.SWAY:
+			return Vector3(CUE_SWAY_TILT * bump, CUE_SWAY_ROLL * wave * (1.0 - u), 0.0)
+	return Vector3.ZERO
 
 
 ## Doba ležení aktuálního sražení: po pádu z plotu vlastní (`down_lie`), jinak `down_time` ze vstupů.

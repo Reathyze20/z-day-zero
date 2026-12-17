@@ -423,6 +423,9 @@ var _flinch_angle: float = 0.0
 var _flinch_t: float = INF
 ## Kam ucukne trup a hlava od poslední rány (`Body.recoil_dir`, pravidlo 101); (1, 0) = záklon.
 var _recoil: Vector2 = Vector2(1.0, 0.0)
+## Tělesný projev přechodu stavu (pravidlo 96, `Body.Cue`) a čas od jeho začátku (s); jen obraz.
+var _cue: int = Body.Cue.NONE
+var _cue_t: float = 0.0
 # --- Kolo 2B (pravidla 53, 58–62, 100) ---
 ## Násobič rychlosti z kulhání (1 = zdravá, nejníž `tune_limp_floor`), do F4 nebo smrti.
 var limp: float = 1.0
@@ -588,9 +591,17 @@ func _ready() -> void:
 ## Záblesk a cuk běží ve vykreslovacím snímku, ať doběhnou i během hit-stopu (záblesk i po smrti).
 ## Cuk je jen obraz: mění jen `Visual.rotation.x`, nic z `_physics_process` (pravidlo 75).
 func _process(delta: float) -> void:
+	var tilting := false
 	if _flinch_t < tune_flinch_time:
 		_flinch_t += delta
+		tilting = true
+	if _cue != Body.Cue.NONE:
+		_cue_t += delta
+		tilting = true
+	if tilting:
 		_apply_tilt()
+	if _cue != Body.Cue.NONE and _cue_t >= Body.cue_time(_cue):
+		_cue = Body.Cue.NONE
 	if _flash_left <= 0.0:
 		return
 	_flash_left = maxf(_flash_left - delta, 0.0)
@@ -1181,6 +1192,9 @@ func _tick_burst(sees: bool, distance: float, delta: float) -> void:
 		Events.zombie_burst_started.emit(self)
 	elif before == Brain.Burst.BURST:
 		Events.zombie_burst_ended.emit(self, state != Brain.State.ATTACK)
+		if state == Brain.State.CHASE:
+			# Přestřelený výpad (pravidlo 96): honí dál, ale zakolísá.
+			_play_cue(Body.Cue.SWAY)
 	_apply_color()
 
 
@@ -1303,6 +1317,9 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, aler
 	if previous == Brain.State.ATTACK:
 		_daze_left = tune_post_grab_daze
 		_notice_progress = 0.0
+	if next != previous:
+		# Pravidlo 96: přechod má jeden tělesný projev; signál pozornosti (3F) je projevem sám.
+		_play_cue(Body.transition_cue(previous, next, reason, _alert_left > 0.0))
 
 
 func _grab(target: Node3D) -> void:
@@ -2489,6 +2506,9 @@ func take_hit(hit: HitInfo) -> float:
 		_flinch_angle = Melee.flinch_angle(hit.effect, {"flinch_min": tune_flinch_min, "flinch_max": tune_flinch_max})
 		_flinch_t = 0.0
 		_recoil = Body.recoil_dir(hit.dir, facing_yaw)
+		if hit.reaction == &"stagger":
+			# Pravidlo 101: zapotácená zombie zakolísá (projev podle 96).
+			_play_cue(Body.Cue.SWAY)
 		_apply_tilt()
 	if Hunt.chase_on_hit(state, rising, dead):
 		# Zasažená zombie ví o útočníkovi hned, bez reakční doby; zapotácená stojí dál
@@ -2497,6 +2517,19 @@ func take_hit(hit: HitInfo) -> float:
 	hit.stagger_applied = new_stagger
 	Events.zombie_hit.emit(self, attacker, hit)
 	return new_stagger
+
+
+## Spustí tělesný projev `cue` (pravidlo 96) od začátku; NONE nic nemění. Jen obraz (`_apply_tilt`).
+func _play_cue(cue: int) -> void:
+	if cue == Body.Cue.NONE:
+		return
+	_cue = cue
+	_cue_t = 0.0
+
+
+## Probíhající projev přechodu (`Body.Cue`, NONE = žádný), pro F3 a testy.
+func body_cue() -> int:
+	return _cue
 
 
 ## Hit-stop (pravidlo 63): zombie na `duration` s ztuhne (pohyb, mozek, časovače, klip).
@@ -2572,15 +2605,18 @@ func _apply_tilt() -> void:
 	var envelope := Melee.flinch_envelope(_flinch_t, tune_flinch_time)
 	# Zapotácení a cuk míří od rány (pravidlo 101), výpad dopředu.
 	var tilt := Body.recoil_tilt(_pose_tilt, _flinch_angle * envelope, _recoil)
-	_visual.rotation.x = tilt.x + _alert_lean.x + _lean.x
+	# Projev přechodu stavu (pravidlo 96): x = záklon, y = úklon, z = hlava.
+	var cue := Body.cue_pose(_cue, _cue_t)
+	_visual.rotation.x = tilt.x + cue.x + _alert_lean.x + _lean.x
 	# Náklon kapsle bez hlavy ke zdroji při zaražení (3F, pravidlo 28), podlomení nohy po zásahu
 	# do nohou (pravidlo 61) a kymácení při kulhání (62).
 	var buckle := BUCKLE_TILT if _buckle_t < BUCKLE_TIME else 0.0
 	var sway := LIMP_SWAY * (1.0 - limp) * sin(_limp_phase) if limp < 1.0 else 0.0
-	_visual.rotation.z = tilt.y + _alert_lean.y + buckle + sway + _lean.y
+	_visual.rotation.z = tilt.y + cue.y + _alert_lean.y + buckle + sway + _lean.y
 	if _char_visual != null:
-		# Hlava ucukne od rány do strany (pravidlo 101); jen obraz, `head_yaw` (kužel vidění) se nemění.
-		_char_visual.set_head_yaw(head_yaw + _recoil.y * HEAD_RECOIL * envelope)
+		# Hlava ucukne od rány do strany (pravidlo 101) a projev ji natočí (96); jen obraz,
+		# `head_yaw` (kužel vidění) se nemění.
+		_char_visual.set_head_yaw(head_yaw + _recoil.y * HEAD_RECOIL * envelope + cue.z)
 
 
 ## Náklon podle zrychlení z mozku (pravidlo 64). Promítne se v `_apply_tilt`; kolize ani

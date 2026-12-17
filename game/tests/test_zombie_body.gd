@@ -4,6 +4,7 @@ extends "res://tests/test_case.gd"
 
 const Body := preload("res://scripts/zombie/zombie_body.gd")
 const Melee := preload("res://scripts/player/melee_logic.gd")
+const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 
 
 ## Stav těla z časovačů má stejné pořadí jako dřívější větvení pohybu zombie: vstávání po proměně
@@ -163,6 +164,48 @@ func test_recoil_tilt_turns_stagger_and_flinch_away_from_the_blow() -> void:
 	assert_vec_almost_eq(_v3(Body.recoil_tilt(-0.3, 0.0, left)), Vector3(-0.3, 0.0, 0.0), 0.0001, "výpad bez cuku")
 	assert_vec_almost_eq(_v3(Body.recoil_tilt(-0.3, 0.1, left)), Vector3(0.0, -0.1, 0.0), 0.0001, "cuk během výpadu")
 	assert_vec_almost_eq(_v3(Body.recoil_tilt(0.0, 0.0, left)), Vector3.ZERO, 0.0001)
+
+
+
+## Pravidlo 96: každý přechod mozku má jeden tělesný projev. Zaražení u INVESTIGATE jen když neběží
+## signál pozornosti (ten je projevem sám), zásah má vlastní cuk, skript a reset nic.
+func test_transition_cue_gives_each_transition_one_gesture() -> void:
+	var S := Brain.State
+	var R := Brain.Reason
+	assert_eq(Body.transition_cue(S.WANDER, S.INVESTIGATE, R.HEARD_NOISE, false), Body.Cue.STARTLE)
+	assert_eq(Body.transition_cue(S.WANDER, S.INVESTIGATE, R.HEARD_NOISE, true), Body.Cue.NONE, "signál 3F")
+	assert_eq(Body.transition_cue(S.INVESTIGATE, S.CHASE, R.SAW, false), Body.Cue.CROUCH)
+	assert_eq(Body.transition_cue(S.FEEDING, S.CHASE, R.DISTURBED, false), Body.Cue.CROUCH)
+	assert_eq(Body.transition_cue(S.CHASE, S.SEARCH, R.LOST, false), Body.Cue.LOOK)
+	assert_eq(Body.transition_cue(S.SEARCH, S.WANDER, R.SEARCH_EXPIRED, false), Body.Cue.LOOK)
+	assert_eq(Body.transition_cue(S.ATTACK, S.CHASE, R.RELEASED, false), Body.Cue.SWAY)
+	assert_eq(Body.transition_cue(S.CHASE, S.ATTACK, R.GRAB, false), Body.Cue.NONE, "výpad a chycení mají pózu")
+	assert_eq(Body.transition_cue(S.WANDER, S.FEEDING, R.SCRIPT, false), Body.Cue.NONE)
+	assert_eq(Body.transition_cue(S.WANDER, S.CHASE, R.HIT, false), Body.Cue.NONE, "zásah má cuk")
+	assert_eq(Body.transition_cue(S.CHASE, S.WANDER, R.RESET, false), Body.Cue.NONE)
+	assert_eq(Body.transition_cue(S.CHASE, S.CHASE, R.SAW, false), Body.Cue.NONE)
+
+
+
+## Póza projevu (x = záklon, y = úklon doleva, z = hlava, rad): v čase 0 a po `cue_time` klid,
+## zaražení se zakloní, přikrčení předkloní, ohlédnutí točí hlavou, zakolísání kývá do stran.
+func test_cue_pose_starts_and_ends_at_rest() -> void:
+	for cue: int in [Body.Cue.STARTLE, Body.Cue.CROUCH, Body.Cue.LOOK, Body.Cue.SWAY]:
+		var time := Body.cue_time(cue)
+		assert_true(time > 0.0 and time <= 0.6, "projev je krátký")
+		assert_vec_almost_eq(Body.cue_pose(cue, 0.0), Vector3.ZERO, 0.0001, "začátek v klidu")
+		assert_vec_almost_eq(Body.cue_pose(cue, time), Vector3.ZERO, 0.0001, "konec v klidu")
+		assert_vec_almost_eq(Body.cue_pose(cue, time + 1.0), Vector3.ZERO, 0.0001, "po konci nic")
+	assert_vec_almost_eq(Body.cue_pose(Body.Cue.NONE, 0.1), Vector3.ZERO, 0.0001)
+	var half := 0.5
+	assert_true(Body.cue_pose(Body.Cue.STARTLE, Body.cue_time(Body.Cue.STARTLE) * half).x > 0.05, "záklon")
+	assert_true(Body.cue_pose(Body.Cue.CROUCH, Body.cue_time(Body.Cue.CROUCH) * half).x < -0.1, "předklon")
+	var look := Body.cue_time(Body.Cue.LOOK)
+	assert_true(Body.cue_pose(Body.Cue.LOOK, look * 0.25).z > 0.3 and Body.cue_pose(Body.Cue.LOOK, look * 0.75).z < -0.3,
+		"hlava doleva a doprava")
+	var sway := Body.cue_time(Body.Cue.SWAY)
+	assert_true(Body.cue_pose(Body.Cue.SWAY, sway * 0.25).y > 0.05 and Body.cue_pose(Body.Cue.SWAY, sway * 0.75).y < -0.02,
+		"kývne do stran")
 
 
 func _v3(v: Vector2) -> Vector3:
