@@ -140,21 +140,24 @@ func test_parse_tune_arg() -> void:
 
 
 ## Obrana sekce 14 (pravidlo 111, O1z a V1z): taktika „heavy“ nabíjí nápřah do hlavy. Plně nabitý
-## pustí, když bude zombie v dosahu při zásahu; ležící zombii dorazí ranou (do hlavy i bez nabití,
-## pravidlo 110). Jinak čeká. Z drženého nápřahu nekope: tabulka 67 a buffer 66 kop během nápřahu
-## zahodí s gestem „nejde“ (od 0.0.3e, a1e5c18); kop se rozhoduje před nápřahem (`kick_first`).
+## pustí, když bude zombie v dosahu při zásahu; nenabitý kopne, když zombie dojde na dosah kopnutí
+## dřív (pravidlo 92: RMB nápřah zruší a kopne); ležící zombii dorazí ranou (do hlavy i bez nabití,
+## pravidlo 110). Jinak čeká.
 func test_heavy_step() -> void:
 	var wait := BotPlan.HeavyStep.WAIT
 	var release := BotPlan.HeavyStep.RELEASE
+	var kick := BotPlan.HeavyStep.KICK
 	# Plně nabito: pustí, až bude v dosahu 1,65 m za čas do zásahu 0,37 s.
-	assert_eq(BotPlan.heavy_step(1.0, 3.0, 0.0, false, 1.65, 0.37), wait, "daleko a stojí")
-	assert_eq(BotPlan.heavy_step(1.0, 2.5, 3.0, false, 1.65, 0.37), release, "doběhne do dosahu")
-	assert_eq(BotPlan.heavy_step(1.0, 1.5, 0.0, false, 1.65, 0.37), release, "v dosahu")
-	# Nenabito: čeká na nabití, i když zombie dobíhá (kop by hra zahodila).
-	assert_eq(BotPlan.heavy_step(0.5, 1.5, 3.0, false, 1.65, 0.37), wait, "dobíhá, nenabito")
-	# Ležící: dorazit ranou.
-	assert_eq(BotPlan.heavy_step(0.2, 1.2, 0.0, true, 1.65, 0.37), release, "ležící v dosahu")
-	assert_eq(BotPlan.heavy_step(0.2, 2.5, 0.0, true, 1.65, 0.37), wait, "ležící daleko: dojít")
+	assert_eq(BotPlan.heavy_step(1.0, 3.0, 0.0, false, 1.65, 0.37, 1.3, 0.25), wait, "daleko a stojí")
+	assert_eq(BotPlan.heavy_step(1.0, 2.5, 3.0, false, 1.65, 0.37, 1.3, 0.25), release, "doběhne do dosahu")
+	assert_eq(BotPlan.heavy_step(1.0, 1.5, 0.0, false, 1.65, 0.37, 1.3, 0.25), release, "v dosahu")
+	# Nenabito: kopne, když zombie dojde do 1,3 m za nápřah kopnutí 0,25 s, jinak čeká na nabití.
+	assert_eq(BotPlan.heavy_step(0.5, 1.5, 0.0, false, 1.65, 0.37, 1.3, 0.25), wait, "v dosahu úderu, ne kopu")
+	assert_eq(BotPlan.heavy_step(0.5, 1.5, 3.0, false, 1.65, 0.37, 1.3, 0.25), kick, "dobíhá na kopnutí")
+	assert_eq(BotPlan.heavy_step(0.5, 1.2, 0.0, false, 1.65, 0.37, 1.3, 0.25), kick, "na dosah kopnutí")
+	# Ležící: dorazit ranou, nekopat.
+	assert_eq(BotPlan.heavy_step(0.2, 1.2, 0.0, true, 1.65, 0.37, 1.3, 0.25), release, "ležící v dosahu")
+	assert_eq(BotPlan.heavy_step(0.2, 2.5, 0.0, true, 1.65, 0.37, 1.3, 0.25), wait, "ležící daleko: dojít")
 
 
 ## Taktika „heavy“ před nápřahem: kopne místo nápřahu, když zombie dojde na dosah kopnutí `kick_reach`

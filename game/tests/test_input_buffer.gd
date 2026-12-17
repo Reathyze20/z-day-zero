@@ -15,7 +15,7 @@ func test_table_matches_rule_67_in_every_cell() -> void:
 	var expected := {
 		S.FREE: [P, P, P, P, P],
 		S.ACTION: [O, O, O, O, P],
-		S.AIM: [O, P, O, P, P],
+		S.AIM: [O, P, P, P, P],
 		S.HITSTOP: [O, O, O, O, O],
 		S.VAULT: [O, O, O, O, P],
 		S.CAMERA: [P, P, P, P, O],
@@ -35,6 +35,9 @@ func test_decide_defers_only_when_lock_ends_within_buffer() -> void:
 	assert_eq(Buf.decide(S.ACTION, A.KICK, 0.3, 0.15), Buf.Result.DROP)
 	# Nápřah nemá známý konec (INF): odložení nejde, gesto.
 	assert_eq(Buf.decide(S.AIM, A.VAULT, INF, 0.15), Buf.Result.DROP)
+	# Pravidlo 92: RMB během nápřahu nápřah zruší a kopne (nápřah není past).
+	assert_eq(Buf.decide(S.AIM, A.KICK, INF, 0.15), Buf.Result.EXECUTE)
+	assert_eq(Buf.decide(S.AIM, A.KICK, INF, 0.0), Buf.Result.EXECUTE, "i bez bufferu")
 	# Buffer 0 (preset „pevný“): co nejde hned, zahodí se.
 	assert_eq(Buf.decide(S.VAULT, A.ATTACK, 0.05, 0.0), Buf.Result.DROP)
 	# Provést a zahodit bez gesta nezávisí na zámku.

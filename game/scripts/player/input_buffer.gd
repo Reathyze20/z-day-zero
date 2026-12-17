@@ -18,11 +18,12 @@ enum Outcome { DEFERRED, BUFFERED, DROPPED }
 const ACTION_NAMES: PackedStringArray = ["vault", "attack", "kick", "interact", "camera", "sprint"]
 
 ## Řádky podle `State`, sloupce mezerník, LMB, RMB, E, Q/R. „Obrana beze změny“ (LMB v nápřahu,
-## LMB a RMB při chycení) = provést: stisk dostane dosavadní obsluha.
+## LMB a RMB při chycení) = provést: stisk dostane dosavadní obsluha. RMB a E v nápřahu = provést:
+## nápřah se zruší a provede se kop / sebrání (pravidla 92 a 108).
 const TABLE: Array = [
 	[Cell.EXECUTE, Cell.EXECUTE, Cell.EXECUTE, Cell.EXECUTE, Cell.EXECUTE],  # FREE
 	[Cell.DEFER, Cell.DEFER, Cell.DEFER, Cell.DEFER, Cell.EXECUTE],  # ACTION
-	[Cell.DEFER, Cell.EXECUTE, Cell.DEFER, Cell.EXECUTE, Cell.EXECUTE],  # AIM
+	[Cell.DEFER, Cell.EXECUTE, Cell.EXECUTE, Cell.EXECUTE, Cell.EXECUTE],  # AIM
 	[Cell.DEFER, Cell.DEFER, Cell.DEFER, Cell.DEFER, Cell.DEFER],  # HITSTOP
 	[Cell.DEFER, Cell.DEFER, Cell.DEFER, Cell.DEFER, Cell.EXECUTE],  # VAULT
 	[Cell.EXECUTE, Cell.EXECUTE, Cell.EXECUTE, Cell.EXECUTE, Cell.DEFER],  # CAMERA

@@ -61,8 +61,8 @@ const ZOMBIE_STATES: Array[String] = ["chase", "wander", "hold"]
 ## (`heavy_step`), „kick“ = jen kopání.
 const AIM_TACTICS: Array[String] = ["heavy", "kick"]
 
-## Krok taktiky „heavy“ (`heavy_step`): čekat, pustit nápřah.
-enum HeavyStep { WAIT, RELEASE }
+## Krok taktiky „heavy“ (`heavy_step`): čekat, pustit nápřah, kopnout (z nápřahu, pravidlo 92).
+enum HeavyStep { WAIT, RELEASE, KICK }
 
 
 ## Chyby scénáře (prázdné = v pořádku). Kontroluje jméno, ID, limit a kroky.
@@ -187,14 +187,16 @@ static func behind_point(pos: Vector2, yaw: float, dist: float) -> Vector2:
 
 
 ## Taktika „heavy“ (obrana sekce 14, pravidlo 111, O1z a V1z) při drženém nápřahu s nabitím `charge`
-## (0–1): plně nabitý pustí, když bude zombie v dosahu `reach` za čas do zásahu `hit_time`. Ležící
-## (`down`) zombii dorazí ranou v dosahu (do hlavy i bez nabití, pravidlo 110). Jinak čeká. Z drženého
-## nápřahu nekope: kop během nápřahu hra zahodí s gestem „nejde“ (tabulka 67, buffer 66), o kopu
-## rozhodne bot před nápřahem (`kick_first`).
-static func heavy_step(charge: float, dist: float, closing: float, down: bool, reach: float,
-		hit_time: float) -> HeavyStep:
+## (0–1): plně nabitý pustí, když bude zombie v dosahu `reach` za čas do zásahu `hit_time`; nenabitý
+## kopne, když zombie dojde na dosah kopnutí `kick_reach` za nápřah kopnutí `kick_time` (RMB nápřah
+## zruší a kopne, pravidlo 92). Ležící (`down`) zombii dorazí ranou v dosahu (do hlavy i bez nabití,
+## pravidlo 110). Jinak čeká.
+static func heavy_step(charge: float, dist: float, closing: float, down: bool, reach: float, hit_time: float,
+		kick_reach: float, kick_time: float) -> HeavyStep:
 	if charge >= 1.0 or down:
 		return HeavyStep.RELEASE if should_swing(dist, closing, hit_time, reach) else HeavyStep.WAIT
+	if should_swing(dist, closing, kick_time, kick_reach):
+		return HeavyStep.KICK
 	return HeavyStep.WAIT
 
 

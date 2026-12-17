@@ -295,12 +295,14 @@ func _physics_process(delta: float) -> void:
 		# LMB během švihu má dosavadní zapamatované kliknutí (pravidlo 10).
 		_route_locked_presses(_action == Action.PICKUP)
 	elif _kick_pressed:
-		# Kop během připraveného úderu nebo nápřahu (tabulka 67: nápřah drží zámek neurčitě dlouho).
-		if is_aiming():
-			_player.call("press_body", Buf.Action.KICK)
+		# Kop během nápřahu nápřah zruší a hned kopne (tabulka 67, pravidlo 92: nápřah není past).
+		# Kop během připraveného úderu (READY bez nápřahu) se zahodí s gestem.
+		if is_aiming() and int(_player.call("press_body", Buf.Action.KICK)) == Buf.Result.EXECUTE:
+			_cancel_aim_for_kick()
 		else:
-			_player.call("deny", Buf.Action.KICK)
-		_kick_pressed = false
+			if not is_aiming():
+				_player.call("deny", Buf.Action.KICK)
+			_kick_pressed = false
 	if _action == Action.PICKUP:
 		_t += delta
 		if _t >= tune_pickup_time:
@@ -316,7 +318,7 @@ func _physics_process(delta: float) -> void:
 	if _action != Action.PICKUP:
 		_step_swing(p, _step_aim(p, delta), delta)
 	if _kick_pressed and _action == Action.NONE:
-		# Kopnutí (pravidlo 109) jen z klidu (nápřah ho zahodí výš, tabulka 67).
+		# Kopnutí (pravidlo 109) z klidu, nebo z nápřahu, který kop výš zrušil (pravidlo 92).
 		_start_kick(p)
 	if _action == Action.NONE:
 		if _interact_pressed:
@@ -702,6 +704,16 @@ func _update_swing_pose() -> void:
 		_hand.position = Vector3(HAND_POSITION.x * 0.5, 0.0, HAND_POSITION.z - push)
 	else:
 		_pivot.rotation.y = angle
+
+
+## Pravidlo 92: RMB během drženého nápřahu nápřah zruší bez úderu (jako E, pravidlo 108) a ruší
+## i připravený úder, ať kop začne ještě v tomto snímku. Držené LMB nápřah znovu nezačne (čeká na stisk).
+func _cancel_aim_for_kick() -> void:
+	_aim = Aim.aim_state()
+	_attack_pressed = false
+	_attack_released = false
+	if _action == Action.READY:
+		_cancel_action()
 
 
 func _cancel_action() -> void:
