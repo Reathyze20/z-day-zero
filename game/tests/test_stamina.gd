@@ -1,6 +1,7 @@
 extends "res://tests/test_case.gd"
 
 const Stamina := preload("res://scripts/player/stamina.gd")
+const Ring := preload("res://scripts/player/stamina_ring_logic.gd")
 
 
 ## Pravidlo 61: sprint čerpá 15/s (z plné asi 7 s).
@@ -127,3 +128,34 @@ func test_exhausted_run_or_sprint_is_tired_run_without_drain_or_regen() -> void:
 	assert_almost_eq(state["value"], 15.0, 0.0001, "chůze vydýchá")
 	assert_true(not state["exhausted"], "na 15 (unlock_at) vyčerpání končí")
 	assert_eq(Stamina.effective_mode(state, Stamina.Mode.SPRINT), Stamina.Mode.SPRINT)
+
+
+## Pravidlo 59: oblouk výdrže je vidět, když výdrž není plná, a zmizí 1 s po naplnění.
+func test_ring_shows_when_not_full_and_hides_one_second_after_full() -> void:
+	var ring := Ring.initial()
+	assert_true(not Ring.is_visible(ring), "na startu je výdrž plná, oblouk skrytý")
+	ring = Ring.step(ring, 99.0, Stamina.MAX_VALUE, 0.1)
+	assert_true(Ring.is_visible(ring), "výdrž není plná")
+	ring = Ring.step(ring, 100.0, Stamina.MAX_VALUE, 0.9)
+	assert_true(Ring.is_visible(ring), "plná teprve 0,9 s")
+	ring = Ring.step(ring, 100.0, Stamina.MAX_VALUE, 0.2)
+	assert_true(not Ring.is_visible(ring), "plná 1,1 s: skrytý")
+	ring = Ring.step(ring, 95.0, Stamina.MAX_VALUE, 0.016)
+	assert_true(Ring.is_visible(ring), "po výdaji hned zase vidět")
+
+
+## Pravidlo 59: bílá, pod 30 % oranžová, vyčerpaný červená a pomalu bliká.
+func test_ring_color_by_fraction_and_exhaustion() -> void:
+	var white := Ring.color(0.5, false, 0.0)
+	var orange := Ring.color(0.29, false, 0.0)
+	var red := Ring.color(0.1, true, 0.0)
+	assert_eq(Ring.color(0.3, false, 0.0), white, "na 30 % ještě bílá")
+	assert_true(white.r > 0.9 and white.g > 0.9 and white.b > 0.9, "bílá")
+	assert_true(orange.r > 0.9 and orange.g > 0.3 and orange.g < 0.75 and orange.b < 0.3, "oranžová")
+	assert_true(red.r > 0.9 and red.g < 0.3 and red.b < 0.3, "červená")
+	assert_eq(Ring.color(0.9, false, 0.4), white, "bílá nebliká")
+	var alphas: Array[float] = []
+	for i in 9:
+		alphas.append(Ring.color(0.0, true, i * 0.1).a)
+	assert_true(alphas.max() - alphas.min() > 0.3, "vyčerpaný bliká: %s" % [alphas])
+	assert_true(Ring.BLINK_HZ <= 2.0, "blikání je pomalé")

@@ -8,6 +8,7 @@ const Stamina := preload("res://scripts/player/stamina.gd")
 const Footsteps := preload("res://scripts/player/footsteps.gd")
 const SprintInput := preload("res://scripts/player/sprint_input.gd")
 const Vault := preload("res://scripts/level/vault_logic.gd")
+const StaminaRing := preload("res://scenes/player/stamina_ring.gd")
 
 @export var tune_walk_speed: float = 3.5
 ## Běh (Tělo a útěk, pravidlo 1): stejně rychle jako zombie v CHASE, honičku rozhoduje prostředí.
@@ -92,6 +93,10 @@ var _vault_exit_speed: float = 0.0
 func _ready() -> void:
 	add_to_group("player")
 	add_to_group("tunable")
+	# Výdrž u postavy (pravidlo 59), i mimo debug build.
+	var ring := StaminaRing.new()
+	ring.name = "StaminaRing"
+	add_child(ring)
 
 
 func _physics_process(delta: float) -> void:
