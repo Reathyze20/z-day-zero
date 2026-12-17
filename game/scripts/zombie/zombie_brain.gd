@@ -161,9 +161,14 @@ static func update_lose_timer(lost: float, sees: bool, heard: bool, delta: float
 enum Burst { READY, TELEGRAPH, BURST, COOLDOWN }
 
 
-## Laditelná čísla výpadu pro `burst_step` (s, s, s, m).
+## Nejkratší ohlášení výpadu (s): aspoň jeden korekční cyklus hráče (pravidlo 95, princip 24).
+const BURST_TELEGRAPH_MIN: float = 0.3
+
+
+## Laditelná čísla výpadu pro `burst_step` (s, s, s, m). Ohlášení nikdy pod `BURST_TELEGRAPH_MIN`.
 static func burst_tune(telegraph: float, duration: float, cooldown: float, trigger_distance: float) -> Dictionary:
-	return {"telegraph": telegraph, "duration": duration, "cooldown": cooldown, "trigger_distance": trigger_distance}
+	return {"telegraph": maxf(telegraph, BURST_TELEGRAPH_MIN), "duration": duration, "cooldown": cooldown,
+		"trigger_distance": trigger_distance}
 
 
 ## Výchozí stav výpadu: připravený (první výpad nečeká na cooldown). `t` = s ve fázi.

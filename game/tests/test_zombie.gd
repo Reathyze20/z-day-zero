@@ -499,3 +499,16 @@ func test_close_player_step_starts_chase() -> void:
 	assert_eq(_next(Brain.State.SEARCH, {"heard_step": true}), Brain.State.CHASE, "krok i přes hysterezi")
 	assert_eq(_next(Brain.State.FEEDING, {"heard_noise": true, "heard_step": true}), Brain.State.INVESTIGATE,
 		"žraní vyruší krok jako hluk")
+
+
+## Pravidlo 95: ohlášení výpadu je aspoň jeden korekční cyklus, dolní mez `tune_burst_telegraph` 0,3 s.
+## Mez platí v F1 (`@export_range`) i pro preset a `--tune` bota (`burst_tune` ji vynutí).
+func test_burst_telegraph_has_floor_of_one_correction_cycle() -> void:
+	assert_almost_eq(Brain.BURST_TELEGRAPH_MIN, 0.3)
+	assert_almost_eq(float(Brain.burst_tune(0.2, 2.5, 7.0, 10.0)["telegraph"]), 0.3, 0.0001, "pod mez")
+	assert_almost_eq(float(Brain.burst_tune(0.45, 2.5, 7.0, 10.0)["telegraph"]), 0.45, 0.0001, "nad mezí beze změny")
+	var hint := ""
+	for prop in (load("res://scenes/zombie/zombie.gd") as GDScript).get_script_property_list():
+		if String(prop["name"]) == "tune_burst_telegraph":
+			hint = String(prop["hint_string"])
+	assert_almost_eq(float(hint.split(",")[0]), Brain.BURST_TELEGRAPH_MIN, 0.0001, "@export_range od 0,3: %s" % hint)

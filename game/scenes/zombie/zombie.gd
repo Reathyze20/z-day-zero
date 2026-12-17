@@ -166,11 +166,12 @@ const TRACK_RECENT: float = 2.0
 @export_range(0.0, 12.0, 0.5) var tune_lean_max: float = 6.0
 @export_range(4.0, 20.0, 0.5) var tune_lean_speed: float = 10.0
 ## Opakovaný výpad v CHASE (Tělo a útěk, pravidla 19–21): rychlost, délka, rozestup dvou výpadů
-## (od konce jednoho do začátku dalšího), ohlášení před výpadem a do jaké vzdálenosti od viděného hráče se spustí.
+## (od konce jednoho do začátku dalšího), ohlášení před výpadem (aspoň 0,3 s, pravidlo 95) a do jaké vzdálenosti
+## od viděného hráče se spustí.
 @export_range(5.5, 7.0, 0.05) var tune_burst_speed: float = 6.0
 @export_range(1.5, 3.5, 0.1) var tune_burst_duration: float = 2.5
 @export_range(5.0, 12.0, 0.5) var tune_burst_cooldown: float = 7.0
-@export_range(0.25, 0.6, 0.05) var tune_burst_telegraph: float = 0.4
+@export_range(0.3, 0.6, 0.05) var tune_burst_telegraph: float = 0.4
 @export_range(6.0, 14.0, 0.5) var tune_burst_trigger_distance: float = 10.0
 @export_range(0.0, 1.0, 0.05) var tune_notice_time: float = 0.35
 @export_range(0.5, 6.0, 0.1) var tune_lose_sight_time: float = 2.5
