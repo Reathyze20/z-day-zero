@@ -157,6 +157,21 @@ Z hraní: pohyb působil těžkopádně, protože sprint vydržel asi 4 s a pak 
 61. Nové výchozí hodnoty: `tune_sprint_drain` 25 → 15 (sprint z plné asi 7 s), `tune_unlock_at` 30 → 15,
     `tune_regen_delay` 1,0 → 0,5 s. Rozsahy beze změny. Nové `tune_tired_run_speed` 4,0 (rozsah 3,5–4,5).
 
+### Živý pohyb (režisér 2026-12-17: „lehce, reálně, živě“)
+
+Postava se dívá ke kurzoru i při útěku, takže běží pozpátku s animací běhu dopředu, a tělo nereaguje na
+rozjezd, brzdu ani zatáčku. Jen kód nad stávající postavou a animacemi (žádná nová grafika).
+
+62. V běhu, unaveném běhu a sprintu se postava natáčí **po směru pohybu**, ne ke kurzoru. Ke kurzoru se
+    otočí při úderu, nápřahu a kopu (rychlostí `tune_turn_speed`) a vždy v chůzi, plížení a ve stoje.
+    Přepínač `tune_face_move_when_running` (zap = výchozí) v F1, ať jde porovnat se starým chováním.
+63. Chůze a plížení **pozpátku** (úhel mezi pohybem a natočením nad 110°): rychlost × `tune_backpedal_factor`
+    (0,75) a animace chůze se přehraje pozpátku. Do strany beze změny.
+64. **Náklon těla:** vizuál postavy se nakloní ve směru zrychlení (rozjezd dopředu, brzda dozadu, zatáčka
+    do strany), nejvýš `tune_lean_max` (8°), vyhlazeně rychlostí `tune_lean_speed` (10/s). Jen vzhled,
+    kolize ani míření se nemění. Totéž pro zombie s `Zombie.tune_lean_max` (6°), ať setrvačnost (pravidlo 13–18)
+    je vidět i na těle.
+
 ### Ladění a měření
 
 55. Všechny nové hodnoty jsou `@export var tune_*` na uzlech ve skupině `tunable` a dají se ladit v F1.
