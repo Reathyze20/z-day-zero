@@ -52,3 +52,12 @@ func test_run_steps_every_042_s_with_12_m_noise() -> void:
 func test_tired_run_steps_like_run() -> void:
 	assert_almost_eq(Footsteps.interval(Stamina.Mode.TIRED_RUN, 0.4), 0.4)
 	assert_almost_eq(Footsteps.radius(Stamina.Mode.TIRED_RUN, 2.0, 13.0), 13.0)
+
+
+## Pravidlo 72: krok jen při skutečné rychlosti aspoň `min_speed` (proti zdi se „neběží na místě“).
+func test_no_steps_below_real_minimum_speed() -> void:
+	var blocked := Footsteps.step(0.3, Stamina.Mode.RUN, 1.0, Footsteps.RUN_INTERVAL, 0.2, 0.5)
+	assert_true(not blocked["stepped"], "proti zdi bez kroku")
+	assert_almost_eq(float(blocked["timer"]), 0.0, 0.0001)
+	var moving := Footsteps.step(0.0, Stamina.Mode.RUN, 0.42, Footsteps.RUN_INTERVAL, 4.5, 0.5)
+	assert_true(moving["stepped"], "v běhu krok po 0,42 s")

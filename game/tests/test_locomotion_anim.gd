@@ -135,3 +135,12 @@ func test_body_lean_step_smooths_towards_target() -> void:
 
 func _v3(v: Vector2) -> Vector3:
 	return Vector3(v.x, v.y, 0.0)
+
+
+## Pravidlo 73: pod skutečnou rychlostí `run_clip_min` hraje chůze i v běhu, sprintu a unaveném běhu.
+func test_run_modes_play_walk_below_run_clip_min() -> void:
+	assert_eq(Loco.clip_for_player(2.0, Stamina.Mode.SPRINT, 0.2, 3.0), "walk")
+	assert_eq(Loco.clip_for_player(2.9, Stamina.Mode.RUN, 0.2, 3.0), "walk")
+	assert_eq(Loco.clip_for_player(2.9, Stamina.Mode.TIRED_RUN, 0.2, 3.0), "walk")
+	assert_eq(Loco.clip_for_player(3.0, Stamina.Mode.RUN, 0.2, 3.0), "run")
+	assert_eq(Loco.clip_for_player(1.0, Stamina.Mode.SNEAK, 0.2, 3.0), "sneak")

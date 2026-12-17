@@ -151,3 +151,11 @@ signal action_denied(player: Node3D, kind: int)
 ## s gestem). Počítá záznam pokusu a [auto] řádek.
 @warning_ignore("unused_signal")
 signal press_resolved(player: Node3D, kind: int, outcome: int)
+
+## Pravidla 72 a 77: hráč udělal krok (ve stejné chvíli jako hluk kroku), `mode` = `Stamina.Mode`.
+@warning_ignore("unused_signal")
+signal player_stepped(player: Node3D, mode: int)
+
+## Pravidlo 78: hráč po přeskoku dopadl, `tired` = unavený přeskok.
+@warning_ignore("unused_signal")
+signal player_landed(player: Node3D, tired: bool)

@@ -45,6 +45,8 @@ const BREATH_HEIGHT: float = 1.5
 ## Hluk kroku běhu (m) a interval kroků (s), pravidlo 2.
 @export_range(10.0, 14.0, 0.5) var tune_run_step_noise: float = 12.0
 @export_range(0.35, 0.5, 0.01) var tune_run_step_interval: float = 0.42
+## Krok (hluk i zvuk) jen při skutečné rychlosti aspoň této (m/s), proti zdi se nekrokuje (pravidlo 72).
+@export_range(0.2, 1.5, 0.05) var tune_step_min_speed: float = 0.5
 ## Ovládání sprintu (pravidla 8–12): 0 = A (ťuk Shiftu = běh, držení = sprint), 1 = B (Shift = běh,
 ## dvojité ťuknutí směru = sprint). Platí hned.
 @export_range(0, 1, 1) var tune_sprint_scheme: int = 0
@@ -194,11 +196,13 @@ func _physics_process(delta: float) -> void:
 	var flat_velocity := Vector3(velocity.x, 0.0, velocity.z)
 	_update_lean((flat_velocity - _lean_prev_velocity) / delta, delta)
 
-	var footstep := Footsteps.step(_step_timer, current_mode, delta, tune_run_step_interval)
+	var footstep := Footsteps.step(_step_timer, current_mode, delta, tune_run_step_interval,
+		flat_velocity.length(), tune_step_min_speed)
 	_step_timer = footstep["timer"]
 	if footstep["stepped"]:
 		Events.noise_emitted.emit(global_position,
 			Footsteps.radius(current_mode, tune_sneak_step_noise, tune_run_step_noise))
+		Events.player_stepped.emit(self, current_mode)
 
 	# Od začátku úderu do zásahu je směr zamčený, tělo se za myší neotáčí (kolo 2, pravidlo 36).
 	var locked: bool = melee != null and melee.call("is_aim_locked")

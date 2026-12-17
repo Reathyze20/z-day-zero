@@ -27,9 +27,11 @@ static func interval(mode: Stamina.Mode, run_interval: float = RUN_INTERVAL) -> 
 
 
 ## Posune časovač kroků. Vrací {"timer": nový časovač, "stepped": došlo ke kroku}.
-static func step(timer: float, mode: Stamina.Mode, delta: float, run_interval: float = RUN_INTERVAL) -> Dictionary:
+## Pravidlo 72: pod skutečnou vodorovnou rychlostí `min_speed` (m/s) se nekrokuje jako ve stoje.
+static func step(timer: float, mode: Stamina.Mode, delta: float, run_interval: float = RUN_INTERVAL,
+		speed: float = INF, min_speed: float = 0.0) -> Dictionary:
 	var interval_s := interval(mode, run_interval)
-	if interval_s <= 0.0:
+	if interval_s <= 0.0 or speed < min_speed:
 		return {"timer": 0.0, "stepped": false}
 	var elapsed := timer + delta
 	if elapsed >= interval_s:
