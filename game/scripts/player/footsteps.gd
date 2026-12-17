@@ -6,23 +6,28 @@ const Stamina := preload("res://scripts/player/stamina.gd")
 
 ## Poloměr kroku plížení podle GDD (kapitola Hráč), m.
 const SNEAK_RADIUS: float = 2.0
+## Běh (Tělo a útěk, pravidlo 2): hluk kroku (m) a interval (s); ladí `Player.tune_run_step_*`.
+const RUN_RADIUS: float = 12.0
+const RUN_INTERVAL: float = 0.42
 
 
 ## Doba mezi kroky v sekundách. 0 = ve stoje, nekrokuje se.
-static func interval(mode: Stamina.Mode) -> float:
+static func interval(mode: Stamina.Mode, run_interval: float = RUN_INTERVAL) -> float:
 	match mode:
 		Stamina.Mode.SNEAK:
 			return 0.8
 		Stamina.Mode.WALK:
 			return 0.55
+		Stamina.Mode.RUN:
+			return run_interval
 		Stamina.Mode.SPRINT:
 			return 0.32
 	return 0.0
 
 
 ## Posune časovač kroků. Vrací {"timer": nový časovač, "stepped": došlo ke kroku}.
-static func step(timer: float, mode: Stamina.Mode, delta: float) -> Dictionary:
-	var interval_s := interval(mode)
+static func step(timer: float, mode: Stamina.Mode, delta: float, run_interval: float = RUN_INTERVAL) -> Dictionary:
+	var interval_s := interval(mode, run_interval)
 	if interval_s <= 0.0:
 		return {"timer": 0.0, "stepped": false}
 	var elapsed := timer + delta
@@ -32,12 +37,15 @@ static func step(timer: float, mode: Stamina.Mode, delta: float) -> Dictionary:
 
 
 ## Poloměr hluku kroku (m). Plížení ladí `Player.tune_sneak_step_noise` (BUG-25); bez něj 2 m z GDD.
-static func radius(mode: Stamina.Mode, sneak_radius: float = SNEAK_RADIUS) -> float:
+## Běh ladí `Player.tune_run_step_noise`.
+static func radius(mode: Stamina.Mode, sneak_radius: float = SNEAK_RADIUS, run_radius: float = RUN_RADIUS) -> float:
 	match mode:
 		Stamina.Mode.SNEAK:
 			return sneak_radius
 		Stamina.Mode.WALK:
 			return 8.0
+		Stamina.Mode.RUN:
+			return run_radius
 		Stamina.Mode.SPRINT:
 			return 18.0
 	return 0.0

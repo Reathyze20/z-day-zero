@@ -37,3 +37,12 @@ func test_sneak_radius_is_tunable() -> void:
 	assert_almost_eq(Footsteps.radius(Stamina.Mode.SNEAK, 1.3), 1.3)
 	assert_almost_eq(Footsteps.radius(Stamina.Mode.WALK, 1.3), 8.0)
 	assert_almost_eq(Footsteps.radius(Stamina.Mode.IDLE, 1.3), 0.0)
+
+
+## Tělo a útěk, pravidlo 2: krok běhu 12 m po 0,42 s; obojí laditelné hráčem.
+func test_run_steps_every_042_s_with_12_m_noise() -> void:
+	assert_true(Footsteps.step(0.0, Stamina.Mode.RUN, 0.42)["stepped"], "běh po 0,42 s")
+	assert_true(not Footsteps.step(0.0, Stamina.Mode.RUN, 0.4)["stepped"], "běh po 0,4 s ne")
+	assert_almost_eq(Footsteps.radius(Stamina.Mode.RUN), 12.0)
+	assert_true(Footsteps.step(0.0, Stamina.Mode.RUN, 0.36, 0.35)["stepped"], "laditelný interval")
+	assert_almost_eq(Footsteps.radius(Stamina.Mode.RUN, 2.0, 10.0), 10.0, 0.0001, "laditelný hluk")

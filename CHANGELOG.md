@@ -5,6 +5,12 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Tělo a útěk, část 1 (0.0.3e, 2026-12-17)
+- Běh 4,5 m/s (stejně jako zombie v CHASE): čerpá výdrž 2/s (asi 50 s z plné), během něj se nedoplňuje, krok 12 m po 0,42 s. Na nule běh i sprint přejdou do chůze do 30 výdrže. Zrychlení hráče 18 → 65 m/s² (sprint z klidu do 0,1 s, stejně brzdění a obrat).
+- Ovládání sprintu, přepínač `tune_sprint_scheme` v F1: **A** (výchozí) ťuk Shiftu přepne běh, držený Shift = sprint, po puštění zpět běh/chůze podle přepínače, přepínač se vypne po 1 s stání; **B** držený Shift = běh, dvojité ťuknutí směru při Shiftu = sprint, dokud hráč drží směr. Čistá logika `scripts/player/sprint_input.gd`.
+- Nové `tune_*` hráče (F1, `Player`): `tune_run_speed` 4,5, `tune_run_drain` 2, `tune_sprint_drain` 25, `tune_stamina_regen` 15, `tune_regen_delay` 1, `tune_unlock_at` 30, `tune_run_step_noise` 12, `tune_run_step_interval` 0,42, `tune_sprint_scheme` 0, `tune_sprint_tap_time` 0,2, `tune_sprint_double_tap` 0,3; `tune_acceleration` 18 → 65.
+- Bot umí režim `run`, záznam pokusů zapisuje režim `run`.
+
 ### Hřiště (2026-12-16)
 - Hlavní scéna (F5 v editoru) je hřiště `scenes/level/playground.tscn`: 3 zombie od startu bloudí, každý pokus stojí na náhodných místech aspoň 12 m od hráče, 4 m od sebe, mimo zdi a kryty a zády k hráči. Bez proměny souseda, předměty obrany leží na zemi.
 - Greybox kryty jen na hřišti: 2 zídky 2 m, 2 auta 4,2 × 1,8 × 1,5 m (zakryjí výhled) a nízký plot 0,9 m (výhled nezakryje, překáží v cestě). Navmesh se peče i z nich, body zájmu procházení zůstávají dosažitelné.

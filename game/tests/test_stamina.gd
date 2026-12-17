@@ -66,3 +66,38 @@ func test_spend_without_enough_stamina_empties_and_locks() -> void:
 	# Zamčená stamina nestačí ani na levný úder, dokud neodemkne (30).
 	state["value"] = 25.0
 	assert_true(not Stamina.can_afford(state, 6.0), "zamčená")
+
+
+## Tělo a útěk, pravidlo 3: běh čerpá 2/s a výdrž se během něj nedoplňuje (ani po prodlevě).
+func test_run_drains_2_per_second_without_regen() -> void:
+	var state := Stamina.initial()
+	state = Stamina.step(state, Stamina.Mode.SPRINT, 1.0)  # 75, prodleva 1 s
+	state = Stamina.step(state, Stamina.Mode.RUN, 5.0)  # -10, žádná obnova
+	assert_almost_eq(state["value"], 65.0)
+
+
+## Pravidlo 5: na nule běh přejde do chůze a obnovuje, dokud výdrž nedosáhne zámku (30).
+func test_run_is_locked_after_exhaustion_until_unlock() -> void:
+	var state := Stamina.initial()
+	state = Stamina.step(state, Stamina.Mode.RUN, 50.0)  # 100 - 100 → 0, zámek
+	assert_true(state["exhausted"], "běh vyčerpal")
+	assert_eq(Stamina.effective_mode(state, Stamina.Mode.RUN), Stamina.Mode.WALK)
+	state = Stamina.step(state, Stamina.Mode.RUN, 2.0)  # chůze: hned obnova 2 × 15 (prodleva už uběhla)
+	assert_almost_eq(state["value"], 30.0, 0.0001, "zamčený běh obnovuje jako chůze")
+	assert_eq(Stamina.effective_mode(state, Stamina.Mode.RUN), Stamina.Mode.RUN, "na 30 odemčeno")
+
+
+## Pravidlo 4: čísla jdou z `params` (laditelné hodnoty hráče), ne z konstant.
+func test_step_uses_tunable_params() -> void:
+	var p := Stamina.params(4.0, 30.0, 10.0, 0.5, 50.0)
+	var state := Stamina.step(Stamina.initial(), Stamina.Mode.RUN, 1.0, p)
+	assert_almost_eq(state["value"], 96.0)
+	state = Stamina.step(state, Stamina.Mode.SPRINT, 1.0, p)
+	assert_almost_eq(state["value"], 66.0)
+	assert_almost_eq(state["delay"], 0.5)
+	state = Stamina.step(state, Stamina.Mode.WALK, 1.5, p)  # 0.5 s prodleva + 1 s × 10
+	assert_almost_eq(state["value"], 76.0)
+	state["value"] = 0.0
+	state["exhausted"] = true
+	state = Stamina.step(state, Stamina.Mode.WALK, 4.0, p)  # zamčeno, 40 < 50
+	assert_true(Stamina.step(state, Stamina.Mode.SPRINT, 0.01, p)["value"] > 40.0, "pod 50 sprint nečerpá")

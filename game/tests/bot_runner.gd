@@ -541,9 +541,18 @@ func _steer(target: Vector2, stop: float, mode: String) -> bool:
 	var input := BotPlan.move_input(d, float(_player.get("camera_yaw")))
 	_set_axis("move_right", "move_left", input.x)
 	_set_axis("move_back", "move_forward", input.y)
+	_set_run_toggle(mode == "run")
 	_hold("sprint", mode == "sprint")
 	_hold("sneak", mode == "sneak")
 	return false
+
+
+## Běh (Tělo a útěk): bot nastaví přepínač běhu hráče přímo, ne ťukem Shiftu (varianta A by krátký
+## stisk sprintu bota, třeba na konci kroku, vyložila jako ťuk a nechala běh zapnutý).
+func _set_run_toggle(on: bool) -> void:
+	var sprint_input: Variant = _player.get("sprint_input")
+	if sprint_input is Dictionary:
+		(sprint_input as Dictionary)["toggle"] = on
 
 
 func _set_axis(positive: String, negative: String, value: float) -> void:

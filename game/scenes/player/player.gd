@@ -1,19 +1,37 @@
 class_name Player
 extends CharacterBody3D
-## Hráč v greyboxu: chůze, sprint, plížení se staminou a hlukem po krocích.
+## Hráč v greyboxu: chůze, běh, sprint, plížení se staminou a hlukem po krocích.
 ## Pohyb je relativní ke kameře, takže W jde vždy „nahoru“ na obrazovce.
 ## Postava se otáčí k ukazateli myši (jako v Path of Exile), ne ve směru chůze.
 
 const Stamina := preload("res://scripts/player/stamina.gd")
 const Footsteps := preload("res://scripts/player/footsteps.gd")
+const SprintInput := preload("res://scripts/player/sprint_input.gd")
 
 @export var tune_walk_speed: float = 3.5
+## Běh (Tělo a útěk, pravidlo 1): stejně rychle jako zombie v CHASE, honičku rozhoduje prostředí.
+@export_range(4.0, 5.0, 0.05) var tune_run_speed: float = 4.5
 @export var tune_sprint_speed: float = 6.5
 @export var tune_sneak_speed: float = 1.6
 ## Poloměr hluku kroku plížení (m), výchozí 2 m z GDD. BUG-25: ladí riziko útoku zezadu; bot O7
 ## při 1,8–2,0 zasáhne nic netušící zombii ve ~40 % pokusů, při ≤ 1,5 skoro vždy.
 @export_range(0.5, 3.0, 0.05) var tune_sneak_step_noise: float = 2.0
-@export var tune_acceleration: float = 18.0
+## Zrychlení, brzdění i obrat (pravidlo 6): z klidu na sprint do 0,1 s (z 18 na 65).
+@export_range(40.0, 90.0, 1.0) var tune_acceleration: float = 65.0
+## Výdrž (pravidla 3–5), dřív konstanty `Stamina`.
+@export_range(1.0, 4.0, 0.1) var tune_run_drain: float = 2.0
+@export_range(15.0, 35.0, 0.5) var tune_sprint_drain: float = 25.0
+@export_range(8.0, 25.0, 0.5) var tune_stamina_regen: float = 15.0
+@export_range(0.5, 2.0, 0.05) var tune_regen_delay: float = 1.0
+@export_range(15.0, 50.0, 1.0) var tune_unlock_at: float = 30.0
+## Hluk kroku běhu (m) a interval kroků (s), pravidlo 2.
+@export_range(10.0, 14.0, 0.5) var tune_run_step_noise: float = 12.0
+@export_range(0.35, 0.5, 0.01) var tune_run_step_interval: float = 0.42
+## Ovládání sprintu (pravidla 8–12): 0 = A (ťuk Shiftu = běh, držení = sprint), 1 = B (Shift = běh,
+## dvojité ťuknutí směru = sprint). Platí hned.
+@export_range(0, 1, 1) var tune_sprint_scheme: int = 0
+@export_range(0.15, 0.3, 0.01) var tune_sprint_tap_time: float = 0.2
+@export_range(0.2, 0.4, 0.01) var tune_sprint_double_tap: float = 0.3
 ## Rychlost natáčení ke kurzoru (kolo 2 obrany, pravidlo 39: 12 → 25).
 @export_range(10.0, 40.0, 0.5) var tune_turn_speed: float = 25.0
 ## Natočení kamery kolem osy Y (radiány). Nastavuje CameraRig.
@@ -26,6 +44,8 @@ var current_mode: Stamina.Mode = Stamina.Mode.IDLE
 var sneak_held: bool = false
 ## Kam postava hledí (yaw ve světě, 0 = do -Z). Čte ho budoucí kužel výhledu / světlo / zbraň.
 var facing_yaw: float = 0.0
+## Stav výkladu Shiftu a směrů (`SprintInput`): přepínač běhu, ťuknutí.
+var sprint_input: Dictionary = SprintInput.initial()
 ## Zbývající doba chycení zombií (s). Dokud je > 0, hráč se nemůže hýbat (zástupná rvačka).
 var grab_time_left: float = 0.0
 ## Obrana 12.5: chycení v aréně drží až do resetu (`hold_grab`).
@@ -62,13 +82,14 @@ func _physics_process(delta: float) -> void:
 	var direction := camera_relative(input, camera_yaw)
 
 	sneak_held = Input.is_action_pressed("sneak")
-	var requested := requested_mode(
-		direction.length_squared() > 0.001,
-		sneak_held,
-		Input.is_action_pressed("sprint"),
-	)
+	var dirs := 0 if is_grabbed() else held_dirs()
+	if direction.length_squared() <= 0.001:
+		dirs = 0
+	sprint_input = SprintInput.tick(sprint_input, tune_sprint_scheme, Input.is_action_pressed("sprint"), dirs,
+		sneak_held, delta, tune_sprint_tap_time, tune_sprint_double_tap)
+	var requested: Stamina.Mode = sprint_input["mode"]
 	current_mode = Stamina.effective_mode(stamina_state, requested)
-	stamina_state = Stamina.step(stamina_state, requested, delta)
+	stamina_state = Stamina.step(stamina_state, requested, delta, stamina_params())
 
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	horizontal = horizontal.move_toward(direction * _move_speed(), tune_acceleration * delta)
@@ -80,10 +101,11 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	var footstep := Footsteps.step(_step_timer, current_mode, delta)
+	var footstep := Footsteps.step(_step_timer, current_mode, delta, tune_run_step_interval)
 	_step_timer = footstep["timer"]
 	if footstep["stepped"]:
-		Events.noise_emitted.emit(global_position, Footsteps.radius(current_mode, tune_sneak_step_noise))
+		Events.noise_emitted.emit(global_position,
+			Footsteps.radius(current_mode, tune_sneak_step_noise, tune_run_step_noise))
 
 	# Od začátku úderu do zásahu je směr zamčený, tělo se za myší neotáčí (kolo 2, pravidlo 36).
 	var locked: bool = melee != null and melee.call("is_aim_locked")
@@ -91,6 +113,25 @@ func _physics_process(delta: float) -> void:
 	if target_yaw != null:
 		_visual.rotation.y = lerp_angle(_visual.rotation.y, target_yaw, tune_turn_speed * delta)
 		facing_yaw = _visual.rotation.y
+
+
+## Laditelná čísla výdrže pro `Stamina.step` (pravidlo 4).
+func stamina_params() -> Dictionary:
+	return Stamina.params(tune_run_drain, tune_sprint_drain, tune_stamina_regen, tune_regen_delay, tune_unlock_at)
+
+
+## Bity držených směrů (`SprintInput.DIR_*`) pro dvojité ťuknutí varianty B.
+static func held_dirs() -> int:
+	var dirs := 0
+	if Input.is_action_pressed("move_forward"):
+		dirs |= SprintInput.DIR_FORWARD
+	if Input.is_action_pressed("move_back"):
+		dirs |= SprintInput.DIR_BACK
+	if Input.is_action_pressed("move_left"):
+		dirs |= SprintInput.DIR_LEFT
+	if Input.is_action_pressed("move_right"):
+		dirs |= SprintInput.DIR_RIGHT
+	return dirs
 
 
 ## Kam se má postava otočit: k myši (průsečík paprsku z kamery s rovinou země na výšce
@@ -168,6 +209,7 @@ func reset_to(pos: Vector3) -> void:
 	global_position = pos
 	velocity = Vector3.ZERO
 	stamina_state = Stamina.initial()
+	sprint_input = SprintInput.initial()
 	grab_time_left = 0.0
 	_held = false
 	_step_timer = 0.0
@@ -199,13 +241,13 @@ func speed_for(mode: Stamina.Mode) -> float:
 			return tune_sneak_speed
 		Stamina.Mode.SPRINT:
 			return tune_sprint_speed
+		Stamina.Mode.RUN:
+			return tune_run_speed
 		Stamina.Mode.WALK:
 			return tune_walk_speed
 	return 0.0
 
 
-## Jaký režim chce hráč podle vstupu: bez pohybu je to ticho (IDLE),
-## plížení má přednost před sprintem. Statická kvůli testům.
 ## Plíží se hráč pro blízký smysl zombie (BUG-16 kolo 2)? Plížení, nebo stání s drženým plížením.
 ## Hluk ani rychlost to nemění (stání je dál tiché, režim zůstává IDLE).
 static func sneak_stance(mode: Stamina.Mode, held: bool) -> bool:
@@ -214,16 +256,6 @@ static func sneak_stance(mode: Stamina.Mode, held: bool) -> bool:
 
 func is_sneaking() -> bool:
 	return sneak_stance(current_mode, sneak_held)
-
-
-static func requested_mode(moving: bool, sneak: bool, sprint: bool) -> Stamina.Mode:
-	if not moving:
-		return Stamina.Mode.IDLE
-	if sneak:
-		return Stamina.Mode.SNEAK
-	if sprint:
-		return Stamina.Mode.SPRINT
-	return Stamina.Mode.WALK
 
 
 ## Převede vstup (osa X = doleva/doprava, osa Y = dopředu/dozadu, -1 = dopředu)

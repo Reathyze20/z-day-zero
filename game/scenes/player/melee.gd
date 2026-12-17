@@ -517,7 +517,7 @@ func _start_swing(p: Dictionary, yaw: float, zone: int) -> void:
 	var stats := _swing_stats(p)
 	var cost := float(stats["stamina"])
 	var tired := not Stamina.can_afford(_player.stamina_state, cost)
-	_player.stamina_state = Stamina.spend(_player.stamina_state, cost)
+	_player.stamina_state = Stamina.spend(_player.stamina_state, cost, _player.tune_regen_delay)
 	# Úder se počítá teď, ne až při zásahu: i ten, který chycení přeruší (BUG-22).
 	swings += 1
 	Events.melee_swing_started.emit(_player, _swing_item())

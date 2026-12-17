@@ -53,9 +53,9 @@ func test_validate_reports_bad_scenarios() -> void:
 		"steps": [{"do": "dance", "center": [-2.0, -9.0], "radius": [1.4, 1.4], "mode": "walk"},
 			{"do": "goto", "path": [[0.0, 0.0], [1.0, 1.0]], "mode": "sprint"}, {"do": "stand", "until": "search"},
 			{"do": "pickup", "item": "knife"}, {"do": "fight", "swings": 2, "click_dist": [1.3, 2.9]},
-			{"do": "spawn_second"}]}
+			{"do": "spawn_second"}, {"do": "goto", "path": [[2.0, 0.0]], "mode": "run"}]}
 	assert_eq(BotPlan.validate(ok), PackedStringArray())
-	var bad := {"id": "X", "steps": [{"do": "fly"}, {"do": "goto"}, {"do": "goto", "path": [[0, 0]], "mode": "run"},
+	var bad := {"id": "X", "steps": [{"do": "fly"}, {"do": "goto"}, {"do": "goto", "path": [[0, 0]], "mode": "jog"},
 		{"do": "stand", "until": "never"}, {"do": "pickup"}, {"do": "fight", "click_dist": [2.9, 1.3]}]}
 	var errors := BotPlan.validate(bad)
 	assert_eq(errors.size(), 8, "\n".join(errors))

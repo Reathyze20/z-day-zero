@@ -76,3 +76,8 @@ func test_opt_returns_value_or_null() -> void:
 	assert_eq(RunRecord.opt(true, 1.5), 1.5)
 	assert_eq(RunRecord.opt(false, 1.5), null)
 	assert_eq(RunRecord.opt(true, "crowbar"), "crowbar")
+
+
+## Tělo a útěk: běh má v záznamu vlastní text (F2 `[auto]`, analýza pokusů).
+func test_move_mode_run() -> void:
+	assert_eq(RunRecord.move_mode(Stamina.Mode.RUN, false), "run")
