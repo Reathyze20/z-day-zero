@@ -337,6 +337,18 @@ stabilní náhoda), Nystrom (stav × vstup, souběžné automaty, zdroj událost
     Zátěžový bot s 30 a 100 zombiemi v CHASE měří dotazy za sekundu a ms snímku (cíl 60 FPS). Patří k A1.
 99. `co_zkusit.md` má navíc dvě otázky: „Chápal jsi, co zombie ví?“ a „Chovalo se něco jinak, než bys čekal?“.
 
+#### I. Po hraní 2026-12-17 („boj je stále takový těžkopádný“, schváleno režisérem)
+
+Data: `docs/playtests/2026-12-17-v0.0.2.md` (při nápřahu 1,84 m/s proti 3,49 m/s v pohybu, lehký zásah
+zakolísání 0,09 s a odhoz 0,31 m, 22 zásahů a 1 zabití).
+
+100. **Úder hráče nezasekne:** výchozí `Melee.tune_swing_move_slow` 0,7 → 0,85 a `tune_aim_move_slow` 0,85 → 0,95.
+     Bot V1z („úder a útěk“) se nezhorší, O1 / O1z neposílí obranu nad cíle obrany (pilíř 2).
+101. **Lehký zásah je čitelný:** každý zásah, který zombii nesrazí, ji rozhodí (`Body.STAGGERED`) aspoň na
+     `tune_stagger_floor` (0,25 s, rozsah 0,15–0,4) s tělesným projevem podle 96 (zakolísá, hlava a trup
+     ucuknou od rány). Imunita `tune_stagger_immunity` platí dál, takže rychlé rány zombii nezamknou.
+     Dělá se v kroku 3 (86) spolu s 96, krok 3 jde před A1–A5.
+
 ### Ladění a měření
 
 55. Všechny nové hodnoty jsou `@export var tune_*` na uzlech ve skupině `tunable` a dají se ladit v F1.
