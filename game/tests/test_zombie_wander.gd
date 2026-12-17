@@ -559,3 +559,12 @@ func test_glance_needs_loud_enough_noise() -> void:
 	assert_true(Wander.glance_noise(8.0, 3.0), "krok chůze")
 	assert_true(Wander.glance_noise(18.0, 3.0), "krok sprintu")
 	assert_true(Wander.glance_noise(2.0, 0.0), "0 = jako v 0.0.3b")
+
+
+## Město 0.0.4b, pravidlo 31: domov procházení je zóna vzniku, bere jen POI se stejným `zone_id`.
+func test_poi_in_home_zone_filters_by_zone_id() -> void:
+	assert_true(Wander.poi_in_home_zone(&"z_0_1", &"z_0_1"))
+	assert_true(not Wander.poi_in_home_zone(&"z_1_1", &"z_0_1"), "POI z jiné zóny")
+	assert_true(Wander.poi_in_home_zone(&"z_1_1", &""), "bez zóny domova (aréna) platí všechna POI")
+	assert_true(Wander.poi_in_home_zone(&"", &""), "aréna: POI bez zóny")
+	assert_true(not Wander.poi_in_home_zone(&"", &"z_0_0"), "POI bez zóny do zóny nepatří")

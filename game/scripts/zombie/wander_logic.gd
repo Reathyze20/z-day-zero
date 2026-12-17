@@ -387,3 +387,9 @@ static func _segment_t(a: Vector3, b: Vector3, pos: Vector3) -> float:
 
 static func flat_distance(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## Město 0.0.4b, pravidlo 31: patří POI se zónou `poi_zone` do domova zombie `home_zone`?
+## Prázdná zóna domova (aréna, hřiště) bere všechna POI.
+static func poi_in_home_zone(poi_zone: StringName, home_zone: StringName) -> bool:
+	return home_zone == &"" or poi_zone == home_zone

@@ -55,6 +55,27 @@ static func can_vault(center: Vector3, size: Vector3, pos: Vector3, move_dir: Ve
 	return flat.angle_to(-(c["normal"] as Vector3)) <= max_angle + 0.0001
 
 
+
+## `crossing` pro kvádr natočený o `yaw` kolem svislé osy (šikmý plot ve městě 0.0.4b): výpočet
+## v rámci kvádru, `normal` a `landing` zpět ve světě. Nulové natočení = přesně `crossing`.
+static func crossing_yawed(center: Vector3, size: Vector3, yaw: float, pos: Vector3) -> Dictionary:
+	if yaw == 0.0:
+		return crossing(center, size, pos)
+	var basis := Basis(Vector3.UP, yaw)
+	var c := crossing(Vector3.ZERO, size, basis.inverse() * (pos - center))
+	c["normal"] = basis * (c["normal"] as Vector3)
+	c["landing"] = center + basis * (c["landing"] as Vector3)
+	return c
+
+
+## `can_vault` pro kvádr natočený o `yaw` (viz `crossing_yawed`).
+static func can_vault_yawed(center: Vector3, size: Vector3, yaw: float, pos: Vector3, move_dir: Vector3,
+		max_distance: float, max_angle: float) -> bool:
+	if yaw == 0.0:
+		return can_vault(center, size, pos, move_dir, max_distance, max_angle)
+	var inv := Basis(Vector3.UP, yaw).inverse()
+	return can_vault(Vector3.ZERO, size, inv * (pos - center), inv * move_dir, max_distance, max_angle)
+
 ## Doba přeskoku: bez dost výdrže (`stamina` < `cost`) unavený přeskok (pravidlo 31).
 static func duration(stamina: float, cost: float, normal_time: float, tired_time: float) -> float:
 	return normal_time if stamina >= cost else tired_time

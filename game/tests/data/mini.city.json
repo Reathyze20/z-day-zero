@@ -1,0 +1,23 @@
+{"format": 1, "city": "mini", "name": "Mini", "origin": [49.0, 14.0], "tile": 100.0, "slice": 400.0, "center_step": 50.0,
+ "bounds": [-20.0, -20.0, 160.0, 60.0],
+ "attribution": "© přispěvatelé OpenStreetMap (ODbL)",
+ "buildings": [
+  {"osm_id": "w1", "ruian": 7, "type": "rodinny_dum", "floors": 2, "flats": 1, "ring": [0, 0, 10, 0, 10, 8, 0, 8], "doors": [5, 8, 0, 1]},
+  {"osm_id": "w2", "ruian": null, "type": "panelak", "floors": 8, "flats": 40, "ring": [120, 0, 150, 0, 150, 12, 120, 12], "doors": [135, 12, 0, 1, 135, 0, 0, -1]},
+  {"osm_id": "w3", "ruian": null, "type": "garaz_vedlejsi", "floors": 1, "flats": 0, "ring": [-20, -20, -14, -20, -14, -15, -20, -15], "doors": [-17, -15, 0, 1]}
+ ],
+ "tiles": {"0,0": [0], "1,0": [1], "-1,-1": [2]},
+ "streets": [
+  {"osm_id": "w10", "cls": "residential", "w": 6, "name": "Hlavní", "pts": [-20, 20, 160, 20]},
+  {"osm_id": "w11", "cls": "footway", "w": 2, "name": "", "pts": [300, 300, 310, 300]}
+ ],
+ "barriers": [
+  {"osm_id": "w20", "kind": "fence", "pts": [0, -5, 10, -5]},
+  {"osm_id": "w21", "kind": "hedge", "pts": [500, 500, 510, 500]}
+ ],
+ "areas": [{"osm_id": "w30", "kind": "parking", "ring": [20, 30, 40, 30, 40, 50, 20, 50]}],
+ "pois": [{"kind": "gate", "osm_id": "n40", "pos": [5, -5]}],
+ "crossings": [60, 20],
+ "landmarks": [{"kind": "church", "name": "Kostel", "osm_id": "w2", "pts": [135, 6]}],
+ "centers": [0, 0, 50, 0]
+}

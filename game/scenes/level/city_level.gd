@@ -1,0 +1,302 @@
+extends Node3D
+## Procedurální město (0.0.4b, docs/design/mesto.md): výřez Dobříše podle seedu `CZ-XXXXX`.
+## Plán spočítá `CityPlan.make` nad středem, který prošel `--city-scan`, start, domov a trasy vybere
+## `SeedReport.resolve` (čistá logika), postaví `CityBuilder`. F3 = vrstva zón, POI, trasy a otevřenosti. Seed je vlevo dole s atribucí
+## OSM (pravidlo 8); F9 (debug build) otevře pole pro jiný seed, Enter postaví nový výřez.
+## F4 = nový pokus ve stejném výřezu (hráč na start, zombie na svá místa); změna `tune_car_*` v F1
+## se projeví při F4 (výřez se postaví znovu). Seed lze dát i z příkazové řádky `-- --seed=CZ-XXXXX`.
+## Uzel stojí ve scéně za panelem F1, ať stavba proběhne až s načteným presetem.
+
+const CityData := preload("res://scripts/city/city_data.gd")
+const CitySeed := preload("res://scripts/city/city_seed.gd")
+const CityPlan := preload("res://scripts/city/city_plan.gd")
+const CityBuilder := preload("res://scripts/city/city_builder.gd")
+const CityMetrics := preload("res://scripts/city/city_metrics.gd")
+const SeedReport := preload("res://scripts/city/seed_report.gd")
+const CityOverlay := preload("res://scenes/level/city_overlay.gd")
+const TurnScenario := preload("res://scenes/neighbour/turn_scenario.gd")
+const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
+const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
+
+## Výška startu hráče a zombie nad zemí (jako v aréně), m.
+const SPAWN_Y: float = 0.1
+
+@export_file("*.gz", "*.json") var city_file: String = "res://data/cities/dobris.city.json.gz"
+## Záznam pokusů (značky `mode`, `city` a `city_seed` do řádku `attempt`, heatmapa `analyze_runs.py --heatmap`).
+@export var recorder_path: NodePath
+## Seed výřezu; prázdný = náhodný (nebo `--seed=` z příkazové řádky).
+@export var seed_code: String = ""
+## Hustota aut u obytných ulic a na parkovištích (pravidlo 20).
+@export_range(0.0, 1.0, 0.05) var tune_car_density: float = 0.5
+## Nejmenší mezera mezi auty v řadě (průchod pro jednu osobu), m.
+@export_range(1.2, 1.8, 0.05) var tune_car_gap_min: float = 1.2
+## Kolik zombií bloudí výřezem (30 = zátěžový test G3). Změna platí od F4.
+@export_range(1, 30, 1) var tune_city_zombies: int = 2
+## Nejdelší úsek trasy bez nástroje útěku, který report ještě pustí (pravidlo 36), m. Platí od F4.
+@export_range(9.0, 30.0, 0.5) var tune_route_max_gap: float = 18.0
+## Kolik délky smí druhá varianta trasy sdílet s první (pravidlo 35). Platí od F4.
+@export_range(0.3, 0.8, 0.05) var tune_route_overlap_max: float = 0.5
+## Od jaké vzdálenosti k překážce je buňka „otevřená“ (pravidlo 37), m.
+@export_range(3.0, 10.0, 0.5) var tune_open_radius: float = 5.0
+## Délka trasy start → domov, m po trase (pravidlo 35). Platí od F4.
+@export_range(150.0, 400.0, 10.0) var tune_home_min: float = 200.0
+@export_range(150.0, 400.0, 10.0) var tune_home_max: float = 300.0
+
+var city: Dictionary = {}
+var plan: Dictionary = {}
+var code: String = ""
+var zombies: Array[Node3D] = []
+var attempt_index: int = 0
+var outcome: Brain.Outcome = Brain.Outcome.RUNNING
+## Výsledek poslední stavby (dlaždice, trojúhelníky, bake_ms, plan_ms).
+var build_stats: Dictionary = {}
+## Report seedu (trasa, varianta, úseky bez úkrytu, důvod při FAIL) a kolikátý střed prošel.
+var report: Dictionary = {}
+var center_attempt: int = 0
+## Středy, které prošly `--city-scan` (bez skenu všechny).
+var _centers: PackedVector2Array = []
+var _overlay: Node3D
+
+var _built: Node3D
+var _built_params: Dictionary = {}
+var _tune_names: PackedStringArray = []
+var _caught_label: Label
+var _hud: CanvasLayer
+var _seed_label: Label
+var _seed_field: LineEdit
+
+
+func _ready() -> void:
+	add_to_group("tunable")
+	Events.player_grabbed.connect(_on_player_grabbed)
+	Events.zombie_killed.connect(_on_zombie_killed)
+	_caught_label = TurnScenario.make_caught_label(self)
+	_build_hud()
+	city = CityData.load_file(city_file)
+	if city.is_empty():
+		push_error("Město: soubor %s nejde načíst" % city_file)
+		return
+	_centers = CityData.ok_centers(city, CityData.load_scan(city_file))
+	_overlay = CityOverlay.new()
+	_overlay.name = "CityOverlay"
+	add_child(_overlay)
+	_ensure_zombies()
+	# Až po presetu panelu F1 (ten se použije odloženě v jeho _ready, uzel stojí ve scéně před námi).
+	_start.call_deferred(_initial_code())
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("scenario_restart") and not city.is_empty():
+		restart()
+	elif event.is_action_pressed("debug_city_seed") and OS.is_debug_build():
+		_open_seed_field(not _seed_field.visible)
+		get_viewport().set_input_as_handled()
+
+
+## Seed z příkazové řádky, z `seed_code`, jinak náhodný.
+func _initial_code() -> String:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):
+			return CitySeed.normalize(arg.trim_prefix("--seed="))
+	var fixed := CitySeed.normalize(seed_code)
+	if fixed != "":
+		return fixed
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	return CitySeed.from_int(rng.randi())
+
+
+func _start(new_code: String) -> void:
+	load_seed(new_code)
+
+
+## Postaví výřez pro seed (neplatný se ignoruje) a začne nový pokus.
+func load_seed(new_code: String) -> bool:
+	var normalized := CitySeed.normalize(new_code)
+	if normalized == "":
+		return false
+	code = normalized
+	_ensure_zombies()
+	_rebuild()
+	restart()
+	return true
+
+
+func _params() -> Dictionary:
+	return {"car_density": tune_car_density, "car_gap_min": tune_car_gap_min, "zombies": maxi(tune_city_zombies, 1),
+		"route_max_gap": tune_route_max_gap, "route_overlap_max": tune_route_overlap_max, "open_radius": tune_open_radius,
+		"home_min": tune_home_min, "home_max": tune_home_max}
+
+
+func _rebuild() -> void:
+	var t0 := Time.get_ticks_msec()
+	_built_params = _params()
+	var resolved := SeedReport.resolve(city, _centers, code, _built_params)
+	plan = resolved["plan"]
+	report = resolved["report"]
+	center_attempt = resolved["attempt"]
+	var center: Vector2 = plan["center"]
+	var plan_ms := Time.get_ticks_msec() - t0
+	if _built != null:
+		remove_child(_built)
+		_built.queue_free()
+	_built = Node3D.new()
+	_built.name = "Built"
+	add_child(_built)
+	build_stats = CityBuilder.build(_built, plan)
+	build_stats["plan_ms"] = plan_ms
+	build_stats["build_ms"] = Time.get_ticks_msec() - t0
+	_seed_label.text = "%s · %s · %s" % [code, String(city.get("name", "")), String(city.get("attribution", ""))]
+	print("[město] %s střed (%.0f, %.0f): %d budov, %d kvádrů, %d POI, plán %d ms, stavba %d ms (bake %d ms)" % [
+		code, center.x, center.y, (plan["buildings"] as Array).size(), (plan["boxes"] as Array).size(),
+		(plan["pois"] as Array).size(), plan_ms, build_stats["build_ms"], build_stats["bake_ms"]])
+	if report["ok"]:
+		print("[město] trasa %.0f m, varianta %.0f m (sdílí %.0f %%), nejdelší úsek bez úkrytu %.0f m, střed %d. pokus" % [
+			report["length"], report["length2"], float(report["overlap"]) * 100.0, report["longest_gap"], center_attempt + 1])
+	else:
+		push_warning("Město %s: žádný střed neprošel (%s), hraje se poslední" % [code, report["reason"]])
+	_overlay.call("set_plan", plan, resolved["ctx"], tune_open_radius)
+
+
+## Nový pokus ve stejném výřezu. Změněné `tune_car_*` nebo počet zombií postaví výřez znovu.
+func restart() -> void:
+	if _params() != _built_params:
+		_ensure_zombies()
+		_rebuild()
+	attempt_index += 1
+	outcome = Brain.Outcome.RUNNING
+	_caught_label.visible = false
+	var start: Vector2 = plan["start"]
+	var offset := 0.0
+	for node in get_tree().get_nodes_in_group("player"):
+		if node.has_method("reset_to"):
+			node.call("reset_to", Vector3(start.x + offset, SPAWN_Y, start.y))
+			offset += 1.0
+	var spots: Array = plan["zombies"]
+	for i in zombies.size():
+		var zombie := zombies[i]
+		zombie.call("deactivate")
+		if i >= spots.size():
+			continue
+		var spot: Dictionary = spots[i]
+		var p: Vector2 = spot["pos"]
+		zombie.set("fixed_wander_home", true)
+		zombie.set("wander_home", Vector3(p.x, 0.0, p.y))
+		zombie.set("home_zone", StringName(spot["zone_id"]))
+		zombie.call("reload_pois")
+		zombie.call("activate", Vector3(p.x, SPAWN_Y, p.y), float(spot["yaw"]), 0.0)
+	var recorder := get_node_or_null(recorder_path)
+	if recorder != null and "attempt_tags" in recorder:
+		# Hlavička záznamu se píše dřív, než je seed známý (a F9 ho mění), proto město a seed nese
+		# řádek `attempt`; `city_seed`, ať se nepere se semínkem bota (`seed`), jeho značky zůstanou.
+		var tags: Dictionary = (recorder.get("attempt_tags") as Dictionary).duplicate()
+		tags.merge({"mode": "city", "city": String(city.get("city", "")), "city_seed": code}, true)
+		recorder.set("attempt_tags", tags)
+	print("[město %d] %s, zombie %d" % [attempt_index, code, mini(zombies.size(), spots.size())])
+	Events.attempt_started.emit(attempt_index, false)
+
+
+## Ostatní zombie mají `tune_*` první (F1 ladí jen ji), jako na hřišti.
+func _physics_process(_delta: float) -> void:
+	if zombies.size() < 2 or not is_instance_valid(zombies[0]):
+		return
+	for prop_name in _tune_names:
+		var value: Variant = zombies[0].get(prop_name)
+		for i in range(1, zombies.size()):
+			zombies[i].set(prop_name, value)
+
+
+## Doplní nebo ubere zombie na `tune_city_zombies`. První se jmenuje „Zombie“ (preset F1 jako všude).
+func _ensure_zombies() -> void:
+	var count := maxi(tune_city_zombies, 1)
+	while zombies.size() > count:
+		var extra: Node3D = zombies.pop_back()
+		remove_child(extra)
+		extra.queue_free()
+	while zombies.size() < count:
+		var zombie := ZombieScene.instantiate() as Node3D
+		var first := zombies.is_empty()
+		zombie.name = "Zombie" if first else "Zombie%d" % (zombies.size() + 1)
+		zombie.set("start_active", false)
+		add_child(zombie)
+		if first:
+			_tune_names.clear()
+			for prop in zombie.get_property_list():
+				if String(prop["name"]).begins_with("tune_"):
+					_tune_names.append(String(prop["name"]))
+		else:
+			zombie.remove_from_group("tunable")
+		zombies.append(zombie)
+
+
+func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
+	zombie.call("hold_grab")
+	player.call("hold_grab")
+	_caught_label.visible = true
+	_finish(Brain.Outcome.CAUGHT)
+
+
+func _on_zombie_killed(_zombie: Node3D, _attacker: Node3D) -> void:
+	if get_tree().get_nodes_in_group("zombie").is_empty():
+		_finish(Brain.Outcome.KILLED)
+
+
+func _finish(result: Brain.Outcome) -> void:
+	if outcome != Brain.Outcome.RUNNING:
+		return
+	outcome = result
+	print("[město %d] %s" % [attempt_index, Brain.Outcome.keys()[result]])
+	Events.attempt_finished.emit(attempt_index, result)
+
+
+# --- HUD: seed a atribuce, pole seedu (F9) ---------------------------------------
+
+func _build_hud() -> void:
+	_hud = CanvasLayer.new()
+	_hud.name = "CityHud"
+	_hud.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_hud)
+	_seed_label = Label.new()
+	_seed_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	_seed_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_seed_label.add_theme_constant_override("outline_size", 4)
+	_seed_label.add_theme_font_size_override("font_size", 14)
+	_seed_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_seed_label.position += Vector2(12, -30)
+	_seed_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(_seed_label)
+	_seed_field = LineEdit.new()
+	_seed_field.placeholder_text = "CZ-XXXXX, Enter = postavit, Esc = zavřít"
+	_seed_field.custom_minimum_size = Vector2(320, 0)
+	_seed_field.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_seed_field.position += Vector2(-160, 60)
+	_seed_field.visible = false
+	_seed_field.text_submitted.connect(_on_seed_submitted)
+	_seed_field.gui_input.connect(_on_seed_field_input)
+	_hud.add_child(_seed_field)
+
+
+func _open_seed_field(open: bool) -> void:
+	_seed_field.visible = open
+	get_tree().paused = open
+	if open:
+		_seed_field.text = code
+		_seed_field.grab_focus()
+		_seed_field.select_all()
+	else:
+		_seed_field.release_focus()
+
+
+func _on_seed_field_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("debug_city_seed"):
+		_open_seed_field(false)
+		_seed_field.accept_event()
+
+
+func _on_seed_submitted(text: String) -> void:
+	if CitySeed.normalize(text) == "":
+		_seed_field.text = ""
+		_seed_field.placeholder_text = "Neplatný seed (CZ- a 5 znaků 0–9, A–Z bez I, L, O, U)"
+		return
+	_open_seed_field(false)
+	load_seed(text)

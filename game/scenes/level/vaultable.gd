@@ -1,7 +1,7 @@
 class_name Vaultable
 extends StaticBody3D
-## Přelezitelná překážka (Tělo a útěk, pravidla 22–31): nízký plot, zídka do 1,2 m. Kvádr zarovnaný
-## s osami velikosti `size` se středem v uzlu, ve vrstvě světa (překáží v pohybu, výhled nezakryje).
+## Přelezitelná překážka (Tělo a útěk, pravidla 22–31): nízký plot, zídka do 1,2 m. Kvádr (smí být
+## natočený kolem svislé osy) velikosti `size` se středem v uzlu, ve vrstvě světa (překáží v pohybu, výhled nezakryje).
 ## Navmesh se z ní nepeče, takže cesta zombie vede přes ni; zombie ji přeleze (`zombie.gd`, CLIMB)
 ## a hráč přeskočí (`player.gd`, akce `vault`). Hráč, který splňuje podmínky směru, zvýrazní hranu
 ## (`hint`); F3 ukazuje hrany všech přelezitelných překážek.
@@ -61,14 +61,14 @@ func center() -> Vector3:
 	return global_position
 
 
-## Vztah bodu k překážce (`Vault.crossing`).
+## Vztah bodu k překážce (`Vault.crossing`); natočený kvádr (šikmý plot ve městě) podle `global_rotation.y`.
 func crossing(pos: Vector3) -> Dictionary:
-	return Vault.crossing(center(), size, pos)
+	return Vault.crossing_yawed(center(), size, global_rotation.y, pos)
 
 
 ## Splňuje `pos` s pohybem `move_dir` podmínky přeskoku do `max_distance` od líce (`Vault.can_vault`)?
 func can_vault(pos: Vector3, move_dir: Vector3, max_distance: float, max_angle: float) -> bool:
-	return Vault.can_vault(center(), size, pos, move_dir, max_distance, max_angle)
+	return Vault.can_vault_yawed(center(), size, global_rotation.y, pos, move_dir, max_distance, max_angle)
 
 
 ## Zvýraznit hranu v tomto snímku (pravidlo 29).
