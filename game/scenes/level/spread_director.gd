@@ -15,6 +15,7 @@ const Budget := preload("res://scripts/spread/spawn_budget.gd")
 const Front := preload("res://scripts/spread/front_logic.gd")
 const Intensity := preload("res://scripts/spread/intensity_logic.gd")
 const Broadcast := preload("res://scripts/spread/broadcast_logic.gd")
+const Stats := preload("res://scripts/spread/spread_stats.gd")
 const BROADCAST_FILE: String = "res://data/broadcast_cs.json"
 const CAPTION_SECONDS: float = 8.0
 const INTENSITY_NEAR_DIST: float = 10.0
@@ -25,6 +26,8 @@ const ZombieScript := preload("res://scenes/zombie/zombie.gd")
 
 ## Jak často se vyhodnocuje aktivní oblast (s).
 const MANAGE_INTERVAL: float = 0.25
+## Jak často jde průměr rezidentů v kruhu do záznamu pokusů (s).
+const STATS_EMIT_S: float = 30.0
 ## Zorné pole pro pravidlo 22 (výseč kamery při pohledu shora), stupně.
 const VIEW_FOV_DEG: float = 120.0
 const EYE_HEIGHT: float = 1.0
@@ -162,7 +165,10 @@ var front_n: int = 0
 var front_live: bool = false
 var bonus: Dictionary = {}
 var _front_cursor: int = 0
-var _front_min_d: float = INF
+## Měření pravidla 58 (`SpreadStats`): nejbližší hlava a člen, průměr rezidentů v kruhu podle stavu zóny hráče.
+var stats: Dictionary = Stats.new_stats()
+var _anchor_sent: bool = false
+var _stats_emit_at: float = 0.0
 ## Zóna domova (pravidla 52–53), &"" bez `safe_home`.
 var home_zone: StringName = &""
 var _head_marker: MeshInstance3D
@@ -263,7 +269,9 @@ func restart(seed_arg: int = 0, source: StringName = &"") -> void:
 	bonus.clear()
 	front_n = 0
 	front_live = false
-	_front_min_d = INF
+	stats = Stats.new_stats()
+	_anchor_sent = false
+	_stats_emit_at = STATS_EMIT_S
 	_front_heard_sent = false
 	intensity = Intensity.new_state()
 	_intensity_sec = 0.0
@@ -359,8 +367,43 @@ func _physics_process(delta: float) -> void:
 		_refresh_params()
 		_manage_nodes()
 		_tick_intensity(MANAGE_INTERVAL)
+		_sample_stats()
 		if _overlay_on:
 			_update_overlay()
+
+
+## Měření pravidla 58 (každých `MANAGE_INTERVAL` s): vzdálenost hlavy a nejbližšího člena-uzlu od hráče,
+## rezidenti (uzly mimo frontu) v kruhu `SpreadModel.REF_RADIUS` podle stavu zóny hráče, kotva do záznamu.
+func _sample_stats() -> void:
+	var player := _primary_player()
+	if player == null:
+		return
+	var pp := Vector2(player.global_position.x, player.global_position.z)
+	var residents := PackedVector2Array()
+	var member_d: float = INF
+	for z in pool:
+		if not _is_active_node(z):
+			continue
+		var zp := Vector2(z.global_position.x, z.global_position.z)
+		if bool(z.get("front_member")):
+			member_d = minf(member_d, zp.distance_to(pp))
+		else:
+			residents.append(zp)
+	var head_d: float = INF
+	var f: Dictionary = model["front"]
+	if front_live and not f.is_empty() and int(f["phase"]) == Front.Phase.MOVE:
+		head_d = (f["head"] as Vector2).distance_to(pp)
+	Stats.add_closest(stats, head_d, member_d)
+	var pz: StringName = model.get("player_zone", &"")
+	if (model["state"] as Dictionary).has(pz):
+		Stats.add_circle(stats, int(model["state"][pz]), Stats.count_in_circle(residents, pp, Model.REF_RADIUS))
+	if model.has("anchor") and not _anchor_sent:
+		_anchor_sent = true
+		var a: Vector2 = model["anchor"]
+		Events.front_anchor_set.emit(Vector3(a.x, 0.0, a.y))
+	if _clock >= _stats_emit_at:
+		_stats_emit_at = _clock + STATS_EMIT_S
+		Events.circle_residents_sampled.emit(Stats.averages(stats))
 
 
 ## Tik modelu; zónu hráče čte fronta při každé volbě cíle (pravidlo 53).
@@ -606,7 +649,6 @@ func _manage_front(ppos: Vector3, max_active: int) -> void:
 	var dir: Vector2 = f["dir"]
 	var width: float = float(_p["tune_front_width"])
 	var d: float = head.distance_to(Vector2(ppos.x, ppos.z))
-	_front_min_d = minf(_front_min_d, d)
 	# Průchod kolem hráče (pravidlo 57): poprvé ≤ `tune_front_pass_dist`, potom dál než pass_dist + 20 m.
 	match Front.pass_event(model, d, _p):
 		&"at_street":
@@ -617,6 +659,7 @@ func _manage_front(ppos: Vector3, max_active: int) -> void:
 				Events.intensity_phase_changed.emit(int(intensity["phase"]))
 			print("[šíření %.0f s] fronta prošla kolem hráče" % float(model["t"]))
 			Events.front_passed_player.emit()
+			Events.front_closest.emit(float(stats["head_min"]), float(stats["member_min"]))
 	var used: Dictionary = {}
 	var members := _member_nodes()
 	var updates: int = tune_paths_per_frame
@@ -1130,6 +1173,10 @@ func _update_overlay() -> void:
 
 
 ## Text pro F3: zóny (stav, p, cíl / kvóta / uzly) a rozpočet.
+static func _m_text(d: float) -> String:
+	return "–" if d == INF else "%.0f m" % d
+
+
 func summary_text() -> String:
 	var lines: PackedStringArray = []
 	lines.append("šíření t=%.0f s, seed %d, zdroj %s" % [float(model["t"]), seed_value, model["source"]])
@@ -1154,4 +1201,10 @@ func summary_text() -> String:
 	lines.append("intenzita %.2f, fáze %s%s" % [float(intensity["intensity"]), Intensity.phase_name(int(intensity["phase"])),
 		(", oddech %.0f s" % float(intensity["relax_left"])) if int(intensity["phase"]) == Intensity.Phase.RELAX else ""])
 	lines.append("rozpočet %d / %d" % [_active_count(), tune_max_active])
+	var avg := Stats.averages(stats)
+	var avg_parts: PackedStringArray = []
+	for st: int in avg:
+		avg_parts.append("%s %.1f" % [STATE_NAMES[st] if st < STATE_NAMES.size() else str(st), float(avg[st])])
+	lines.append("v kruhu 50 m průměrně: %s  |  nejblíž hlava %s, člen %s" % [", ".join(avg_parts) if not avg_parts.is_empty() else "–",
+		_m_text(float(stats["head_min"])), _m_text(float(stats["member_min"]))])
 	return "\n".join(lines)

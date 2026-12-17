@@ -39,11 +39,47 @@ class SpreadBotsTest(unittest.TestCase):
         self.assertEqual(ev["span_max"], 100.0)
         self.assertTrue(ev["span_ok"])
 
+    def test_b1_pass_needs_head_and_member_close_in_every_seed(self) -> None:
+        ok = [res("B1", s, head_min=12.0, member_min=15.0) for s in (1, 2)]
+        self.assertTrue(sb.evaluate(ok)["b1_pass_ok"])
+        far = ok + [res("B1", 3, head_min=12.0, member_min=26.0)]
+        ev = sb.evaluate(far)
+        self.assertEqual(ev["b1_passes"], 2)
+        self.assertFalse(ev["b1_pass_ok"], "člen 26 m > 20 m: průchod nenastal")
+        self.assertFalse(sb.evaluate([res("B1", 1, head_min=None, member_min=None)])["b1_pass_ok"])
+
+    def test_b2_counts_only_valid_lures_four_of_five(self) -> None:
+        runs = [res("B2", s, lured=3, nodes_40=8) for s in (1, 2, 3, 4)] + [res("B2", 5, lured=0, nodes_40=9)]
+        self.assertTrue(sb.evaluate(runs)["b2_ok"])
+        runs[0] = res("B2", 1, lured=5, nodes_40=7)  # neplatné: v tu chvíli jen 7 členů uzlem
+        ev = sb.evaluate(runs)
+        self.assertEqual(ev["b2_valid"], 4)
+        self.assertFalse(ev["b2_ok"])
+
+    def test_foreshadow_counts_b1_b2_only(self) -> None:
+        ev = sb.evaluate([res("B1", 1), res("B4", 1, foreshadow=5.0)])
+        self.assertTrue(ev["foreshadow_ok"])
+
+    def test_b4_circle_average_within_target_times_f_plus_minus_one(self) -> None:
+        good = {"circle_avg": {"2": 3.6, "3": 4.2}, "f_player": 1.0, "circle_targets": {"2": 3.0, "3": 5.0}}
+        bad = {"circle_avg": {"2": 1.5, "3": 4.2}, "f_player": 1.0, "circle_targets": {"2": 3.0, "3": 5.0}}
+        thin = {"circle_avg": {"2": 1.4, "3": 2.4}, "f_player": 0.5, "circle_targets": {"2": 3.0, "3": 5.0}}
+        self.assertTrue(sb.circle_ok(good))
+        self.assertFalse(sb.circle_ok(bad), "chaos 1,5 < 3 − 1")
+        self.assertTrue(sb.circle_ok(thin), "f 0,5: chaos 1,5 ± 1, padlá 2,5 ± 1")
+        self.assertFalse(sb.circle_ok({"circle_avg": {"2": 3.0}, "f_player": 1.0, "circle_targets": {"2": 3.0, "3": 5.0}}),
+                         "padlá nezměřená")
+        ev = sb.evaluate([res("B4", s, **good) for s in (1, 2, 3, 4)] + [res("B4", 5, **bad)])
+        self.assertEqual(ev["b4_circle"], 4)
+        self.assertTrue(ev["b4_circle_ok"])
+
     def test_render_lists_every_run(self) -> None:
         results = [res("B1", 1), res("B2", 1)]
         text = sb.render(results, sb.evaluate(results))
         self.assertIn("| B1 | 1 |", text)
         self.assertIn("Kritéria", text)
+        self.assertIn("Hlava / člen nejblíž m", text)
+        self.assertIn("Uzlů fronty ve 40 m", text)
 
 
 if __name__ == "__main__":

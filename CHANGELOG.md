@@ -17,6 +17,10 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
   hráče přes kotvu (bod ulice u dveří domova, jinak u hráče, do 30 m) a `tune_front_overshoot` (40 m) dál po
   téže ulici. Kotva se určí jednou při vstupu do zóny hráče, útěk ji nezmění. Do domova trasa nevede.
   F3 ukazuje kotvu (modrý sloup) a trasu hlavy (žlutá čára). F6 „fronta za 60 s“ dá hráče do domova.
+- Měření šíření (pravidlo 58): F3 a záznam pokusů ukazují kotvu, nejbližší hlavu a člena fronty a průměr
+  rezidentů v kruhu 50 m podle stavu zóny hráče (`front_anchor`, `front_closest`, `circle_avg`).
+  Boti šíření podle kritérií 15.8: B1 se schová v domově nejdál od kotvy, B2 dělá hluk na odvrácené straně
+  hlavy, tabulka má průchod (hlava / člen), uzly fronty ve 40 m a průměr v kruhu pro B4.
 
 ### Pilot: výkon města (BUG-37)
 

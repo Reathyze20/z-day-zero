@@ -191,3 +191,16 @@ func test_validate_grapple_options() -> void:
 	assert_eq(errors.size(), 6, "\n".join(errors))
 	assert_true(" ".join(errors).contains("method"))
 	assert_true(" ".join(errors).contains("grab_mode"))
+
+
+## B1 ve městě (sireni.md 15.8): body obdélníku domova od nejvzdálenějšího od kotvy, mřížka po `step` m
+## s okrajem `step` / 2 (body leží uvnitř).
+func test_hide_candidates_farthest_from_anchor_first() -> void:
+	var rect := Rect2(0, 0, 10, 4)
+	var pts := BotPlan.hide_candidates(rect, Vector2(-20, 2), 2.0)
+	assert_eq(pts.size(), 10, "mřížka 5 × 2")
+	assert_true(pts[0].is_equal_approx(Vector2(9, 1)) or pts[0].is_equal_approx(Vector2(9, 3)), "nejdál od kotvy: %s" % pts[0])
+	for p in pts:
+		assert_true(rect.has_point(p), "bod %s v obdélníku" % p)
+	for i in pts.size() - 1:
+		assert_true(pts[i].distance_to(Vector2(-20, 2)) >= pts[i + 1].distance_to(Vector2(-20, 2)) - 0.0001, "seřazeno")

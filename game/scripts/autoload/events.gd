@@ -221,8 +221,14 @@ signal intensity_sampled(intensity: float, phase: int)
 signal broadcast_said(text: String)
 ## Hráč poprvé slyší frontu (je v dosahu `tune_front_audible_dist`).
 signal front_heard()
-## Hlava fronty vstoupila do zóny hráče.
+## Hlava fronty se poprvé přiblížila k hráči na `tune_front_pass_dist` (sireni.md pravidlo 57).
 signal front_at_street()
+## Měření šíření pro záznam pokusů (sireni.md pravidlo 58). Kotva fronty v zóně hráče (určí se jednou).
+signal front_anchor_set(anchor: Vector3)
+## Při průchodu: nejmenší vzdálenost hlavy a nejbližšího člena-uzlu od hráče v běhu (INF = nebyl).
+signal front_closest(head_m: float, member_m: float)
+## Průběžně (30 s): průměr rezidentů v kruhu 50 m podle stavu zóny hráče `{stav: průměr}`.
+signal circle_residents_sampled(averages: Dictionary)
 
 ## Loot a potřeby (0.0.6, docs/design/loot.md).
 ## Batoh nebo ruka hráče se změnily (HUD, měření).

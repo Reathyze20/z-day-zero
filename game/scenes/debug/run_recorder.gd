@@ -162,6 +162,17 @@ func _connect_events() -> void:
 	Events.front_heard.connect(func() -> void: _write("front_heard_at", {}))
 	Events.front_at_street.connect(func() -> void: _write("front_at_street", {}))
 	Events.front_passed_player.connect(func() -> void: _write("front_passed", {}))
+	# Pravidlo 58 (šíření ve městě): kotva, nejbližší hlava a člen, rezidenti v kruhu podle stavu zóny hráče.
+	Events.front_anchor_set.connect(func(a: Vector3) -> void:
+		_write("front_anchor", {"x": RunRecord.r2(a.x), "z": RunRecord.r2(a.z)}))
+	Events.front_closest.connect(func(head_m: float, member_m: float) -> void:
+		_write("front_closest", {"head": RunRecord.opt(head_m != INF, RunRecord.r2(head_m)),
+			"member": RunRecord.opt(member_m != INF, RunRecord.r2(member_m))}))
+	Events.circle_residents_sampled.connect(func(avg: Dictionary) -> void:
+		var out: Dictionary = {}
+		for st: int in avg:
+			out[str(st)] = RunRecord.r2(float(avg[st]))
+		_write("circle_avg", out))
 	Events.intensity_sampled.connect(func(value: float, phase: int) -> void:
 		_write("intensity", {"i": RunRecord.r2(value), "phase": phase}))
 	Events.broadcast_said.connect(func(text: String) -> void: _write("broadcast", {"text": text}))
