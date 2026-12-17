@@ -3,6 +3,8 @@ extends RefCounted
 ## Jeden řádek JSON Lines = vzorek (`k: "s"`) nebo událost; rozbor dělá `tools/analyze_runs.py`.
 
 const Stamina := preload("res://scripts/player/stamina.gd")
+const Buf := preload("res://scripts/player/input_buffer.gd")
+const MoveMetrics := preload("res://scripts/player/move_metrics.gd")
 
 ## Hluk blíž k hráči než tolik je jeho krok (Player ho vysílá z vlastní pozice), m.
 const STEP_MATCH: float = 0.01
@@ -129,3 +131,14 @@ static func preset_fields(preset: String, players: Array) -> Dictionary:
 	if not players.is_empty():
 		fields["tune"] = feel_tune(players)
 	return fields
+
+
+## Událost `press` (pravidlo 89): osud jednoho stisku s časem řádku. `act` = `Buf.ACTION_NAMES`,
+## `out` = klíč počitadla (`MoveMetrics.OUTCOME_KEYS`), `st` = řádek tabulky 67 (`Buf.State`) v době
+## stisku, `lock` = za kolik s skončí zámek (null = neznámo, držený nápřah).
+static func press_fields(pid: int, action: int, outcome: int, state: int, lock_left: float) -> Dictionary:
+	var act := Buf.ACTION_NAMES[action] if action >= 0 and action < Buf.ACTION_NAMES.size() else str(action)
+	var out := MoveMetrics.OUTCOME_KEYS[outcome] if outcome >= 0 and outcome < MoveMetrics.OUTCOME_KEYS.size() \
+		else str(outcome)
+	var st := str(Buf.State.keys()[state]).to_lower() if state >= 0 and state < Buf.State.size() else str(state)
+	return {"pid": pid, "act": act, "out": out, "st": st, "lock": opt(is_finite(lock_left), r2(lock_left))}

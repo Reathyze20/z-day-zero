@@ -4,6 +4,7 @@ extends "res://tests/test_case.gd"
 const RunRecord := preload("res://scripts/debug/run_record.gd")
 const Stamina := preload("res://scripts/player/stamina.gd")
 const Tuning := preload("res://scripts/debug/tuning.gd")
+const Buf := preload("res://scripts/player/input_buffer.gd")
 
 
 func test_file_name_is_sortable_date_and_time() -> void:
@@ -108,3 +109,12 @@ func test_feel_tune_uses_preset_keys() -> void:
 	assert_eq(RunRecord.preset_fields("", [player]), {}, "preset ještě nepoužitý (nebo bez panelu): nic")
 	assert_eq(RunRecord.preset_fields("feel_p2.json", []), {"preset": "feel_p2.json"}, "hráči ještě nejsou")
 	player.free()
+
+
+## Pravidlo 89: každý odložený, z bufferu provedený a zahozený stisk má v záznamu vlastní událost
+## s časem, řádkem tabulky 67 a zbývajícím zámkem (zahozený kop v pokusu 2 hraní 2026-12-17 čas neměl).
+func test_press_fields_name_action_outcome_and_state() -> void:
+	assert_eq(RunRecord.press_fields(1, Buf.Action.KICK, Buf.Outcome.DROPPED, Buf.State.ACTION, 0.734),
+		{"pid": 1, "act": "kick", "out": "dropped", "st": "action", "lock": 0.73})
+	assert_eq(RunRecord.press_fields(2, Buf.Action.VAULT, Buf.Outcome.DEFERRED, Buf.State.AIM, INF),
+		{"pid": 2, "act": "vault", "out": "deferred", "st": "aim", "lock": null}, "držený nápřah = zámek neznámý")

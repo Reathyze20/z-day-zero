@@ -125,6 +125,7 @@ func _connect_events() -> void:
 	Events.zombie_climbed.connect(_on_zombie_climbed)
 	Events.zombie_waypoint_returned.connect(_on_zombie_waypoint_returned)
 	Events.player_vaulted.connect(_on_player_vaulted)
+	Events.press_resolved.connect(_on_press_resolved)
 	Events.item_picked.connect(_on_item_picked)
 	Events.item_label_shown.connect(_on_item_label)
 	Events.item_dropped.connect(_on_item_dropped)
@@ -332,6 +333,13 @@ func _on_zombie_waypoint_returned(zombie: Node3D, at: Vector3) -> void:
 
 func _on_player_vaulted(player: Node3D, tired: bool) -> void:
 	_write("vault", {"pid": _player_id(player), "tired": tired})
+
+
+## Pravidlo 89: osud stisku s časem, řádkem tabulky 67 a zbývajícím zámkem (počty za pokus nese `move`).
+func _on_press_resolved(player: Node3D, kind: int, outcome: int) -> void:
+	var state := int(player.call("buffer_state")) if player != null and player.has_method("buffer_state") else -1
+	var lock := float(player.call("lock_left")) if player != null and player.has_method("lock_left") else 0.0
+	_write("press", RunRecord.press_fields(_player_id(player), kind, outcome, state, lock))
 
 
 ## Periferní vidění (periferni_videni.md, pravidlo 25). `wall` = vlastní paprsek záznamu ve vrstvě
