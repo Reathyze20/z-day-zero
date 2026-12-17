@@ -31,6 +31,12 @@ const BOARD_ANGLE: float = 70.0
 ## Domov 11: odbité prkno se vrátí jako nový předmět z těchto dat.
 const PLANK_DATA := "res://data/items/prkna.tres"
 const PICKUP_SCENE := "res://scenes/items/pickup_item.tscn"
+## Domov 13: tlačit jde věc, k jejímuž půdorysu má hráč do PUSH_REACH m a je k ní natočený do PUSH_ANGLE °;
+## dál než PUSH_KEEP od ní tlačení skončí.
+const PUSH_REACH: float = 0.7
+const PUSH_ANGLE: float = 50.0
+const PUSH_KEEP: float = 1.0
+const BarricadeTuning := preload("res://scenes/building/barricade_tuning.gd")
 
 ## Fyzikální vrstva zdí (bit 2), stejná jako u zombie.
 const WALL_MASK: int = 2
@@ -233,6 +239,9 @@ var _door: Door = null
 ## Domov 7, 11: barikáda otvoru, u které hráč zatlouká nebo odbíjí, a prkno, které při zatloukání drží.
 var _board: Node3D = null
 var _board_plank: PickupItem = null
+## Domov 13–16: tlačená věc (`Pushable`) a časovač pulzů hluku šoupání.
+var _push: Node3D = null
+var _push_noise_t: float = 0.0
 var _label: Label3D
 var _label_left: float = 0.0
 ## Dokročení (pravidlo 102): zombie z posledního zásahu, který ji nesrazil ani nezabil, a čas od něj (s).
@@ -339,6 +348,7 @@ func _physics_process(delta: float) -> void:
 		_cancel_action()
 		_release_door()
 		_release_board()
+		_release_push()
 		_forward_grapple_presses()
 		_clear_presses()
 		_set_candidate(null)
@@ -358,6 +368,10 @@ func _physics_process(delta: float) -> void:
 	_followup_since += delta
 	_tick_door()
 	_tick_board()
+	if _tick_push():
+		# Pravidlo 14: při tlačení není zbraň, kop ani odstrčení; stisky se zahodí.
+		_clear_presses()
+		return
 	if _action == Action.NONE and not is_aiming():
 		_take_buffered()
 	elif _action == Action.SWING or _action == Action.PICKUP:
@@ -395,7 +409,7 @@ func _physics_process(delta: float) -> void:
 		if _interact_pressed:
 			# Pravidlo 32: E u dveří ovládá dveře, jinde sbírá. Domov 7, 11: s prknem v ruce zatlouká,
 			# u zatlučených dveří odbíjí (přednost před dveřmi).
-			if not _try_board() and not _try_door():
+			if not _try_board() and not _try_push() and not _try_door():
 				_start_pickup()
 		elif _drop_pressed:
 			drop(p)
@@ -609,6 +623,8 @@ func current_stats(p: Dictionary = {}) -> Dictionary:
 func reset() -> void:
 	_cancel_action()
 	_clear_presses()
+	_release_board()
+	_release_push()
 	_aim = Aim.aim_state()
 	_set_candidate(null)
 	if held != null:
@@ -1089,6 +1105,102 @@ func _tick_door() -> void:
 ## Patří E dveřím (běžící akce u dveří, nebo dveře v dosahu a natočení)? Kontejner pak nehledá.
 func door_in_use() -> bool:
 	return _board != null or _door != null or _find_door() != null
+
+
+## Domov 13: E u tlačitelné věci (do `PUSH_REACH` od půdorysu, natočený k ní). Těžší než `push_max_mass` =
+## gesto „nejde“. Vrací true, když E patří věci.
+func _try_push() -> bool:
+	var best: Node3D = null
+	var best_d := INF
+	var me := Vector2(_player.global_position.x, _player.global_position.z)
+	var fwd := Vector2(-sin(_player.facing_yaw), -cos(_player.facing_yaw))
+	for node in get_tree().get_nodes_in_group("pushable"):
+		var f := node as Node3D
+		if f == null or not f.is_visible_in_tree() or absf(f.global_position.y - _player.global_position.y) > 1.5:
+			continue
+		var closest := _push_closest(f, me)
+		var to := closest - me
+		var d := to.length()
+		if d > PUSH_REACH or d >= best_d:
+			continue
+		if d > 0.05 and rad_to_deg(fwd.angle_to(to.normalized())) > PUSH_ANGLE \
+				and rad_to_deg(-fwd.angle_to(to.normalized())) > PUSH_ANGLE:
+			continue
+		best = f
+		best_d = d
+	if best == null:
+		return false
+	var t := BarricadeTuning.current(get_tree())
+	if BarricadeLogic.push_speed(float(best.call("mass")), t) <= 0.0:
+		_player.call("deny", Buf.Action.INTERACT)
+		_show_text("moc těžké")
+		return true
+	_push = best
+	_push_noise_t = BarricadeLogic.PUSH_NOISE_START
+	return true
+
+
+## Nejbližší bod půdorysu věci k bodu `p` (x, z).
+func _push_closest(f: Node3D, p: Vector2) -> Vector2:
+	var c := Vector2(f.global_position.x, f.global_position.z)
+	var half: Vector2 = f.call("half_extents")
+	var yaw := f.global_rotation.y
+	var ax := Vector2(cos(yaw), -sin(yaw))
+	var az := Vector2(sin(yaw), cos(yaw))
+	var rel := p - c
+	return c + ax * clampf(rel.dot(ax), -half.x, half.x) + az * clampf(rel.dot(az), -half.y, half.y)
+
+
+## Tlačí hráč? (Hráč podle toho omezí rychlost a sprint.)
+func is_pushing() -> bool:
+	return _push != null
+
+
+## Strop rychlosti hráče při tlačení (pravidlo 13), jinak INF.
+func push_speed_cap() -> float:
+	if _push == null or not is_instance_valid(_push):
+		return INF
+	return BarricadeLogic.push_speed(float(_push.call("mass")), BarricadeTuning.current(get_tree()))
+
+
+## Volá hráč před svým pohybem: věc se posune o složku kroku hráče, která do ní míří (pravidlo 16),
+## a za pohybu šoupe (hluk hráče, pravidlo 15). Hráč pak dojde do uvolněného místa.
+func push_step(delta: float) -> void:
+	if _push == null or not is_instance_valid(_push):
+		return
+	var me := Vector2(_player.global_position.x, _player.global_position.z)
+	var step := Vector2(_player.velocity.x, _player.velocity.z) * delta
+	var c := Vector2(_push.global_position.x, _push.global_position.z)
+	var m := BarricadeLogic.push_motion(me, step, c, _push.call("half_extents"), _push.global_rotation.y)
+	var moved := Vector3.ZERO
+	if m != Vector2.ZERO:
+		moved = _push.call("push_by", Vector3(m.x, 0.0, m.y))
+	var t := BarricadeTuning.current(get_tree())
+	var r := BarricadeLogic.push_noise_step(_push_noise_t, moved.length() > 0.001, delta,
+		float(t["push_noise_interval"]))
+	_push_noise_t = float(r["timer"])
+	if bool(r["emit"]):
+		Events.noise_emitted.emit(_push.global_position, float(t["push_noise"]), _player)
+
+
+## Rozdělané tlačení: puštění E, odchod od věci nebo její zánik ho ukončí (pravidlo 14). Vrací true, dokud trvá.
+func _tick_push() -> bool:
+	if _push == null:
+		return false
+	if not is_instance_valid(_push):
+		_push = null
+		return false
+	var me := Vector2(_player.global_position.x, _player.global_position.z)
+	if not Input.is_action_pressed("interact") or _push_closest(_push, me).distance_to(me) > PUSH_KEEP:
+		_release_push()
+		return false
+	return true
+
+
+func _release_push() -> void:
+	if _push != null and is_instance_valid(_push):
+		_push.call("commit")
+	_push = null
 
 
 ## Domov 7, 9, 11: E u otvoru (do `BOARD_REACH`, natočený k němu). Vrací true, když E patří otvoru

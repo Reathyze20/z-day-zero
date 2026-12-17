@@ -176,3 +176,53 @@ func test_work_kind() -> void:
 	assert_eq(BarricadeLogic.work_kind(false, false, true, C, 1, 3), W.DENY, "zatlučené dveře bez kladiva")
 	assert_eq(BarricadeLogic.work_kind(true, true, false, -1, 0, 3), W.BOARD, "okno")
 	assert_eq(BarricadeLogic.work_kind(false, true, false, -1, 2, 3), W.NONE, "okno se neodbíjí")
+
+
+## Pravidlo 13: rychlost tlačení = push_speed × min(1, ref_mass / mass), nejméně min_speed; nad max_mass 0 („nejde“).
+func test_push_speed() -> void:
+	var t := BarricadeLogic.default_tune()
+	assert_almost_eq(BarricadeLogic.push_speed(10.0, t), 1.6, 0.0001, "lehká věc plnou rychlostí")
+	assert_almost_eq(BarricadeLogic.push_speed(20.0, t), 1.6, 0.0001, "na referenční hmotnosti")
+	assert_almost_eq(BarricadeLogic.push_speed(60.0, t), 1.6 * 20.0 / 60.0, 0.0001, "skříň 60 kg")
+	assert_almost_eq(BarricadeLogic.push_speed(140.0, t), 0.3, 0.0001, "těžká: nejméně min_speed")
+	assert_almost_eq(BarricadeLogic.push_speed(150.0, t), 0.3, 0.0001, "na hranici se ještě hne")
+	assert_almost_eq(BarricadeLogic.push_speed(151.0, t), 0.0, 0.0001, "těžší než max_mass se nehne")
+
+
+## Pravidla 13, 16: věc se posune jen ve směru od hráče k nejbližšímu bodu jejího půdorysu (tlačení, ne tahání).
+func test_push_motion() -> void:
+	var half := Vector2(0.5, 0.3)
+	var c := Vector2(0.0, 0.0)
+	# Hráč před delší stranou (z = +1), jde k věci (−z): věc jede −z celou složkou.
+	assert_true(BarricadeLogic.push_motion(Vector2(0.0, 1.0), Vector2(0.0, -0.05), c, half, 0.0)
+		.is_equal_approx(Vector2(0.0, -0.05)), "přímo")
+	# Šikmý krok: jen složka podél normály strany.
+	assert_true(BarricadeLogic.push_motion(Vector2(0.2, 1.0), Vector2(0.03, -0.04), c, half, 0.0)
+		.is_equal_approx(Vector2(0.0, -0.04)), "šikmo jen kolmá složka")
+	# Couvání od věci ji netáhne.
+	assert_true(BarricadeLogic.push_motion(Vector2(0.0, 1.0), Vector2(0.0, 0.05), c, half, 0.0)
+		.is_equal_approx(Vector2.ZERO), "tahat nejde")
+	# Otočená věc o 90°: delší strana je teď podél z, hráč u ní z +x.
+	var m := BarricadeLogic.push_motion(Vector2(1.0, 0.0), Vector2(-0.05, 0.0), c, half, PI * 0.5)
+	assert_true(m.is_equal_approx(Vector2(-0.05, 0.0)), "otočená věc, %s" % m)
+	# Roh: směr k rohu.
+	var corner := BarricadeLogic.push_motion(Vector2(1.5, 1.3), Vector2(-0.05, -0.05), c, half, 0.0)
+	assert_true(corner.x < 0.0 and corner.y < 0.0, "roh tlačí šikmo, %s" % corner)
+
+
+## Pravidlo 15: šoupání je hluk hned při rozjezdu a pak každých `interval` s, dokud se věc hýbe; stání nic.
+func test_push_noise_pulses() -> void:
+	var timer := BarricadeLogic.PUSH_NOISE_START
+	var pulses := 0
+	var dt := 1.0 / 60.0
+	for i in 60:
+		var r := BarricadeLogic.push_noise_step(timer, true, dt, 0.5)
+		timer = float(r["timer"])
+		pulses += 1 if bool(r["emit"]) else 0
+		if i == 0:
+			assert_true(bool(r["emit"]), "první pulz hned")
+	assert_eq(pulses, 2, "za 1 s pohybu 2 pulzy (0 a 0,5 s)")
+	for i in 60:
+		var r := BarricadeLogic.push_noise_step(timer, false, dt, 0.5)
+		timer = float(r["timer"])
+		assert_true(not bool(r["emit"]), "stojící věc nešoupe")

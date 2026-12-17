@@ -23,6 +23,14 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
   ho do ruky (jinak k nohám). Údery jsou hlučné (`tune_board_noise`), signál `Events.barricade_hammered`. Bez
   kladiva nebo s plným otvorem gesto „nejde“. Zatlučené okno blokuje zrak oběma směry, hluk ale propouští jako
   celé okno (zombie ho slyší netlumený). Kladivo má tag `hammer`. Kontrola `domov_bots.gd --scenario=DZ`.
+- Krok 4: tlačení nábytku. Nový `Pushable` (scéna `scenes/building/pushable.tscn`, greybox skříň 60 kg
+  `data/furniture/skrin.tres`) jde tlačit držením E u něj: jede jen ve směru od hráče k jeho boku, hráč nejde rychleji
+  než `tune_push_speed × min(1, tune_push_ref_mass / hmotnost)` (nejméně `tune_push_min_speed`), nesprintuje,
+  neútočí a nekope, šoupání je hluk hráče (`tune_push_noise` po `tune_push_noise_interval`). Těžší než
+  `tune_push_max_mass` = „moc těžké“. Pohyb je kinematický (`move_and_collide`): skříň nikdy neprojde zdí, po zdi
+  se sveze, o zombii se zastaví a nepostrčí ji. Blokuje hráče i zombie, poloha jde do `BuildingDiff`. V ulici
+  interiérů stojí skříň v `dum1` u vstupní stěny vedle dveří. Smoke `tests/push_smoke.gd` v kouřovém testu,
+  kontrola `domov_bots.gd --scenario=DP`; boti D1/D3 používají tuto skříň.
 
 ### Pilot: výkon města (BUG-37)
 

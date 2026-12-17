@@ -295,6 +295,9 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
 
+	if melee != null:
+		# Domov 16: tlačená věc se posune dřív, hráč pak dojde do uvolněného místa.
+		melee.call("push_step", delta)
 	move_and_slide()
 	if melee != null:
 		# Dokročení po zásahu (pravidlo 102): posun k zombii navíc ke klávesám, zastaví ho překážka.
@@ -355,6 +358,10 @@ func _update_mode(direction: Vector3, delta: float, spend: bool) -> void:
 	var requested: Stamina.Mode = sprint_input["mode"]
 	if is_recovering() and (requested == Stamina.Mode.RUN or requested == Stamina.Mode.SPRINT):
 		# Vzpamatování po vyproštění (pravidlo 18 rvačky): jen chůze.
+		requested = Stamina.Mode.WALK
+	elif melee != null and bool(melee.call("is_pushing")) \
+			and (requested == Stamina.Mode.RUN or requested == Stamina.Mode.SPRINT):
+		# Tlačení nábytku (Domov, pravidlo 14): bez sprintu.
 		requested = Stamina.Mode.WALK
 	current_mode = Stamina.effective_mode(stamina_state, requested)
 	if spend:
@@ -853,6 +860,8 @@ func _move_speed() -> float:
 	var speed := speed_for(current_mode) * _speed_mult()
 	if melee == null:
 		return speed
+	# Tlačení nábytku (Domov, pravidlo 13): nejvýš rychlost tlačení podle hmotnosti věci.
+	speed = minf(speed, float(melee.call("push_speed_cap")))
 	# Připravený úder zpomalí jako švih (sekce 12.3, pravidlo 85).
 	var swinging: bool = melee.call("is_move_slowed")
 	return melee_speed(speed, tune_sneak_speed, melee.call("is_picking_up"), swinging,

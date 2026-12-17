@@ -12,6 +12,9 @@ extends SceneTree
 ##   DZ Zatloukání (kontrola kroku 3, ne bot ze spec): hráč s prknem v ruce a kladivem v batohu drží E u okna
 ##       (1 prkno, 4 údery, první do 100 ms), puštění E úkon zruší, zombie za zatlučeným oknem hráče nevidí,
 ##       ale hluk přes prkna slyší, odbití prkna ze dveří vrátí prkno do ruky.
+##   DP Tlačení (kontrola kroku 4): hráč drží E u skříně (stojí u vstupní stěny vedle dveří) a jde k dveřím.
+##       Skříň dojede před dveře a otvor ji počítá (pravidlo 17), hráč nejde rychleji než rychlost tlačení,
+##       šoupání je hluk hráče, skříň nevyjede ze stěny ven a poloha je v `BuildingDiff`.
 ## Výstup: řádky `[dbot] …`, souhrn a s `--out=<soubor>` JSON výsledků.
 
 const SCENE := "res://scenes/building/interior_street.tscn"
@@ -20,14 +23,17 @@ const ITEM_SCENE := "res://scenes/items/pickup_item.tscn"
 const DoorLogic := preload("res://scripts/building/door_logic.gd")
 const BarricadeLogic := preload("res://scripts/building/barricade_logic.gd")
 const BuildingDiff := preload("res://scripts/building/building_diff.gd")
-const Item := preload("res://scripts/items/item_data.gd")
+const BotPlan := preload("res://scripts/debug/bot_plan.gd")
 
 const HOME := "dum1"
+## Tloušťka zdí interiéru (`BuildingBuild.WALL_T`).
+const WALL_T: float = 0.2
 const SETTLE_TIME: float = 0.5
 const SCENARIOS: Dictionary = {
 	"D1": {"zombies": 10, "noises": 2, "duration": 110.0, "front_speed": 1.3},
 	"D3": {"zombies": 8, "noises": 0, "duration": 600.0},
 	"DZ": {"zombies": 1, "noises": 0, "duration": 30.0},
+	"DP": {"zombies": 1, "noises": 0, "duration": 20.0},
 }
 ## D1: fronta jde ulicí v pásu kolem z = FRONT_Z od x = -START_X k +START_X, dvojstup po FRONT_GAP m.
 const FRONT_Z: float = 3.0
@@ -152,20 +158,11 @@ func _start_rep() -> void:
 		if floor0.is_ancestor_of(wn):
 			(wn.get("barricade") as Object).call("restore", 0.0, 2, true)
 			_openings.append(wn)
-	# „Skříň“ za vstupními dveřmi: dřevo 60 kg (pravidlo 3, ≈ 23 výdrže), natočená podél dveří.
+	# Skříň domova (`Pushable`, 60 kg dřevo, pravidlo 3 ≈ 23 výdrže) přisunutá za vstupní dveře, natočená podél nich.
 	var n: Vector3 = door.call("normal")
-	var data := Item.new()
-	data.id = &"dbot_cabinet"
-	data.display_name = "skříň (bot)"
-	data.size = Vector3(1.0, 1.9, 0.55)
-	data.mass = 60.0
-	data.material = Item.MaterialKind.WOOD
-	var cab := (load(ITEM_SCENE) as PackedScene).instantiate() as Node3D
-	cab.set("data", data)
-	cab.add_to_group("dbot_cabinet")
-	_scene.add_child(cab)
-	cab.global_position = door.global_position - n * 0.4
-	cab.global_rotation = Vector3(0.0, door.global_rotation.y, 0.0)
+	var cab := _cabinet()
+	var half: Vector2 = cab.call("half_extents")
+	cab.call("place", door.global_position - n * (half.y + 0.12), door.global_rotation.y)
 	for o in _openings:
 		(o.get("barricade") as Object).call("refresh_now")
 	var dp := door.global_position
@@ -175,6 +172,8 @@ func _start_rep() -> void:
 		"last_noise": -1.0, "closest": INF, "start_hp": _home_hp(), "bad_detail": ""}
 	if _name == "DZ":
 		_start_dz(door, n)
+	elif _name == "DP":
+		_start_dp(door, n)
 	elif _name == "D1":
 		for i in _zombies.size():
 			var z := _zombies[i]
@@ -223,6 +222,9 @@ func _home_hp() -> float:
 func _tick() -> void:
 	if _name == "DZ":
 		_tick_dz()
+		return
+	if _name == "DP":
+		_tick_dp()
 		return
 	var lured: Dictionary = _st["lured"]
 	for z in _zombies:
@@ -287,7 +289,7 @@ func _end_rep() -> void:
 
 
 func _passed(r: Dictionary) -> bool:
-	if _name == "DZ":
+	if _name == "DZ" or _name == "DP":
 		return (r.get("fails", []) as Array).is_empty()
 	if _name == "D3":
 		return int(r["home_bangs"]) == 0
@@ -321,9 +323,14 @@ func _finish() -> void:
 
 # --- DZ: zatloukání a odbíjení ---------------------------------------------------------------------
 
+func _cabinet() -> Node3D:
+	return (_street.get("furniture") as Dictionary)[HOME + "/skrin"]
+
+
 func _start_dz(door: Node3D, n: Vector3) -> void:
-	for cab in _scene.get_tree().get_nodes_in_group("dbot_cabinet"):
-		cab.queue_free()
+	var cab := _cabinet()
+	var home: Transform3D = cab.get("home")
+	cab.call("place", home.origin, home.basis.get_euler().y)
 	var w := _openings[1]
 	(w.get("barricade") as Object).call("restore", 0.0, 0, true)
 	(door.get("barricade") as Object).call("restore", 0.0, 1, true)
@@ -376,7 +383,7 @@ func _hold_e(on: bool) -> void:
 
 
 func _check(ok: bool, what: String) -> void:
-	print("[dbot] DZ %s: %s" % ["ok  " if ok else "FAIL", what])
+	print("[dbot] %s %s: %s" % [_name, "ok  " if ok else "FAIL", what])
 	if not ok:
 		(_st["fails"] as Array).append(what)
 
@@ -464,3 +471,112 @@ func _tick_dz() -> void:
 				_check((_st["hammer"] as Array).size() >= 1, "odbíjení je hlučné (%d úderů)" % (
 					_st["hammer"] as Array).size())
 				_end_rep()
+
+
+# --- DP: tlačení skříně před dveře --------------------------------------------------------------------
+
+func _start_dp(door: Node3D, n: Vector3) -> void:
+	var cab := _cabinet()
+	var home: Transform3D = cab.get("home")
+	cab.call("place", home.origin, home.basis.get_euler().y)
+	var half: Vector2 = cab.call("half_extents")
+	# Cíl: skříň těsně za vstupními dveřmi; hráč stojí za ní na opačné straně a tlačí ji k cíli.
+	var target := door.global_position - n * (WALL_T * 0.5 + half.y + 0.05)
+	var dir := target - home.origin
+	dir.y = 0.0
+	dir = dir.normalized()
+	var ax := home.basis.x
+	var az := home.basis.z
+	var ext := absf(ax.dot(dir)) * half.x + absf(az.dot(dir)) * half.y
+	var at := home.origin - dir * (ext + 0.45)
+	_player.call("reset_to", Vector3(at.x, 0.1, at.z))
+	_face(home.origin)
+	print("[dbot] DP skříň z %s k %s (%.2f m)" % [home.origin, target, (target - home.origin).length()])
+	_st["fails"] = []
+	_st["dir"] = dir
+	_st["target"] = target
+	_st["n"] = n
+	_st["door"] = door
+	_st["home"] = home.origin
+	_st["stage"] = "push"
+	_st["stage_t"] = 0.0
+	_st["push_noises"] = 0
+	_st["max_speed"] = 0.0
+	_st["max_out"] = -INF
+	_st["pressed"] = false
+	var ev: Object = root.get_node("Events")
+	if not ev.is_connected("noise_emitted", _on_dp_noise):
+		ev.connect("noise_emitted", _on_dp_noise)
+
+
+func _on_dp_noise(_pos: Vector3, _radius: float, source: Node) -> void:
+	if _name == "DP" and _st.has("push_noises") and source == _player and String(_st.get("stage", "")) == "push":
+		_st["push_noises"] = int(_st["push_noises"]) + 1
+
+
+func _tick_dp() -> void:
+	var cab := _cabinet()
+	var door: Node3D = _st["door"]
+	var n: Vector3 = _st["n"]
+	var dir: Vector3 = _st["dir"]
+	var target: Vector3 = _st["target"]
+	var half: Vector2 = cab.call("half_extents")
+	var since := _t - float(_st["stage_t"])
+	var melee: Object = _player.get("melee")
+	match String(_st["stage"]):
+		"push":
+			if not bool(_st["pressed"]):
+				_face(cab.global_position)
+			if since >= 0.2 and not bool(_st["pressed"]):
+				_st["pressed"] = true
+				_hold_e(true)
+			var rel := cab.global_position - door.global_position
+			# Vnější líc skříně proti vnitřnímu líci vstupní stěny (> 0 = vyjela ze stěny ven).
+			var out_ext := absf(cab.global_transform.basis.x.dot(n)) * half.x \
+				+ absf(cab.global_transform.basis.z.dot(n)) * half.y
+			_st["max_out"] = maxf(float(_st["max_out"]), rel.dot(n) + out_ext + WALL_T * 0.5)
+			if bool(melee.call("is_pushing")):
+				var v := Vector2(_player.get("velocity").x, _player.get("velocity").z).length()
+				_st["max_speed"] = maxf(float(_st["max_speed"]), v)
+			if since >= 0.3:
+				var input := BotPlan.move_input(Vector2(dir.x, dir.z), float(_player.get("camera_yaw")))
+				_set_axis("move_right", "move_left", input.x)
+				_set_axis("move_back", "move_forward", input.y)
+			var done := (target - cab.global_position).dot(dir) < 0.05
+			if done or since > 10.0:
+				for a in ["move_left", "move_right", "move_forward", "move_back"]:
+					Input.action_release(a)
+				_hold_e(false)
+				_st["done"] = done
+				_st["push_t"] = since
+				_st["stage"] = "end"
+				_st["stage_t"] = _t
+		"end":
+			if since < 0.3:
+				return
+			var tune: Dictionary = (door.get("barricade") as Object).call("tune")
+			var cap := BarricadeLogic.push_speed(60.0, tune)
+			var moved := (cab.global_position - Vector3(_st["home"])).length()
+			_check(bool(_st["done"]), "skříň dojela před dveře za %.1f s (posun %.2f m)" % [float(_st["push_t"]), moved])
+			_check(float(_st["max_speed"]) <= cap + 0.05, "hráč při tlačení ≤ %.2f m/s (max %.2f)" % [cap,
+				float(_st["max_speed"])])
+			_check(int(_st["push_noises"]) >= 2, "šoupání je hluk hráče (%d pulzů)" % int(_st["push_noises"]))
+			_check(float(_st["max_out"]) <= 0.02, "skříň nevyjela ze stěny ven (%.3f m)" % float(_st["max_out"]))
+			_check(not bool(melee.call("is_pushing")), "puštění E tlačení ukončí")
+			var b: Object = door.get("barricade")
+			b.call("refresh_now")
+			_check((b.call("blocking_items") as Array).has(cab), "otvor skříň počítá (pravidlo 17)")
+			var diff: Object = _street.get("diff")
+			_check(bool(diff.call("has_furniture", HOME + "/skrin")) and Vector3((diff.call("furniture",
+				HOME + "/skrin") as Dictionary)["pos"]).distance_to(cab.global_position) < 0.01,
+				"poloha skříně je v BuildingDiff")
+			_end_rep()
+
+
+func _set_axis(positive: String, negative: String, value: float) -> void:
+	if value > 0.0:
+		Input.action_press(positive, value)
+		Input.action_release(negative)
+	else:
+		Input.action_press(negative, -value)
+		Input.action_release(positive)

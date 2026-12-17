@@ -6,6 +6,7 @@ extends Node3D
 
 const Plan := preload("res://scripts/building/building_plan.gd")
 const BuildingDiff := preload("res://scripts/building/building_diff.gd")
+const Build := preload("res://scripts/building/building_build.gd")
 
 const WORLD_LAYER: int = 1
 const SEED: int = 1
@@ -16,10 +17,17 @@ const BUILDINGS: Array = [
 	["byty3", "bytovy_dum_maly", 3, 12.0, -13.0, 16.0, 10.0],
 ]
 const GROUND_SIZE := Vector2(90.0, 50.0)
+## Tlačitelný nábytek (0.0.7 Domov, pravidla 13–20): [id budovy, id nábytku]. Skříň stojí u vstupní stěny vedle
+## dveří (přisunout ji před dveře je posun o ~1 m podél stěny), na první volné straně; jinak v chodbě za dveřmi.
+const PUSHABLE_SCENE := "res://scenes/building/pushable.tscn"
+const FURNITURE: Array = [["dum1", "dum1/skrin"]]
+const WALL_MASK: int = 2
 const OBSTACLE_H: float = 40.0
 
 var diff: RefCounted = BuildingDiff.new()
 var interiors: Dictionary = {}
+## id nábytku → `Pushable` (žije v ulici, F4 ho nepřestaví; poloha je v `diff`).
+var furniture: Dictionary = {}
 var _region: NavigationRegion3D
 
 
@@ -72,6 +80,7 @@ func build() -> void:
 	NavigationServer3D.bake_from_source_geometry_data(nav, source)
 	_region.navigation_mesh = nav
 	spawn_interiors()
+	_spawn_furniture()
 
 
 ## (Znovu) postaví interiéry ze seedu a rozdílů (F4 a test „zahodit, vytvořit, stejný stav“).
@@ -94,6 +103,77 @@ func spawn_interiors() -> void:
 		add_child(interior)
 		interiors[id] = interior
 		Events.interior_spawned.emit(id)
+
+
+func _spawn_furniture() -> void:
+	for f: Array in FURNITURE:
+		var interior: Interior = interiors.get(f[0])
+		if interior == null:
+			continue
+		var door: Door = null
+		for did: String in interior.doors:
+			if (interior.doors[did] as Door).is_entry:
+				door = interior.doors[did]
+		if door == null:
+			continue
+		var cab := (load(PUSHABLE_SCENE) as PackedScene).instantiate() as Pushable
+		cab.furniture_id = String(f[1])
+		cab.name = String(f[1]).replace("/", "_")
+		add_child(cab)
+		var spots := _furniture_spots(door, cab.half_extents())
+		cab.global_transform = spots[0]
+		cab.home = cab.global_transform
+		furniture[cab.furniture_id] = cab
+		_settle_furniture.call_deferred(cab, spots)
+
+
+## Kandidáti polohy skříně u dveří `door`: u vstupní stěny vpravo a vlevo od dveří (natočená podél stěny),
+## pak v chodbě za dveřmi napříč i podél.
+func _furniture_spots(door: Door, half: Vector2) -> Array[Transform3D]:
+	var n := door.normal()
+	var t := door.global_transform.basis.x
+	t.y = 0.0
+	t = t.normalized()
+	var width := float((door.call("barricade_frame") as Dictionary)["width"])
+	var yaw := door.global_rotation.y
+	var base := Vector3(door.global_position.x, door.global_position.y, door.global_position.z)
+	var along := basis_yaw(yaw)
+	var across := basis_yaw(yaw + PI * 0.5)
+	var out: Array[Transform3D] = []
+	for side in [1.0, -1.0]:
+		out.append(Transform3D(along, base - n * (Build.WALL_T * 0.5 + half.y + 0.05)
+			+ t * side * (width * 0.5 + half.x + 0.15)))
+	out.append(Transform3D(along, base - n * (Build.WALL_T * 0.5 + half.y + 1.6)))
+	out.append(Transform3D(across, base - n * (Build.WALL_T * 0.5 + half.x + 1.2)))
+	return out
+
+
+static func basis_yaw(yaw: float) -> Basis:
+	return Basis(Vector3.UP, yaw)
+
+
+## Po prvním fyzikálním kroku (kolize interiéru jsou v prostoru) dá skříň na první volné místo, pak polohu
+## z `BuildingDiff`, má-li ji.
+func _settle_furniture(cab: Pushable, spots: Array[Transform3D]) -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if not is_instance_valid(cab):
+		return
+	var space := get_world_3d().direct_space_state
+	var size: Vector3 = cab.data.size if cab.data != null else Vector3.ONE
+	var box := BoxShape3D.new()
+	box.size = Vector3(size.x - 0.02, size.y - 0.1, size.z - 0.02)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = box
+	q.collision_mask = WORLD_LAYER | WALL_MASK
+	q.exclude = [cab.get_rid()]
+	for spot in spots:
+		q.transform = Transform3D(spot.basis, spot.origin + Vector3(0.0, size.y * 0.5, 0.0))
+		if space.intersect_shape(q, 1).is_empty():
+			cab.global_transform = spot
+			break
+	cab.home = cab.global_transform
+	cab.restore_from(diff)
 
 
 func _ground() -> StaticBody3D:

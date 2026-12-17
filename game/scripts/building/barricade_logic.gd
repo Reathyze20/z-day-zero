@@ -6,6 +6,8 @@ extends RefCounted
 
 const DoorLogic := preload("res://scripts/building/door_logic.gd")
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
+## Pravidlo 15: počáteční stav časovače šoupání, první pohyb hned vydá pulz hluku.
+const PUSH_NOISE_START: float = INF
 
 ## Poslední podnět zombie pro tabulku 22: vidí / slyší hráče zblízka, hluk hráče, hluk bariéry (povolení,
 ## páčení, zatloukání má zdroj hráč), světlo (háček 0.0.8), hluk jiné zombie, hluk světa (bez zdroje).
@@ -175,3 +177,40 @@ static func work_kind(plank: bool, hammer: bool, is_door: bool, door_state: int,
 	if is_door and boards > 0:
 		return Work.UNBOARD if hammer else Work.DENY
 	return Work.NONE
+
+
+## Pravidlo 13: rychlost tlačení věci o hmotnosti `mass` (m/s). Těžší než `push_max_mass` = 0 (gesto „nejde“).
+static func push_speed(mass: float, t: Dictionary) -> float:
+	if mass > float(t["push_max_mass"]) + 0.0001:
+		return 0.0
+	var k := minf(1.0, float(t["push_ref_mass"]) / maxf(mass, 0.001))
+	return maxf(float(t["push_speed"]) * k, float(t["push_min_speed"]))
+
+
+## Pravidla 13, 16: posun tlačené věci za krok, když se hráč v `player` (x, z) pohne o `motion`. Věc
+## (střed `center`, poloviční půdorys `half` v lokálních X/Z, natočení `yaw` jako v `blocks_opening`) jede jen
+## ve směru od hráče k nejbližšímu bodu svého půdorysu a jen tou složkou kroku, která do ní míří.
+static func push_motion(player: Vector2, motion: Vector2, center: Vector2, half: Vector2, yaw: float) -> Vector2:
+	var ax := Vector2(cos(yaw), -sin(yaw))
+	var az := Vector2(sin(yaw), cos(yaw))
+	var rel := player - center
+	var local := Vector2(clampf(rel.dot(ax), -half.x, half.x), clampf(rel.dot(az), -half.y, half.y))
+	var closest := center + ax * local.x + az * local.y
+	var dir := closest - player
+	if dir.length() < 0.0001:
+		dir = center - player
+	if dir.length() < 0.0001:
+		return Vector2.ZERO
+	dir = dir.normalized()
+	var along := motion.dot(dir)
+	return dir * along if along > 0.0 else Vector2.ZERO
+
+
+## Pravidlo 15: krok časovače šoupání. Hýbe-li se věc (`moving`), vydá pulz hluku hned při rozjezdu a pak každých
+## `interval` s; stání časovač vrátí na začátek (další rozjezd zase hned šoupne). Vrací {timer, emit}.
+static func push_noise_step(timer: float, moving: bool, delta: float, interval: float) -> Dictionary:
+	if not moving:
+		return {"timer": PUSH_NOISE_START, "emit": false}
+	if timer >= interval:
+		return {"timer": delta, "emit": true}
+	return {"timer": timer + delta, "emit": false}
