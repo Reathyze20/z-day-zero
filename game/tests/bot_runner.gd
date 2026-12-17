@@ -361,11 +361,6 @@ func _fight_tick(step: Dictionary, _delta: float) -> bool:
 	var done_swings: int = _st.get("swings", 0)
 	if melee == null or z == null:
 		return true
-	if _st.get("drop_attack", false):
-		# Kopnutí zrušilo nápřah (sekce 14): puštění útoku až po něm, v jiném snímku, nic neudeří.
-		_attack_event(false)
-		_st.erase("drop_attack")
-		_st["next_press"] = _step_t + AIM_PRESS_GAP
 	if bool(step.get("until_down", false)) and bool(z.call("is_down")):
 		_release_all()
 		return true
@@ -425,7 +420,9 @@ func _fight_tick(step: Dictionary, _delta: float) -> bool:
 ## Sekce 14 (pravidlo 111, O1z a V1z): nápřah do hlavy nebo kopnutí. Když je zombie blíž než dosah
 ## + `AIM_START_EXTRA` (nebo v něm bude do `AIM_START_LEAD` s) a úder neběží, bot stiskne útok a drží.
 ## Co dál, rozhodne `BotPlan.heavy_step`: plný nápřah pustí (chyba načasování |N(0, `aim_sigma`)| s),
-## zombie dřív na dosah kopnutí = kopne, ležící dorazí. Zombie daleko a nepřibližuje se: jde k ní.
+## ležící dorazí. Zombie daleko a nepřibližuje se: jde k ní. Dojde-li zombie na dosah kopnutí dřív,
+## než se nápřah nabije (`BotPlan.kick_first`), bot nenapřahuje a kopne (`_kick_tick`): z drženého
+## nápřahu kop hra zahodí (tabulka 67, buffer 66).
 func _aim_tick(step: Dictionary, melee: Node, z: Node3D) -> bool:
 	var stats: Dictionary = melee.call("current_stats")
 	var reach := float(stats["reach"])
@@ -436,6 +433,10 @@ func _aim_tick(step: Dictionary, melee: Node, z: Node3D) -> bool:
 	var closing := Vector2(zv.x, zv.z).dot(to_me.normalized()) if dist > 0.01 else 0.0
 	var down := bool(z.call("is_down"))
 	var mode := String(step.get("mode", "walk"))
+	var kick_reach := float(melee.get("tune_kick_range")) + float(melee.get("tune_reach_tolerance"))
+	if not _attack_held and (_st.has("kick_at") or BotPlan.kick_first(dist, closing, down,
+			float(melee.call("charge_time")), kick_reach * 0.9)):
+		return _kick_tick(step, melee, z)
 	if not _attack_held:
 		var idle := int((melee.get("_swing") as Dictionary)["phase"]) == 0
 		# Hra čte stisk a puštění až v dalším snímku; dvě události v jednom snímku by byly rychlý klik.
@@ -469,21 +470,10 @@ func _aim_tick(step: Dictionary, melee: Node, z: Node3D) -> bool:
 			_st["swings"] = int(_st.get("swings", 0)) + 1
 		return false
 	var sigma := float(step.get("aim_sigma", DEFAULT_AIM_SIGMA))
-	if _st.has("kick_at"):
-		if _step_t >= float(_st["kick_at"]):
-			_st.erase("kick_at")
-			_kick(step, z)
-			_st["drop_attack"] = true
-		return false
-	var kick_reach := float(melee.get("tune_kick_range")) + float(melee.get("tune_reach_tolerance"))
 	var choice := BotPlan.heavy_step(float(melee.call("charge_fraction")), dist, closing, down,
-		reach + float(melee.get("tune_reach_tolerance")) * 0.5, float(stats["hit_time"]), kick_reach * 0.9,
-		float(melee.get("tune_kick_windup")) + KICK_PLAN_LEAD)
-	match choice:
-		BotPlan.HeavyStep.RELEASE:
-			_st["release_at"] = _step_t + absf(_rng.randfn(0.0, sigma))
-		BotPlan.HeavyStep.KICK:
-			_st["kick_at"] = _step_t + maxf(0.0, KICK_PLAN_LEAD + _rng.randfn(0.0, sigma))
+		reach + float(melee.get("tune_reach_tolerance")) * 0.5, float(stats["hit_time"]))
+	if choice == BotPlan.HeavyStep.RELEASE:
+		_st["release_at"] = _step_t + absf(_rng.randfn(0.0, sigma))
 	return false
 
 
