@@ -55,8 +55,9 @@ const ZONE_NAMES: PackedStringArray = ["NOHY", "TRUP", "HLAVA"]
 @export_range(0.0, 0.9, 0.05) var tune_face_spread: float = 0.6
 @export_range(0.5, 1.0, 0.01) var tune_reach_base: float = 0.7
 ## Kolo 2 (pravidla 37 a 39): kužel 90 → 120°, zpomalení při švihu 0,5 → 0,7.
+## Pravidlo 100 (telo_a_utek.md): úder hráče nezasekne, zpomalení při švihu 0,7 → 0,85.
 @export_range(90.0, 150.0, 1.0) var tune_hit_arc: float = 120.0
-@export_range(0.4, 1.0, 0.05) var tune_swing_move_slow: float = 0.7
+@export_range(0.4, 1.0, 0.05) var tune_swing_move_slow: float = 0.85
 @export_range(0.0, 10.0, 0.5) var tune_stamina_base: float = 3.0
 @export_range(2.0, 15.0, 0.5) var tune_stamina_per_inertia: float = 6.0
 @export_range(0.2, 1.0, 0.05) var tune_tired_damage: float = 0.5
@@ -103,9 +104,9 @@ const ZONE_NAMES: PackedStringArray = ["NOHY", "TRUP", "HLAVA"]
 @export_range(0.05, 0.2, 0.01) var tune_strength_medium: float = 0.1
 @export_range(0.01, 0.08, 0.005) var tune_strength_weak: float = 0.03
 ## Sekce 14 (pravidla 107–108): puštění do `tune_aim_click_time` je klik (ukazatel nabití se ukáže až
-## po něm), během nápřahu jde hráč × `tune_aim_move_slow`.
+## po něm), během nápřahu jde hráč × `tune_aim_move_slow` (pravidlo 100: 0,85 → 0,95).
 @export_range(0.08, 0.25, 0.01) var tune_aim_click_time: float = 0.15
-@export_range(0.5, 1.0, 0.05) var tune_aim_move_slow: float = 0.85
+@export_range(0.5, 1.0, 0.05) var tune_aim_move_slow: float = 0.95
 ## Sekce 14 (pravidlo 108): nápřah do hlavy se nabíjí `tune_heavy_charge_time` × (1 + inertia × I_tot) s.
 @export_range(0.25, 1.0, 0.05) var tune_heavy_charge_time: float = 0.5
 @export_range(0.0, 0.8, 0.01) var tune_heavy_charge_inertia: float = 0.3

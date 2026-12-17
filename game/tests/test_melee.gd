@@ -506,3 +506,12 @@ func _zone_params() -> Dictionary:
 	melee.free()
 	p["health"] = 100.0
 	return p
+
+
+## Pravidlo 100 (po hraní 2026-12-17, „boj je těžkopádný“): úder ani nápřah hráče nezasekne,
+## výchozí zpomalení při švihu 0,85 a při nápřahu 0,95 (dřív 0,7 a 0,85).
+func test_strike_slows_player_only_a_little() -> void:
+	var melee: Node = preload("res://scenes/player/melee.gd").new()
+	assert_almost_eq(float(melee.get("tune_swing_move_slow")), 0.85, 0.0001, "švih")
+	assert_almost_eq(float(melee.get("tune_aim_move_slow")), 0.95, 0.0001, "nápřah")
+	melee.free()
