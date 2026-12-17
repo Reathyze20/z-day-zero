@@ -131,10 +131,7 @@ func _physics_process(delta: float) -> bool:
 				if _city:
 					_player.call("reset_to", _scene.get_node("City").call("home_position"))
 					return false
-				var home: Node3D = get_nodes_in_group("safe_home")[0] as Node3D
-				# Do rohu domova mimo osu dveří (dveře jsou uprostřed jižní stěny), ne doprostřed na očích z ulice.
-				var rect: Rect2 = home.get_meta("rect", Rect2())
-				_player.call("reset_to", Vector3(rect.position.x + 1.5, 0.1, rect.position.y + 1.5))
+				_player.call("reset_to", _scene.call("home_position"))
 		"B2":
 			_bot_noise(t)
 		"B3":

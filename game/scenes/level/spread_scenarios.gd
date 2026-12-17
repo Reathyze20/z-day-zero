@@ -62,11 +62,16 @@ static func index_for_key(keycode: int) -> int:
 
 
 ## Nový běh šíření ve scénáři `index`; hráč se vrátí na start úrovně (plocha `PLAYER_START`, město
-## `player_start()`). Zdroj `z_0_0` na městě může být zónou startu, ředitel ho pak nahradí (`fit_source`).
+## `player_start()`, ve „fronta60“ domov `home_position()`). Zdroj `z_0_0` na městě může být zónou startu, ředitel ho pak nahradí (`fit_source`).
 func apply(index: int) -> void:
 	var sc: Dictionary = LIST[index]
 	last_index = index
 	var start: Vector3 = _level.call("player_start") if _level.has_method("player_start") else _level.get("PLAYER_START")
+	# Fronta za 60 s: hráč doma, fronta jde kolem domova po ulici (sireni.md pravidla 54–55).
+	if String(sc["id"]) == "fronta60" and _level.has_method("home_position"):
+		var home: Vector3 = _level.call("home_position")
+		if home != Vector3.INF:
+			start = home
 	for node in get_tree().get_nodes_in_group("player"):
 		if node.has_method("reset_to"):
 			node.call("reset_to", start)

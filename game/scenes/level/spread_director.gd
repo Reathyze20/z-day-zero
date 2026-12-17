@@ -166,6 +166,8 @@ var _front_min_d: float = INF
 ## Zóna domova (pravidla 52–53), &"" bez `safe_home`.
 var home_zone: StringName = &""
 var _head_marker: MeshInstance3D
+var _anchor_marker: MeshInstance3D
+var _route_line: MeshInstance3D
 var intensity: Dictionary = Intensity.new_state()
 var _intensity_sec: float = 0.0
 var _front_heard_sent: bool = false
@@ -211,6 +213,9 @@ func _on_level_built() -> void:
 
 func _set_graph(new_graph: Dictionary) -> void:
 	graph = new_graph
+	# Osy ulic pro přechody a kotvu fronty (pravidla 54–56); domov se doplní při `restart`.
+	graph["streets"] = _level.call("spread_streets") if _level != null and _level.has_method("spread_streets") else []
+	graph["homes"] = []
 	_build_zone_planes()
 
 
@@ -249,9 +254,10 @@ func restart(seed_arg: int = 0, source: StringName = &"") -> void:
 		start_pos = player.global_position
 	start_zone = _zone_of(Vector2(start_pos.x, start_pos.z)) if start_pos != Vector3.INF \
 		else (ZoneGraph.ids(graph)[0] as StringName)
-	source = ZoneGraph.fit_source(graph, start_zone, source)
-	_source_override = source
+	graph["homes"] = _homes()
 	home_zone = _home_zone()
+	source = ZoneGraph.fit_source(graph, start_zone, source, home_zone)
+	_source_override = source
 	model = Model.new_model(graph, seed_value, start_zone, _p, source, home_zone)
 	killed.clear()
 	bonus.clear()
@@ -362,7 +368,22 @@ func _tick(step: float) -> Array:
 	var pz := _player_zone()
 	if pz != &"":
 		model["player_zone"] = pz
+	var player := _primary_player()
+	if player != null:
+		model["player_pos"] = Vector2(player.global_position.x, player.global_position.z)
 	return Sim.tick(model, graph, step, _p)
+
+
+## Domovy pro kotvu fronty: `[{rect, door}]` ze skupiny `safe_home` (dveře = meta `door`, jinak střed obdélníku).
+func _homes() -> Array:
+	var out: Array = []
+	for n in get_tree().get_nodes_in_group("safe_home"):
+		if n.is_queued_for_deletion():
+			continue
+		var rect: Rect2 = n.get_meta("rect", Rect2())
+		if rect.has_area():
+			out.append({"rect": rect, "door": n.get_meta("door", rect.get_center())})
+	return out
 
 
 ## Zóna domova: meta `zone_id` markeru `safe_home`, jinak zóna středu jeho obdélníku.
@@ -1017,6 +1038,27 @@ func _build_overlay() -> void:
 	_head_marker.material_override = hmat
 	_head_marker.visible = false
 	add_child(_head_marker)
+	# Kotva (modrý sloup) a trasa hlavy (žlutá čára) pro F3 (pravidlo 58).
+	_anchor_marker = MeshInstance3D.new()
+	_anchor_marker.name = "FrontAnchor"
+	var abox := BoxMesh.new()
+	abox.size = Vector3(1.0, 6.0, 1.0)
+	var amat := hmat.duplicate() as StandardMaterial3D
+	amat.albedo_color = Color(0.2, 0.5, 1.0, 0.8)
+	_anchor_marker.mesh = abox
+	_anchor_marker.material_override = amat
+	_anchor_marker.visible = false
+	add_child(_anchor_marker)
+	_route_line = MeshInstance3D.new()
+	_route_line.name = "FrontRoute"
+	_route_line.mesh = ImmediateMesh.new()
+	var rmat := StandardMaterial3D.new()
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rmat.albedo_color = Color(1.0, 0.85, 0.1)
+	rmat.no_depth_test = true
+	_route_line.material_override = rmat
+	_route_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_route_line)
 	var cap_layer := CanvasLayer.new()
 	cap_layer.layer = 20
 	add_child(cap_layer)
@@ -1049,6 +1091,8 @@ func _set_overlay(on: bool) -> void:
 		(_zone_planes[id] as Node3D).visible = on
 	if not on:
 		_head_marker.visible = false
+		_anchor_marker.visible = false
+		_route_line.visible = false
 	if on:
 		_update_overlay()
 
@@ -1066,6 +1110,23 @@ func _update_overlay() -> void:
 	if live:
 		var h: Vector2 = _front_head()
 		_head_marker.position = Vector3(h.x, 2.0, h.y)
+	_anchor_marker.visible = model.has("anchor")
+	if model.has("anchor"):
+		var a: Vector2 = model["anchor"]
+		_anchor_marker.position = Vector3(a.x, 3.0, a.y)
+	var lines := _route_line.mesh as ImmediateMesh
+	lines.clear_surfaces()
+	_route_line.visible = live
+	if live:
+		var route: PackedVector2Array = model["front"]["route"]
+		var seg: int = int(model["front"]["seg"])
+		var pts := PackedVector2Array([_front_head()])
+		pts.append_array(route.slice(seg + 1))
+		if pts.size() >= 2:
+			lines.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
+			for pt: Vector2 in pts:
+				lines.surface_add_vertex(Vector3(pt.x, 0.6, pt.y))
+			lines.surface_end()
 
 
 ## Text pro F3: zóny (stav, p, cíl / kvóta / uzly) a rozpočet.
@@ -1085,6 +1146,9 @@ func summary_text() -> String:
 		lines.append("fronta %s → %s  hlava (%.0f, %.0f) směr (%.1f, %.1f)  členů %d, uzlů %d%s" % [fr["from"], fr["to"],
 			h.x, h.y, dir.x, dir.y, front_n, _member_nodes().size(),
 			("  %.0f m od hráče" % front_distance(pl.global_position)) if pl != null else ""])
+		var anchor_text: String = "kotva (%.0f, %.0f)" % [model["anchor"].x, model["anchor"].y] if model.has("anchor") else "kotva –"
+		lines.append("%s, zóna hráče %s, domov %s, %s" % [anchor_text, model.get("player_zone", &""), home_zone,
+			"prošla kolem" if bool(model.get("passed", false)) else ("v ulici" if bool(model.get("at_street", false)) else "míří k hráči")])
 	elif not (model["front"] as Dictionary).is_empty():
 		lines.append("fronta se sbírá (%.0f s)" % float(model["front"]["gather_left"]))
 	lines.append("intenzita %.2f, fáze %s%s" % [float(intensity["intensity"]), Intensity.phase_name(int(intensity["phase"])),

@@ -279,6 +279,15 @@ func spread_zones() -> Array:
 	return plan.get("zones", [])
 
 
+## Osy ulic výřezu (x, z) pro trasu fronty (sireni.md pravidla 54–56).
+func spread_streets() -> Array:
+	var out: Array = []
+	for s: Dictionary in plan.get("streets", []):
+		if (s["pts"] as PackedVector2Array).size() >= 2:
+			out.append(s["pts"])
+	return out
+
+
 ## Zóna bodu (x, z) podle `CityZones` (hranice patří nižšímu indexu); mimo výřez &"".
 func zone_of_point(pos: Vector2) -> StringName:
 	if plan.is_empty():
@@ -313,6 +322,7 @@ func _add_spread_markers() -> void:
 		home.name = "SafeHome"
 		home.position = Vector3(rect.get_center().x, 0.0, rect.get_center().y)
 		home.set_meta("rect", rect)
+		home.set_meta("door", plan["home"])
 		home.set_meta("zone_id", zone_of_point(rect.get_center()))
 		home.add_to_group("safe_home")
 		_built.add_child(home)

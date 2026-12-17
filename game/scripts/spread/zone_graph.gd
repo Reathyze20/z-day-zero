@@ -138,11 +138,17 @@ static func hops(graph: Dictionary, from_id: StringName, to_id: StringName) -> i
 
 ## Vynucený zdroj (scénáře F6 mají `z_0_0` z plochy): když ho graf nemá nebo je zónou startu, nahradí ho
 ## první kandidát (`source_candidates`), ať scénář na městě dává pokaždé stejnou situaci. &"" = podle seedu.
-static func fit_source(graph: Dictionary, start_zone: StringName, source: StringName) -> StringName:
-	if source == &"" or ((graph["zones"] as Dictionary).has(source) and source != start_zone):
+## Zdroj nesmí být ani zóna domova (pravidlo 52).
+static func fit_source(graph: Dictionary, start_zone: StringName, source: StringName, home_zone: StringName = &"") -> StringName:
+	if source == &"" or ((graph["zones"] as Dictionary).has(source) and source != start_zone and source != home_zone):
 		return source
-	var cand := source_candidates(graph, start_zone)
+	var cand := source_candidates(graph, start_zone, home_zone)
 	return cand[0] if not cand.is_empty() else &""
+
+
+## Sdílený úsek hran zón `a` a `b` (2 body), prázdné pole bez sdílené hrany.
+static func shared_edge(graph: Dictionary, a: StringName, b: StringName) -> PackedVector2Array:
+	return _shared_edge(graph["zones"][a]["polygon"], graph["zones"][b]["polygon"])
 
 
 ## Střed sdílené hrany dvou polygonů; bez sdílené hrany střed mezi `center`y.

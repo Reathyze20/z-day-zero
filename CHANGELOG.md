@@ -13,6 +13,10 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Fronta míří do zóny hráče (nejméně kroků grafu), dokud neprojde kolem něj. Zdroj vypuknutí není zóna startu
   ani domova. `front_at_street` = hlava ≤ `tune_front_pass_dist` (30 m) od hráče, průchod = potom dál než 50 m.
   `sim_spread --home` a milník „Fronta vstoupí do zóny domova“ (okno 12–18 min).
+- Fronta chodí po ulicích: mezi zónami přes přechod (osa ulice na sdílené hraně, jinak střed hrany), v zóně
+  hráče přes kotvu (bod ulice u dveří domova, jinak u hráče, do 30 m) a `tune_front_overshoot` (40 m) dál po
+  téže ulici. Kotva se určí jednou při vstupu do zóny hráče, útěk ji nezmění. Do domova trasa nevede.
+  F3 ukazuje kotvu (modrý sloup) a trasu hlavy (žlutá čára). F6 „fronta za 60 s“ dá hráče do domova.
 
 ### Pilot: výkon města (BUG-37)
 

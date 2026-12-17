@@ -87,6 +87,7 @@ func test_fit_source_keeps_valid_and_replaces_start_or_missing() -> void:
 	var first: StringName = Graph.source_candidates(g, &"z_0_0")[0]
 	assert_eq(Graph.fit_source(g, &"z_0_0", &"z_0_0"), first, "zdroj = start: první kandidát (město)")
 	assert_eq(Graph.fit_source(g, &"z_0_0", &"z_9_9"), first, "zóna, kterou úroveň nemá")
+	assert_eq(Graph.fit_source(g, &"z_0_0", &"z_1_0", &"z_1_0"), &"z_0_1", "vynucený zdroj = zóna domova se nahradí (pravidlo 52)")
 
 
 func test_shared_edge_mid_and_from_level() -> void:
