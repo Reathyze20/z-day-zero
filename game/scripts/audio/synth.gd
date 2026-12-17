@@ -142,3 +142,53 @@ static func growl_samples(rate: int) -> PackedFloat32Array:
 		for i in n:
 			out[i] *= g
 	return out
+
+
+# --- Dech vyčerpaného hráče (telo_a_utek.md, pravidlo 60), zástupný zvuk ---
+
+## Délka jednoho dechu (s), konec nádechu a začátek výdechu (s), hlasitost nádechu proti výdechu.
+const BREATH_LENGTH: float = 1.0
+const BREATH_INHALE: float = 0.35
+const BREATH_EXHALE_START: float = 0.42
+const BREATH_INHALE_GAIN: float = 0.45
+## Dolní propust šumu pro nádech a výdech (koeficient jednopólového filtru při 22 kHz: větší = ostřejší).
+const BREATH_INHALE_LP: float = 0.35
+const BREATH_EXHALE_LP: float = 0.2
+const BREATH_SEED: int = 5151
+
+
+## Vzorky jednoho oddechnutí (mono, -1..1): krátký tišší nádech a delší hlasitější výdech, šum
+## přes dolní propust (bez tónu) a pomalou horní propust (bez dunění). Obě fáze mají obálku sinu,
+## takže dech začíná i končí v tichu a jde hrát ve smyčce.
+static func breath_samples(rate: int) -> PackedFloat32Array:
+	var n := roundi(BREATH_LENGTH * float(rate))
+	var out := PackedFloat32Array()
+	out.resize(n)
+	if n <= 0:
+		return out
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BREATH_SEED
+	var low := 0.0
+	var rumble := 0.0
+	var peak := 0.0
+	for i in n:
+		var t := float(i) / float(rate)
+		var env := 0.0
+		var lp := BREATH_EXHALE_LP
+		if t < BREATH_INHALE:
+			env = BREATH_INHALE_GAIN * sin(PI * t / BREATH_INHALE)
+			lp = BREATH_INHALE_LP
+		elif t >= BREATH_EXHALE_START:
+			var k := (t - BREATH_EXHALE_START) / (BREATH_LENGTH - BREATH_EXHALE_START)
+			# Výdech rychle nastoupí a pomalu dozní.
+			env = sin(PI * sqrt(k))
+		low += lp * (rng.randf_range(-1.0, 1.0) - low)
+		rumble += 0.01 * (low - rumble)
+		var v := (low - rumble) * env
+		out[i] = v
+		peak = maxf(peak, absf(v))
+	if peak > 0.0:
+		var g := PEAK / peak
+		for i in n:
+			out[i] *= g
+	return out

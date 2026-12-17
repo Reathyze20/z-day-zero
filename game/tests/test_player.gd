@@ -138,3 +138,30 @@ func test_backpedal_slows_walk_and_sneak_only_beyond_110_degrees() -> void:
 	assert_almost_eq(PlayerScript.backpedal_factor(M.WALK, Vector3.ZERO, facing, 0.75), 1.0, 0.0001, "stání")
 	# Úhel přes ±π: hledí na yaw 3 (skoro +Z), jde do −Z = pozpátku.
 	assert_almost_eq(PlayerScript.backpedal_factor(M.WALK, Vector3(0.0, 0.0, -1.0), 3.0, 0.75), 0.75)
+
+
+var _noise_count: int = 0
+
+
+func _count_noise(_pos: Vector3, _radius: float) -> void:
+	_noise_count += 1
+
+
+## Pravidlo 60: vyčerpaný hráč oddychuje (zástupný zvuk), odpočatý ne. Je to jen zvuk pro hráče,
+## ne hluk pro zombie (`Events.noise_emitted` se nevysílá).
+func test_breath_only_when_exhausted_and_is_not_noise() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var events: Node = tree.root.get_node_or_null("Events")
+	assert_true(events != null, "autoload Events")
+	if events == null:
+		return
+	# Mimo strom jen připraví zvuk a nehraje (jako hlas zombie).
+	var breath: AudioStreamPlayer3D = load("res://scenes/player/player_breath.gd").new()
+	_noise_count = 0
+	events.connect("noise_emitted", _count_noise)
+	assert_true(not breath.call("update", false), "odpočatý neoddychuje")
+	assert_true(breath.call("update", true), "vyčerpaný oddychuje")
+	assert_true(breath.stream != null, "má zvuk")
+	events.disconnect("noise_emitted", _count_noise)
+	assert_eq(_noise_count, 0, "žádný noise_emitted")
+	breath.free()

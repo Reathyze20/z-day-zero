@@ -61,6 +61,22 @@ func test_growl_is_short_low_and_fades() -> void:
 	assert_true(float(crossings) / Synth.GROWL_LENGTH < 800.0, "nízký: %s průchodů/s" % (float(crossings) / Synth.GROWL_LENGTH))
 	assert_eq(Synth.growl_samples(RATE), s, "deterministické")
 
+## Dech vyčerpaného hráče (Tělo a útěk, pravidlo 60): jeden nádech a hlasitější výdech, šum bez
+## tónu, začne i skončí potichu (smyčka necvaká), deterministický.
+func test_breath_is_quiet_inhale_then_louder_exhale() -> void:
+	var s := Synth.breath_samples(RATE)
+	assert_almost_eq(float(s.size()), Synth.BREATH_LENGTH * RATE, 1.0, "délka")
+	var all := _peak(s, 0, s.size())
+	assert_true(all > 0.5 and all <= 1.0, "rozumná špička: %s" % all)
+	var edge := roundi(0.01 * RATE)
+	var body := _rms(s, 0, s.size())
+	assert_true(_rms(s, 0, edge) < body * 0.2, "začne potichu")
+	assert_true(_rms(s, s.size() - edge, s.size()) < body * 0.2, "skončí potichu")
+	var split := roundi(Synth.BREATH_INHALE * RATE)
+	assert_true(_rms(s, 0, split) < _rms(s, split, s.size()), "výdech hlasitější než nádech")
+	assert_eq(Synth.breath_samples(RATE), s, "deterministické")
+
+
 static func _peak(s: PackedFloat32Array, from: int, to: int) -> float:
 	var p := 0.0
 	for i in range(from, to):

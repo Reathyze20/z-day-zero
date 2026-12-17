@@ -11,6 +11,9 @@ const SprintInput := preload("res://scripts/player/sprint_input.gd")
 const Vault := preload("res://scripts/level/vault_logic.gd")
 const StaminaRing := preload("res://scenes/player/stamina_ring.gd")
 const BodyLean := preload("res://scripts/anim/body_lean.gd")
+const PlayerBreath := preload("res://scenes/player/player_breath.gd")
+## Výška dechu nad zemí (m), u hlavy.
+const BREATH_HEIGHT: float = 1.5
 
 @export var tune_walk_speed: float = 3.5
 ## Běh (Tělo a útěk, pravidlo 1): stejně rychle jako zombie v CHASE, honičku rozhoduje prostředí.
@@ -104,6 +107,8 @@ var _vault_exit_speed: float = 0.0
 ## Náklon vizuálu (předklon, úklon) a vodorovná rychlost minulého snímku (pravidlo 64).
 var _lean: Vector2 = Vector2.ZERO
 var _lean_prev_velocity: Vector3 = Vector3.ZERO
+## Oddychování vyčerpaného hráče (pravidlo 60), vzniká v `_ready`.
+var _breath: AudioStreamPlayer3D = null
 @onready var _char_visual: CharacterVisual = get_node_or_null("Visual/PlayerVisual") as CharacterVisual
 
 
@@ -114,6 +119,11 @@ func _ready() -> void:
 	var ring := StaminaRing.new()
 	ring.name = "StaminaRing"
 	add_child(ring)
+	# Dech vyčerpaného hráče (pravidlo 60), jen zvuk, žádný hluk pro zombie.
+	_breath = PlayerBreath.new()
+	_breath.name = "Breath"
+	_breath.position = Vector3(0.0, BREATH_HEIGHT, 0.0)
+	add_child(_breath)
 
 
 func _physics_process(delta: float) -> void:
@@ -141,6 +151,7 @@ func _physics_process(delta: float) -> void:
 	var requested: Stamina.Mode = sprint_input["mode"]
 	current_mode = Stamina.effective_mode(stamina_state, requested)
 	stamina_state = Stamina.step(stamina_state, requested, delta, stamina_params())
+	_breath.call("update", Stamina.is_exhausted(stamina_state))
 
 	if not is_grabbed() and _update_vault(direction):
 		return
