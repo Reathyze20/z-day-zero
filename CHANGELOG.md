@@ -5,6 +5,9 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Ovládání podle knih, hráč (0.0.3e, pravidla 65–78, 89, 90, 2026-12-17)
+- Čtyři zrychlení místo jednoho (pravidlo 70, nahrazuje `tune_acceleration`): rozjezd pod chůzí `tune_accel_initial` 60 (chůze za 0,06 s), nad chůzí `tune_accel` 20 (90 % sprintu za 0,18 s), zpomalení i po puštění kláves `tune_decel` 45 (brzdná dráha ze sprintu 0,47 m), zatáčka a obrat `tune_reverse_accel` 70 (obrat o 180° ze sprintu na 90 % za 0,23 s). Náklon těla bere jako plný `tune_reverse_accel`. Čistá logika `scripts/player/player_motion.gd`.
+
 ### Živý pohyb (0.0.3e, pravidla 58–64, 2026-12-17)
 - Vyčerpání už neshodí hráče do chůze: do odemčení výdrže běží unaveným během `tune_tired_run_speed` 4,0 m/s (3,5–4,5), bez čerpání i doplňování, kroky jako běh. Nový režim `Stamina.Mode.TIRED_RUN`; F3 ukazuje „UNAVENÝ BĚH“, záznam pokusů `tired_run`, `analyze_runs --by-scenario` má tabulku „Výdrž“ (vyčerpané pokusy, podíl unaveného běhu a sprintu).
 - Sprint vydrží déle: `tune_sprint_drain` 25 → 15, `tune_unlock_at` 30 → 15, `tune_regen_delay` 1,0 → 0,5.

@@ -9,6 +9,7 @@ const Stamina := preload("res://scripts/player/stamina.gd")
 const Footsteps := preload("res://scripts/player/footsteps.gd")
 const SprintInput := preload("res://scripts/player/sprint_input.gd")
 const Vault := preload("res://scripts/level/vault_logic.gd")
+const Motion := preload("res://scripts/player/player_motion.gd")
 const StaminaRing := preload("res://scenes/player/stamina_ring.gd")
 const BodyLean := preload("res://scripts/anim/body_lean.gd")
 const PlayerBreath := preload("res://scenes/player/player_breath.gd")
@@ -23,8 +24,12 @@ const BREATH_HEIGHT: float = 1.5
 ## Poloměr hluku kroku plížení (m), výchozí 2 m z GDD. BUG-25: ladí riziko útoku zezadu; bot O7
 ## při 1,8–2,0 zasáhne nic netušící zombii ve ~40 % pokusů, při ≤ 1,5 skoro vždy.
 @export_range(0.5, 3.0, 0.05) var tune_sneak_step_noise: float = 2.0
-## Zrychlení, brzdění i obrat (pravidlo 6): z klidu na sprint do 0,1 s (z 18 na 65).
-@export_range(40.0, 90.0, 1.0) var tune_acceleration: float = 65.0
+## Čtyři zrychlení (pravidlo 70, nahrazuje `tune_acceleration`), m/s²: rozjezd pod chůzí, zrychlení nad
+## chůzí, zpomalení (i po puštění kláves) a ztráta rychlosti kolmé nebo proti novému směru (zatáčka, obrat).
+@export_range(30.0, 120.0, 1.0) var tune_accel_initial: float = 60.0
+@export_range(10.0, 40.0, 0.5) var tune_accel: float = 20.0
+@export_range(25.0, 80.0, 1.0) var tune_decel: float = 45.0
+@export_range(40.0, 120.0, 1.0) var tune_reverse_accel: float = 70.0
 ## Výdrž (pravidla 3–5), dřív konstanty `Stamina`. Pravidlo 61: sprint 15/s, prodleva 0,5 s, vyčerpání
 ## končí na 15.
 @export_range(1.0, 4.0, 0.1) var tune_run_drain: float = 2.0
@@ -158,8 +163,8 @@ func _physics_process(delta: float) -> void:
 
 	var back := backpedal_factor(current_mode, direction, facing_yaw, tune_backpedal_factor)
 	backpedaling = back < 1.0
-	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
-	horizontal = horizontal.move_toward(direction * _move_speed() * back, tune_acceleration * delta)
+	var horizontal := Motion.accel_step(velocity, direction * _move_speed() * back, tune_walk_speed,
+		motion_params(), delta)
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 
@@ -190,7 +195,8 @@ func _physics_process(delta: float) -> void:
 ## Náklon vizuálu podle skutečného zrychlení (pravidlo 64). Jen `Visual.rotation.x/z`:
 ## kolize, `facing_yaw` ani směr úderu se nemění. Skok rychlosti (zeď, konec přeskoku) utne strop.
 func _update_lean(accel: Vector3, delta: float) -> void:
-	var goal := BodyLean.target(accel, facing_yaw, tune_acceleration, deg_to_rad(tune_lean_max))
+	# Plný náklon odpovídá obratu (pravidlo 70: reference je `tune_reverse_accel`).
+	var goal := BodyLean.target(accel, facing_yaw, tune_reverse_accel, deg_to_rad(tune_lean_max))
 	_lean = BodyLean.step(_lean, goal, tune_lean_speed, delta)
 	_lean_prev_velocity = Vector3(velocity.x, 0.0, velocity.z)
 	_visual.rotation.x = _lean.x
@@ -271,6 +277,11 @@ func is_vaulting() -> bool:
 ## Laditelná čísla výdrže pro `Stamina.step` (pravidlo 4).
 func stamina_params() -> Dictionary:
 	return Stamina.params(tune_run_drain, tune_sprint_drain, tune_stamina_regen, tune_regen_delay, tune_unlock_at)
+
+
+## Laditelná čísla zrychlení pro `Motion.accel_step` (pravidlo 70).
+func motion_params() -> Dictionary:
+	return Motion.params(tune_accel_initial, tune_accel, tune_decel, tune_reverse_accel)
 
 
 ## Bity držených směrů (`SprintInput.DIR_*`) pro dvojité ťuknutí varianty B.
