@@ -1,9 +1,12 @@
 {
-	"Player.tune_accel_initial": 65.0,
-	"Player.tune_accel": 65.0,
-	"Player.tune_decel": 65.0,
-	"Player.tune_reverse_accel": 65.0,
-	"Player.tune_input_buffer": 0.0,
-	"Player.tune_vault_buffer": 0.0,
-	"Player.tune_lean_max": 0.0
+	"Player.tune_accel_initial": 60.0,
+	"Player.tune_accel": 20.0,
+	"Player.tune_decel": 45.0,
+	"Player.tune_reverse_accel": 70.0,
+	"Player.tune_input_buffer": 0.15,
+	"Player.tune_vault_buffer": 0.3,
+	"Player.tune_lean_max": 8.0,
+	"Melee.tune_light_hits": 0.0,
+	"Melee.tune_followup_window": 0.0,
+	"Melee.tune_followup_step": 0.45
 }

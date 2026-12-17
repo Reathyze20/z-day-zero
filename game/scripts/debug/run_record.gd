@@ -112,12 +112,21 @@ const FEEL_TUNES: Array[String] = ["tune_accel_initial", "tune_accel", "tune_dec
 	"tune_input_buffer", "tune_vault_buffer", "tune_lean_max"]
 
 
-## Aktuální hodnoty `FEEL_TUNES` hráčů s klíči jako v presetech (`<jméno uzlu>.tune_*`), na tisíciny.
+## `tune_*` boje (uzel `Melee` hráče), které mění presety A/B od pravidla 102, ve stejném pořadí.
+const FEEL_MELEE_TUNES: Array[String] = ["tune_light_hits", "tune_followup_window", "tune_followup_step"]
+
+
+## Aktuální hodnoty `FEEL_TUNES` hráčů a `FEEL_MELEE_TUNES` jejich boje (`player.melee`) s klíči jako
+## v presetech (`<jméno uzlu>.tune_*`), na tisíciny.
 static func feel_tune(players: Array) -> Dictionary:
 	var tune := {}
 	for player: Node in players:
 		for prop in FEEL_TUNES:
 			tune["%s.%s" % [player.name, prop]] = roundf(float(player.get(prop)) * 1000.0) / 1000.0
+		var melee: Variant = player.get("melee")
+		if melee is Node:
+			for prop in FEEL_MELEE_TUNES:
+				tune["%s.%s" % [(melee as Node).name, prop]] = roundf(float((melee as Node).get(prop)) * 1000.0) / 1000.0
 	return tune
 
 

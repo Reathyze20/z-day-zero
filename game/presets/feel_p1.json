@@ -5,5 +5,8 @@
 	"Player.tune_reverse_accel": 70.0,
 	"Player.tune_input_buffer": 0.15,
 	"Player.tune_vault_buffer": 0.3,
-	"Player.tune_lean_max": 8.0
+	"Player.tune_lean_max": 8.0,
+	"Melee.tune_light_hits": 3.0,
+	"Melee.tune_followup_window": 0.5,
+	"Melee.tune_followup_step": 0.45
 }

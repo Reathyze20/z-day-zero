@@ -47,34 +47,39 @@ func test_parse_preset_ignores_garbage() -> void:
 	assert_eq(Tuning.parse_preset('{"a": "text", "b": 2.0}'), {"b": 2.0})
 
 
-## Pravidla 90 a 97: presety pro A/B mají neutrální jména `feel_p1` a `feel_p2` (co je co, ví jen
-## `docs/playtests/ab_klic.md`). Oba míří na existující `tune_*` hráče, jeden má výchozí hodnoty („živý“),
-## druhý zrychlení 65, bez bufferu (ani přeskoku) a bez náklonu („pevný“). Test je nerozlišuje jménem.
+## A/B naslepo (pravidlo 97), srovnání pravidla 102 (telo_a_utek.md): oba presety mají stejné klíče,
+## pohyb hráče ve výchozím (živém) stavu, a liší se jen bojem. Právě jeden má výchozí hodnoty `Melee`
+## (102 zapnuté), druhý `tune_light_hits` 0 a `tune_followup_window` 0 (stav po 101). Který je který,
+## test nerozlišuje jménem (klíč je v docs/playtests/ab_klic.md). Dřívější srovnání živý / pevný skončilo.
 func test_feel_presets_target_player_tunables() -> void:
 	var player: Node = (load("res://scenes/player/player.gd") as GDScript).new()
+	var melee: Node = (load("res://scenes/player/melee.gd") as GDScript).new()
 	var p1 := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/feel_p1.json"))
 	var p2 := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/feel_p2.json"))
-	assert_true(p1.size() >= 7, "preset P1: %s" % p1)
+	assert_true(p1.size() >= 10, "preset P1: %s" % p1)
 	assert_eq(p1.keys(), p2.keys())
+	var nodes := {"Player": player, "Melee": melee}
 	for key: String in p1:
-		var prop := key.trim_prefix("Player.")
-		assert_true(key.begins_with("Player.") and prop in player, "klíč %s" % key)
-	var p1_default := _is_default(p1, player)
-	assert_true(p1_default != _is_default(p2, player), "právě jeden preset má výchozí hodnoty")
-	var firm := p2 if p1_default else p1
-	for name in ["tune_accel_initial", "tune_accel", "tune_decel", "tune_reverse_accel"]:
-		assert_almost_eq(float(firm["Player." + name]), 65.0, 0.0001)
-	assert_almost_eq(float(firm["Player.tune_input_buffer"]), 0.0, 0.0001)
-	# Pravidlo 94: pevný je bez odpuštění i u přeskoku (živý má výchozí 0,3 s).
-	assert_almost_eq(float(firm.get("Player.tune_vault_buffer", -1.0)), 0.0, 0.0001, "pevný bez bufferu přeskoku")
-	assert_almost_eq(float(firm["Player.tune_lean_max"]), 0.0, 0.0001)
+		var parts := key.split(".")
+		assert_true(parts.size() == 2 and nodes.has(parts[0]) and parts[1] in nodes[parts[0]], "klíč %s" % key)
+		if parts[0] == "Player":
+			assert_almost_eq(float(p1[key]), float(player.get(parts[1])), 0.0001, "P1 pohyb výchozí: %s" % key)
+			assert_almost_eq(float(p2[key]), float(player.get(parts[1])), 0.0001, "P2 pohyb výchozí: %s" % key)
+	var p1_on := _is_default(p1, nodes)
+	assert_true(p1_on != _is_default(p2, nodes), "právě jeden preset má výchozí hodnoty (102 zapnuté)")
+	var off := p2 if p1_on else p1
+	assert_almost_eq(float(off["Melee.tune_light_hits"]), 0.0, 0.0001, "bez kratšího souboje")
+	assert_almost_eq(float(off["Melee.tune_followup_window"]), 0.0, 0.0001, "bez dokročení")
 	assert_true(not FileAccess.file_exists("res://presets/feel_pevny.json"), "pravidlo 97: žádná prozrazující jména")
 	assert_true(not FileAccess.file_exists("res://presets/feel_zivy.json"), "pravidlo 97: žádná prozrazující jména")
 	player.free()
+	melee.free()
 
 
-static func _is_default(preset: Dictionary, player: Node) -> bool:
+static func _is_default(preset: Dictionary, nodes: Dictionary) -> bool:
 	for key: String in preset:
-		if absf(float(preset[key]) - float(player.get(key.trim_prefix("Player.")))) > 0.0001:
+		var parts := key.split(".")
+		var node: Node = nodes[parts[0]]
+		if absf(float(preset[key]) - float(node.get(parts[1]))) > 0.0001:
 			return false
 	return true

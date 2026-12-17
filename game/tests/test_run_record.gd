@@ -95,12 +95,18 @@ func test_move_mode_tired_run() -> void:
 
 
 ## Preset v záznamu (tools/feel_curves.py rozliší P1 a P2): `tune` má klíče jako soubory presetů
-## (`<jméno uzlu hráče>.tune_*`) a aktuální hodnoty hráče, zaokrouhlené na tisíciny.
+## (`<jméno uzlu hráče>.tune_*`, od pravidla 102 i `<jméno uzlu boje>.tune_*`) a aktuální hodnoty,
+## zaokrouhlené na tisíciny.
 func test_feel_tune_uses_preset_keys() -> void:
 	var player: Node = (load("res://scenes/player/player.gd") as GDScript).new()
 	player.name = "Player"
 	player.set("tune_accel", 65.00004)
+	var melee: Node = (load("res://scenes/player/melee.gd") as GDScript).new()
+	melee.name = "Melee"
+	player.set("melee", melee)
+	melee.set("tune_followup_window", 0.0)
 	var tune := RunRecord.feel_tune([player])
+	assert_eq(tune["Melee.tune_followup_window"], 0.0, "boj (pravidlo 102)")
 	var preset := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/feel_p1.json"))
 	assert_eq(tune.keys(), preset.keys(), "stejné klíče jako presety")
 	assert_eq(tune["Player.tune_accel"], 65.0)
@@ -109,6 +115,7 @@ func test_feel_tune_uses_preset_keys() -> void:
 	assert_eq(RunRecord.preset_fields("", [player]), {}, "preset ještě nepoužitý (nebo bez panelu): nic")
 	assert_eq(RunRecord.preset_fields("feel_p2.json", []), {"preset": "feel_p2.json"}, "hráči ještě nejsou")
 	player.free()
+	melee.free()
 
 
 ## Pravidlo 89: každý odložený, z bufferu provedený a zahozený stisk má v záznamu vlastní událost
