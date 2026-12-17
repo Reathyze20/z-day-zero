@@ -13,4 +13,4 @@ material = 4
 sharpness = 0
 face = 0.8
 sturdiness = 0.4
-tags = PackedStringArray("tool")
+tags = PackedStringArray("tool", "junk")

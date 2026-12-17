@@ -40,6 +40,10 @@ const ACTIONS: Dictionary = {
 	# F7, protože F6 je menu scénářů z 0.0.3c (merge 2026-12-17).
 	"debug_switch_mode": [KEY_F7],
 	"debug_capture": [KEY_F12],
+	# Loot (0.0.6): místa batohu 1–8, použití (napít se) F.
+	"slot_1": [KEY_1], "slot_2": [KEY_2], "slot_3": [KEY_3], "slot_4": [KEY_4],
+	"slot_5": [KEY_5], "slot_6": [KEY_6], "slot_7": [KEY_7], "slot_8": [KEY_8],
+	"use": [KEY_F],
 }
 
 

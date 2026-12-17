@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"bateri"
+display_name = "Baterka"
+prompt_name = "baterku"
+size = Vector3(0.05, 0.05, 0.22)
+mass = 0.4
+material = 1
+sharpness = 0
+face = 0.1
+sturdiness = 0.8
+tags = PackedStringArray("light")
+hydration = 0

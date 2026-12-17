@@ -260,11 +260,11 @@ jen batoh a ruce bez zpomalení), 4) HUD jen text, 5) `kompot` a `bateri` (zůst
 
 Jen záměr a pocit; technika je rozhodnutá výše.
 
-1. **Kašel při žízni** (prozradí tě hluk): chceš, aby žízeň trestala hlukem, nebo má jen snižovat výdrž? **Doporučuji hluk**
+1. **ROZHODNUTO (ano, hluk, předem ohlášený; log 2026-12-17 režisér).** Kašel při žízni (prozradí tě hluk): chceš, aby žízeň trestala hlukem, nebo má jen snižovat výdrž? **Doporučuji hluk**
    (pilíř 2), vypnutelné jedním číslem.
-2. **Bezmocnost při nesení:** má velká věc v rukou (kanystr, prkna) znamenat, že nemáš zbraň (jen rvačku holýma)?
+2. **ROZHODNUTO (ano, žádná zbraň, dokud hráč nepustí).** Bezmocnost při nesení: má velká věc v rukou (kanystr, prkna) znamenat, že nemáš zbraň (jen rvačku holýma)?
    **Doporučuji ano**, je to jádro „chamtivost vs. bezpečí“; pustit jde vždy hned.
-3. **Co se děje doma s nákladem:** stačí v 0.0.6 „položit na hromadu“ a zápis v záznamu pokusu (použití až 0.0.7), nebo chceš
+3. **ROZHODNUTO (jen hromada, viditelná odměna až 0.0.7).** Co se děje doma s nákladem: stačí v 0.0.6 „položit na hromadu“ a zápis v záznamu pokusu (použití až 0.0.7), nebo chceš
    i tady nějakou viditelnou odměnu? **Doporučuji jen hromadu**, ať se nepředbíhá domov.
 
 ## 11. Soulad s knihami
