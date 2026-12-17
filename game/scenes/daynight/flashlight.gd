@@ -81,9 +81,9 @@ func _physics_process(delta: float) -> void:
 	var shining := is_shining()
 	_light.visible = shining
 	if shining:
-		_light.rotation = Vector3(0.0, _player.view_yaw, 0.0)
+		_light.rotation = Vector3(-0.3, _player.view_yaw, 0.0)
 		# Ve dne světlo nic nedělá a skoro není vidět, v noci plná síla.
-		_light.light_energy = lerpf(0.4, 3.0, Clock.night(Events.daylight))
+		_light.light_energy = lerpf(0.4, 8.0, Clock.night(Events.daylight))
 		_lure_left -= delta
 		if _lure_left <= 0.0 and Clock.light_lures(Events.daylight, tune_light_night_min, true):
 			_lure_left = LURE_INTERVAL

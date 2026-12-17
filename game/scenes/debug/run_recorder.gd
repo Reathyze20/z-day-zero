@@ -159,6 +159,15 @@ func _connect_events() -> void:
 	Events.intensity_sampled.connect(func(value: float, phase: int) -> void:
 		_write("intensity", {"i": RunRecord.r2(value), "phase": phase}))
 	Events.broadcast_said.connect(func(text: String) -> void: _write("broadcast", {"text": text}))
+	# Den / noc (0.0.8, pravidlo 32): fáze, baterka a lákání světlem.
+	Events.day_phase_changed.connect(func(phase: int) -> void:
+		_write("phase_changed", {"phase": DayClock.phase_name(phase), "daylight": RunRecord.r2(Events.daylight)}))
+	Events.flashlight_toggled.connect(func(player: Node3D, on: bool, charge: float) -> void:
+		_write("light_toggle", {"pid": _player_id(player), "on": on, "charge": RunRecord.r2(charge),
+			"n": RunRecord.r2(DayClock.night(Events.daylight))}))
+	Events.zombie_lured.connect(func(zombie: Node3D, lure: int, distance: float) -> void:
+		_write("lure", {"zid": _zombie_id(zombie), "source": ZombieBrain.lure_name(lure),
+			"dist": RunRecord.r2(distance)}))
 
 
 func _write(kind: String, data: Dictionary) -> void:
@@ -494,7 +503,9 @@ func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
 	_write("grab", {"pid": _player_id(player), "zid": _zombie_id(zombie),
 		"x": RunRecord.r2(player.global_position.x), "z": RunRecord.r2(player.global_position.z),
 		"seen_ago": RunRecord.opt(is_finite(seen_ago), RunRecord.r2(seen_ago)),
-		"heard_ago": RunRecord.opt(is_finite(heard_ago), RunRecord.r2(heard_ago))})
+		"heard_ago": RunRecord.opt(is_finite(heard_ago), RunRecord.r2(heard_ago)),
+		"daylight": RunRecord.r2(Events.daylight), "lit": bool(player.get("lit")),
+		"concealment": RunRecord.r2(float(player.get("concealment")))})
 
 
 ## Rvačka při chycení (0.0.3e+, pravidlo 28): jeden řádek za rvačku, zapíše se na jejím konci.
