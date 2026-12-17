@@ -223,16 +223,23 @@
 - Skutečnost: `WARNING: The variable "me" is declared below in the parent block.` `at: GDScript::reload (res://tests/bot_runner.gd:359)`. V kroku `fight` je `var me` uvnitř `if _st.has("click_at")` a znovu na ř. 369 v těle funkce. Stejný druh jako `zombie.gd:1255` v BUG-24. Editor ho nehlásí, protože hra `bot_runner.gd` nenačítá. Proto ho kontrola BUG-24 v editoru nenašla.
 - Závažnost: kosmetika (jen nástroj pro boty, hra se nemění)
 
-## BUG-30: Nové varování GDScriptu `playground_spawn.gd:12`: parametr `seed` stíní vestavěnou funkci  [opravený, čeká na ověření: parametr `layout_seed` místo `seed` v `playground_spawn.gd` i v `test_playground.gd`]
+## BUG-30: Nové varování GDScriptu `playground_spawn.gd:12`: parametr `seed` stíní vestavěnou funkci  [opravený: ověřeno QA 2026-12-16 (exp/obrana, fab9aae) v editoru: po spuštění hřiště a F6 arény hlásí `logs_read source=editor` jen `tuning_panel.gd:122` (BUG-5); řádek `playground_spawn.gd:12` visel v záložce Chyby jen z běhu před sloučením]
 - Verze / milník: 0.0.3d Obrana, kolo 2B (VERSION 0.0.2, větev exp/obrana, 2305448 / bc794b7; vzniklo v 7b1eae8)
 - Kroky: 1. Ve worktree s otevřeným editorem spusť hru (hlavní scéna i aréna přes F6). 2. `logs_read source=editor` nebo panel Debugger, záložka Chyby.
 - Očekávání: Kromě `tuning_panel.gd:122` (BUG-5) žádné varování (cíl BUG-24).
 - Skutečnost: `res://scripts/level/playground_spawn.gd:12` `GDScript::reload: The function parameter "seed" has the same name as a built-in function.` Řádek `static func pick_spawn_points(seed: int, ...)`. Stejný druh chyby jako BUG-26 a BUG-29. Nové soubory kola 2B (aim_indicator.gd, aim_logic.gd, melee.gd, zombie.gd, bot_runner.gd, run_recorder.gd) varování nemají, `SCRIPT ERROR` v logu hry není.
 - Závažnost: kosmetika
 
-## BUG-31: F3 nad zombií nerozliší podražení (nohy) a sražení (hlava)  [opravený, čeká na ověření: zombie si pamatuje zónu pádu (`down_zone`), popisek nad ní píše „PODRAŽENA“ / „SRAŽENA, padá / leží x s / vstává“ (`Melee.down_text`); spodní text hráče přidá ke zásahu „PODRAŽENA“ / „SRAŽENA“, když rána zombii shodila]
+## BUG-31: F3 nad zombií nerozliší podražení (nohy) a sražení (hlava)  [opravený: ověřeno QA 2026-12-16 (exp/obrana, fab9aae) jen kódem a testem: `_knock_down(zone)` uloží `_down_zone` pro podražení kopnutím i sražení hlavou, `zombie_debug.gd:484` píše `Melee.down_text` (fáze padá / leží / vstává), `melee.gd:844` přidá `down_word` jen při `knocked`, `test_down_text` zelený. Ve hře přes MCP zombii nepodrazil (prodleva), nápis nad ležící zombií ať potvrdí režisér při hraní]
 - Verze / milník: 0.0.3d Obrana, kolo 2B, pravidlo 100 (VERSION 0.0.2, větev exp/obrana, 2305448 / bc794b7)
 - Kroky: 1. Aréna, F3. 2. Páčidlem podraz zombii do nohou a po vstání a odolnosti ji sraz ranou do hlavy. 3. Sleduj popisek nad zombií a spodní text hráče.
 - Očekávání: Pravidlo 100: „Měření a F3 rozliší ‚podražení‘ (nohy) a ‚sražení‘ (hlava).“
 - Skutečnost: Měření to rozliší (horní text F3 „podraž. N, sraž. N“, `zone` v události `hit`). Popisek nad zombií (`zombie_debug.gd` `_health_line`) ukáže v obou případech jen „LEŽÍ x s“. Název zóny („HLAVA“ / „NOHY“) svítí jen 1 s, ležení trvá 3,25 s a vstávání 1 s, takže většinu doby, kdy zombie leží, nejde poznat, čím spadla. Spodní text hráče („ZÁSAH HLAVA …“, `melee.gd:827`) neříká, jestli rána srazila. Zjištěno ze statické kontroly kódu. Ve hře jsem zásah kvůli prodlevě MCP (3–5 s) nestihl, hráče zombie z F5 třikrát chytila dřív.
 - Závažnost: kosmetika (jen ladicí zobrazení)
+
+## BUG-32: F3 hráče: pruh staminy je pod spodním okrajem okna 1600 × 900  [otevřený]
+- Verze / milník: 0.0.3d Obrana, sekce 14 (VERSION 0.0.2, větev exp/obrana, fab9aae; stav i před sekcí 14, 4. řádek F3 měl kolo 2B „míření“)
+- Kroky: 1. Spusť hru ve výchozím okně 1600 × 900 (`project.godot`). 2. F3. 3. Podívej se na spodní levý roh, nebo `game_manage get_ui_elements`.
+- Očekávání: Pod textem F3 hráče je vidět pruh staminy (`debug_overlay.gd`, `_bar`).
+- Skutečnost: `VBoxContainer` má pevnou pozici `Vector2(16, 800)`. Text hráče má 4 řádky (101 px), takže `ProgressBar` leží na y 905–923, mimo okno 900 px. Na screenshotu `docs/review/screenshots/qa_2c_napruh_plny.png` je poslední řádek „nápřah do hlavy: 1.38 s NABÍJÍ 100 %“ u spodní hrany a pruh není vidět. Během nápřahu a kopnutí (stamina 12 a víc) tak hráč v F3 nevidí, kolik staminy mu zbývá.
+- Závažnost: kosmetika (jen ladicí F3)
