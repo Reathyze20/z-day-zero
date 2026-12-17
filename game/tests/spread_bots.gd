@@ -218,7 +218,7 @@ func _watch_head(t: float) -> void:
 
 
 func _home_position() -> Vector3:
-	return _scene.get_node("City").call("home_position") if _city else _scene.call("home_position")
+	return _scene.get_node("City" if _city else "Level").call("home_position")
 
 
 ## B1 (15.8): bod obdélníku domova nejdál od kotvy, který leží na navmeshi. Kotva domova závisí jen na dveřích
@@ -229,7 +229,12 @@ func _hide_spot() -> Vector3:
 	var graph: Dictionary = _director.get("graph")
 	var anchor := Front.anchor(graph.get("streets", []), rect.get_center(), graph.get("homes", []))
 	var nav_map: RID = _player.get_world_3d().navigation_map
-	for p in BotPlan.hide_candidates(rect, anchor, HIDE_GRID_M):
+	# Jen v zóně domova: obálka diagonálního domova ve městě sahá do sousední zóny (jinak by zónou hráče byla ta).
+	var zone_id := StringName(String(home.get_meta("zone_id", "")))
+	var zone_poly := PackedVector2Array()
+	if (graph.get("zones", {}) as Dictionary).has(zone_id):
+		zone_poly = graph["zones"][zone_id]["polygon"]
+	for p in BotPlan.hide_candidates(rect, anchor, HIDE_GRID_M, zone_poly):
 		var at := Vector3(p.x, 0.0, p.y)
 		var snapped := NavigationServer3D.map_get_closest_point(nav_map, at)
 		if Vector2(snapped.x - at.x, snapped.z - at.z).length() <= NAV_ON_M:

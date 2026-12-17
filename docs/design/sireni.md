@@ -524,6 +524,43 @@ Po pravidlu 35a (domov bez dveří), B1 skrytém v rohu domova od začátku (ne 
 | 1% low FPS | ≥ 50 | **53,4** (průměr 59,9, strop vsync 60) |
 | Čas AI | ≤ 3 ms | **není izolován**; celý fyzikální krok (fyzika + AI 30 zombií) průměr 4,65 ms, p99 81 ms (špičky, nejspíš hledání cest). Cíl 3 ms pro samotnou AI tak není prokázán ani vyvrácen, potřeba profiler. |
 
+
+### Stav po doplňku 15 (město, 2026-12-17)
+
+Hotovo bez škrtů (15.9): hustota a f ze zástavby, zóna hráče v modelu a volba cíle podle ní, kotva u dveří domova
+a trasa po ulicích s přesahem, F3 kotva a trasa, měření průchodu a kruhu 50 m, boti 15.8.
+Boti: `tools/spread_bots.py` (`--scene city`), CZ-7K3QX, seedy 1–5, `tune_spread_speed` 2,0, výsledky
+`docs/playtests/sireni_boti_mesto.md` a regrese plochy `docs/playtests/sireni_boti.md`.
+
+| Kritérium (15.8) | Cíl | Město CZ-7K3QX | Plocha (regrese) |
+|---|---|---|---|
+| B1 průchod nastal (hlava ≤ 30 m, člen ≤ 20 m) | 5 z 5 | **2 z 5**: hlava 20–21 m vždy, nejbližší člen 20–26 m | 5 z 5 (hlava 17–19, člen 13–17) |
+| B1 přežije | 4 z 5 | 4 z 5 | 5 z 5 |
+| Předzvěst | ≥ 20 s | 90–96 s | 26–50 s |
+| Zvuk → průchod (B1, B2) | ≤ 180 s | **186–191 s** | **104–198 s** (B2 seedy 4, 5: 183, 198) |
+| B2 ≥ 3 odlákaní ve 4 z 5 platných | 4 z 5 | **1 platný z 5** (odlákáno 1, 6, 6, 2, 3; uzlů fronty ve 40 m 5–8) | **1 platný z 5** (odlákáno 8–10, uzlů ve 40 m 5–8) |
+| B4 kruh 50 m v cíl × f ± 1 | 4 z 5 | **0 z 5**: chaos 3,5–3,8 sedí (cíl 4,4 ± 1), padlá 9,9–14,7 (cíl 7,4 ± 1) | **1 z 5** (f 1,23: padlá 3,4–8,6, cíl 6,2 ± 1) |
+
+Zjištění:
+
+- Oprava bota B1: obálka diagonálního domova sahá do zóny zdroje; bot tam stál, zónou hráče byl zdroj a fronta
+  k domovu nešla (první měření: průchod 0 z 5). Úkryt se teď bere jen v zóně domova.
+- B1 ve městě: hlava projde 20–21 m od úkrytu, nejbližší člen 20–26 m. Členové jdou za hlavou v pásu
+  `tune_front_width`, úkryt je za domem 20 m od kotvy, takže práh 20 m je na hraně. Otázka pro návrháře:
+  práh členu, nebo kotva blíž úkrytu.
+- Zvuk → průchod: `tune_front_overshoot` 40 m je kratší než `tune_front_pass_dist` 30 + 20 m, takže průchod
+  nastane až na další etapě (fronta odejde z přesahu jinam). Ve městě přidává čas i to, že hlava je slyšet 90 s
+  předem.
+- B2: odláká dost (plocha 8–10), ale podmínka platnosti „≥ 8 členů fronty uzlem“ v tu chvíli platí jen jednou
+  z pěti; uzlů fronty ve 40 m je 5–8. Kritérium tak měří spíš počet uzlů u hlavy než hluk (BUG-36).
+- B4 ve městě: padlá zóna kolem startu má v kruhu 10–15 rezidentů, skoro dvojnásobek cíle. Bot stojí na startu,
+  přes který fronta jde, je chycen (B4 nemá nesmrtelnost) a zbylí členové fronty zůstanou jako rezidenti
+  (pravidlo 48), takže průměr nad cílem je zčásti dán botem. Na ploše je naopak padlá často pod cílem.
+- Seed šíření ve městě dává jen dvě různá pořadí (seedy 2 = 3 a 1 = 4 = 5), pět seedů tedy nejsou nezávislé pokusy.
+
+G5 ve městě tedy není splněno (průchod B1, zvuk → průchod, B2, B4). Výkon (B3, FPS, AI ms) je v BUG-37
+a `docs/playtests/sireni_vykon_mesto.md`.
+
 ---
 
 ## 15. Doplněk: šíření ve městě 2026-12-17

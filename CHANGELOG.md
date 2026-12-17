@@ -21,6 +21,8 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
   rezidentů v kruhu 50 m podle stavu zóny hráče (`front_anchor`, `front_closest`, `circle_avg`).
   Boti šíření podle kritérií 15.8: B1 se schová v domově nejdál od kotvy, B2 dělá hluk na odvrácené straně
   hlavy, tabulka má průchod (hlava / člen), uzly fronty ve 40 m a průměr v kruhu pro B4.
+  B1 se schová jen v zóně domova (obálka diagonálního domova sahá do sousední zóny), B2 na ploše stojí
+  opravdu u domova (dřív v bodě 0,0).
 
 ### Pilot: výkon města (BUG-37)
 
