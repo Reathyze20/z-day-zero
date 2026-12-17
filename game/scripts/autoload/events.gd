@@ -293,3 +293,6 @@ signal barricade_hammered(opening: Node3D, actor: Node3D)
 ## Nábytek se posunul (tlačení, povolení otvoru; pravidlo 20). Zapisuje se do rozdílu budov.
 @warning_ignore("unused_signal")
 signal furniture_moved(furniture: Node3D, furniture_id: String, pos: Vector3, yaw: float)
+## Zombie dolezla rozbitým oknem dovnitř (`inside`), nebo ji zásah vyhodil ven (Domov 28).
+@warning_ignore("unused_signal")
+signal window_climb_ended(zombie: Node3D, window: Node3D, inside: bool)

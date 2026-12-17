@@ -12,6 +12,11 @@ extends SceneTree
 ##   DZ Zatloukání (kontrola kroku 3, ne bot ze spec): hráč s prknem v ruce a kladivem v batohu drží E u okna
 ##       (1 prkno, 4 údery, první do 100 ms), puštění E úkon zruší, zombie za zatlučeným oknem hráče nevidí,
 ##       ale hluk přes prkna slyší, odbití prkna ze dveří vrátí prkno do ruky.
+##   D4 Úzké místo: vstupní dveře povolené (BROKEN, bez nábytku), 5 zombií honí hráče, který stojí s latí 1,5 m
+##       za prahem, kope a seká. Kritérium: ≥ 3 zabité po jedné (nikdo další uvnitř) v ≥ 3 z 5, každé zabití
+##       ≥ 2 s a ≥ 3 zásahy, smrt jen přes druhou zombii po chycení.
+##   D5 Okno: jedno okno přízemí rozbité (bez skla a prken), 4 zombie, hráč s latí uvnitř zasahuje lezoucí.
+##       Kritérium: žádné chycení během lezení, ≥ 1 zombie vyhozená ven zásahem.
 ##   DP Tlačení (kontrola kroku 4): hráč drží E u skříně (stojí u vstupní stěny vedle dveří) a jde k dveřím.
 ##       Skříň dojede před dveře a otvor ji počítá (pravidlo 17), hráč nejde rychleji než rychlost tlačení,
 ##       šoupání je hluk hráče, skříň nevyjede ze stěny ven a poloha je v `BuildingDiff`.
@@ -24,6 +29,7 @@ const DoorLogic := preload("res://scripts/building/door_logic.gd")
 const BarricadeLogic := preload("res://scripts/building/barricade_logic.gd")
 const BuildingDiff := preload("res://scripts/building/building_diff.gd")
 const BotPlan := preload("res://scripts/debug/bot_plan.gd")
+const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 
 const HOME := "dum1"
 ## Tloušťka zdí interiéru (`BuildingBuild.WALL_T`).
@@ -34,7 +40,19 @@ const SCENARIOS: Dictionary = {
 	"D3": {"zombies": 8, "noises": 0, "duration": 600.0},
 	"DZ": {"zombies": 1, "noises": 0, "duration": 30.0},
 	"DP": {"zombies": 1, "noises": 0, "duration": 20.0},
+	"D4": {"zombies": 5, "noises": 0, "duration": 90.0},
+	"D5": {"zombies": 4, "noises": 0, "duration": 45.0},
 }
+## D4: hráč stojí tolik m za prahem povolených dveří; zombie začínají venku v pásu před dveřmi.
+const D4_STAND: float = 1.5
+## Boj botů D4/D5: nejkratší mezera mezi akcemi (s), chyba míření (σ, m), reakce ve rvačce (s).
+const FIGHT_GAP: float = 0.15
+const FIGHT_SIGMA: float = 0.1
+const GRAPPLE_REACTION: float = 0.4
+## Reakce bota na přibližující se zombii (s), přičte se k době švihu.
+const FIGHT_REACTION: float = 0.1
+## D4: „uvnitř“ = dál než tolik m za rovinou dveří na straně hráče.
+const INSIDE_MARGIN: float = 0.3
 ## D1: fronta jde ulicí v pásu kolem z = FRONT_Z od x = -START_X k +START_X, dvojstup po FRONT_GAP m.
 const FRONT_Z: float = 3.0
 const FRONT_START_X: float = 42.0
@@ -63,6 +81,11 @@ var _openings: Array[Node3D] = []
 var _st: Dictionary = {}
 var _results: Array[Dictionary] = []
 var _bang_time: float = 6.0
+## --trace: každou sekundu vypíše stav boje D4/D5 (ladění).
+var _trace: bool = false
+## --weapon=<id>: zbraň bota v D4/D5 (`data/items/<id>.tres`, spec: lať).
+var _weapon: String = "lath"
+var _trace_next: float = 0.0
 
 
 func _initialize() -> void:
@@ -75,6 +98,10 @@ func _initialize() -> void:
 			_base_seed = arg.trim_prefix("--seed=").to_int()
 		elif arg.begins_with("--out="):
 			_out = arg.trim_prefix("--out=")
+		elif arg == "--trace":
+			_trace = true
+		elif arg.begins_with("--weapon="):
+			_weapon = arg.trim_prefix("--weapon=")
 	if not SCENARIOS.has(_name):
 		printerr("[dbot] neznámý scénář %s" % _name)
 		quit(2)
@@ -174,6 +201,8 @@ func _start_rep() -> void:
 		_start_dz(door, n)
 	elif _name == "DP":
 		_start_dp(door, n)
+	elif _name == "D4" or _name == "D5":
+		_start_fight(door, n)
 	elif _name == "D1":
 		for i in _zombies.size():
 			var z := _zombies[i]
@@ -225,6 +254,9 @@ func _tick() -> void:
 		return
 	if _name == "DP":
 		_tick_dp()
+		return
+	if _name == "D4" or _name == "D5":
+		_tick_fight()
 		return
 	var lured: Dictionary = _st["lured"]
 	for z in _zombies:
@@ -289,7 +321,7 @@ func _end_rep() -> void:
 
 
 func _passed(r: Dictionary) -> bool:
-	if _name == "DZ" or _name == "DP":
+	if _name == "DZ" or _name == "DP" or _name == "D4" or _name == "D5":
 		return (r.get("fails", []) as Array).is_empty()
 	if _name == "D3":
 		return int(r["home_bangs"]) == 0
@@ -317,7 +349,11 @@ func _finish() -> void:
 		var f := FileAccess.open(_out, FileAccess.WRITE)
 		if f != null:
 			f.store_string(JSON.stringify(_results, "  "))
+	if _name == "D4":
+		print("[dbot] D4 (%s): splněno %d/%d (kritérium ≥ 3 z 5)" % [_weapon, ok, _results.size()])
 	var need := ceili(float(_results.size()) * 0.8) if _name == "D1" else _results.size()
+	if _name == "D4":
+		need = ceili(float(_results.size()) * 0.6)
 	quit(0 if ok >= need and bad == 0 else 1)
 
 
@@ -580,3 +616,256 @@ func _set_axis(positive: String, negative: String, value: float) -> void:
 	else:
 		Input.action_press(negative, -value)
 		Input.action_release(positive)
+
+
+# --- D4 a D5: úzké místo a okno (krok 5) -------------------------------------------------------------
+
+func _start_fight(door: Node3D, n: Vector3) -> void:
+	var cab := _cabinet()
+	var home: Transform3D = cab.get("home")
+	cab.call("place", home.origin, home.basis.get_euler().y)
+	var opening: Node3D = door
+	if _name == "D4":
+		door.call("restore", DoorLogic.State.BROKEN, false, 0.0)
+		(door.get("barricade") as Object).call("restore", 0.0, 0, true)
+	else:
+		opening = _openings[1]
+		(opening.get("barricade") as Object).call("restore", 0.0, 0, false)
+	for o in _openings:
+		(o.get("barricade") as Object).call("refresh_now")
+		o.call("barricade_refresh")
+	var on: Vector3 = opening.call("normal")
+	var at := _nav_point(opening.global_position - on * (D4_STAND if _name == "D4" else 1.6))
+	_player.call("reset_to", Vector3(at.x, 0.1, at.z))
+	_face(opening.global_position)
+	(_player.get("melee") as Object).call("give_in_hand", _make_item("res://data/items/%s.tres" % _weapon))
+	var t := Vector3(on.z, 0.0, -on.x)
+	for i in _zombies.size():
+		var z := _zombies[i]
+		var p := opening.global_position + on * _rng.randf_range(3.5, 6.0) + t * _rng.randf_range(-2.5, 2.5)
+		p = _nav_point(p)
+		z.set("fixed_wander_home", false)
+		z.call("activate", Vector3(p.x, 0.1, p.z), 0.0, 0.0)
+		_seed_zombie(z, i)
+		z.call("start_chase", _player)
+	_st["opening"] = opening
+	_st["fails"] = []
+	_st["hits"] = {}
+	_st["first_hit"] = {}
+	_st["kills"] = []
+	_st["grabs"] = 0
+	_st["climb_grabs"] = 0
+	_st["thrown"] = 0
+	_st["climbed_in"] = 0
+	_st["max_inside"] = 0
+	_st["deaths"] = []
+	_st["next_act"] = 0.0
+	_st["grapple_t"] = -1.0
+	var ev: Object = root.get_node("Events")
+	for pair in [["zombie_hit", _on_fight_hit], ["zombie_killed", _on_fight_kill], ["player_grabbed", _on_fight_grab],
+			["window_climb_ended", _on_climb_ended], ["grapple_ended", _on_grapple_ended]]:
+		if not ev.is_connected(String(pair[0]), pair[1]):
+			ev.connect(String(pair[0]), pair[1])
+
+
+func _fight_active() -> bool:
+	return _phase == "run" and (_name == "D4" or _name == "D5") and _st.has("kills")
+
+
+func _on_fight_hit(zombie: Node3D, attacker: Node3D, _hit: Object) -> void:
+	if not _fight_active() or attacker != _player:
+		return
+	var hits: Dictionary = _st["hits"]
+	hits[zombie.name] = int(hits.get(zombie.name, 0)) + 1
+	if not (_st["first_hit"] as Dictionary).has(zombie.name):
+		_st["first_hit"][zombie.name] = _t
+
+
+func _on_fight_kill(zombie: Node3D, _attacker: Node3D) -> void:
+	if not _fight_active():
+		return
+	var others := 0
+	for z in _zombies:
+		if z != zombie and _is_inside(z):
+			others += 1
+	(_st["kills"] as Array).append({"name": String(zombie.name), "hits": int((_st["hits"] as Dictionary).get(zombie.name, 0)),
+		"time": _t - float((_st["first_hit"] as Dictionary).get(zombie.name, _t)), "single": others == 0})
+
+
+func _on_fight_grab(_player_node: Node3D, zombie: Node3D) -> void:
+	if not _fight_active():
+		return
+	_st["grabs"] = int(_st["grabs"]) + 1
+	if zombie.call("climbing_window") != null:
+		_st["climb_grabs"] = int(_st["climb_grabs"]) + 1
+
+
+func _on_climb_ended(_zombie: Node3D, _window: Node3D, inside: bool) -> void:
+	if not _fight_active():
+		return
+	var key := "climbed_in" if inside else "thrown"
+	_st[key] = int(_st[key]) + 1
+
+
+func _on_grapple_ended(_p: Node3D, _zombie: Node3D, _outcome: int, info: Dictionary) -> void:
+	if not _fight_active():
+		return
+	if String(info.get("outcome", "")) == "DEAD" or bool(_player.call("is_dead")):
+		(_st["deaths"] as Array).append(bool(info.get("second_zombie", false)))
+	_st["grapple_t"] = -1.0
+
+
+## Je zombie živá na straně hráče, dál než INSIDE_MARGIN za rovinou otvoru?
+func _is_inside(z: Node3D) -> bool:
+	if not bool(z.get("active")) or bool(z.get("dead")):
+		return false
+	var o: Node3D = _st["opening"]
+	var n: Vector3 = o.call("normal")
+	return (z.global_position - o.global_position).dot(-n) > INSIDE_MARGIN
+
+
+func _tick_fight() -> void:
+	if _trace and _t >= _trace_next:
+		_trace_next = _t + 1.0
+		_trace_fight()
+	var inside := 0
+	for z in _zombies:
+		inside += 1 if _is_inside(z) else 0
+	_st["max_inside"] = maxi(int(_st["max_inside"]), inside)
+	var g: Object = _player.get("grapple")
+	var free := not bool(_player.call("is_held")) and not (g != null and bool(g.call("is_active")))
+	if free and float(_st.get("free_since", -1.0)) < 0.0:
+		_st["free_since"] = _t
+	elif not free:
+		_st["free_since"] = -1.0
+	# Pravidlo 27/29: volný hráč (déle než 1 s po rvačce, kdy se vtažená zombie ještě zvedá) má uvnitř nejvýš jednu.
+	if free and _t - float(_st["free_since"]) > 1.0:
+		_st["max_free_inside"] = maxi(int(_st.get("max_free_inside", 0)), inside)
+	var alive := 0
+	for z in _zombies:
+		alive += 1 if bool(z.get("active")) and not bool(z.get("dead")) else 0
+	if bool(_player.call("is_dead")) or alive == 0 or _t >= float(_cfg["duration"]):
+		_end_fight()
+		return
+	var grapple: Object = _player.get("grapple")
+	if grapple != null and bool(grapple.call("is_active")):
+		# Rvačka: vytržení pravým tlačítkem po reakční době (jako bot_runner, metoda „rmb“).
+		if float(_st["grapple_t"]) < 0.0:
+			_st["grapple_t"] = _t
+		elif _t - float(_st["grapple_t"]) >= GRAPPLE_REACTION and _t >= float(_st["next_act"]):
+			_press("kick")
+			_st["next_act"] = _t + 0.3
+		return
+	var melee: Object = _player.get("melee")
+	if bool(melee.call("is_move_slowed")) or _t < float(_st["next_act"]):
+		return
+	var z := _fight_target()
+	if z == null:
+		return
+	var me := Vector2(_player.global_position.x, _player.global_position.z)
+	var zp := Vector2(z.global_position.x, z.global_position.z)
+	var dist := me.distance_to(zp)
+	var reach := float((melee.call("current_stats") as Dictionary)["reach"])
+	var kick_reach := (float(melee.get("tune_kick_range")) + float(melee.get("tune_reach_tolerance"))) * 0.9
+	var zv: Vector3 = z.get("velocity")
+	var closing := Vector2(zv.x, zv.z).dot((me - zp).normalized()) if dist > 0.01 else 0.0
+	var lead := float((melee.call("current_stats") as Dictionary)["hit_time"]) + FIGHT_REACTION
+	# Hráč jako člověk (bot_runner, obrana 12.3): rána načasovaná na okraj dosahu podle přibližování (should_swing),
+	# výpad přeruší ranou (O1v), ležící nebo zavrávoranou dorazí latí. Kop (zotavení 1 s) jen na zavrávoranou
+	# zombii těsně u sebe: odhodí ji zpátky do otvoru (pravidlo 30).
+	var action := ""
+	if float(z.call("lunge_time_left")) > 0.0 and dist <= reach + 0.3:
+		action = "attack"
+	elif (bool(z.call("is_staggered")) or bool(z.call("is_down"))) and dist <= kick_reach * 0.8 \
+			and _t >= float(_st.get("next_kick", 0.0)) and _name == "D4" and not bool(z.call("is_down")):
+		action = "kick"
+		_st["next_kick"] = _t + float(melee.get("tune_kick_recovery")) + float(melee.get("tune_kick_windup")) + 1.0
+	elif bool(z.call("is_down")) or bool(z.call("is_staggered")):
+		action = "attack" if dist <= reach else ""
+	elif BotPlan.should_swing(dist, closing, lead, reach):
+		action = "attack"
+	if action == "":
+		return
+	var aim := BotPlan.aim_point(zp, FIGHT_SIGMA, _rng)
+	_player.call("face_now", atan2(-(aim.x - me.x), -(aim.y - me.y)))
+	_press(action)
+	_st["next_act"] = _t + FIGHT_GAP
+	if _trace:
+		print("[trace]   %.2f %s → %s d=%.2f down=%s stag=%s lunge=%.2f" % [_t, action, z.name, dist,
+			str(z.call("is_down")), str(z.call("is_staggered")), float(z.call("lunge_time_left"))])
+
+
+## Koho bot bije: D5 přednostně zombii, která leze oknem; jinak nejbližší živou.
+func _fight_target() -> Node3D:
+	var best: Node3D = null
+	var best_d := INF
+	for z in _zombies:
+		if not bool(z.get("active")) or bool(z.get("dead")):
+			continue
+		var d := z.global_position.distance_to(_player.global_position)
+		if _name == "D5" and z.call("climbing_window") != null:
+			d -= 100.0
+		if d < best_d:
+			best_d = d
+			best = z
+	return best
+
+
+func _press(action: String) -> void:
+	var ev := InputEventAction.new()
+	ev.action = action
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	var up := InputEventAction.new()
+	up.action = action
+	up.pressed = false
+	Input.parse_input_event(up)
+
+
+func _end_fight() -> void:
+	var kills: Array = _st["kills"]
+	var single := 0
+	var slow_ok := true
+	for k: Dictionary in kills:
+		single += 1 if bool(k["single"]) else 0
+		if int(k["hits"]) < 3 or float(k["time"]) < 2.0:
+			slow_ok = false
+	var deaths: Array = _st["deaths"]
+	if bool(_player.call("is_dead")) and deaths.is_empty():
+		deaths.append(false)
+	var desc := []
+	for k: Dictionary in kills:
+		desc.append("%s %d zás. %.1f s%s" % [k["name"], k["hits"], k["time"], "" if bool(k["single"]) else " (ne po jedné)"])
+	if _name == "D4":
+		_check(single >= 3, "zabité po jedné: %d (≥ 3); %s" % [single, ", ".join(desc)])
+		_check(slow_ok, "každé zabití ≥ 2 s a ≥ 3 zásahy")
+		_check(int(_st.get("max_free_inside", 0)) <= 1, "volný hráč má uvnitř nejvýš 1 zombii (max %d)" % int(_st.get("max_free_inside", 0)))
+		_check(not deaths.has(false), "smrt jen přes druhou zombii (smrtí %d, chycení %d, max uvnitř %d)" % [
+			deaths.size(), int(_st["grabs"]), int(_st["max_inside"])])
+	else:
+		_check(int(_st["climb_grabs"]) == 0, "žádné chycení během lezení (chycení celkem %d)" % int(_st["grabs"]))
+		_check(int(_st["thrown"]) >= 1, "vyhozené ven zásahem: %d (≥ 1), dolezlo dovnitř %d, zabité %d" % [
+			int(_st["thrown"]), int(_st["climbed_in"]), kills.size()])
+	for a in ["move_left", "move_right", "move_forward", "move_back"]:
+		Input.action_release(a)
+	_end_rep()
+
+
+func _trace_fight() -> void:
+	var o: Node3D = _st["opening"]
+	var n: Vector3 = o.call("normal")
+	var tg := Vector3(n.z, 0.0, -n.x)
+	var b: Object = o.get("barricade")
+	var tok: Object = b.get("choke")
+	var holder: Object = tok.call("holder")
+	var pr := _player.global_position - o.global_position
+	var line := "[trace] t=%.0f hráč (%.2f,%.2f) hp?%s zás=%s |" % [_t, pr.dot(n), pr.dot(tg),
+		str(_player.call("is_dead")), str(_st["hits"])]
+	for z in _zombies:
+		if not bool(z.get("active")) or bool(z.get("dead")):
+			line += " %s:x" % z.name
+			continue
+		var r := z.global_position - o.global_position
+		line += " %s:(%.2f,%.2f)%s%s%s" % [z.name, r.dot(n), r.dot(tg), Brain.State.keys()[int(z.get("state"))].substr(0, 3),
+			" W" if bool(z.get("choke_waiting")) else "", " T" if holder == z else ""]
+	print(line)

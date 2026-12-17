@@ -31,6 +31,13 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
   se sveze, o zombii se zastaví a nepostrčí ji. Blokuje hráče i zombie, poloha jde do `BuildingDiff`. V ulici
   interiérů stojí skříň v `dum1` u vstupní stěny vedle dveří. Smoke `tests/push_smoke.gd` v kouřovém testu,
   kontrola `domov_bots.gd --scenario=DP`; boti D1/D3 používají tuto skříň.
+- Krok 5: úzké místo a lezení oknem. Povolené dveře a rozbité okno mají kapacitu 1 (`ChokeToken` v
+  `OpeningBarricade`, čistá logika v `scripts/building/choke_token.gd`, testy `test_choke.gd`): zombie, jejíž cesta
+  vede otvorem, si token vezme v zóně u něj, ostatní čekají venku a cestu nepřepočítávají (F3 `choke_waiting`).
+  Rozbitým oknem v dosahu parapetu zombie leze `tune_window_climb_time` a během lezení nechytá; každý zásah lezení
+  přeruší a vrátí ji ven (`Events.window_climb_ended`). Když zombie u úzkého místa chytí hráče, rvačka vtáhne oba
+  o `tune_grab_pull` dovnitř a token se uvolní, takže může přijít druhá. Kontroly `domov_bots.gd --scenario=D4`
+  (dveře, 5 zombií, bot s latí) a `--scenario=D5` (okno, 4 zombie), `--trace` vypisuje průběh boje.
 
 ### Pilot: výkon města (BUG-37)
 

@@ -68,9 +68,19 @@ func _sync() -> void:
 	else:
 		state = WindowState.INTACT if barricade.glass else WindowState.BROKEN
 	collision_layer = WORLD_LAYER if barricade.glass else 0
+	# Domov 28: rozbitým oknem bez prken jde lézt (skupina jen u takových, zombie neprochází všechna okna).
+	if climbable():
+		add_to_group("climbable_window")
+	elif is_in_group("climbable_window"):
+		remove_from_group("climbable_window")
 	for c in get_children():
 		if c is MeshInstance3D:
 			(c as MeshInstance3D).visible = barricade.glass
+
+
+## Jde oknem lézt (Domov 28)? Rozbité sklo bez prken. Dosah zombie (spodní hrana) hlídá zombie.
+func climbable() -> bool:
+	return state == WindowState.BROKEN
 
 
 func normal() -> Vector3:

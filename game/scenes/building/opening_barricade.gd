@@ -8,6 +8,7 @@ extends Node3D
 const BarricadeLogic := preload("res://scripts/building/barricade_logic.gd")
 const BarricadeValue := preload("res://scripts/building/barricade_value.gd")
 const Tuning := preload("res://scenes/building/barricade_tuning.gd")
+const ChokeToken := preload("res://scripts/building/choke_token.gd")
 
 const WORLD_LAYER: int = 1
 const WALL_LAYER: int = 2
@@ -21,6 +22,8 @@ const BOARD_T: float = 0.04
 const BOARD_OVERHANG: float = 0.2
 
 var opening_id: String = ""
+## Úzké místo (pravidla 27–29): v otvoru smí být jen jedna zombie (povolené dveře, lezení rozbitým oknem).
+var choke: ChokeToken = ChokeToken.new()
 ## Nasčítané poškození od úderů (výdrž = součet dílů − poškození).
 var damage: float = 0.0
 var boards: int = 0

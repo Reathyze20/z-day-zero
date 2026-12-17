@@ -128,6 +128,16 @@ func blocks() -> bool:
 	return barricade.blocks() if barricade != null else is_closed()
 
 
+## Úzké místo (Domov 27): povolené dveře, kterými jde projít. Zombie v nich drží token barikády.
+func is_choke() -> bool:
+	return state == DoorLogic.State.BROKEN and not blocks()
+
+
+## Popis úzkého místa pro zombie: střed otvoru na podlaze, normála, půlka šířky.
+func choke_info() -> Dictionary:
+	return {"pos": global_position, "normal": normal(), "half_width": width * 0.5}
+
+
 ## Zatlučené dveře nejdou otevřít z žádné strany (pravidlo 11).
 func is_boarded() -> bool:
 	return barricade != null and barricade.boards > 0
@@ -281,6 +291,11 @@ func _apply_state() -> void:
 	for n in nav_nodes:
 		if is_instance_valid(n) and bool(n.get("enabled")) != passable:
 			n.set("enabled", passable)
+	# Skupina jen u úzkých míst: zombie tak neprochází všechny dveře ulice každý snímek.
+	if is_choke():
+		add_to_group("walk_choke")
+	elif is_in_group("walk_choke"):
+		remove_from_group("walk_choke")
 
 
 ## Křídlo stojí otevřené (OPEN, povolené BROKEN visí v pantu).
