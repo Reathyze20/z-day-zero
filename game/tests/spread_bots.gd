@@ -108,8 +108,9 @@ func _physics_process(delta: float) -> bool:
 	if t >= _progress_at:
 		# Průběh pro `spread_bots.py` (při vypršení času je vidět, kam běh došel).
 		_progress_at += 60.0
-		print("[bot-progress] model %.0f s, reálně %.0f s, fronta %s, průchod %.0f" % [t,
-			float(Time.get_ticks_msec()) / 1000.0, str(_director.get("front_live")), _passed])
+		print("[bot-progress] model %.0f s, reálně %.0f s, fronta %s, průchod %.0f, cíle %s, kvóty %s, uzly %s" % [t,
+			float(Time.get_ticks_msec()) / 1000.0, str(_director.get("front_live")), _passed,
+			str(_director.get("targets")), str(_director.get("quotas")), str(_director.get("node_counts"))])
 	var nodes: int = 0
 	var hunted: int = 0
 	for z: Node3D in _director.get("pool"):

@@ -278,9 +278,10 @@
 - Kroky: `python tools/spread_bots.py` (seedy 1–5), scénář B2 na `sireni_plocha`.
 - Očekávání: hluk hráče odláká z fronty ≥ 3 členy (sireni.md G5).
 - Skutečnost: po seedech 0, 2, 1, 0, 5 odlákaných; ve frontě je jako uzlů jen 2–17 zombií. Přeměřit na městě 0.0.4b (log 2026-12-17).
+- 2026-12-17 pilot, město (`docs/playtests/sireni_boti_mesto.md`): B2 odlákáno 0 na všech 5 seedech, uzlů nejvýš 1. Příčina: zóny města 2 × 2 jsou velké a kvóta zóny = cíl × podíl plochy v aktivní oblasti (50 m). Padlá zóna má cíl jen ~7 zombií (kapacita z bytů × podíl padlé 0,5), v kruhu 50 m z toho zbude 1. Fronta vstoupí do zóny startu a padne, ale k domovu hráče se nepřiblíží (trasa míří na střed zóny), takže „průchod“ nenastane. B1 „přežil 5/5“ jen proto, že kolem nikdo nebyl. Je to otázka návrhu (hustota a trasa fronty ve městě), ne kódu.
 
-### BUG-37 – Šíření: špičky fyzikálního kroku při 30 zombiích [vadí, opraveno, čeká na přeměření]
+### BUG-37 – Šíření: špičky fyzikálního kroku při 30 zombiích [vadí, špičky opraveny, průměr otevřený]
 - Kroky: `game/tests/spread_perf.gd` na `sireni_plocha`, 30 zombií, okenní běh 60 s (commit 0ea169f).
 - Očekávání: čas AI ≤ 3 ms, bez záškubů (G5).
 - Skutečnost: fyzika + AI průměr 4,65 ms, p99 81 ms (podezření: hledání cest najednou). 1% low FPS 53,4 drží. Izolovat AI profilerem a rozložit dotazy na cesty po snímcích; přeměřit na městě 0.0.4b.
-- 2026-12-17 pilot (`docs/playtests/sireni_vykon_mesto.md`): na městě potvrzeno, p99 38 ms (plocha 10,6 ms). Příčina: úsek bloudění se ptá `map_get_path` na každé POI zóny, na městě 6,8 ms za úsek. Oprava: fronta cest `tune_paths_per_frame` (4 dotazy na snímek pro všechny zombie, `WanderLogic.take_path_slots` + test). Stav: opraveno, čeká na přeměření (měření odložené, režisér hraje). Průměrný skript zombií na městě 3,67 ms na snímek, nad cílem 3 ms.
+- 2026-12-17 pilot (`docs/playtests/sireni_vykon_mesto.md`): na městě potvrzeno, p99 38 ms (plocha 10,6 ms). Příčina: úsek bloudění se ptá `map_get_path` na každé POI zóny, na městě 6,8 ms za úsek. Oprava: fronta cest `tune_paths_per_frame` (4 dotazy na snímek pro všechny zombie, `WanderLogic.take_path_slots` + test). Přeměřeno výhradně: p99 na městě 16,2 ms (dřív 38), plocha 7,5 ms (dřív 10,6). Zbývá průměr: 30 zombií na městě přidá ~8,4 ms fyzikálního kroku (cíl AI ≤ 3 ms), 1% low FPS 42,6 při 30 zombiích, ale 47,0 i u prázdného města (vykreslování nebo časování, ne AI).
