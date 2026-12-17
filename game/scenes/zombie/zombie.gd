@@ -45,8 +45,10 @@ const STAND_SPEED: float = Wander.STAND_SPEED
 const STATS_ARENA_HALF: float = 15.0
 ## Odhození po zásahu proběhne plynule za tolik s (pravidlo 19 obrany).
 const KNOCKBACK_TIME: float = 0.15
-## Náklon `Visual` dozadu při zapotácení (greybox, bez animace), rad.
+## Náklon `Visual` od rány při zapotácení (greybox, bez animace), rad.
 const STAGGER_TILT: float = 0.35
+## Ucuknutí hlavy od rány do strany při cuku (pravidlo 101), rad; jen obraz, kužel vidění se nemění.
+const HEAD_RECOIL: float = 0.5
 ## Barva mrtvé zombie (pravidlo 22).
 const DEAD_COLOR: Color = Color(0.45, 0.45, 0.45)
 ## Výpad před chycením (BUG-17): předklon `Visual` (rad) a natažení dopředu (m) na konci nápřahu.
@@ -248,6 +250,9 @@ const TRACK_RECENT: float = 2.0
 @export_range(40.0, 250.0, 5.0) var tune_health: float = 100.0
 ## Jak dlouho po konci zapotácení zombie další zásah nezastaví (s).
 @export_range(0.0, 2.0, 0.05) var tune_stagger_immunity: float = 0.8
+## Pravidlo 101 (Tělo a útěk): nejkratší zapotácení zásahu, který zombii nesrazí (s). Lehká rána tak
+## zombii čitelně rozhodí; odolnost `tune_stagger_immunity` platí dál.
+@export_range(0.15, 0.4, 0.01) var tune_stagger_floor: float = 0.25
 ## Obrana kolo 2 (pravidlo 64): jak dlouho zasažená zombie svítí bíle, s.
 @export_range(0.0, 0.2, 0.01) var tune_hit_flash_time: float = 0.08
 ## Sekce 12.1 obrany (pravidlo 74): cuk při každém nezabíjejícím zásahu, náklon dozadu (rad)
@@ -416,6 +421,8 @@ var _pose_tilt: float = 0.0
 ## Cuk (pravidlo 74): úhel zásahu (rad) a čas od zásahu (s); INF = žádný cuk neběží.
 var _flinch_angle: float = 0.0
 var _flinch_t: float = INF
+## Kam ucukne trup a hlava od poslední rány (`Body.recoil_dir`, pravidlo 101); (1, 0) = záklon.
+var _recoil: Vector2 = Vector2(1.0, 0.0)
 # --- Kolo 2B (pravidla 53, 58–62, 100) ---
 ## Násobič rychlosti z kulhání (1 = zdravá, nejníž `tune_limp_floor`), do F4 nebo smrti.
 var limp: float = 1.0
@@ -2435,8 +2442,9 @@ func take_hit(hit: HitInfo) -> float:
 		tune_head_knockdown_impulse, down, float(_bt["down_immunity"]))
 	# Ležící, vstávající a právě sražená zombie se nepotácí ani neodlétá (pravidla 59 a 105).
 	var still := rising or down or knocked
-	var r := Melee.resolve_hit(health, float(_bt["stagger"]), float(_bt["immunity"]), hit.damage, 0.0 if still else hit.stagger,
-		0.0 if still else hit.knockback)
+	# Pravidlo 101: i lehký zásah rozhodí aspoň na `tune_stagger_floor`, odolnost platí dál.
+	var r := Melee.resolve_hit(health, float(_bt["stagger"]), float(_bt["immunity"]), hit.damage,
+		Body.hit_stagger(hit.stagger, tune_stagger_floor, still), 0.0 if still else hit.knockback)
 	health = r["health"]
 	_hit_by = attacker
 	last_hit_zone = hit.zone
@@ -2462,8 +2470,8 @@ func take_hit(hit: HitInfo) -> float:
 		_buckle_t = 0.0
 	var new_stagger := 0.0
 	if r["staggered"]:
-		new_stagger = hit.stagger
-		_bt["stagger"] = r["stagger_left"]
+		new_stagger = r["stagger_left"]
+		_bt["stagger"] = new_stagger
 		# Odhoz jen se zapotácením (sekce 12, pravidlo 80); zásah při odolnosti jen cukne.
 		var dir := Vector3(hit.dir.x, 0.0, hit.dir.z)
 		var push: float = r["knockback"]
@@ -2480,6 +2488,7 @@ func take_hit(hit: HitInfo) -> float:
 		# Cuk (pravidla 74 a 76): větší z cuku a náklonu zapotácení, výpad dál běží (75).
 		_flinch_angle = Melee.flinch_angle(hit.effect, {"flinch_min": tune_flinch_min, "flinch_max": tune_flinch_max})
 		_flinch_t = 0.0
+		_recoil = Body.recoil_dir(hit.dir, facing_yaw)
 		_apply_tilt()
 	if Hunt.chase_on_hit(state, rising, dead):
 		# Zasažená zombie ví o útočníkovi hned, bez reakční doby; zapotácená stojí dál
@@ -2554,18 +2563,24 @@ func _apply_lunge_pose() -> void:
 	_visual.position.z = -LUNGE_REACH_OUT * k
 
 
-## Náklon `Visual`: větší z náklonu fyziky (`_pose_tilt`: výpad, zapotácení) a cuku (pravidla 74 a 76).
+## Náklon `Visual`: větší z náklonu fyziky (`_pose_tilt`: výpad, zapotácení) a cuku (pravidla 74 a 76),
+## zapotácení a cuk od rány (`_recoil`, pravidlo 101), a ucuknutí hlavy.
 ## Vstávání a mrtvá zombie mají vlastní pózu.
 func _apply_tilt() -> void:
 	if _visual == null or dead or float(_bt["rise"]) > 0.0 or is_down():
 		return
-	var flinch := _flinch_angle * Melee.flinch_envelope(_flinch_t, tune_flinch_time)
-	_visual.rotation.x = (maxf(_pose_tilt, flinch) if flinch > 0.0 else _pose_tilt) + _alert_lean.x + _lean.x
+	var envelope := Melee.flinch_envelope(_flinch_t, tune_flinch_time)
+	# Zapotácení a cuk míří od rány (pravidlo 101), výpad dopředu.
+	var tilt := Body.recoil_tilt(_pose_tilt, _flinch_angle * envelope, _recoil)
+	_visual.rotation.x = tilt.x + _alert_lean.x + _lean.x
 	# Náklon kapsle bez hlavy ke zdroji při zaražení (3F, pravidlo 28), podlomení nohy po zásahu
 	# do nohou (pravidlo 61) a kymácení při kulhání (62).
 	var buckle := BUCKLE_TILT if _buckle_t < BUCKLE_TIME else 0.0
 	var sway := LIMP_SWAY * (1.0 - limp) * sin(_limp_phase) if limp < 1.0 else 0.0
-	_visual.rotation.z = _alert_lean.y + buckle + sway + _lean.y
+	_visual.rotation.z = tilt.y + _alert_lean.y + buckle + sway + _lean.y
+	if _char_visual != null:
+		# Hlava ucukne od rány do strany (pravidlo 101); jen obraz, `head_yaw` (kužel vidění) se nemění.
+		_char_visual.set_head_yaw(head_yaw + _recoil.y * HEAD_RECOIL * envelope)
 
 
 ## Náklon podle zrychlení z mozku (pravidlo 64). Promítne se v `_apply_tilt`; kolize ani

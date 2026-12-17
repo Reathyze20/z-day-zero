@@ -428,6 +428,7 @@ zakolísání 0,09 s a odhoz 0,31 m, 22 zásahů a 1 zabití).
 | `tune_arrive_slow_radius` (84) | 2.0 | m | 0–4 | Zombie začne před cílem brzdit dřív (0 = vypnuto). |
 | `tune_arrive_min_factor` (84) | 0.3 | 0–1 | 0.1–1 | Zombie dojde k cíli rychleji. |
 | `tune_zombie_noise_factor` (87) | 1.0 | 0–1 | 0–1 | Hluk zombií slyší ostatní zombie z větší dálky. |
+| `tune_stagger_floor` (Zombie, 101) | 0.25 | s | 0.15–0.4 | Lehký zásah zombii zastaví na déle, nůž a lehké věci zdrží víc. |
 
 Odstraňují se: `tune_feint_chance`, `tune_circle_time`, `tune_chase_overrun`, `tune_side_commit`.
 Sekce „Ovládání a vnímání podle knih“ navíc odstraňuje `tune_acceleration` (nahrazuje ho pravidlo 70).

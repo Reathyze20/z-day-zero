@@ -3,6 +3,7 @@ extends "res://tests/test_case.gd"
 ## chování z doby před refaktorem (hit-stop, vstávání, zapotácení, sražení, přelézání).
 
 const Body := preload("res://scripts/zombie/zombie_body.gd")
+const Melee := preload("res://scripts/player/melee_logic.gd")
 
 
 ## Stav těla z časovačů má stejné pořadí jako dřívější větvení pohybu zombie: vstávání po proměně
@@ -126,3 +127,43 @@ func test_knock_down_clears_stagger() -> void:
 	assert_eq(float(down["down_lie"]), -1.0)
 	assert_almost_eq(float(down["immunity"]), 0.2, 0.0001, "odolnost zapotácení se nemění")
 	assert_eq(float(t["stagger"]), 0.3, "vstup se nemění")
+
+
+## Pravidlo 101: zásah, který zombii nesrazí, ji rozhodí aspoň na podlahu; silnější rána nechá
+## svou délku, ležící, vstávající a sražená se nepotácí a odolnost (`apply_stagger`) platí dál.
+func test_hit_stagger_has_a_floor() -> void:
+	assert_almost_eq(Body.hit_stagger(0.09, 0.25, false), 0.25, 0.0001, "lehký zásah 0,09 s → 0,25 s")
+	assert_almost_eq(Body.hit_stagger(0.0, 0.25, false), 0.25, 0.0001, "i rána bez zapotácení")
+	assert_almost_eq(Body.hit_stagger(1.2, 0.25, false), 1.2, 0.0001, "silná rána beze změny")
+	assert_eq(Body.hit_stagger(0.09, 0.25, true), 0.0, "ležící / sražená se nepotácí")
+	var r := Melee.resolve_hit(100.0, 0.0, 0.4, 10.0, Body.hit_stagger(0.09, 0.25, false))
+	assert_true(not r["staggered"], "během odolnosti podlaha nezapotácí")
+
+
+## Pravidlo 101: trup ucukne od rány. Směr náklonu `Visual` (x = záklon, y = úklon doleva) z vodorovného
+## směru rány `hit.dir` (od útočníka k zombii) u zombie natočené na `yaw` (0 = do −Z).
+func test_recoil_dir_leans_away_from_the_blow() -> void:
+	assert_vec_almost_eq(_v3(Body.recoil_dir(Vector3(0.0, 0.0, 1.0), 0.0)), Vector3(1.0, 0.0, 0.0), 0.0001, "zepředu = záklon")
+	assert_vec_almost_eq(_v3(Body.recoil_dir(Vector3(0.0, 0.0, -2.0), 0.0)), Vector3(-1.0, 0.0, 0.0), 0.0001, "zezadu = předklon")
+	assert_vec_almost_eq(_v3(Body.recoil_dir(Vector3(1.0, 0.3, 0.0), 0.0)), Vector3(0.0, -1.0, 0.0), 0.0001,
+		"rána zleva tlačí doprava = úklon doprava")
+	assert_vec_almost_eq(_v3(Body.recoil_dir(Vector3(1.0, 0.0, 0.0), PI / 2.0)), Vector3(1.0, 0.0, 0.0), 0.0001,
+		"zombie natočená do −X dostane ránu zepředu")
+	assert_vec_almost_eq(_v3(Body.recoil_dir(Vector3.ZERO, 0.0)), Vector3(1.0, 0.0, 0.0), 0.0001, "bez směru záklon")
+
+
+
+## Náklon `Visual` z pózy a cuku (pravidla 74, 76, 101): větší z kladného náklonu pózy (zapotácení)
+## a cuku jde ve směru `recoil`; záporná póza (výpad) zůstává předklonem. Rána zepředu = jako dřív.
+func test_recoil_tilt_turns_stagger_and_flinch_away_from_the_blow() -> void:
+	var front := Vector2(1.0, 0.0)
+	var left := Vector2(0.0, -1.0)
+	assert_vec_almost_eq(_v3(Body.recoil_tilt(0.35, 0.2, front)), Vector3(0.35, 0.0, 0.0), 0.0001, "zepředu jako dřív")
+	assert_vec_almost_eq(_v3(Body.recoil_tilt(0.35, 0.5, left)), Vector3(0.0, -0.5, 0.0), 0.0001, "větší cuk do strany")
+	assert_vec_almost_eq(_v3(Body.recoil_tilt(-0.3, 0.0, left)), Vector3(-0.3, 0.0, 0.0), 0.0001, "výpad bez cuku")
+	assert_vec_almost_eq(_v3(Body.recoil_tilt(-0.3, 0.1, left)), Vector3(0.0, -0.1, 0.0), 0.0001, "cuk během výpadu")
+	assert_vec_almost_eq(_v3(Body.recoil_tilt(0.0, 0.0, left)), Vector3.ZERO, 0.0001)
+
+
+func _v3(v: Vector2) -> Vector3:
+	return Vector3(v.x, v.y, 0.0)

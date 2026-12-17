@@ -74,6 +74,37 @@ static func body_step(body: int, timers: Dictionary, inputs: Dictionary, delta: 
 	return _result(body, t, r)
 
 
+## Zapotácení zásahu (pravidlo 101): kdo se nepotácí (`still`: leží, vstává, právě sražená), dostane 0,
+## ostatní aspoň `minimum` s, ať je i lehký zásah čitelný. Odolnost rozhoduje dál `Melee.apply_stagger`.
+static func hit_stagger(stagger: float, minimum: float, still: bool) -> float:
+	if still:
+		return 0.0
+	return maxf(stagger, minimum)
+
+
+## Kam ucukne trup (pravidlo 101): jednotkový směr náklonu `Visual` (x = záklon, y = úklon doleva, jako
+## `BodyLean`) po ráně ve směru `hit_dir` (od útočníka k zombii, svět) u těla natočeného na `yaw`
+## (0 = do −Z). Rána bez vodorovného směru = záklon.
+static func recoil_dir(hit_dir: Vector3, yaw: float) -> Vector2:
+	var flat := Vector3(hit_dir.x, 0.0, hit_dir.z)
+	if flat.length_squared() < 0.000001:
+		return Vector2(1.0, 0.0)
+	flat = flat.normalized()
+	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
+	return Vector2(-flat.dot(forward), -flat.dot(right)).normalized()
+
+
+## Náklon `Visual` (x = záklon, y = úklon doleva) z pózy `pose_tilt` (kladná = zapotácení, záporná =
+## výpad) a cuku `flinch` (rad, ≥ 0). Větší z kladné pózy a cuku míří od rány (`recoil` z `recoil_dir`);
+## výpad bez cuku zůstává předklonem. S `recoil` = (1, 0) je to dřívější `maxf(pose_tilt, flinch)`.
+static func recoil_tilt(pose_tilt: float, flinch: float, recoil: Vector2) -> Vector2:
+	var back := maxf(pose_tilt, flinch) if flinch > 0.0 else pose_tilt
+	if back <= 0.0:
+		return Vector2(back, 0.0)
+	return recoil * back
+
+
 ## Doba ležení aktuálního sražení: po pádu z plotu vlastní (`down_lie`), jinak `down_time` ze vstupů.
 static func lie_time(timers: Dictionary, inputs: Dictionary) -> float:
 	var own := float(timers["down_lie"])
