@@ -340,9 +340,33 @@ souřadnicích, sousednost), `city_layout.gd` (výřez, auta, POI). Testy `test_
 | Budovy / kvádry (ploty, zdi, auta, zátarasy) / POI | 365 / 394 / 36 |
 | Auta (v testu determinismu, hustota 0,5) | 203 |
 | Dlaždice / trojúhelníky výřezu | 22 / 9 174 |
-| Plán / stavba / z toho pečení navmeshe | 38 ms / 780 ms / 717 ms |
+| Plán / stavba / z toho pečení navmeshe | 38 ms / 780 ms / 717 ms (headless při testech, možná při zátěži, přeměřit v kroku 6) |
 
 Dočasné do kroku 5: start hráče je osa ulice nejblíž středu výřezu (5 m od okraje), zombie stojí
 na POI aspoň 30 m vzdušnou čarou a mimo výhled. Vzdálenost po trase a kontrola průchodů 1,2 m
 mezi auty přijdou se `SeedReport`. Střechy a vnitřky budov dávají v navmeshi izolované ostrůvky,
 hráč ani zombie se na ně nedostanou, takže nevadí.
+
+### Krok 5: kontrola seedu
+
+`SeedReport` (`game/scripts/city/seed_report.gd`, testy `test_seed_report`, `test_city_overlay`) nahradil
+dočasný start z kroku 4: start leží na ose ulice aspoň 10 m od okraje, domov je obytná budova v jiné zóně
+200–300 m po trase, zombie jen na dosažitelných POI. Nástroj útěku = roh budovy, plot, branka nebo auto
+do 4,5 m od trasy (1 s běhu). Kapsy: dvůr mezi budovami nevadí, kapsu za zdí, živým plotem nebo autem
+plán otevře (zeď → plot, auto pryč), viz log.
+
+`--city-scan` celé Dobříše (700 středů, headless při jiném běžícím Godotu): **OK 563 z 700
+(80 %, cíl ≥ 70 %)**, 1 561 s. Důvody FAIL: 2–5 úseků bez úkrytu delších než 18 m, povolený je jeden (86×), trasa mimo
+200–300 m (50×), trasa neexistuje (1×). Uzavřené kapsy ani souběžná varianta (koridor 5 m) žádné.
+`dobris.centers.json` drží OK středy, scéna seed mapuje jen na ně.
+
+Náhledy tří seedů (`docs/levels/seed_<SEED>.json` a `.html`), všechny OK:
+
+| Seed | Střed | Trasa / varianta | Sdílí | Nejdelší úsek bez úkrytu |
+|---|---|---|---|---|
+| `CZ-7K3QX` | 0, −400 | 248 / 277 m | 4 % | 57 m |
+| `CZ-DBR15` | 150, −150 | 268 / 290 m | 4 % | 38 m |
+| `CZ-NAMES` | −200, 200 | 244 / 261 m | 5 % | 19 m |
+
+Náhled ukazuje budovy, ploty, auta, zátarasy, hranice zón, trasu, variantu a vrstvu otevřenosti
+(těsné < 1,2 m, střední, otevřené > 5 m). Ve hře totéž F3 (`city_overlay.gd`).

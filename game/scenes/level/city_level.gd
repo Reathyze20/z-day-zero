@@ -1,6 +1,7 @@
 extends Node3D
 ## Procedurální město (0.0.4b, docs/design/mesto.md): výřez Dobříše podle seedu `CZ-XXXXX`.
-## Plán spočítá `CityPlan.make` (čistá logika), postaví `CityBuilder`. Seed je vlevo dole s atribucí
+## Plán spočítá `CityPlan.make` nad středem, který prošel `--city-scan`, start, domov a trasy vybere
+## `SeedReport.resolve` (čistá logika), postaví `CityBuilder`. F3 = vrstva zón, POI, trasy a otevřenosti. Seed je vlevo dole s atribucí
 ## OSM (pravidlo 8); F9 (debug build) otevře pole pro jiný seed, Enter postaví nový výřez.
 ## F4 = nový pokus ve stejném výřezu (hráč na start, zombie na svá místa); změna `tune_car_*` v F1
 ## se projeví při F4 (výřez se postaví znovu). Seed lze dát i z příkazové řádky `-- --seed=CZ-XXXXX`.
@@ -11,6 +12,8 @@ const CitySeed := preload("res://scripts/city/city_seed.gd")
 const CityPlan := preload("res://scripts/city/city_plan.gd")
 const CityBuilder := preload("res://scripts/city/city_builder.gd")
 const CityMetrics := preload("res://scripts/city/city_metrics.gd")
+const SeedReport := preload("res://scripts/city/seed_report.gd")
+const CityOverlay := preload("res://scenes/level/city_overlay.gd")
 const TurnScenario := preload("res://scenes/neighbour/turn_scenario.gd")
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
@@ -19,7 +22,7 @@ const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
 const SPAWN_Y: float = 0.1
 
 @export_file("*.gz", "*.json") var city_file: String = "res://data/cities/dobris.city.json.gz"
-## Záznam pokusů (značky `mode`, `city` a `seed` do řádku `attempt`).
+## Záznam pokusů (značky `mode`, `city` a `city_seed` do řádku `attempt`, heatmapa `analyze_runs.py --heatmap`).
 @export var recorder_path: NodePath
 ## Seed výřezu; prázdný = náhodný (nebo `--seed=` z příkazové řádky).
 @export var seed_code: String = ""
@@ -29,6 +32,15 @@ const SPAWN_Y: float = 0.1
 @export_range(1.2, 1.8, 0.05) var tune_car_gap_min: float = 1.2
 ## Kolik zombií bloudí výřezem (30 = zátěžový test G3). Změna platí od F4.
 @export_range(1, 30, 1) var tune_city_zombies: int = 2
+## Nejdelší úsek trasy bez nástroje útěku, který report ještě pustí (pravidlo 36), m. Platí od F4.
+@export_range(9.0, 30.0, 0.5) var tune_route_max_gap: float = 18.0
+## Kolik délky smí druhá varianta trasy sdílet s první (pravidlo 35). Platí od F4.
+@export_range(0.3, 0.8, 0.05) var tune_route_overlap_max: float = 0.5
+## Od jaké vzdálenosti k překážce je buňka „otevřená“ (pravidlo 37), m.
+@export_range(3.0, 10.0, 0.5) var tune_open_radius: float = 5.0
+## Délka trasy start → domov, m po trase (pravidlo 35). Platí od F4.
+@export_range(150.0, 400.0, 10.0) var tune_home_min: float = 200.0
+@export_range(150.0, 400.0, 10.0) var tune_home_max: float = 300.0
 
 var city: Dictionary = {}
 var plan: Dictionary = {}
@@ -38,6 +50,12 @@ var attempt_index: int = 0
 var outcome: Brain.Outcome = Brain.Outcome.RUNNING
 ## Výsledek poslední stavby (dlaždice, trojúhelníky, bake_ms, plan_ms).
 var build_stats: Dictionary = {}
+## Report seedu (trasa, varianta, úseky bez úkrytu, důvod při FAIL) a kolikátý střed prošel.
+var report: Dictionary = {}
+var center_attempt: int = 0
+## Středy, které prošly `--city-scan` (bez skenu všechny).
+var _centers: PackedVector2Array = []
+var _overlay: Node3D
 
 var _built: Node3D
 var _built_params: Dictionary = {}
@@ -58,6 +76,10 @@ func _ready() -> void:
 	if city.is_empty():
 		push_error("Město: soubor %s nejde načíst" % city_file)
 		return
+	_centers = CityData.ok_centers(city, CityData.load_scan(city_file))
+	_overlay = CityOverlay.new()
+	_overlay.name = "CityOverlay"
+	add_child(_overlay)
 	_ensure_zombies()
 	# Až po presetu panelu F1 (ten se použije odloženě v jeho _ready, uzel stojí ve scéně před námi).
 	_start.call_deferred(_initial_code())
@@ -101,15 +123,19 @@ func load_seed(new_code: String) -> bool:
 
 
 func _params() -> Dictionary:
-	return {"car_density": tune_car_density, "car_gap_min": tune_car_gap_min, "zombies": maxi(tune_city_zombies, 1)}
+	return {"car_density": tune_car_density, "car_gap_min": tune_car_gap_min, "zombies": maxi(tune_city_zombies, 1),
+		"route_max_gap": tune_route_max_gap, "route_overlap_max": tune_route_overlap_max, "open_radius": tune_open_radius,
+		"home_min": tune_home_min, "home_max": tune_home_max}
 
 
 func _rebuild() -> void:
-	var centers := CityData.centers(city)
-	var center := centers[CitySeed.center_index(code, centers.size(), 0)] if not centers.is_empty() else Vector2.ZERO
 	var t0 := Time.get_ticks_msec()
 	_built_params = _params()
-	plan = CityPlan.make(city, code, center, CityMetrics.SLICE_SIZE, _built_params)
+	var resolved := SeedReport.resolve(city, _centers, code, _built_params)
+	plan = resolved["plan"]
+	report = resolved["report"]
+	center_attempt = resolved["attempt"]
+	var center: Vector2 = plan["center"]
 	var plan_ms := Time.get_ticks_msec() - t0
 	if _built != null:
 		remove_child(_built)
@@ -124,6 +150,12 @@ func _rebuild() -> void:
 	print("[město] %s střed (%.0f, %.0f): %d budov, %d kvádrů, %d POI, plán %d ms, stavba %d ms (bake %d ms)" % [
 		code, center.x, center.y, (plan["buildings"] as Array).size(), (plan["boxes"] as Array).size(),
 		(plan["pois"] as Array).size(), plan_ms, build_stats["build_ms"], build_stats["bake_ms"]])
+	if report["ok"]:
+		print("[město] trasa %.0f m, varianta %.0f m (sdílí %.0f %%), nejdelší úsek bez úkrytu %.0f m, střed %d. pokus" % [
+			report["length"], report["length2"], float(report["overlap"]) * 100.0, report["longest_gap"], center_attempt + 1])
+	else:
+		push_warning("Město %s: žádný střed neprošel (%s), hraje se poslední" % [code, report["reason"]])
+	_overlay.call("set_plan", plan, resolved["ctx"], tune_open_radius)
 
 
 ## Nový pokus ve stejném výřezu. Změněné `tune_car_*` nebo počet zombií postaví výřez znovu.
@@ -155,7 +187,11 @@ func restart() -> void:
 		zombie.call("activate", Vector3(p.x, SPAWN_Y, p.y), float(spot["yaw"]), 0.0)
 	var recorder := get_node_or_null(recorder_path)
 	if recorder != null and "attempt_tags" in recorder:
-		recorder.set("attempt_tags", {"mode": "city", "city": String(city.get("city", "")), "seed": code})
+		# Hlavička záznamu se píše dřív, než je seed známý (a F9 ho mění), proto město a seed nese
+		# řádek `attempt`; `city_seed`, ať se nepere se semínkem bota (`seed`), jeho značky zůstanou.
+		var tags: Dictionary = (recorder.get("attempt_tags") as Dictionary).duplicate()
+		tags.merge({"mode": "city", "city": String(city.get("city", "")), "city_seed": code}, true)
+		recorder.set("attempt_tags", tags)
 	print("[město %d] %s, zombie %d" % [attempt_index, code, mini(zombies.size(), spots.size())])
 	Events.attempt_started.emit(attempt_index, false)
 

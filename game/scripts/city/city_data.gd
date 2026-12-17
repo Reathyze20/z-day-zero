@@ -81,6 +81,30 @@ static func centers(city: Dictionary) -> PackedVector2Array:
 	return pts_of(city.get("centers", []))
 
 
+## Středy, které sken (`<mesto>.centers.json` z `tests/city_scan.gd`) označil OK (pravidlo 38).
+## Bez skenu, nebo když neprošel žádný, všechny platné středy.
+static func ok_centers(city: Dictionary, scan: Dictionary) -> PackedVector2Array:
+	var all := centers(city)
+	var ok := {}
+	for c: Dictionary in scan.get("centers", []):
+		if String(c.get("verdict", "")) == "OK":
+			ok[Vector2(float(c["x"]), float(c["y"]))] = true
+	var out := PackedVector2Array()
+	for c in all:
+		if ok.has(c):
+			out.append(c)
+	return out if not out.is_empty() else all
+
+
+## Sken středů vedle souboru města (`dobris.city.json.gz` → `dobris.centers.json`); chybí = {}.
+static func load_scan(city_path: String) -> Dictionary:
+	var path := city_path.get_base_dir().path_join(city_path.get_file().get_slice(".", 0) + ".centers.json")
+	if not FileAccess.file_exists(path):
+		return {}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return parsed if parsed is Dictionary else {}
+
+
 ## Prvky (ulice, bariéry, plochy), jejichž obálka bodů pod klíčem `key` zasahuje do obdélníku.
 static func items_in_rect(items: Array, key: String, rect: Rect2) -> Array:
 	var out: Array = []

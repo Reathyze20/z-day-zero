@@ -46,3 +46,14 @@ func test_lines_and_areas_touching_rect() -> void:
 	assert_eq(CityData.items_in_rect(city["areas"], "ring", r).size(), 1)
 	# Ulice, která výřez jen protíná (body mimo, úsek přes), se vezme.
 	assert_eq(CityData.items_in_rect(city["streets"], "pts", Rect2(50, 10, 10, 20)).size(), 1)
+
+
+## Pravidlo 38: hra mapuje seedy jen na středy, které `--city-scan` označil OK; bez skenu všechny.
+func test_ok_centers_filter_by_scan() -> void:
+	var city := {"centers": [0.0, 0.0, 50.0, 0.0, 100.0, 50.0]}
+	assert_eq(CityData.ok_centers(city, {}).size(), 3, "bez skenu všechny středy")
+	var scan := {"centers": [{"x": 0.0, "y": 0.0, "verdict": "OK"}, {"x": 50.0, "y": 0.0, "verdict": "FAIL"},
+		{"x": 100.0, "y": 50.0, "verdict": "OK"}]}
+	assert_eq(CityData.ok_centers(city, scan), PackedVector2Array([Vector2(0, 0), Vector2(100, 50)]))
+	var none := {"centers": [{"x": 0.0, "y": 0.0, "verdict": "FAIL"}]}
+	assert_eq(CityData.ok_centers(city, none).size(), 3, "když neprošel žádný, radši všechny než nic")
