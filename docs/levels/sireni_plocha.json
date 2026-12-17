@@ -1,0 +1,331 @@
+{
+  "name": "sireni_plocha",
+  "title": "Šíření: greybox plocha 3 × 2 zóny (0.0.9a, 180 × 120 m)",
+  "note": "Plocha pro vývoj šíření bez města. Zóny po 60 m s id ve formátu města (z_<sloupec>_<řádek>), zóna hráče je z_1_0. Ulice 8 m vede přes hráčovu zónu (východ–západ) a přes obě řady (sever–jih), kudy jde fronta. Domov má zavřené dveře (E) a okno. Souřadnice odpovídají game/scenes/level/sireni_plocha.gd (x = X, y = Z).",
+  "size": [
+    180,
+    120
+  ],
+  "zones": [
+    {
+      "id": "z_0_0",
+      "name": "Západ sever",
+      "rect": [
+        -90,
+        -60,
+        60,
+        60
+      ],
+      "dwellings": 120,
+      "spread_order": 1
+    },
+    {
+      "id": "z_1_0",
+      "name": "Střed sever (zóna hráče)",
+      "rect": [
+        -30,
+        -60,
+        60,
+        60
+      ],
+      "dwellings": 160,
+      "spread_order": 2
+    },
+    {
+      "id": "z_2_0",
+      "name": "Východ sever",
+      "rect": [
+        30,
+        -60,
+        60,
+        60
+      ],
+      "dwellings": 140,
+      "spread_order": 3
+    },
+    {
+      "id": "z_0_1",
+      "name": "Západ jih",
+      "rect": [
+        -90,
+        0,
+        60,
+        60
+      ],
+      "dwellings": 100,
+      "spread_order": 4
+    },
+    {
+      "id": "z_1_1",
+      "name": "Střed jih",
+      "rect": [
+        -30,
+        0,
+        60,
+        60
+      ],
+      "dwellings": 180,
+      "spread_order": 5
+    },
+    {
+      "id": "z_2_1",
+      "name": "Východ jih",
+      "rect": [
+        30,
+        0,
+        60,
+        60
+      ],
+      "dwellings": 120,
+      "spread_order": 6
+    }
+  ],
+  "passages": [
+    {
+      "id": "p_ulice_ew",
+      "name": "ulice východ–západ (8 m)",
+      "from": [
+        -90,
+        -30
+      ],
+      "to": [
+        90,
+        -30
+      ],
+      "width": 8
+    },
+    {
+      "id": "p_ulice_ns",
+      "name": "ulice sever–jih (8 m)",
+      "from": [
+        0,
+        -60
+      ],
+      "to": [
+        0,
+        60
+      ],
+      "width": 8
+    }
+  ],
+  "buildings": [
+    {
+      "id": "b_home",
+      "name": "Domov (bezpečný)",
+      "rect": [
+        8,
+        -48,
+        16,
+        12
+      ],
+      "access": "open",
+      "safe_home": true
+    },
+    {
+      "id": "b_dum_a",
+      "name": "Dům A",
+      "rect": [
+        -24,
+        -48,
+        16,
+        12
+      ],
+      "access": "open"
+    },
+    {
+      "id": "b_dum_b",
+      "name": "Dům B",
+      "rect": [
+        -24,
+        -24,
+        16,
+        12
+      ],
+      "access": "open"
+    },
+    {
+      "id": "b_dum_c",
+      "name": "Dům C",
+      "rect": [
+        8,
+        -24,
+        16,
+        12
+      ],
+      "access": "open"
+    },
+    {
+      "id": "b_w1",
+      "name": "Dům Z1",
+      "rect": [
+        -70,
+        -48,
+        16,
+        12
+      ],
+      "access": "open"
+    },
+    {
+      "id": "b_e1",
+      "name": "Dům V1",
+      "rect": [
+        54,
+        -48,
+        16,
+        12
+      ],
+      "access": "open"
+    },
+    {
+      "id": "b_w2",
+      "name": "Dům Z2",
+      "rect": [
+        -70,
+        12,
+        16,
+        12
+      ],
+      "access": "open"
+    },
+    {
+      "id": "b_m2",
+      "name": "Dům S2",
+      "rect": [
+        10,
+        12,
+        16,
+        12
+      ],
+      "access": "open"
+    },
+    {
+      "id": "b_e2",
+      "name": "Dům V2",
+      "rect": [
+        54,
+        12,
+        16,
+        12
+      ],
+      "access": "open"
+    }
+  ],
+  "doors": [
+    {
+      "id": "d_home",
+      "name": "dveře domova",
+      "building": "b_home",
+      "at": [
+        16,
+        -36
+      ],
+      "state": "closed"
+    },
+    {
+      "id": "d_a",
+      "name": "d_a",
+      "building": "b_dum_a",
+      "at": [
+        -16,
+        -36
+      ],
+      "state": "open"
+    },
+    {
+      "id": "d_b",
+      "name": "d_b",
+      "building": "b_dum_b",
+      "at": [
+        -16,
+        -24
+      ],
+      "state": "open"
+    },
+    {
+      "id": "d_c",
+      "name": "d_c",
+      "building": "b_dum_c",
+      "at": [
+        16,
+        -24
+      ],
+      "state": "open"
+    },
+    {
+      "id": "d_w1",
+      "name": "d_w1",
+      "building": "b_w1",
+      "at": [
+        -62,
+        -36
+      ],
+      "state": "open"
+    },
+    {
+      "id": "d_e1",
+      "name": "d_e1",
+      "building": "b_e1",
+      "at": [
+        62,
+        -36
+      ],
+      "state": "open"
+    },
+    {
+      "id": "d_w2",
+      "name": "d_w2",
+      "building": "b_w2",
+      "at": [
+        -62,
+        12
+      ],
+      "state": "open"
+    },
+    {
+      "id": "d_m2",
+      "name": "d_m2",
+      "building": "b_m2",
+      "at": [
+        18,
+        12
+      ],
+      "state": "open"
+    },
+    {
+      "id": "d_e2",
+      "name": "d_e2",
+      "building": "b_e2",
+      "at": [
+        62,
+        12
+      ],
+      "state": "open"
+    }
+  ],
+  "player_start": {
+    "at": [
+      16,
+      -30
+    ]
+  },
+  "first_turn": [
+    {
+      "id": "t_zdroj",
+      "at": [
+        -60,
+        -30
+      ],
+      "note": "zdroj vypuknutí vybere seed (sousední zóna hráče); tady jen ukázka z_0_0"
+    }
+  ],
+  "markers": [
+    {
+      "id": "m_okno",
+      "at": [
+        11,
+        -36
+      ],
+      "note": "okno domova"
+    }
+  ]
+}

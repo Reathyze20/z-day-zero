@@ -4,6 +4,7 @@ Použití:
     python tools/export_runs.py                 # z user://runs (%APPDATA%/Godot/app_userdata/Z Day Zero/runs)
     python tools/export_runs.py cesta/k/runs    # nebo ze zadané složky
     python tools/export_runs.py --analyze       # po kopii rovnou souhrn (tools/analyze_runs.py)
+    python tools/export_runs.py --intensity     # po kopii HTML graf intenzity a předzvěsti fronty
 
 Kopíruje jen nové nebo změněné soubory (jiná velikost, záznam se během hry prodlužuje).
 Surové .jsonl jsou v .gitignore, do gitu patří souhrny .md z analyze_runs.py.
@@ -41,6 +42,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("source", nargs="?", type=Path, default=DEFAULT_SOURCE)
     parser.add_argument("--analyze", action="store_true", help="po kopii vyrobit souhrny .md")
+    parser.add_argument("--intensity", action="store_true", help="po kopii vyrobit graf intenzity .intenzita.html")
     args = parser.parse_args()
     if not args.source.is_dir():
         raise SystemExit(f"Žádné záznamy: {args.source} neexistuje")
@@ -53,6 +55,10 @@ def main() -> None:
         import analyze_runs
         for out in copied:
             print(f"✔ {analyze_runs.write_summary(out).relative_to(ROOT)}")
+    if args.intensity:
+        import intensity_graph
+        for out in copied:
+            print(f"✔ {intensity_graph.write_graph(out).relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

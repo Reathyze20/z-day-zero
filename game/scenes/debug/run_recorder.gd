@@ -148,6 +148,17 @@ func _connect_events() -> void:
 	Events.playtest_note_added.connect(_on_note)
 	Events.zombie_glimpsed.connect(_on_zombie_glimpsed)
 	Events.zombie_alerted.connect(_on_zombie_alerted)
+	# Šíření nákazy (0.0.9a): předzvěst fronty a rytmus intenzity pro G5.
+	Events.zone_state_changed.connect(func(zone: StringName, state: int) -> void:
+		_write("zone_state", {"zone": String(zone), "state": state}))
+	Events.front_started.connect(func(from_zone: StringName, to_zone: StringName) -> void:
+		_write("front_started", {"from": String(from_zone), "to": String(to_zone)}))
+	Events.front_heard.connect(func() -> void: _write("front_heard_at", {}))
+	Events.front_at_street.connect(func() -> void: _write("front_at_street", {}))
+	Events.front_passed_player.connect(func() -> void: _write("front_passed", {}))
+	Events.intensity_sampled.connect(func(value: float, phase: int) -> void:
+		_write("intensity", {"i": RunRecord.r2(value), "phase": phase}))
+	Events.broadcast_said.connect(func(text: String) -> void: _write("broadcast", {"text": text}))
 
 
 func _write(kind: String, data: Dictionary) -> void:

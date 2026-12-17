@@ -273,3 +273,13 @@
   - `game/scenes/player/player.gd:240–245` `_input_direction()` každý fyzikální snímek přepočítá klávesy přes `camera_relative(input, camera_yaw)` (`:743–745`) a výsledek jde rovnou do pohybu (`:192`, `:200`). Komentář u `_sync_target_yaw` („Hráč podle aktuálního natočení kamery určuje, kam je dopředu“) to dělá vědomě, ale nikde to není rozhodnuté ani pokryté testem (`test_camera_rig.gd` `camera_yaw` nezkouší).
 - Návrh (rozhodne tým / designér): při Q/R zamknout úhel pohybu na stav před otočkou, dokud je držený vstup stejný; při změně nebo puštění kláves převzít aktuální úhel kamery. Čistá `static func` na výběr úhlu + test.
 - Závažnost: vadí (mění směr útěku bez vstupu hráče)
+
+### BUG-36 – Šíření: hluk odláká z fronty málo členů (B2) [vadí, otevřený]
+- Kroky: `python tools/spread_bots.py` (seedy 1–5), scénář B2 na `sireni_plocha`.
+- Očekávání: hluk hráče odláká z fronty ≥ 3 členy (sireni.md G5).
+- Skutečnost: po seedech 0, 2, 1, 0, 5 odlákaných; ve frontě je jako uzlů jen 2–17 zombií. Přeměřit na městě 0.0.4b (log 2026-12-17).
+
+### BUG-37 – Šíření: špičky fyzikálního kroku při 30 zombiích [vadí, otevřený]
+- Kroky: `game/tests/spread_perf.gd` na `sireni_plocha`, 30 zombií, okenní běh 60 s (commit 0ea169f).
+- Očekávání: čas AI ≤ 3 ms, bez záškubů (G5).
+- Skutečnost: fyzika + AI průměr 4,65 ms, p99 81 ms (podezření: hledání cest najednou). 1% low FPS 53,4 drží. Izolovat AI profilerem a rozložit dotazy na cesty po snímcích; přeměřit na městě 0.0.4b.

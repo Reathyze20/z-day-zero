@@ -194,3 +194,26 @@ signal view_changed(player: Node3D, character: Node3D, seen: bool, distance: flo
 @warning_ignore("unused_signal")
 signal sound_heard_changed(player: Node3D, source: Node3D, kind: StringName, audible: bool, distance: float,
 	muffled: bool)
+
+# --- Šíření nákazy (0.0.9a, docs/design/sireni.md) ---
+
+## Fronta nákazy (0.0.9a): vyrazila z / do zóny, vstoupila do zóny (ta padla), prošla kolem hráče, rozplynula se.
+@warning_ignore("unused_signal")
+signal front_started(from_zone: StringName, to_zone: StringName)
+@warning_ignore("unused_signal")
+signal front_entered_zone(zone_id: StringName)
+@warning_ignore("unused_signal")
+signal front_passed_player()
+@warning_ignore("unused_signal")
+signal front_done()
+
+## Rytmus intenzity změnil fázi (IntensityLogic.Phase: 0 náběh, 1 vrchol, 2 doznění, 3 oddech).
+signal intensity_phase_changed(phase: int)
+## Intenzita a fáze, jednou za sekundu (záznam pokusů, graf `export_runs --intensity`).
+signal intensity_sampled(intensity: float, phase: int)
+## Rozhlas řekl hlášení (titulek; zvuk je zástupný, doplní se později).
+signal broadcast_said(text: String)
+## Hráč poprvé slyší frontu (je v dosahu `tune_front_audible_dist`).
+signal front_heard()
+## Hlava fronty vstoupila do zóny hráče.
+signal front_at_street()

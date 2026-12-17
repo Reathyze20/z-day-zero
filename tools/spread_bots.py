@@ -1,0 +1,111 @@
+"""Boti plochy šíření (G5, sireni.md kap. 7): headless Godot odehraje B1–B4 na seedech a vyrobí tabulku.
+
+    python tools/spread_bots.py                      # B1–B4, seedy 1–5
+    python tools/spread_bots.py --bots B1,B2 --seeds 1,2
+
+Výstup: docs/playtests/sireni_boti.md (tabulka kritérií G5). Každý běh = jeden proces Godotu, po jednom.
+Není součástí run_tests.py (je pomalý). Čistý výpočet kritérií je v `evaluate`, má test.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from zdz_paths import GAME, ROOT, godot
+
+OUT = ROOT / "docs" / "playtests" / "sireni_boti.md"
+RUNNER = "res://tests/spread_bots.gd"
+TIMEOUT_S = 400
+FORESHADOW_MIN_S = 20.0
+HEARD_TO_PASSED_MAX_S = 180.0
+LURE_MIN = 3
+SURVIVE_MIN = 4
+
+
+def parse_result(output: str) -> dict | None:
+    """Poslední řádek `[bot] {json}` z výstupu Godotu."""
+    found = None
+    for line in output.splitlines():
+        if line.startswith("[bot] "):
+            try:
+                found = json.loads(line[len("[bot] "):])
+            except json.JSONDecodeError:
+                continue
+    return found
+
+
+def evaluate(results: list[dict]) -> dict:
+    """Kritéria G5 z výsledků všech botů (seznam slovníků z `spread_bots.gd`)."""
+    by = {b: [r for r in results if r["bot"] == b] for b in ("B1", "B2", "B3", "B4")}
+    fore = [r["foreshadow"] for r in results if r["foreshadow"] >= 0.0]
+    # B3 běží frontě naproti, do kritéria se nepočítá (rozhodnutí producenta, G5 kolo 2).
+    span = [r["heard_to_passed"] for r in results if r["bot"] in ("B1", "B2") and r["heard_to_passed"] >= 0.0]
+    perf = [r["phys_ms_p99"] for r in by["B3"] if r["phys_ms_p99"] >= 0.0]
+    return {
+        "b1_survived": sum(1 for r in by["B1"] if r["survived"]), "b1_runs": len(by["B1"]),
+        "foreshadow_min": min(fore) if fore else None,
+        "foreshadow_ok": bool(fore) and min(fore) >= FORESHADOW_MIN_S,
+        "span_max": max(span) if span else None,
+        "span_ok": bool(span) and max(span) <= HEARD_TO_PASSED_MAX_S,
+        "b2_lured": [r["lured"] for r in by["B2"]],
+        "b2_ok": bool(by["B2"]) and max(r["lured"] for r in by["B2"]) >= LURE_MIN,
+        "b3_ms_p99": max(perf) if perf else None,
+        "b3_nodes": max((r["max_nodes"] for r in by["B3"]), default=0),
+    }
+
+
+def render(results: list[dict], ev: dict) -> str:
+    lines = ["# Boti plochy šíření (G5)", "", "Rychlost šíření 2,0, seedy " + ", ".join(str(s) for s in sorted({r["seed"] for r in results})), "",
+             "| Bot | Seed | Přežil | Chycení | Předzvěst s | Zvuk→průchod s | Odlákáno | Přidáno hlukem | Uzlů max |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for r in sorted(results, key=lambda r: (r["bot"], r["seed"])):
+        lines.append(f"| {r['bot']} | {r['seed']} | {'ano' if r['survived'] else 'ne'} | {r['grabs']} | {r['foreshadow']} | "
+                     f"{r['heard_to_passed']} | {r['lured']} | {r['pulled']} | {r['max_nodes']} |")
+    lines += ["", "## Kritéria",
+              f"- B1 přežil {ev['b1_survived']} z {ev['b1_runs']} (cíl aspoň {SURVIVE_MIN} z 5).",
+              f"- Předzvěst nejméně {ev['foreshadow_min']} s (cíl aspoň {FORESHADOW_MIN_S:.0f} s): {'ok' if ev['foreshadow_ok'] else 'NE'}.",
+              f"- Zvuk→průchod (B1, B2) nejvýš {ev['span_max']} s (cíl nejvýš {HEARD_TO_PASSED_MAX_S:.0f} s): {'ok' if ev['span_ok'] else 'NE'}.",
+              f"- B2 odlákáno po seedech {ev['b2_lured']} (cíl aspoň {LURE_MIN}): {'ok' if ev['b2_ok'] else 'NE'}.",
+              f"- B3 nejvíc uzlů {ev['b3_nodes']}, 99. percentil fyzikálního snímku {ev['b3_ms_p99']} ms (headless, bez vykreslení; "
+              "FPS se headless změřit nedá)."]
+    return "\n".join(lines) + "\n"
+
+
+def run_one(bot: str, seed: int) -> dict | None:
+    cmd = [str(godot()), "--headless", "--fixed-fps", "60", "--path", str(GAME), "-s", RUNNER, "--",
+           f"--bot={bot}", f"--seed={seed}"]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        print(f"{bot} seed {seed}: vypršel čas", file=sys.stderr)
+        return None
+    res = parse_result(proc.stdout)
+    if res is None:
+        print(f"{bot} seed {seed}: bez výsledku\n{proc.stdout[-600:]}", file=sys.stderr)
+    return res
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--bots", default="B1,B2,B3,B4")
+    ap.add_argument("--seeds", default="1,2,3,4,5")
+    args = ap.parse_args()
+    results = []
+    for bot in args.bots.split(","):
+        for seed in (int(s) for s in args.seeds.split(",")):
+            res = run_one(bot, seed)
+            if res:
+                print(json.dumps(res, ensure_ascii=False))
+                results.append(res)
+    if not results:
+        raise SystemExit("Žádné výsledky")
+    OUT.write_text(render(results, evaluate(results)), encoding="utf-8")
+    print(f"✔ {OUT.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    main()

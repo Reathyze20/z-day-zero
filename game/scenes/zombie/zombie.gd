@@ -525,6 +525,27 @@ var _wsub: WanderSub = WanderSub.PAUSE
 ## Hodiny procházení (s od startu): paměť POI, blokace.
 var _clock: float = 0.0
 var _pois_ready: bool = false
+## Šíření (0.0.9a): zóna, ve které zombie bloumá (prázdné = všechny body zájmu); POI se filtrují
+## podle metadata `zone_id`. Změna zóny znovu načte body zájmu.
+var zone_id: String = "":
+	set(value):
+		if value != zone_id:
+			zone_id = value
+			_pois_ready = false
+			_poi_pos.clear()
+			_poi_type.clear()
+			_poi_blocked_until.clear()
+			_memory.clear()
+			_recent.clear()
+			_cur_poi = -1
+			_prev_poi = -1
+## Pomalá zombie (m/s při honičce, 0 = běžná); tmavší a nakloněná, bez výpadů.
+var slow_speed: float = 0.0
+const SLOW_LEAN: float = 0.18
+## Člen fronty: míří k `front_target` rychlostí `front_speed` (m/s), bez pauz a bez POI.
+var front_member: bool = false
+var front_target: Vector3 = Vector3.ZERO
+var front_speed: float = 1.0
 var _poi_pos: Array[Vector3] = []
 var _poi_type: Array[String] = []
 var _poi_blocked_until: Array[float] = []
@@ -1189,12 +1210,16 @@ func _chase_accel() -> float:
 
 
 func _chase_speed_now() -> float:
+	if slow_speed > 0.0:
+		return slow_speed
 	return Brain.burst_speed(_burst, tune_chase_speed, tune_burst_speed)
 
 
 ## Krok výpadu (pravidla 19–21). Ohlášení zavrčí, předkloní a přebarví zombie a vyšle
 ## `Events.zombie_burst_telegraphed`; konec výpadu vyšle `zombie_burst_ended` (minul = nechytil).
 func _tick_burst(sees: bool, distance: float, delta: float, target: Node3D = null) -> void:
+	if slow_speed > 0.0:
+		return  # pomalá zombie nevýpadá (šíření, pravidlo mixu rychlostí)
 	var before: int = _burst["phase"]
 	# Pravidlo 25: výpad začne, jen když hráč ohlášení slyšel (SoundScape hráče; bez něj platí vždy).
 	var audible := _burst_audible(target) if before == Brain.Burst.TELEGRAPH else true
@@ -1684,6 +1709,11 @@ func _tick_walk(delta: float) -> Vector2:
 
 
 func _on_leg_arrived() -> void:
+	if front_member:
+		_has_target = false
+		_enter_pause(0.0, 0, 0.0, false)
+		_need_leg = true
+		return
 	_prev_poi = _cur_poi
 	_cur_poi = _leg_poi
 	_last_backtrack = _leg_backtrack
@@ -1778,6 +1808,8 @@ func _begin_leg() -> bool:
 	var map := get_world_3d().navigation_map
 	if NavigationServer3D.map_get_iteration_id(map) <= 0:
 		return false
+	if front_member:
+		return _begin_front_leg(map)
 	_ensure_pois(map)
 	var paths: Array[PackedVector3Array] = []
 	var lengths: Array[float] = []
@@ -1837,6 +1869,45 @@ func _begin_leg() -> bool:
 	return true
 
 
+## Úsek člena fronty: cesta po navmesh k `front_target` (šíření, kap. 6).
+func _begin_front_leg(map: RID) -> bool:
+	if _flat_distance(global_position, front_target) < 1.0:
+		return false  # už stojí na místě, cestu nehledá (každý snímek)
+	var path := NavigationServer3D.map_get_path(map, global_position, front_target, true)
+	if path.size() < 2:
+		return false
+	_leg_poi = -1
+	_leg_backtrack = false
+	_path = path
+	_path_i = 0
+	_path_ready = true
+	_target_pos = path[path.size() - 1]
+	_has_target = true
+	_seg = 0
+	_remaining = Wander.path_length(path)
+	_leg_speed = front_speed
+	_midleg_at = -1.0
+	_wsub = WanderSub.WALK
+	_stuck_buf.clear()
+	return true
+
+
+## Nový cíl člena fronty; úsek se vybere znovu.
+func set_front_target(target: Vector3, speed: float) -> void:
+	front_member = true
+	front_target = target
+	front_speed = speed
+	_has_target = false
+	_need_leg = true
+
+
+## Člen fronty se vrací k bloumání (rozpuštění fronty, přilákání hlukem).
+func clear_front() -> void:
+	front_member = false
+	_has_target = false
+	_need_leg = true
+
+
 func _wander_params() -> Dictionary:
 	return {
 		"leg_min": tune_leg_min, "leg_max": tune_leg_max, "wander_radius": _home_radius(),
@@ -1852,6 +1923,15 @@ func _home_radius() -> float:
 
 
 ## Body zájmu ze skupiny `wander_poi`, přichycené na navmesh (jednou, až je mapa připravená).
+## Cíle bloudění nevedou do domova hráče (skupina `safe_home`, metadata `rect`); do honičky tam zombie vejde.
+func _in_safe_home(pos: Vector3) -> bool:
+	for n in get_tree().get_nodes_in_group("safe_home"):
+		var r: Rect2 = n.get_meta("rect", Rect2())
+		if r.has_point(Vector2(pos.x, pos.z)):
+			return true
+	return false
+
+
 func _ensure_pois(map: RID) -> void:
 	if _pois_ready:
 		return
@@ -1859,6 +1939,10 @@ func _ensure_pois(map: RID) -> void:
 	for node in get_tree().get_nodes_in_group("wander_poi"):
 		var marker := node as Node3D
 		if marker == null or not Wander.poi_in_home_zone(StringName(marker.get_meta("zone_id", &"")), home_zone):
+			continue
+		if zone_id != "" and String(marker.get_meta("zone_id", zone_id)) != zone_id:
+			continue
+		if _in_safe_home(marker.global_position):
 			continue
 		_poi_pos.append(NavigationServer3D.map_get_closest_point(map, marker.global_position))
 		_poi_type.append(String(marker.get_meta("poi_type", "open")))
@@ -2115,6 +2199,8 @@ func _apply_color() -> void:
 	_material.albedo_color = Brain.STATE_COLORS[state]
 	if state == Brain.State.CHASE and int(_burst["phase"]) == Brain.Burst.TELEGRAPH:
 		_material.albedo_color = BURST_TELEGRAPH_COLOR
+	if slow_speed > 0.0:
+		_material.albedo_color = _material.albedo_color.darkened(0.35)
 
 
 ## Záznam pokusů: jak dlouho v CHASE nevidí hráče (s).
@@ -2720,6 +2806,8 @@ func _apply_tilt() -> void:
 	# Projev přechodu stavu (pravidlo 96): x = záklon, y = úklon, z = hlava.
 	var cue := Body.cue_pose(_cue, _cue_t)
 	_visual.rotation.x = tilt.x + cue.x + _alert_lean.x + _lean.x
+	if slow_speed > 0.0:
+		_visual.rotation.x += SLOW_LEAN  # pomalá se hrbí (rozeznatelná od běžné)
 	# Náklon kapsle bez hlavy ke zdroji při zaražení (3F, pravidlo 28), podlomení nohy po zásahu
 	# do nohou (pravidlo 61) a kymácení při kulhání (62).
 	var buckle := BUCKLE_TILT if _buckle_t < BUCKLE_TIME else 0.0

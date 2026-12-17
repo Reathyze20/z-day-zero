@@ -41,6 +41,35 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Krok 5, kontrola seedu: `SeedReport` (`scripts/city/seed_report.gd`) na mřížce 0,5 m najde uzavřené kapsy (dvory nevadí, kapsy za zdí, živým plotem nebo autem plán otevře), vybere start na ulici a domov u dveří obytné budovy 200–300 m po trase v jiné zóně, druhou variantu trasy, úseky bez úkrytu a mapu otevřenosti (těsné / střední / otevřené). Ve městě nové `tune_route_max_gap` 18 m, `tune_route_overlap_max` 0,5, `tune_open_radius` 5 m, `tune_home_min` / `tune_home_max` 200 / 300 m (uzel City). `godot --headless --path game -s res://tests/city_scan.gd -- --city-scan` prověří všechny středy Dobříše do `game/data/cities/dobris.centers.json` (hra bere jen středy OK), `-- --seed=CZ-XXXXX` zapíše `docs/levels/seed_<SEED>.json`. F3 ve městě: hranice a id zón, POI, trasa a varianta, domov, těsné (červené) a otevřené (zelené) buňky. `tools/level_plan.py`: budovy a překážky jako obrysy (`ring`), trasy (`routes`), vrstvy buněk (`overlays`, barvy nebo gradient), vygenerovaný plán nemusí mít první proměnu. Sken Dobříše: OK 563 z 700 středů (80 %, cíl ≥ 70 %).
 - Krok 6, heatmapa: `python tools/analyze_runs.py --since <datum> --heatmap CZ-XXXXX` sečte polohy hráče ve městě do buněk 2 m a zapíše je do náhledu seedu i s místy chycení. Řádek `attempt` ve městě nese `city` a `city_seed`. Zátěž G3 (`game/tests/city_g3.gd`, 30 zombie v honičce, okno, výhradně): výřez 735–798 FPS průměr, 1 % low 259–560, přestavba výřezu 1,35–1,55 s, proces 800 MB; celá Dobříš bez AI 1 577 FPS, 579 MB. Všechny cíle G3 splněné, integrovaná grafika neměřena. Kontrola seedu rychlejší (`route_mask` po řádcích).
 - Přelézání natočených plotů: `VaultLogic.crossing_yawed` / `can_vault_yawed`, hřiště, aréna a ulice beze změny.
+### Změněno (0.0.9a Šíření, G5 kolo 2)
+- Cíle bloudění a fronty nevedou do domova hráče (pravidlo 35a); bot B1 přežil 5 z 5. Preset plochy: `tune_active_radius` 50, `tune_front_pull_radius` 30. B2 odlákal max 5 členů (jen 1 z 5 seedů ≥3). FPS neměřeno, odloženo.
+
+### Přidáno (0.0.9a Šíření, krok 5)
+- Horda roste hlukem hráče a bariér: rezident v INVESTIGATE blíž než `tune_front_pull_radius` od hlavy se přidá k frontě; hluk zombií ji nikdy nestrhne.
+- Boti plochy `python tools/spread_bots.py` (B1 přečkej, B2 hlučný, B3 výkon, B4 osa), výsledky v `docs/playtests/sireni_boti.md`. G5 zatím nesplněno (B1 2 z 5, B2 max 2 odlákaní, FPS neměřeno), viz spec kap. 14.
+
+### Přidáno (0.0.9a Šíření, krok 4)
+- Rytmus intenzity ve scéně (náběh, vrchol, doznění, oddech): v oddechu a před frontou se nedoplňují zombie; F3 ukazuje intenzitu a fázi.
+- Rozhlas: titulek v dolní části obrazovky podle stavu zóny hráče, hlášení o směru fronty, odstup `tune_broadcast_gap_s`; šablony v `game/data/broadcast_cs.json`, logika `broadcast_logic.gd` s testy. Zvuk je zatím jen signál `Events.broadcast_said`.
+- Signály `intensity_phase_changed`, `intensity_sampled`, `broadcast_said`, `front_heard`, `front_at_street`.
+- Záznam pokusů: `zone_state`, `front_started`, `front_heard_at`, `front_at_street`, `front_passed`, `intensity` (každou sekundu), `broadcast`.
+- `python tools/export_runs.py --intensity` vyrobí HTML graf intenzity s předzvěstí fronty (`tools/intensity_graph.py`).
+
+### Přidáno (0.0.9a Šíření, krok 3)
+- Fronta nákazy ve scéně: vyráží po pádu zdroje, hlava jde `tune_front_speed` po trase center → sdílená hrana → center, vstup zónu shodí, členové se stávají uzly jen v aktivní oblasti mimo zorné pole, po zónách nechává `tune_front_drop_share` rezidentů, odpadlí se vracejí (`tune_front_rejoin_dist`).
+- Signály `Events.front_started`, `front_entered_zone`, `front_passed_player`, `front_done`.
+- F6 na ploše šíření: 1 od začátku, 2 fronta za 60 s, 3 zóna hráče v chaosu, 4 zóna hráče padlá (F4 opakuje). F3 ukazuje hlavu fronty.
+- Smoke `sireni_smoke.gd` projede scénář fronty (členové jako uzly, průchod kolem hráče, pád zóny hráče).
+
+### Přidáno (0.0.9a Šíření, krok 2)
+- Plán `docs/levels/sireni_plocha.json` (+ HTML `sireni_plocha.html`): greybox plocha 180 × 120 m, 3 × 2 zóny po 60 m, ulice, 9 domů s dveřmi, domov hráče (`safe_home`).
+- Scéna `game/scenes/level/sireni_plocha.tscn` (jen kvádry a plochy) a `SpreadDirector`: model zón, pool zombií, kvóty podle plochy v aktivní oblasti, pravidla vzniku (mimo zorné pole, domov, `tune_spawn_min_dist`, dveře a POI zóny), vracení do čísel, rozpočet `tune_max_active`; F3 vybarví zóny podle stavu a vypíše `p`, cíl, kvótu, uzly. Všechna `tune_*` v F1, preset `game/presets/sireni_plocha.json`.
+- Zombie: `zone_id` (POI jen z vlastní zóny), `slow_speed` (pomalá je tmavší, nakloněná a bez výpadů), háčky člena fronty.
+- Testy `test_sireni_plocha.gd`, smoke `tests/sireni_smoke.gd` a plocha v `tools/smoke_test.py`.
+
+### Přidáno (0.0.9a Šíření, krok 1)
+- Čistá logika šíření nákazy v `game/scripts/spread/`: `ZoneGraph` (zóny z polygonu), `SpreadModel` (míra nákazy a stavy s hysterezí), `FrontLogic`, `SpreadSim`, `SpawnBudget`, `IntensityLogic`; testy `test_zone_graph`, `test_spread`, `test_front`, `test_spawn_budget`, `test_intensity`.
+- `python tools/sim_spread.py --seeds 1-10` – simulace osy šíření mimo hru, HTML `docs/sim/sireni.html`.
 
 ### Po hraní 2026-12-17: boj bez zaseknutí, tělo zombie (pravidla 86, 96, 100, 101, 102)
 - BUG-33: metrika návratu k minutému rohu (`wp_return`) nepočítá roh odškrtnutý před odhozem zásahem, sražením, přelézáním nebo změnou stavu zombie. Šest návratů z hraní byla nová cesta po odstrčení (4×), po přechodu do SEARCH (1×) a po přeskoku předpovědi za konec zdi (1×), ne chyba pravidla 93. Chování zombie beze změny.

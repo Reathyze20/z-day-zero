@@ -24,6 +24,8 @@ MOVEMENT_SCENE = "res://scenes/level/movement_playground.tscn"
 # Procedurální město (0.0.4b): výřez Dobříše s pevným seedem.
 CITY_SCENE = "res://scenes/level/city.tscn"
 CITY_SEED = "CZ-7K3QX"
+# Plocha šíření (0.0.9a): scéna běží sama, hlídají se chyby v logu.
+SPREAD_SCENE = "res://scenes/level/sireni_plocha.tscn"
 # Kolik snímků běží hlavní scéna (hřiště), než se hra sama ukončí (`--quit-after`).
 MAIN_FRAMES = 600
 # Řádky, které znamenají chybu (Godot píše chyby jako „ERROR:“ a „SCRIPT ERROR:“).
@@ -78,8 +80,9 @@ def run() -> int:
     code = code or _check("hřiště pohybu", _godot([MOVEMENT_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
     code = code or _check("město", _godot([CITY_SCENE, "--quit-after", str(MAIN_FRAMES), "--",
                                             f"--seed={CITY_SEED}"]), None)
+    code = code or _check("plocha šíření", _godot([SPREAD_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
     if code == 0:
-        print("[zdz-smoke] ok: scénáře v aréně, hlavní scéna, hřiště pohybu i město proběhly bez chyby")
+        print("[zdz-smoke] ok: scénáře v aréně, hlavní scéna, hřiště pohybu, město i plocha šíření proběhly bez chyby")
     return code
 
 
