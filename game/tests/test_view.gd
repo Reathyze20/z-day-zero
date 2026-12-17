@@ -160,3 +160,65 @@ func test_burst_start_is_always_audible_on_grid() -> void:
 		d += 0.4
 	assert_true(tries > 500)
 	assert_eq(heard, tries, "výpad vždy slyšitelný a povolený")
+
+
+func _burst_tune() -> Dictionary:
+	return Brain.burst_tune(0.4, 2.5, 7.0, 14.0, 1.5)
+
+
+## Pravidlo 26: blíž než `min_distance` výpad ani ohlášení nezačne (zombie přejde do běžného chycení).
+func test_burst_step_not_started_closer_than_min_distance() -> void:
+	var t := _burst_tune()
+	var b := Brain.burst_initial()
+	assert_eq(int(Brain.burst_step(b, true, true, 1.4, 0.05, t)["phase"]), Brain.Burst.READY, "1,4 m")
+	assert_eq(int(Brain.burst_step(b, true, true, 1.6, 0.05, t)["phase"]), Brain.Burst.TELEGRAPH, "1,6 m")
+
+
+## Pravidlo 25: bez slyšitelného ohlášení výpad nezačne, ohlášení se přehraje znovu a výpad se odloží.
+func test_burst_step_waits_for_audible_telegraph() -> void:
+	var t := _burst_tune()
+	var b := {"phase": Brain.Burst.TELEGRAPH, "t": 0.38, "d0": 5.0}
+	var silent := Brain.burst_step(b, true, true, 5.0, 0.05, t, false)
+	assert_eq(int(silent["phase"]), Brain.Burst.TELEGRAPH, "neslyšitelné ohlášení")
+	assert_true(bool(silent.get("replay", false)), "ohlášení se přehraje znovu")
+	assert_almost_eq(float(silent["t"]), 0.0, 0.0001, "výpad se odloží o jeho délku")
+	var heard := Brain.burst_step(b, true, true, 5.0, 0.05, t, true)
+	assert_eq(int(heard["phase"]), Brain.Burst.BURST)
+	# Rozběhnutý běžný krok `replay` nenese.
+	var running := Brain.burst_step({"phase": Brain.Burst.TELEGRAPH, "t": 0.1, "d0": 5.0}, true, true, 5.0, 0.05, t)
+	assert_true(not running.has("replay"))
+
+
+## Pravidla 25 a 26 na mřížce: `burst_step` zahájí výpad přesně tehdy, kdy to řekne `ViewLogic.burst_allowed`
+## a zombie kdekoli kolem hráče (1,6–12 m, 0–360°, i za zády) je při startu výpadu slyšitelná.
+func test_burst_step_grid_distances_and_angles() -> void:
+	var t := _burst_tune()
+	var hp := View.hear_params(10.0, 14.0, 26.0, 32.0, 1.5)
+	var tries := 0
+	var started := 0
+	var d := 1.6
+	while d <= 12.0:
+		for a in range(0, 360, 15):
+			var zombie := _at(deg_to_rad(float(a)), d)
+			var dist := Vector2(zombie.x, zombie.z).length()
+			var audible := View.audible(dist, float(hp["burst"]), a % 2 == 0, 0.6)
+			var b := Brain.burst_step(Brain.burst_initial(), true, true, dist, 0.01, t, audible)
+			assert_eq(int(b["phase"]), Brain.Burst.TELEGRAPH, "ohlášení začne (%s m, %s°)" % [dist, a])
+			var done := Brain.burst_step(b, true, true, dist, 0.5, t, audible)
+			var allowed := View.burst_allowed(true, audible, dist, 1.5)
+			tries += 1
+			if int(done["phase"]) == Brain.Burst.BURST:
+				started += 1
+			assert_eq(int(done["phase"]) == Brain.Burst.BURST, allowed, "shoda s burst_allowed")
+		d += 0.4
+	assert_eq(started, tries, "každý výpad na mřížce je slyšitelný")
+
+
+func test_sector_points_cover_the_cone() -> void:
+	var pts := View.sector_points(Vector3.ZERO, 0.0, 55.0, 20.0, 4)
+	assert_eq(pts.size(), 6, "střed + 5 bodů oblouku")
+	assert_vec_almost_eq(pts[0], Vector3.ZERO)
+	# Prostřední bod oblouku leží přímo před hráčem (−Z).
+	assert_vec_almost_eq(pts[3], Vector3(0.0, 0.0, -20.0), 0.0001)
+	# Krajní body svírají s osou 55°.
+	assert_almost_eq(absf(rad_to_deg(Vector2(0.0, -1.0).angle_to(Vector2(pts[1].x, pts[1].z)))), 55.0, 0.01)

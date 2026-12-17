@@ -55,7 +55,8 @@ func build() -> void:
 		[-Course.HALF - 0.25, 0.0, 0.5, side + 1.0, h], [Course.HALF + 0.25, 0.0, 0.5, side + 1.0, h],
 	]
 	for i in walls.size():
-		_add_block("Wall%d" % i, walls[i], WALL_COLOR, ArenaScript.WORLD_LAYER | ArenaScript.WALL_LAYER)
+		_add_block("Wall%d" % i, walls[i], WALL_COLOR,
+			ArenaScript.WORLD_LAYER | ArenaScript.WALL_LAYER | ArenaScript.ACOUSTIC_LAYER)
 	Floor.build(self, Vector3.ZERO, Vector2(side, side), Course.HALF, ArenaScript.WORLD_LAYER)
 	for i in Course.PILLARS.size():
 		_add_block("Pillar%d" % i, Course.PILLARS[i], WALL_COLOR, ArenaScript.WORLD_LAYER | ArenaScript.WALL_LAYER)

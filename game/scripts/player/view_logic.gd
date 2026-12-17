@@ -166,3 +166,15 @@ static func audible(distance: float, range_m: float, behind_wall: bool, wall_fac
 ## `min_distance` (měřeno na začátku ohlášení).
 static func burst_allowed(telegraph_done: bool, is_audible: bool, distance: float, min_distance: float) -> bool:
 	return telegraph_done and is_audible and distance >= min_distance
+
+
+## Body výseče (vodorovně, x a z ve světě) kolem `yaw` o poloviční úhel `half_deg` a poloměru `radius`,
+## od středu po oblouk, pro kreslení zorného pole ve F3. Úhel 180° a víc dá celý kruh.
+static func sector_points(origin: Vector3, yaw: float, half_deg: float, radius: float, steps: int = 16) -> PackedVector3Array:
+	var pts := PackedVector3Array()
+	pts.append(origin)
+	var half := minf(deg_to_rad(half_deg), PI)
+	for i in steps + 1:
+		var a := yaw - half + (2.0 * half) * float(i) / float(steps)
+		pts.append(origin + Vector3(-sin(a), 0.0, -cos(a)) * radius)
+	return pts

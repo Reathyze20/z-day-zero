@@ -33,6 +33,13 @@ var _zombie_ids: Dictionary = {}
 var _player_ids: Dictionary = {}
 ## Hluk bez jasného zdroje čeká do konce snímku na signál, který ho vysvětlí (zásah, rozbití, upuštění).
 var _pending_noise: Dictionary = {}
+## Hráči čekající na reakci na ohlášení výpadu (smysly, pravidlo 24): pid → {zid, t0, move_yaw, view_yaw}.
+var _pending_reaction: Dictionary = {}
+## Reakce se po tolika s bez změny přestane čekat.
+const REACTION_TIMEOUT: float = 3.0
+## Změna směru pohybu (°) a pohledu (°), která se počítá za reakci.
+const REACTION_MOVE_DEG: float = 30.0
+const REACTION_VIEW_DEG: float = 60.0
 
 
 func _enter_tree() -> void:
@@ -63,6 +70,7 @@ func _exit_tree() -> void:
 
 func _physics_process(delta: float) -> void:
 	_clock += delta
+	_check_reactions()
 	_since_sample += delta
 	if _since_sample < tune_record_interval:
 		return
@@ -121,7 +129,10 @@ func _connect_events() -> void:
 	Events.zombie_killed.connect(_on_zombie_killed)
 	Events.zombie_lunge_started.connect(_on_zombie_lunge)
 	Events.zombie_burst_telegraphed.connect(_on_zombie_burst_telegraphed)
+	Events.zombie_burst_started.connect(_on_zombie_burst_started)
 	Events.zombie_burst_ended.connect(_on_zombie_burst_ended)
+	Events.view_changed.connect(_on_view_changed)
+	Events.sound_heard_changed.connect(_on_sound_heard_changed)
 	Events.zombie_climbed.connect(_on_zombie_climbed)
 	Events.zombie_waypoint_returned.connect(_on_zombie_waypoint_returned)
 	Events.player_vaulted.connect(_on_player_vaulted)
@@ -318,8 +329,85 @@ func _on_zombie_lunge(zombie: Node3D) -> void:
 
 
 ## Tělo a útěk (pravidlo 56): ohlášení výpadu a jeho konec (`missed` = výpad nechytil).
+## Smysly (pravidlo 24): `burst_telegraph` navíc nese vzdálenost, úhel proti pohledu hráče a zda byla zombie
+## v zorném poli a slyšitelná, a spustí měření reakce.
 func _on_zombie_burst_telegraphed(zombie: Node3D) -> void:
 	_write("burst", {"zid": _zombie_id(zombie)})
+	var player := _nearest_player(zombie)
+	if player == null:
+		return
+	var field := player.get_node_or_null("ViewField")
+	var scape := player.get_node_or_null("SoundScape")
+	var d := RunRecord.flat_distance(player.global_position, zombie.global_position)
+	var angle := RunRecord.angle_to_view(player.global_position, float(player.get("view_yaw")), zombie.global_position)
+	var in_view: bool = field != null and bool(field.call("is_shown", zombie))
+	var audible: bool = scape == null or bool(scape.call("burst_audible", zombie))
+	_write("burst_telegraph", {"zid": _zombie_id(zombie), "pid": _player_id(player), "dist": RunRecord.r2(d),
+		"angle": RunRecord.r2(angle), "in_view": int(in_view), "audible": int(audible)})
+	var pid := _player_id(player)
+	var moving := Vector2(player.get("input_dir").x, player.get("input_dir").z)
+	_pending_reaction[pid] = {"zid": _zombie_id(zombie), "t0": _clock, "player": player,
+		"move_yaw": RunRecord.opt(moving.length() > 0.3, atan2(-moving.x, -moving.y)),
+		"view_yaw": float(player.get("view_yaw"))}
+
+
+func _on_zombie_burst_started(zombie: Node3D) -> void:
+	var player := _nearest_player(zombie)
+	var d := RunRecord.flat_distance(player.global_position, zombie.global_position) if player != null else INF
+	_write("burst_start", {"zid": _zombie_id(zombie), "pid": _player_id(player),
+		"dist": RunRecord.opt(is_finite(d), RunRecord.r2(d))})
+
+
+## První změna směru pohybu o aspoň 30° nebo pohledu o aspoň 60° po `burst_telegraph` (kritérium 6).
+func _check_reactions() -> void:
+	for pid in _pending_reaction.keys():
+		var rec: Dictionary = _pending_reaction[pid]
+		var player := rec["player"] as Node3D
+		var dt := _clock - float(rec["t0"])
+		if player == null or not is_instance_valid(player) or dt > REACTION_TIMEOUT:
+			_pending_reaction.erase(pid)
+			continue
+		var kind := ""
+		var input: Vector3 = player.get("input_dir")
+		var moving := Vector2(input.x, input.z)
+		if moving.length() > 0.3:
+			var now_yaw := atan2(-moving.x, -moving.y)
+			if rec["move_yaw"] == null or absf(angle_difference(float(rec["move_yaw"]), now_yaw)) \
+					>= deg_to_rad(REACTION_MOVE_DEG):
+				kind = "move"
+		if kind.is_empty() and absf(angle_difference(float(rec["view_yaw"]), float(player.get("view_yaw")))) \
+				>= deg_to_rad(REACTION_VIEW_DEG):
+			kind = "view"
+		if not kind.is_empty():
+			_write("reaction", {"pid": pid, "zid": rec["zid"], "dt": RunRecord.r2(dt), "by": kind})
+			_pending_reaction.erase(pid)
+
+
+func _nearest_player(node: Node3D) -> Node3D:
+	var best: Node3D = null
+	var best_d := INF
+	for p in get_tree().get_nodes_in_group("player"):
+		var pn := p as Node3D
+		if pn == null:
+			continue
+		var d := RunRecord.flat_distance(pn.global_position, node.global_position)
+		if d < best_d:
+			best_d = d
+			best = pn
+	return best
+
+
+## Smysly (pravidlo 24): postava vstoupila do zorného pole hráče, nebo ho opustila.
+func _on_view_changed(player: Node3D, character: Node3D, seen: bool, distance: float, angle_deg: float) -> void:
+	_write("view_enter" if seen else "view_leave", {"pid": _player_id(player), "zid": _zombie_id(character),
+		"dist": RunRecord.r2(distance), "angle": RunRecord.r2(angle_deg)})
+
+
+## Smysly (pravidlo 24): hráč začal slyšet zdroj, nebo ho přestal slyšet (jen při změně).
+func _on_sound_heard_changed(player: Node3D, source: Node3D, kind: StringName, audible: bool, distance: float,
+		muffled: bool) -> void:
+	_write("heard", {"pid": _player_id(player), "zid": _zombie_id(source), "src": String(kind),
+		"audible": int(audible), "dist": RunRecord.r2(distance), "wall": int(muffled)})
 
 
 func _on_zombie_burst_ended(zombie: Node3D, missed: bool) -> void:
@@ -385,8 +473,15 @@ func _on_item_broken(item: Node3D, at: Vector3) -> void:
 
 
 func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
+	# Smysly (pravidlo 24): kdy hráč chytající zombii naposledy viděl a slyšel (s, null = nikdy).
+	var field := player.get_node_or_null("ViewField")
+	var scape := player.get_node_or_null("SoundScape")
+	var seen_ago := float(field.call("seen_ago", zombie)) if field != null else INF
+	var heard_ago := float(scape.call("heard_ago", zombie)) if scape != null else INF
 	_write("grab", {"pid": _player_id(player), "zid": _zombie_id(zombie),
-		"x": RunRecord.r2(player.global_position.x), "z": RunRecord.r2(player.global_position.z)})
+		"x": RunRecord.r2(player.global_position.x), "z": RunRecord.r2(player.global_position.z),
+		"seen_ago": RunRecord.opt(is_finite(seen_ago), RunRecord.r2(seen_ago)),
+		"heard_ago": RunRecord.opt(is_finite(heard_ago), RunRecord.r2(heard_ago))})
 
 
 func _on_zombie_state_changed(zombie: Node3D, old_state: int, new_state: int, reason: int) -> void:

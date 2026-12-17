@@ -190,6 +190,10 @@ func _ready() -> void:
 	var body_sound := PlayerBodySound.new()
 	body_sound.name = "BodySound"
 	add_child(body_sound)
+	# Zorné pole hráče (smysly, pravidla 6–15), vlastní každému hráči.
+	var field := ViewField.new()
+	field.name = "ViewField"
+	add_child(field)
 	_build_run_mark()
 	Events.action_denied.connect(_on_action_denied)
 	Events.press_resolved.connect(_on_press_resolved)

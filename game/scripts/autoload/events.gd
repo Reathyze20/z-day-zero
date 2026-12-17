@@ -169,3 +169,16 @@ signal player_stepped(player: Node3D, mode: int)
 ## Pravidlo 78: hráč po přeskoku dopadl, `tired` = unavený přeskok.
 @warning_ignore("unused_signal")
 signal player_landed(player: Node3D, tired: bool)
+
+# --- Smysly (docs/design/smysly.md) ---
+
+## Postava vstoupila do zorného pole hráče (`seen` true) nebo ho opustila (po hysterezi). `distance` (m)
+## a `angle_deg` od směru pohledu v okamžiku změny. Záznam pokusů (`view_enter` / `view_leave`), F3.
+@warning_ignore("unused_signal")
+signal view_changed(player: Node3D, character: Node3D, seen: bool, distance: float, angle_deg: float)
+
+## Hráč začal nebo přestal slyšet zdroj (zombie): `kind` je `&"step"`, `&"burst"`, `&"alert"`, `&"noise"`,
+## `muffled` = za akustickou zdí. Jen při změně slyšitelnosti (záznam `heard`).
+@warning_ignore("unused_signal")
+signal sound_heard_changed(player: Node3D, source: Node3D, kind: StringName, audible: bool, distance: float,
+	muffled: bool)

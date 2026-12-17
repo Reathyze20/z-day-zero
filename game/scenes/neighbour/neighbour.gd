@@ -92,6 +92,7 @@ var _material: StandardMaterial3D
 
 func _ready() -> void:
 	add_to_group("neighbour")
+	add_to_group("viewable")
 	add_to_group("tunable")
 	_home = global_position
 	_material = StandardMaterial3D.new()
