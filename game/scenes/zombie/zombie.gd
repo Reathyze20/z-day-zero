@@ -4,6 +4,8 @@ extends CharacterBody3D
 ## smysly (paprsky proti zdím), pohyb po navmesh a barva kapsle podle stavu.
 ## Hráče bere jen přes skupinu `player`, hluk jen přes `Events.noise_emitted`.
 
+const Probe := preload("res://scripts/debug/perf_probe.gd")
+const Lod := preload("res://scripts/zombie/ai_lod.gd")
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 const Stamina := preload("res://scripts/player/stamina.gd")
 const Wander := preload("res://scripts/zombie/wander_logic.gd")
@@ -362,6 +364,12 @@ signal scripted_arrived(zombie: Node3D)
 @export_range(0.0, 1.0, 0.05) var tune_feed_sight_factor: float = 0.4
 @export_range(0.0, 1.0, 0.05) var tune_feed_hearing_factor: float = 0.4
 @export_range(1.0, 5.0, 0.1) var tune_feed_disturb_distance: float = 2.5
+## LOD AI (BUG-37): klidná bloudící zombie dál než `tune_ai_lod_radius` m od všech hráčů přemýšlí jen každý
+## `tune_ai_lod_every`-tý fyzikální snímek (1 = vypnuto), mezi tím jde dál. Poloměr je za dohledem, periferií
+## i okrajem obrazovky; hluk nebo zahlédnutí ji probudí hned.
+@export_range(1, 6, 1) var tune_ai_lod_every: int = 3
+@export_range(20.0, 80.0, 1.0) var tune_ai_lod_radius: float = 35.0
+var _lod_acc: float = 0.0
 var scripted: bool = false
 ## Poslední příčina vyrušení z krmení (0 blízkost, 1 zrak, 2 hluk), -1 = nevyrušena.
 var disturb_cause: int = -1
@@ -679,7 +687,19 @@ func _process(delta: float) -> void:
 		_set_flash(false)
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(frame_delta: float) -> void:
+	_lod_acc += frame_delta
+	if tune_ai_lod_every > 1 and _lod_calm() and not Lod.think_now(Engine.get_physics_frames(),
+			get_instance_id() % tune_ai_lod_every, tune_ai_lod_every, _nearest_player_distance(),
+			tune_ai_lod_radius, true):
+		var t_skip := Probe.now()
+		_apply_gravity_and_slide(frame_delta)
+		Probe.add(&"z_lod_skip", t_skip)
+		return
+	# Po vynechaných snímcích LOD mozek a časovače dostanou celý uplynulý čas.
+	var delta := _lod_acc
+	_lod_acc = 0.0
+	var t_all := Probe.now()
 	var step := Body.body_step(_body_state, _bt, _body_inputs(), delta)
 	_bt = step["timers"]
 	_body_state = step["state"]
@@ -707,6 +727,7 @@ func _physics_process(delta: float) -> void:
 	_since_alert += delta
 	_glimpse_line_left = maxf(_glimpse_line_left - delta, 0.0)
 
+	var t_sense := Probe.now()
 	var players := _player_nodes()
 	var sight := _sense_players(players)
 	var target: Node3D = sight["target"]
@@ -714,6 +735,8 @@ func _physics_process(delta: float) -> void:
 		target = null
 	# Periferie (pravidlo 8): zahlédnutí je podnět jako hluk, proto před `heard`.
 	_tick_glimpse(players, sight["in_view"], delta)
+	Probe.add(&"z_sense", t_sense)
+	var t_brain := Probe.now()
 	var sees: bool = target != null
 	sees_target = sees
 	# Pravidlo 79: cítí hráče dotekem (důvod přechodu); jen dotekem = nevidí (pravidlo 80).
@@ -805,6 +828,8 @@ func _physics_process(delta: float) -> void:
 		# Po vstání honí útočníka bez reakční doby (pravidlo 60, jako 21).
 		_chase_attacker()
 	_tick_bang(delta)
+	Probe.add(&"z_brain", t_brain)
+	var t_move := Probe.now()
 
 	if bool(_bt["climbing"]):
 		# Přelézá (pravidlo 23): kinematicky přes překážku, neotáčí se, nechytá, nic ho nepřeruší.
@@ -836,10 +861,40 @@ func _physics_process(delta: float) -> void:
 		_apply_lunge_pose()
 		if _try_start_climb():
 			return
-	_apply_gravity_and_slide(delta)
+	Probe.add(&"z_move", t_move)
+	var t_slide := Probe.now()
+	_apply_gravity_and_slide(frame_delta)
+	Probe.add(&"z_slide", t_slide)
+	Probe.add(&"z_all", t_all)
 	_lean_prev_velocity = Vector3(velocity.x, 0.0, velocity.z)
 	if state == Brain.State.FEEDING:
 		_apply_feed_pose()
+
+
+## LOD AI: klidná = bloudí, bez čekajícího podnětu a s tělem, které nic nedělá.
+func _lod_calm() -> bool:
+	var busy := scripted or _bang_left > 0.0 or _alert_left > 0.0 or _daze_left > 0.0 or is_staggered() \
+		or is_down() or bool(_bt.get("climbing", false)) or float(_bt.get("freeze", 0.0)) > 0.0 \
+		or float(_bt.get("rise", 0.0)) > 0.0 \
+		or _glimpsing()
+	return Lod.calm(state == Brain.State.WANDER, _pending_noise_valid or _glimpse_pending, busy)
+
+
+## Roste některý měřič zahlédnutí (periferie)?
+func _glimpsing() -> bool:
+	for m: float in _glimpse_meters.values():
+		if m > 0.0:
+			return true
+	return false
+
+
+func _nearest_player_distance() -> float:
+	var best := INF
+	for node in get_tree().get_nodes_in_group("player"):
+		var p := node as Node3D
+		if p != null:
+			best = minf(best, _flat_distance(global_position, p.global_position))
+	return best
 
 
 # --- Bouchání do dveří a okna (Tělo a útěk 37–38, Interiéry 26–27, 32) ----------
@@ -1089,6 +1144,12 @@ func _head_max() -> float:
 
 ## Pořadí (pravidlo 87): vlastní hluk pryč, pak dosah (levné), až potom paprsek zdi.
 func _on_noise(noise_pos: Vector3, radius: float, source: Node = null) -> void:
+	var t_noise := Probe.now()
+	_hear_noise(noise_pos, radius, source)
+	Probe.add(&"z_noise", t_noise)
+
+
+func _hear_noise(noise_pos: Vector3, radius: float, source: Node = null) -> void:
 	var kind := Brain.noise_source_kind(source, self)
 	if not Brain.noise_counts(state, kind):
 		return
@@ -1675,6 +1736,12 @@ func _update_head(delta: float) -> void:
 ## Po příchodu do středu: spustí čas hledání a vybere body (pravidla 14, 15, 18). Body závisí jen
 ## na středu, směru útěku, navmesh a náhodě (pravidlo 20).
 func _begin_search_points() -> void:
+	var t_sp := Probe.now()
+	_begin_search_points_now()
+	Probe.add(&"zp_search_points", t_sp)
+
+
+func _begin_search_points_now() -> void:
 	_search_looking = true
 	_search_time_left = tune_search_time
 	_search_points.clear()
@@ -1930,6 +1997,13 @@ func _start_glance() -> void:
 ## Vybere a nastaví další úsek (pravidla 1-11, 26). False = navigace ještě není připravená
 ## nebo není kam jít; zkusí se znovu další snímek (stojí v PAUSE).
 func _begin_leg() -> bool:
+	var t_leg := Probe.now()
+	var ok := _begin_leg_now()
+	Probe.add(&"zp_begin_leg", t_leg)
+	return ok
+
+
+func _begin_leg_now() -> bool:
 	var map := get_world_3d().navigation_map
 	if NavigationServer3D.map_get_iteration_id(map) <= 0:
 		return false
@@ -2279,7 +2353,9 @@ func _ensure_path() -> void:
 	var map := get_world_3d().navigation_map
 	if NavigationServer3D.map_get_iteration_id(map) <= 0:
 		return
+	var t_p := Probe.now()
 	_path = NavigationServer3D.map_get_path(map, global_position, _target_pos, true)
+	Probe.add(&"zp_ensure_path", t_p)
 	_path_i = 0
 	_path_ready = true
 	_path_map_iter = NavigationServer3D.map_get_iteration_id(map)

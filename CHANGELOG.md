@@ -5,6 +5,15 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Pilot: výkon města (BUG-37)
+
+- LOD AI zombií: klidná bloudící zombie dál než `tune_ai_lod_radius` (35 m) od hráčů přemýšlí jen každý
+  `tune_ai_lod_every`-tý fyzikální krok (3), mezi tím jde dál. 30 vzdálených zombií na městě: AI 2,6 → 1,4 ms za krok.
+  Test `test_ai_lod.gd`.
+- Měření `spread_perf.gd`: `--vsync=off`, `--walk` (hráč chodí po navmesh), `--ring=R`, délka snímku p99 a max,
+  render CPU/GPU, draw calls, nové pipeline a úseky `PerfProbe` (zombie, pole zraku, skripty fyziky).
+- 1% low 47 FPS na prázdném městě je artefakt vsync (bez vsync 954 FPS, 1% low 421), viz `docs/bugs.md`.
+
 ### Pilot: sloučení interiérů (kroky 0–4)
 
 - E u dveří má přednost před hledáním kontejneru (pořadí E: dveře > bližší předmět > kontejner), dřív držené E u dveří
