@@ -48,7 +48,7 @@ static func aim_point(target: Vector2, sigma: float, rng: RandomNumberGenerator)
 
 ## Kroky scénáře a jejich povinné klíče (popis v hlavičce `res://tests/bot_scenarios.json`).
 const STEPS: Dictionary = {
-	"goto": ["path"], "dance": ["center", "radius"], "stand": [], "pickup": ["item"], "fight": [],
+	"goto": ["path"], "dance": ["center", "radius"], "stand": [], "pickup": ["item"], "loot": ["container"], "fight": [],
 	"spawn_second": [], "approach": [], "grapple": [],
 }
 ## Rvačka (0.0.3e+): jak bot v kroku `grapple` hraje (rmb = vytrhávání, lmb = drží ránu, combo = obojí).

@@ -77,6 +77,31 @@ const ITEMS: Array = [
 	[12.0, -7.0, "crowbar"], [-2.0, -11.5, "hammer"],
 ]
 
+## Loot (0.0.6): domov = hromada u startu (pravidlo 17, vzdálenost od ní zvyšuje bohatost kontejnerů).
+const HOME_POSITION := Vector3(10.0, 0.0, 13.0)
+
+## Kontejnery (0.0.6, docs/design/loot.md 4a): [X, Z, id, druh]. Druhy a tabulky v `loot_rules.gd`. Bez kolize
+## (jen značka na zemi a hledací bod), ať se nemění navmesh. `obchod_police` je zjevně vybrakovaná.
+const LOOT_CONTAINERS: Array = [
+	[13.0, 8.0, "popelnice_1", "popelnice"],
+	[9.0, 4.6, "auto_kufr_1", "auto_kufr"],
+	[-11.0, 4.0, "skrinka_1", "skrinka"],
+	[-12.0, -10.0, "sklep_1", "sklep_bedna"],
+	[13.0, -11.0, "garaz_1", "garaz_police"],
+	[0.0, -13.2, "kryt_1", "kryt_co"],
+	[-12.0, 12.5, "obchod_1", "obchod_police"],
+]
+
+
+## Nejvzdálenější bod výřezu od domova (jmenovatel vzdálenostního bonusu), rohy arény.
+static func loot_max_distance() -> float:
+	var best := 0.0
+	for sx in [-HALF, HALF]:
+		for sz in [-HALF, HALF]:
+			best = maxf(best, Vector2(sx - HOME_POSITION.x, sz - HOME_POSITION.z).length())
+	return best
+
+
 ## P2 0.0.3d: pevné místo ladicí druhé zombie (F5, jen debug build), ověření „dvě = sebevražda“.
 const DEBUG_ZOMBIE_SPAWN := Vector3(8.0, 0.1, -11.0)
 const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
@@ -187,6 +212,7 @@ func build() -> void:
 	_region.navigation_mesh = nav
 	_add_pois()
 	_add_items()
+	_add_loot()
 
 
 ## Zakryje kryt dané výšky výhled zombie (je ve vrstvě zdí)?
@@ -219,6 +245,14 @@ func _add_items() -> void:
 		item.set("data", load("res://data/items/%s.tres" % it[2]))
 		item.position = Vector3(it[0], 0.0, it[1])
 		add_child(item)
+
+
+## Kontejnery a domov (0.0.6 Loot): uzel „Loot“ s laděním a kontejnery z `LOOT_CONTAINERS`.
+func _add_loot() -> void:
+	var field := LootField.new()
+	field.name = "Loot"
+	add_child(field)
+	field.build(self, LOOT_CONTAINERS, HOME_POSITION, loot_max_distance())
 
 
 ## Kvádr s kolizí a vzhledem; `source` = null se do navmesh nepeče, `body` = vlastní tělo (Vaultable).

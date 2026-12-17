@@ -33,6 +33,12 @@ var _zombie_ids: Dictionary = {}
 var _player_ids: Dictionary = {}
 ## Hluk bez jasného zdroje čeká do konce snímku na signál, který ho vysvětlí (zásah, rozbití, upuštění).
 var _pending_noise: Dictionary = {}
+const CHASE_DROP_WINDOW: float = 3.0
+const HOME_RADIUS: float = 5.0
+## Čas posledního CHASE jakékoli zombie (s záznamu) a nejdál, kam hráč od domova došel (m).
+var _last_chase_at: float = -1000.0
+var _far_from_home: float = 0.0
+var _wounded_with_load: int = 0
 ## Hráči čekající na reakci na ohlášení výpadu (smysly, pravidlo 24): pid → {zid, t0, move_yaw, view_yaw}.
 var _pending_reaction: Dictionary = {}
 ## Reakce se po tolika s bez změny přestane čekat.
@@ -159,6 +165,11 @@ func _connect_events() -> void:
 	Events.intensity_sampled.connect(func(value: float, phase: int) -> void:
 		_write("intensity", {"i": RunRecord.r2(value), "phase": phase}))
 	Events.broadcast_said.connect(func(text: String) -> void: _write("broadcast", {"text": text}))
+	Events.container_search.connect(_on_container_search)
+	Events.container_spilled.connect(_on_container_spilled)
+	Events.player_drank.connect(_on_player_drank)
+	Events.thirst_band_changed.connect(_on_thirst_band)
+	Events.player_coughed.connect(_on_player_coughed)
 
 
 func _write(kind: String, data: Dictionary) -> void:
@@ -181,17 +192,24 @@ func _write_sample() -> void:
 		var held := ""
 		var swinging := false
 		if p.melee != null:
-			held = _item_id(p.melee.get("held") as Node3D)
+			held = _item_id(p.melee.call("hand_item") as Node3D)
 			# Boj jako volba (pravidlo 104): pole `swinging` = úder drží hráče zpomaleného (po odrazu je volný).
 			swinging = p.melee.call("is_move_slowed")
 		prows.append(RunRecord.player_row(_player_id(p), p.global_position, p.facing_yaw,
 			RunRecord.move_mode(p.current_mode, p.sneak_held), float(p.stamina_state["value"]), held,
 			p.is_grabbed(), swinging, p.velocity, p.input_dir))
 	var zrows: Array = []
+	var anchors := get_tree().get_nodes_in_group("home")
+	if not anchors.is_empty():
+		var hp := (anchors[0] as Node3D).global_position
+		for p in players:
+			_far_from_home = maxf(_far_from_home, Vector2(p.global_position.x - hp.x, p.global_position.z - hp.z).length())
 	for node in get_tree().get_nodes_in_group("zombie"):
 		var z := node as ZombieScript
 		if z == null:
 			continue
+		if z.state == ZombieBrain.State.CHASE:
+			_last_chase_at = _clock
 		zrows.append(RunRecord.zombie_row(_zombie_id(z), z.global_position, z.facing_yaw,
 			ZombieBrain.State.keys()[z.state], RunRecord.opt(z.has_last_known, z.last_known), z.move_target(),
 			z.health, z.sees_target, z.lost_time(), z.search_time_left(), _nearest_distance(z, players)))
@@ -247,6 +265,9 @@ func _on_attempt_started(index: int, quick: bool) -> void:
 	data.merge(attempt_tags)
 	data.merge(_preset_fields())
 	_write("attempt", data)
+	_far_from_home = 0.0
+	_wounded_with_load = 0
+	_last_chase_at = -1000.0
 
 
 ## Vlastní událost do záznamu (bot: `bot_end` s důvodem konce pokusu).
@@ -259,6 +280,7 @@ func _on_attempt_finished(index: int, outcome: int) -> void:
 	_flush_noise()
 	_attempt = index
 	_write("outcome", {"outcome": NeighbourBrain.Outcome.keys()[outcome]})
+	_write_loot_summary()
 	# Pohyb a stisky každého hráče za pokus (Tělo a útěk, pravidlo 89).
 	for node in get_tree().get_nodes_in_group("player"):
 		if not node.has_method("metrics_record"):
@@ -477,7 +499,64 @@ func _on_item_label(player: Node3D, text: String) -> void:
 
 func _on_item_dropped(player: Node3D, item: Node3D) -> void:
 	_flush_noise("drop")
-	_write("drop", {"pid": _player_id(player), "item": _item_or_null(item)})
+	# Loot (pravidlo 38): `chase` = pustil věc do 3 s po honičce.
+	_write("drop", {"pid": _player_id(player), "item": _item_or_null(item),
+		"chase": _clock - _last_chase_at <= CHASE_DROP_WINDOW})
+
+
+# --- Loot a potřeby (0.0.6, pravidlo 38) ----------------------------------------------------------
+
+func _on_container_search(player: Node3D, id: String, kind: StringName, phase: StringName, noise: float) -> void:
+	_write("search", {"pid": _player_id(player), "id": id, "kind": String(kind), "phase": String(phase),
+		"r": RunRecord.r2(noise)})
+
+
+func _on_container_spilled(player: Node3D, id: String, kind: StringName, items: Array) -> void:
+	_write("spill", {"pid": _player_id(player), "id": id, "kind": String(kind), "items": items})
+
+
+func _on_player_drank(player: Node3D, source: StringName, amount: float) -> void:
+	_write("drink", {"pid": _player_id(player), "src": String(source), "amount": RunRecord.r2(amount)})
+
+
+func _on_thirst_band(player: Node3D, band: int) -> void:
+	_write("thirst", {"pid": _player_id(player), "band": band})
+
+
+func _on_player_coughed(player: Node3D, noise: float) -> void:
+	_write("cough", {"pid": _player_id(player), "r": RunRecord.r2(noise)})
+
+
+## Souhrn loot pokusu při konci: nasbíraný a přinesený náklad, žízeň, nejdál od domova.
+func _write_loot_summary() -> void:
+	var home := Vector3.ZERO
+	var anchors := get_tree().get_nodes_in_group("home")
+	if anchors.is_empty():
+		return
+	home = (anchors[0] as Node3D).global_position
+	for node in get_tree().get_nodes_in_group("player"):
+		var p := node as Player
+		if p == null:
+			continue
+		var carried: Array = []
+		if p.inventory != null:
+			for it: Variant in p.inventory.slots:
+				if it != null:
+					carried.append(_item_id(it as Node3D))
+		var hand := p.melee.call("hand_item") as Node3D if p.melee != null else null
+		if hand != null:
+			carried.append(_item_id(hand))
+		var home_dist := Vector2(p.global_position.x - home.x, p.global_position.z - home.z).length()
+		var at_home: Array = []
+		for node2 in get_tree().get_nodes_in_group("item"):
+			var it2 := node2 as PickupItem
+			if it2 != null and it2.data != null and it2.is_available() and Vector2(it2.global_position.x - home.x,
+					it2.global_position.z - home.z).length() <= HOME_RADIUS and it2.has_meta("spilled"):
+				at_home.append(String(it2.data.id))
+		var rec: Dictionary = p.needs.record() if p.needs != null else {}
+		_write("loot", {"pid": _player_id(p), "carried": carried, "home_dist": RunRecord.r2(home_dist),
+			"far": RunRecord.r2(_far_from_home), "dropped_home": at_home, "needs": rec,
+			"wounded_with_load": _wounded_with_load})
 
 
 func _on_item_broken(item: Node3D, at: Vector3) -> void:
@@ -503,6 +582,9 @@ func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
 ## `near0` / `near1` = nejbližší další zombie na začátku / konci (m, null = žádná), `second` = druhá zombie.
 func _on_grapple_ended(player: Node3D, zombie: Node3D, outcome: int, info: Dictionary) -> void:
 	_flush_noise()
+	var melee: Node = player.get("melee") if player != null else null
+	if melee != null and melee.call("hand_item") != null:
+		_wounded_with_load += 1
 	var dur := float(info.get("duration", 0.0))
 	var react := float(info.get("reaction", -1.0))
 	var near0 := float(info.get("near_start", -1.0))

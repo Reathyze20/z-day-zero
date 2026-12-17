@@ -223,3 +223,59 @@ signal broadcast_said(text: String)
 signal front_heard()
 ## Hlava fronty vstoupila do zóny hráče.
 signal front_at_street()
+
+## Loot a potřeby (0.0.6, docs/design/loot.md).
+## Batoh nebo ruka hráče se změnily (HUD, měření).
+@warning_ignore("unused_signal")
+signal inventory_changed(player: Node3D)
+
+## Stav kontejneru se změnil (`LootState.State`); háček pro stav budov (0.0.5a/b) a záznam pokusu.
+@warning_ignore("unused_signal")
+signal container_state_changed(container_id: String, state: int)
+
+## Hledání kontejneru začalo (`began`) nebo skončilo: `done` = dokončeno, jinak zrušeno. `noise` = hluk (m).
+@warning_ignore("unused_signal")
+signal container_search(player: Node3D, container_id: String, kind: StringName, phase: StringName, noise: float)
+
+## Obsah kontejneru se vysypal: `items` = id záznamů předmětů (prázdné pole = prázdný kontejner).
+@warning_ignore("unused_signal")
+signal container_spilled(player: Node3D, container_id: String, kind: StringName, items: Array)
+
+## Hráč se napil (`source`: `item` nebo `tap`) a o kolik klesla žízeň.
+@warning_ignore("unused_signal")
+signal player_drank(player: Node3D, source: StringName, amount: float)
+
+## Žízeň změnila pásmo (`Thirst.Band`).
+@warning_ignore("unused_signal")
+signal thirst_band_changed(player: Node3D, band: int)
+
+## Vyschlý hráč kašle: ohlášení 0,25 s předem (`telegraphed`) a hluk (`coughed`).
+@warning_ignore("unused_signal")
+signal player_cough_telegraphed(player: Node3D)
+@warning_ignore("unused_signal")
+signal player_coughed(player: Node3D, noise: float)
+# --- Interiéry a dveře (docs/design/interiery.md, telo_a_utek.md 32–40) ---
+
+## Dveře změnily stav (`DoorLogic.State` OPEN, CLOSED, LOCKED; vypáčení = OPEN s `door.pried`).
+## `actor` = kdo změnu způsobil (hráč), nebo null (skript, obnova stavu). Až po změně stavu (pravidlo 47).
+@warning_ignore("unused_signal")
+signal door_state_changed(building_id: String, door_id: String, state: int, actor: Node3D)
+
+## Hráč začal páčit zamčené dveře (`started` true), nebo páčení skončilo bez prasknutí (false,
+## přerušení: puštění, pohyb, útok). `progress` = uložený postup (s). Záznam pokusů `pry_start` / `pry_abort`.
+@warning_ignore("unused_signal")
+signal door_pry_changed(player: Node3D, door: Node3D, started: bool, progress: float)
+
+## Zombie udeřila do dveří nebo okna (`barrier`), které jí brání v cestě k cíli (pravidla 37 a 26).
+@warning_ignore("unused_signal")
+signal zombie_banged(zombie: Node3D, barrier: Node3D)
+
+## Hráč přešel do jiné místnosti, patra nebo budovy (`building_id` "" = venku, `room_id` "" = mimo místnost).
+@warning_ignore("unused_signal")
+signal player_room_changed(player: Node3D, building_id: String, floor: int, room_id: String)
+
+## Interiér budovy vznikl / zanikl (pravidla 40–44).
+@warning_ignore("unused_signal")
+signal interior_spawned(building_id: String)
+@warning_ignore("unused_signal")
+signal interior_dropped(building_id: String)

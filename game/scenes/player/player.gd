@@ -163,6 +163,10 @@ const GRAB_LEGACY: int = 2
 var grab_mode: int = GRAB_GRAPPLE
 ## Rvačka při chycení: dítě `Grapple`, vzniká v `_ready`.
 var grapple: PlayerGrapple = null
+## Batoh (0.0.6 Loot), vytvořený v `_ready`.
+var inventory: Inventory = null
+## Potřeby (0.0.6 Loot): žízeň, kašel, pití.
+var needs: Needs = null
 ## Kolikrát byl hráč chycen od startu scény. Čte ho debug overlay.
 var grab_count: int = 0
 ## Kolikrát hráč přeskočil od startu scény (F3).
@@ -240,6 +244,12 @@ func _ready() -> void:
 	grapple = PlayerGrapple.new()
 	grapple.name = "Grapple"
 	add_child(grapple)
+	inventory = Inventory.new()
+	inventory.name = "Inventory"
+	add_child(inventory)
+	needs = Needs.new()
+	needs.name = "Needs"
+	add_child(needs)
 	Events.action_denied.connect(_on_action_denied)
 	Events.press_resolved.connect(_on_press_resolved)
 	Events.attempt_started.connect(_on_attempt_started)
@@ -349,6 +359,9 @@ func _update_mode(direction: Vector3, delta: float, spend: bool) -> void:
 	current_mode = Stamina.effective_mode(stamina_state, requested)
 	if spend:
 		stamina_state = Stamina.step(stamina_state, requested, delta, stamina_params())
+		if needs != null:
+			# Vyschlý hráč má nižší strop výdrže (pravidlo 25).
+			stamina_state["value"] = minf(float(stamina_state["value"]), needs.stamina_cap())
 		_breath.call("update", Stamina.is_exhausted(stamina_state))
 
 
@@ -643,7 +656,9 @@ func is_vaulting() -> bool:
 
 ## Laditelná čísla výdrže pro `Stamina.step` (pravidlo 4).
 func stamina_params() -> Dictionary:
-	return Stamina.params(tune_run_drain, tune_sprint_drain, tune_stamina_regen, tune_regen_delay, tune_unlock_at)
+	# Žízeň (0.0.6, pravidlo 25) zpomaluje jen obnovu výdrže, ne odezvu.
+	var regen := tune_stamina_regen * (needs.regen_mult() if needs != null else 1.0)
+	return Stamina.params(tune_run_drain, tune_sprint_drain, regen, tune_regen_delay, tune_unlock_at)
 
 
 ## Laditelná čísla zrychlení pro `Motion.accel_step` (pravidlo 70).
@@ -754,7 +769,11 @@ func set_stamina_mark(value: float) -> void:
 
 
 func _speed_mult() -> float:
-	return grapple.speed_mult() if grapple != null else 1.0
+	var wounded := grapple.speed_mult() if grapple != null else 1.0
+	if inventory == null or melee == null:
+		return wounded
+	# Náklad v rukou (0.0.6, pravidlo 6): × `tune_hands_slow`, se zraněním nejníž `tune_slow_floor`.
+	return inventory.speed_mult(wounded, melee.get("carried") != null)
 
 
 func _noise_mult() -> float:
@@ -817,6 +836,10 @@ func reset_to(pos: Vector3) -> void:
 		grapple.reset()
 	if melee != null:
 		melee.call("reset")
+	if inventory != null:
+		inventory.reset()
+	if needs != null:
+		needs.reset()
 
 
 ## Kořen vzhledu (otáčí se k myši). Melee na něj věší ruku s předmětem. Bez `@onready`,

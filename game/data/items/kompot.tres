@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"kompot"
+display_name = "Zavařenina"
+prompt_name = "kompot"
+size = Vector3(0.1, 0.16, 0.1)
+mass = 0.6
+material = 3
+sharpness = 0.1
+face = 0.6
+sturdiness = 0.2
+tags = PackedStringArray("drink")
+hydration = 25

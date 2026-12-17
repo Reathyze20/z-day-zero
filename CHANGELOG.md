@@ -5,6 +5,21 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Pilot: výkon města (BUG-37)
+
+- LOD AI zombií: klidná bloudící zombie dál než `tune_ai_lod_radius` (35 m) od hráčů přemýšlí jen každý
+  `tune_ai_lod_every`-tý fyzikální krok (3), mezi tím jde dál. 30 vzdálených zombií na městě: AI 2,6 → 1,4 ms za krok.
+  Test `test_ai_lod.gd`.
+- Měření `spread_perf.gd`: `--vsync=off`, `--walk` (hráč chodí po navmesh), `--ring=R`, délka snímku p99 a max,
+  render CPU/GPU, draw calls, nové pipeline a úseky `PerfProbe` (zombie, pole zraku, skripty fyziky).
+- 1% low 47 FPS na prázdném městě je artefakt vsync (bez vsync 954 FPS, 1% low 421), viz `docs/bugs.md`.
+
+### Pilot: sloučení interiérů (kroky 0–4)
+
+- E u dveří má přednost před hledáním kontejneru (pořadí E: dveře > bližší předmět > kontejner), dřív držené E u dveří
+  zároveň prohledávalo kontejner. Test `test_e_searches_container_only_without_door_or_nearer_item`.
+- Kouřový test spouští i testovací ulici interiérů.
+
 ### Pilot: šíření ve městě (sireni.md kap. 10, mesto.md §6)
 
 - Nová scéna `city_spread.tscn` (F6 v aréně „Město se šířením“): výřez Dobříše CZ-7K3QX, zóny šíření jsou zóny
@@ -25,6 +40,25 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Ztmavení počítá se zakrytím: za zdmi, auty, sloupy a vysokými zídkami (vrstva zdí zraku) je stejné ztmavení jako mimo pohled, za lícem naroste za `tune_view_shadow_soft` (0,5 m), přepočet nejvýš `tune_view_shadow_rate` (60 Hz) a jen při pohybu. Nízký plot nestíní. Zrak hráče na postavy bere zakrytí ze stejných půdorysů (postava ve stínu je skrytá).
 - Obloučky slyšených, neviděných zvuků: kuličky na kružnici `tune_sound_cue_radius` (2,5 m) kolem hráče ve směru kroku, zachrčení nebo řevu výpadu, síla podle druhu, vzdálenosti a zdi, směr rozmazaný o `tune_sound_cue_spread` (± 20°), doznění `tune_sound_cue_time` (0,8 s), síla `tune_sound_cue_alpha` (0,6, 0 = vypnuto), nejvýš 8 naráz.
 - Nové klíče v presetech `default`, `feel_p1`, `feel_p2`, `smysly_mirne`, `smysly_prisne`. Testy `test_view_occlusion.gd`, `test_sound_cue.gd`, rozšířený `test_view_shade.gd`.
+
+### Boti loot
+- Boti: krok `loot`, scénáře L1 (hamoun), L2 (cílený), L3 (zraněný s kanystrem), výsledky v `docs/playtests/loot_boti_2026-12-17.md`.
+- Oprava: typ proměnné v `needs.gd` (neprošlo kompilací).
+
+### Loot a potřeby 0.0.6 (2026-12-17)
+
+- Krok 1: data a logika. 5 nových předmětů (voda, kompot, prkna, bateri, kanystr), třída nesení (`carry.gd`), obsah kontejnerů ze seedu (`loot_rules.gd`), žízeň (`thirst.gd`), zdroj vody, logika batohu a hledání, vstupy `slot_1`..`slot_8` a `use`; testy `test_loot.gd`, `test_thirst.gd`.
+- Krok 2: batoh (`Inventory`, osm míst, klávesy 1–8, HUD čtverce), E bere do ruky / batohu / výměnou, náklad (kanystr, prkna) v rukou zpomalí a vyřadí zbraň, přebírání zbraně 0,3 s se zapamatovaným úderem, nové signály v `Events`.
+- Krok 3: kontejnery (`LootContainer`, `LootField` uzel „Loot“), hledání držením E s pruhem a hlukem, vysypání obsahu ze seedu, 6 prohledávatelných kontejnerů a prázdná police v aréně, domov (`HomeAnchor`), reset F4 s novým seedem.
+- Krok 4: žízeň (`Needs`, tři pásma), pití předmětu nebo z kohoutku (F), kašel vyschlého, vliv na obnovu a strop výdrže, ikona, F3, měření loot pokusu v `RunRecorder`, presety s novými `tune_*`.
+
+### Interiéry 0.0.5a, kroky 0–4 (interiery.md, větev exp/interiery)
+- Dveře (`Door`, Tělo a útěk 32–40): otevřít a zavřít přes E, zabouchnutí hlučí, zamčené jde vypáčit držením E (rachot, prasknutí). Zombie dveře neotevírá, za zavřenými dveřmi bouchá (`tune_door_bang_*`) a pak hledá od dveří. Ladění na uzlu `Door` (F1).
+- Plán budovy (`BuildingPlan`): z půdorysu a seedu vzniknou místnosti, chodby, hala, schodiště (rampa), vnitřní a vstupní dveře, okna a stabilní id. Test běží na všech budovách 3 výřezů Dobříše a 3 seedů.
+- Testovací ulice `scenes/building/interior_street.tscn` se 3 kvádrovými budovami (1, 2 a 3 podlaží). Interiér má zdi, desky, rampu, zábradlí, okna a dveře a navigaci napojenou na ulici. Zombie jde za hráčem dovnitř a po schodech, k cíli za zavřenými dveřmi jde dveřmi a bouchá.
+- Průhled: patra nad hráčem a střecha zmizí, zdi mezi kamerou a hráčem se skryjí, místnosti mimo dohled zakrývá tlumená tmavá barva (ne černá). Postavy pod krytem vidí hráč jen jako obrys, a to jen ty, které vidí (`ViewField`). Ladění na uzlu `Interiors` (`tune_floor_switch_height`, `tune_room_cover_*`, `tune_room_peek*`, `tune_silhouette_alpha`, `tune_cutaway_fade` a plánové `tune_*`). A/B `interier_p1.json` a `interier_p2.json`.
+- Okna (`WindowPane`): zombie, která hráče vidí oknem a nemá cestu, bouchá do okna, na okno v patře jen vrčí. `BuildingDiff` drží stav dveří, takže znovu postavený interiér (F4) má dveře, jak byly.
+- Boti I1, I2, I3, I3z a I4 (`tests/interior_bots.gd`): I1–I3z 20/20, I4 (7 m za rohem) a I4o (12 m volně) po přestavbě 20/20. Výsledky jsou v `docs/playtests/interiery_boti.md`.
 
 ### Sloučení boje jako volby, rvačky a smyslů (2026-12-17)
 
@@ -54,6 +88,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Zásah ukončí švih (`tune_hit_ends_swing`), odraz `tune_hit_rebound`, rychlý nápřah lehkých zbraní (`tune_windup_light`), rearm (`tune_rearm_light`, `tune_rearm_light_per_inertia`), minutí stojí navíc `tune_miss_recovery`, buffer a dokročení od konce odrazu, únava prodlužuje rearm. Lať zabíjí 4 ranami do trupu. Testy `test_combat_flow.gd` (včetně pilíře 2 pro cestu kop + dobití hlavy), bot O1l, `tools/combat_flow_metrics.py`.
 
 - BUG-35: otočení kamery Q/R už nestáčí směr běhu, když hráč drží stejné klávesy; úhel pohybu se drží, dokud se sada kláves nezmění nebo je hráč nepustí (`Player.next_move_hold`).
+
 ### Procedurální město (0.0.4b, `docs/design/mesto.md`)
 - Krok 1, test výkonu: `game/tests/city_perf.gd` extruduje data RÚIAN Dobříše do sloučené sítě na dlaždici 100 × 100 m a napeče navmesh výřezu 400 × 400 m (0,6 s). Výřez i celé město přes 1 500 FPS na RTX 4070 SUPER, proces 571 MB (výsledky ve specifikaci, sekce 15).
 - Krok 2, příprava dat: `python tools/prepare_city.py [--city dobris]` stáhne z OSM (Overpass) budovy, ulice, bariéry, plochy, vchody a brány, spáruje budovy s RÚIAN (patra, byty, typ), zjednoduší půdorysy na pravé úhly a zapíše `game/data/cities/dobris.city.json.gz` (3 115 budov, 1 024 ulic, 700 platných středů výřezu, 232 kB, 25 s se sítí, 2 s z cache) a `docs/licenses/odbl.md`. Dřívější výstup jen z RÚIAN pro `/level` zůstává jako `prepare_city.py <lat> <lon>`.
@@ -62,6 +97,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Krok 5, kontrola seedu: `SeedReport` (`scripts/city/seed_report.gd`) na mřížce 0,5 m najde uzavřené kapsy (dvory nevadí, kapsy za zdí, živým plotem nebo autem plán otevře), vybere start na ulici a domov u dveří obytné budovy 200–300 m po trase v jiné zóně, druhou variantu trasy, úseky bez úkrytu a mapu otevřenosti (těsné / střední / otevřené). Ve městě nové `tune_route_max_gap` 18 m, `tune_route_overlap_max` 0,5, `tune_open_radius` 5 m, `tune_home_min` / `tune_home_max` 200 / 300 m (uzel City). `godot --headless --path game -s res://tests/city_scan.gd -- --city-scan` prověří všechny středy Dobříše do `game/data/cities/dobris.centers.json` (hra bere jen středy OK), `-- --seed=CZ-XXXXX` zapíše `docs/levels/seed_<SEED>.json`. F3 ve městě: hranice a id zón, POI, trasa a varianta, domov, těsné (červené) a otevřené (zelené) buňky. `tools/level_plan.py`: budovy a překážky jako obrysy (`ring`), trasy (`routes`), vrstvy buněk (`overlays`, barvy nebo gradient), vygenerovaný plán nemusí mít první proměnu. Sken Dobříše: OK 563 z 700 středů (80 %, cíl ≥ 70 %).
 - Krok 6, heatmapa: `python tools/analyze_runs.py --since <datum> --heatmap CZ-XXXXX` sečte polohy hráče ve městě do buněk 2 m a zapíše je do náhledu seedu i s místy chycení. Řádek `attempt` ve městě nese `city` a `city_seed`. Zátěž G3 (`game/tests/city_g3.gd`, 30 zombie v honičce, okno, výhradně): výřez 735–798 FPS průměr, 1 % low 259–560, přestavba výřezu 1,35–1,55 s, proces 800 MB; celá Dobříš bez AI 1 577 FPS, 579 MB. Všechny cíle G3 splněné, integrovaná grafika neměřena. Kontrola seedu rychlejší (`route_mask` po řádcích).
 - Přelézání natočených plotů: `VaultLogic.crossing_yawed` / `can_vault_yawed`, hřiště, aréna a ulice beze změny.
+
 ### Změněno (0.0.9a Šíření, G5 kolo 2)
 - Cíle bloudění a fronty nevedou do domova hráče (pravidlo 35a); bot B1 přežil 5 z 5. Preset plochy: `tune_active_radius` 50, `tune_front_pull_radius` 30. B2 odlákal max 5 členů (jen 1 z 5 seedů ≥3). FPS neměřeno, odloženo.
 
@@ -162,6 +198,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - F3: azurový pruh na hranách přelezitelných překážek, u hráče „PŘESKOK“ a počet přeskoků. Záznam pokusů píše `climb` (`fell`) a `vault` (`tired`), signály `Events.zombie_climbed` a `Events.player_vaulted`. Ruční smoke `game/tests/fence_smoke.gd` (zombie přeleze plot a spadne, hráč přeskočí).
 - F3 u zombie v CHASE: rychlost (m/s), fáze výpadu s odpočtem, rozběhnuté a poslední přestřelení (m), azurová čára rychlosti a bílá požadované rychlosti.
 - Odstraněno: klamný manévr (`tune_feint_chance` 0,4), skriptované přeběhnutí (`tune_chase_overrun` 2,0), hystereze strany objíždění (`tune_side_commit` 0,8) a kroužení (`tune_circle_time` 3,0). Zombie v CHASE vždy bere nejkratší cestu k místu, kam hráč míří. F3 u CHASE už neukazuje přeběhnutí ani fintu.
+
 ### Rychlejší smyčka hraní (2026-12-17)
 - F8 = panel „Co zkusit“ vpravo nahoře (jen debug build, hřiště a aréna): krátký seznam z `docs/playtests/co_zkusit.md`, co má režisér v téhle verzi vyzkoušet. Ukáže se při startu, F8 ho skryje.
 - `python tools/hraj.py` vypíše seznam a spustí hru; `--ready "<kousek>"` pošle notifikaci ve Windows, že je verze připravená ke hraní.

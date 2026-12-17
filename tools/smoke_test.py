@@ -28,6 +28,8 @@ CITY_SEED = "CZ-7K3QX"
 SPREAD_SCENE = "res://scenes/level/sireni_plocha.tscn"
 # Město se šířením (pilot): seed CZ-7K3QX je ve scéně, ředitel šíření čeká na stavbu výřezu.
 CITY_SPREAD_SCENE = "res://scenes/level/city_spread.tscn"
+# Testovací ulice interiérů (0.0.5a): budovy z plánu, dveře, průhled a obrysy.
+INTERIOR_SCENE = "res://scenes/building/interior_street.tscn"
 # Kolik snímků běží hlavní scéna (hřiště), než se hra sama ukončí (`--quit-after`).
 MAIN_FRAMES = 600
 # Řádky, které znamenají chybu (Godot píše chyby jako „ERROR:“ a „SCRIPT ERROR:“).
@@ -84,8 +86,10 @@ def run() -> int:
                                             f"--seed={CITY_SEED}"]), None)
     code = code or _check("plocha šíření", _godot([SPREAD_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
     code = code or _check("město se šířením", _godot([CITY_SPREAD_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
+    code = code or _check("ulice interiérů", _godot([INTERIOR_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
     if code == 0:
-        print("[zdz-smoke] ok: scénáře v aréně, hlavní scéna, hřiště pohybu, město, plocha šíření a město se šířením"
+        print("[zdz-smoke] ok: scénáře v aréně, hlavní scéna, hřiště pohybu, město, plocha šíření, město se šířením"
+              ", ulice interiérů"
               " proběhly bez chyby")
     return code
 

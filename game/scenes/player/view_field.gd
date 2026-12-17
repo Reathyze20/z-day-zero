@@ -13,6 +13,7 @@ const View := preload("res://scripts/player/view_logic.gd")
 const Shade := preload("res://scripts/player/view_shade.gd")
 const Memory := preload("res://scripts/player/view_memory.gd")
 const Occ := preload("res://scripts/player/view_occlusion.gd")
+const Probe := preload("res://scripts/debug/perf_probe.gd")
 
 ## Vrstva zdí, kterou zastaví zrak (zeď, auto, sloup, zavřené dveře); stejná jako u zraku zombie.
 const WALL_MASK: int = 2
@@ -94,10 +95,13 @@ func _physics_process(delta: float) -> void:
 		return
 	_clock += delta
 	_frame += 1
+	var t_all := Probe.now()
 	var nodes := get_tree().get_nodes_in_group("viewable")
 	var params := view_params()
 	var eye := _player.global_position + Vector3(0.0, View.EYE_HEIGHT, 0.0)
+	var t_occ := Probe.now()
 	_update_occluders(eye, params)
+	Probe.add(&"v_occluders", t_occ)
 	var every := maxi(1, roundi(float(Engine.physics_ticks_per_second) / maxf(_player.tune_view_update_rate, 1.0)))
 	var present: Dictionary = {}
 	var ghost := _ghost_mode()
@@ -121,8 +125,11 @@ func _physics_process(delta: float) -> void:
 		if not present.has(id):
 			_forget(id)
 	_update_cone(params, ghost)
+	var t_shade := Probe.now()
 	_update_shade(params)
+	Probe.add(&"v_shade", t_shade)
 	_update_memory(delta)
+	Probe.add(&"v_all", t_all)
 
 
 ## Čísla zorného pole z hráče.

@@ -42,6 +42,10 @@ const ACTIONS: Dictionary = {
 	"debug_capture": [KEY_F12],
 	# Město (0.0.4b, pravidlo 8): ladicí pole seedu, jen debug build.
 	"debug_city_seed": [KEY_F9],
+	# Loot (0.0.6): místa batohu 1–8, použití (napít se) F.
+	"slot_1": [KEY_1], "slot_2": [KEY_2], "slot_3": [KEY_3], "slot_4": [KEY_4],
+	"slot_5": [KEY_5], "slot_6": [KEY_6], "slot_7": [KEY_7], "slot_8": [KEY_8],
+	"use": [KEY_F],
 }
 
 

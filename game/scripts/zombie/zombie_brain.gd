@@ -126,6 +126,17 @@ static func close_sense_radius(base: float, sneaking: bool, sneak_radius: float)
 	return minf(base, sneak_radius) if sneaking else base
 
 
+## Výškový rozdíl, do kterého jsou dva body ve stejném patře (Interiéry, pravidlo 29).
+const SAME_LEVEL_DY: float = 1.5
+
+
+## Vodorovná vzdálenost pro dotek, chycení a dojití k cíli; v jiném patře (|dy| ≥ 1,5 m) nekonečno.
+static func level_distance(a: Vector3, b: Vector3) -> float:
+	if absf(a.y - b.y) >= SAME_LEVEL_DY:
+		return INF
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
 ## Dotek (Tělo a útěk, pravidlo 79): do `touch_range` cítí hráče bez paprsku, přes sloup i roh.
 ## Plížícího jen do menší z hodnot `touch_range` a `sneak_radius`. 0 = vypnuto.
 static func touches(distance: float, sneaking: bool, touch_range: float, sneak_radius: float) -> bool:

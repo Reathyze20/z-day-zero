@@ -13,4 +13,4 @@ material = 3
 sharpness = 0.1
 face = 0.2
 sturdiness = 0.6
-tags = PackedStringArray("tool", "light_weapon")
+tags = PackedStringArray("tool", "light_weapon", "junk")

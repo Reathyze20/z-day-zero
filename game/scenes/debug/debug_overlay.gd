@@ -44,6 +44,9 @@ func _process(_delta: float) -> void:
 	# Obrana (0.0.3d, pravidlo 33): držený předmět a jeho vypočtené statistiky.
 	if player.melee != null:
 		_label.text += "\n" + String(player.melee.call("debug_text"))
+		_label.text += "\n" + String(player.melee.call("loot_debug_text"))
+	if player.needs != null:
+		_label.text += "\n" + player.needs.debug_text()
 
 
 ## Je F3 zapnuté? Čte ho zorné pole (duchové skrytých postav).
