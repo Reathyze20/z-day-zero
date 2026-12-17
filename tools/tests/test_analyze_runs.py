@@ -515,5 +515,55 @@ class Files(unittest.TestCase):
         self.assertEqual(ar.scenario_goals(self.dir / "chybi.json"), {})
 
 
+class Heatmap(unittest.TestCase):
+    """Heatmapa města (docs/design/mesto.md pravidlo 42): vzorky hráče do buněk 2 m nad výřezem seedu."""
+
+    def run_rows(self) -> list[dict]:
+        rows = [dict(HEADER, scene="res://scenes/level/city.tscn")]
+        rows.append(ev(0.0, "attempt", 1, mode="city", city="dobris", city_seed="CZ-7K3QX"))
+        rows += [sample(0.1, (101.0, 201.0), []), sample(0.2, (101.5, 201.5), []), sample(0.3, (105.0, 201.0), [])]
+        rows.append(ev(0.35, "grab", 1, pid=1, zid=1))
+        rows.append(ev(0.4, "attempt", 2, mode="city", city="dobris", city_seed="CZ-AAAAA"))
+        rows.append(sample(0.5, (101.0, 201.0), [], a=2))
+        return rows
+
+    def level(self) -> dict:
+        return {"name": "seed_CZ-7K3QX", "generated": True, "seed": "CZ-7K3QX", "center": [100.0, 200.0],
+                "size": [20, 10], "markers": [{"id": "domov", "at": [5, 0]}, {"id": "heat_old", "at": [0, 0]}],
+                "overlays": [{"name": "otevřenost", "cell": 2, "origin": [-10, -5], "values": [[0]], "colors": {"0": "#000000"}},
+                             {"name": "heatmapa", "cell": 2, "origin": [-10, -5], "values": [[9]], "gradient": ["#ffffff", "#000000"]}]}
+
+    def test_vzorky_jen_ze_seedu_do_bunek_od_stredu_vyrezu(self):
+        run = ar.parse(self.run_rows())
+        heat = ar.heatmap([run], "CZ-7K3QX", [100.0, 200.0], [20, 10])
+        self.assertEqual(heat["cell"], 2.0)
+        self.assertEqual(heat["origin"], [-10, -5])
+        self.assertEqual(len(heat["values"]), 5)
+        self.assertEqual(len(heat["values"][0]), 10)
+        # (101, 201) a (101.5, 201.5) leží v buňce (5, 3), (105, 201) v (7, 3); pokus 2 je jiný seed.
+        self.assertEqual(heat["values"][3][5], 2)
+        self.assertEqual(heat["values"][3][7], 1)
+        self.assertEqual(sum(map(sum, heat["values"])), 3)
+        self.assertEqual(heat["catches"], [[5.0, 1.0]])
+
+    def test_zapis_nahradi_starou_heatmapu_a_znacky(self):
+        level = ar.apply_heatmap(self.level(), ar.heatmap([ar.parse(self.run_rows())], "CZ-7K3QX", [100.0, 200.0], [20, 10]))
+        names = [o["name"] for o in level["overlays"]]
+        self.assertEqual(names, ["otevřenost", "heatmapa"])
+        self.assertEqual(level["overlays"][1]["values"][3][5], 2)
+        ids = [m["id"] for m in level["markers"]]
+        self.assertEqual(ids, ["domov", "heat_catch1"])
+
+    def test_soubor_seedu_se_prepise(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_path = Path(tmp) / "run.jsonl"
+            run_path.write_text("\n".join(json.dumps(r) for r in self.run_rows()), encoding="utf-8")
+            level_path = Path(tmp) / "seed_CZ-7K3QX.json"
+            level_path.write_text(json.dumps(self.level()), encoding="utf-8")
+            self.assertEqual(ar.write_heatmap([run_path], level_path), 3)
+            level = json.loads(level_path.read_text(encoding="utf-8"))
+            self.assertEqual(level["overlays"][1]["values"][3][7], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

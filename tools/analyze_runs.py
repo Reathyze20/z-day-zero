@@ -7,6 +7,7 @@ Použití:
     python tools/analyze_runs.py --since 2026-12-16 # všechny od data
     python tools/analyze_runs.py --latest --html    # navíc mapa shora .html (cesty, události, nálezy)
     python tools/analyze_runs.py --by-scenario --dir docs/playtests/runs/bots/<běh>  # tabulka po scénářích bota
+    python tools/analyze_runs.py --since 2026-12-17 --heatmap CZ-7K3QX  # heatmapa města do docs/levels/seed_<SEED>.json
 
 Výstup: docs/playtests/runs/<záznam>.md (max MAX_LINES řádků). Záznamy tam kopíruje
 tools/export_runs.py. Formát řádku .jsonl: {"t": herní s, "a": pokus, "k": druh, ...};
@@ -82,6 +83,8 @@ class Attempt:
     scenario: str | None = None
     sid: str | None = None
     seed: int | None = None
+    # Celý řádek `attempt` (město: `city`, `city_seed`).
+    tags: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -114,7 +117,7 @@ def parse(rows: list[dict]) -> Run:
                 attempts[-1].end = t
             attempts.append(Attempt(int(row.get("a", 0)), bool(row.get("quick", False)), t,
                                     interval=float(header.get("interval", 0.1)), scenario=row.get("scenario"),
-                                    sid=row.get("sid"), seed=row.get("seed")))
+                                    sid=row.get("sid"), seed=row.get("seed"), tags=row))
             continue
         if not attempts:
             continue
@@ -946,6 +949,60 @@ def write_summary(path: Path, out_dir: Path = RUNS, html_map: bool = False) -> P
     return out
 
 
+# --- Heatmapa města (docs/design/mesto.md pravidlo 42) ---------------------------------
+HEAT_CELL = 2.0
+HEAT_GRADIENT = ["#fff5d6", "#c0392b"]
+
+
+def heatmap(runs: list[Run], seed: str, center: list[float], size: list[float], cell: float = HEAT_CELL) -> dict:
+    """Vzorky všech hráčů z pokusů se seedem `seed` sečtené do buněk `cell` m nad výřezem (souřadnice
+    od středu výřezu jako v `docs/levels/seed_<SEED>.json`) a body chycení."""
+    cols, rows = math.ceil(size[0] / cell), math.ceil(size[1] / cell)
+    origin = [-size[0] / 2, -size[1] / 2]
+    values = [[0] * cols for _ in range(rows)]
+    catches: list[list[float]] = []
+    samples = 0
+
+    def rel(x: float, z: float) -> tuple[float, float]:
+        return x - center[0], z - center[1]
+    for run in runs:
+        for a in run.attempts:
+            if (a.tags.get("city_seed") or run.header.get("city_seed")) != seed:
+                continue
+            for s in a.samples:
+                for p in s.players:
+                    x, z = rel(p["x"], p["z"])
+                    cx, cz = math.floor((x - origin[0]) / cell), math.floor((z - origin[1]) / cell)
+                    if 0 <= cx < cols and 0 <= cz < rows:
+                        values[cz][cx] += 1
+                        samples += 1
+            for e in a.events:
+                if e.get("k") == "grab":
+                    at = _player_at(a, float(e["t"]))
+                    if at is not None:
+                        catches.append([round(v, 2) for v in rel(*at)])
+    return {"cell": cell, "origin": origin, "values": values, "catches": catches, "samples": samples}
+
+
+def apply_heatmap(level: dict, heat: dict) -> dict:
+    """Do plánu seedu zapíše vrstvu `heatmapa` a značky chycení (`heat_*`); staré nahradí."""
+    overlay = {"name": "heatmapa", "cell": heat["cell"], "origin": heat["origin"], "values": heat["values"],
+               "gradient": HEAT_GRADIENT}
+    level["overlays"] = [o for o in level.get("overlays", []) if o.get("name") != "heatmapa"] + [overlay]
+    markers = [m for m in level.get("markers", []) if not str(m.get("id", "")).startswith("heat_")]
+    markers += [{"id": f"heat_catch{i + 1}", "at": at, "note": "chycení"} for i, at in enumerate(heat["catches"])]
+    level["markers"] = markers
+    return level
+
+
+def write_heatmap(files: list[Path], level_path: Path) -> int:
+    """Heatmapa ze záznamů do `level_path` (seed, střed a velikost z něj). Vrací počet vzorků."""
+    level = json.loads(level_path.read_text(encoding="utf-8"))
+    heat = heatmap([load(f) for f in files], level["seed"], level["center"], level["size"])
+    level_path.write_text(json.dumps(apply_heatmap(level, heat), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return heat["samples"]
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -958,7 +1015,19 @@ def main() -> None:
     parser.add_argument("--print", action="store_true", help="vypsat souhrn i na výstup")
     parser.add_argument("--by-scenario", action="store_true",
                         help="jedna tabulka po scénářích bota ze všech záznamů (soubory, nebo celá --dir) do --out/vysledky.md")
+    parser.add_argument("--heatmap", metavar="SEED",
+                        help="heatmapa hráče ve městě do docs/levels/seed_<SEED>.json (vytvoří tests/city_scan.gd)")
     args = parser.parse_args()
+    if args.heatmap:
+        files = args.files or select(args.dir, latest=not args.since, since=args.since)
+        level_path = ROOT / "docs" / "levels" / f"seed_{args.heatmap.upper()}.json"
+        if not level_path.exists():
+            raise SystemExit(f"Chybí {level_path.relative_to(ROOT)} (godot --headless --path game -s "
+                             f"res://tests/city_scan.gd -- --seed={args.heatmap})")
+        n = write_heatmap(files, level_path)
+        print(f"✔ {level_path.relative_to(ROOT)}: {n} vzorků z {len(files)} záznamů, "
+              f"náhled: python tools/level_plan.py {level_path.stem}")
+        return
     if args.by_scenario:
         files = args.files or select(args.dir, since=args.since)
         if not files:

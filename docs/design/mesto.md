@@ -340,7 +340,7 @@ souřadnicích, sousednost), `city_layout.gd` (výřez, auta, POI). Testy `test_
 | Budovy / kvádry (ploty, zdi, auta, zátarasy) / POI | 365 / 394 / 36 |
 | Auta (v testu determinismu, hustota 0,5) | 203 |
 | Dlaždice / trojúhelníky výřezu | 22 / 9 174 |
-| Plán / stavba / z toho pečení navmeshe | 38 ms / 780 ms / 717 ms (headless při testech, možná při zátěži, přeměřit v kroku 6) |
+| Plán / stavba / z toho pečení navmeshe | 38 ms / 780 ms / 717 ms (headless při testech; výhradní měření s oknem viz krok 6) |
 
 Dočasné do kroku 5: start hráče je osa ulice nejblíž středu výřezu (5 m od okraje), zombie stojí
 na POI aspoň 30 m vzdušnou čarou a mimo výhled. Vzdálenost po trase a kontrola průchodů 1,2 m
@@ -370,3 +370,27 @@ Náhledy tří seedů (`docs/levels/seed_<SEED>.json` a `.html`), všechny OK:
 
 Náhled ukazuje budovy, ploty, auta, zátarasy, hranice zón, trasu, variantu a vrstvu otevřenosti
 (těsné < 1,2 m, střední, otevřené > 5 m). Ve hře totéž F3 (`city_overlay.gd`).
+
+### Krok 6: heatmapa a zátěž G3
+
+`python tools/analyze_runs.py --since <datum> --heatmap CZ-XXXXX` sečte polohy hráče ve městě po 2 m
+a zapíše je do náhledu seedu jako vrstvu (s místy chycení). Záznam pokusu nese značky `city` a `city_seed`.
+
+Zátěž `game/tests/city_g3.gd` (okno, vsync vypnutý, výhradně: žádný jiný Godot, zámek), RTX 4070 SUPER.
+30 zombie, hráč jde po trase 4 m/s, každou 1 s hluk 200 m a bloudící zombie dostanou hráče jako cíl
+honičky (nejhorší případ: cesty po navmeshi přes výřez). Kamera 22 m. Celá Dobříš `city_perf.gd --full`.
+
+| Kritérium | Cíl | `CZ-7K3QX` | `CZ-DBR15` | Výsledek |
+|---|---|---|---|---|
+| Výřez, 30 zombie: FPS průměr / 1 % low | ≥ 120 / ≥ 60 | 735 / 259 | 798 / 560 | splněno |
+| Fyzika (průměr na snímek fyziky) | – | 7,0 ms | 4,8 ms | rezerva do 16,7 ms |
+| Draw calls / primitiva | – | 216 / 71 594 | 124 / 44 328 | – |
+| Výřez: plán + kontrola seedu / stavba / pečení | celkem < 3 s | 549 / 1 236 / 656 ms, celkem 1,35 s | 748 / 1 435 / 662 ms, celkem 1,55 s | splněno (bez vlákna) |
+| První načtení scény (hra + město) | – | 691 ms + 1,14 s | 622 ms + 1,08 s | – |
+| Paměť hry ve výřezu (proces / statická / video) | < 1 GB | 801 / 175 / 318 MB | 796 / 168 / 317 MB | splněno |
+| Celá Dobříš bez AI: FPS průměr / 1 % low | ≥ 60 | 1 577 / 951 | | splněno |
+| Celá Dobříš: paměť procesu | < 2 GB | 579 MB | | splněno, LOD ani slučování napříč dlaždicemi nejsou potřeba |
+| Integrovaná grafika | ≥ 60 FPS bez zombie | neměřeno (na stroji není) | | otevřené |
+
+Krok „stavba“ (1,1–1,4 s) zahrnuje i extruzi a kolize dlaždic; pečení navmeshe proto zatím nemusí
+do vlákna. Kontrola seedu `route_mask` přepsaná po řádcích (kryt 535 → 31 ms, výběr trasy 1 032 → 184 ms).
