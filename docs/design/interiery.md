@@ -122,9 +122,11 @@ dveřmi. Zamčený byt láká, ale páčení je slyšet přes půl ulice.
 37. `visible_rooms(player_room, open_doors) -> {room_id: FULL | PEEK | HIDDEN}`:
     - místnost, ve které hráč je: `FULL` (bez krytu);
     - místnost spojená otevřenými dveřmi: v P1 `HIDDEN`, v P2 `PEEK` (kryt s `tune_room_peek_alpha`);
-    - ostatní místnosti patra: `HIDDEN` (tmavý kryt ve výšce stropu, `tune_room_cover_alpha`).
+    - ostatní místnosti patra: `HIDDEN` (tmavý kryt ve výšce stropu, barva `tune_room_cover_color`, tlumená
+      tmavě šedomodrá, ne černá, krytí `tune_room_cover_alpha`; tvary zdí jde tušit, postavy pod krytem
+      se ukazují jen podle `ViewField`, přes kryt nikdy).
 38. Kryt se zvedne do `tune_cutaway_fade`, jakmile hráč vstoupí do místnosti, a vrátí se, když ji opustí
-    (výchozí bez paměti, viz otázka 2).
+    (bez paměti, režisér 2026-12-17, otázka 2).
 39. Postavy uvnitř i venku se řídí zorným polem z `smysly.md` beze změny. Postava, kterou hráč vidí, ale kterou
     zakrývá střecha nebo kryt místnosti, se ukáže jako **obrys** (`tune_silhouette_alpha`). Jedno pravidlo
     pro okno zvenku i pro pohled otevřenými dveřmi.
@@ -184,8 +186,9 @@ Na uzlu `Interiors` (skupina `tunable`), dveře na `Door`.
 | `tune_pry_break_noise_radius` (Door) | 22 | m | 12–35 | Prasknutí přiláká víc zombie. |
 | `tune_pry_rattle_noise` (Door) | 3 | m | 0–6 | Zkouška kliky je riskantnější. |
 | `tune_cutaway_fade` | 0.25 | s | 0–0.5 | Měkčí přechod, ale pomalejší čtení místnosti; 0 = okamžitě. |
-| `tune_room_cover_alpha` | 0.92 | – | 0.7–1.0 | Tmavší skryté místnosti, víc nejistoty, horší orientace. |
-| `tune_room_peek_alpha` | 0.5 | – | 0.3–0.92 | V P2 méně vidět do sousední místnosti (0.92 = jako P1). |
+| `tune_room_cover_alpha` | 0.75 | – | 0.5–0.95 | Tmavší skryté místnosti, víc nejistoty, horší orientace. |
+| `tune_room_cover_color` | (0.16, 0.18, 0.22) | barva | – | Tlumená tmavě šedomodrá, ne černá (režisér 2026-12-17). |
+| `tune_room_peek_alpha` | 0.4 | – | 0.2–0.75 | V P2 méně vidět do sousední místnosti (0.75 = jako P1). |
 | `tune_silhouette_alpha` | 0.6 | – | 0.3–1.0 | Obrys za střechou a krytem je výraznější. |
 
 Fyzika a navigace (`agent_radius` 0,35, vrstvy) se neladí, jsou z města.
@@ -366,15 +369,14 @@ ani domov: na nich stojí 0.0.9a.
 **Reakční doby:** zombie reaguje na hráče v okně se stejnou reakční dobou jako venku (`smysly.md`), kryt se
 zvedne do 0,25 s, ťuk E má odezvu do 100 ms.
 
-## 10. Otevřené otázky pro režiséra
+## 10. Otázky pro režiséra (rozhodnuto 2026-12-17)
 
-1. **Okno je oboustranné.** Zombie, která tě vidí oknem a nemůže k tobě, buší do okna (hluk, přilákání dalších).
-   Chceš to už teď, nebo má okno v 0.0.5a jen „ukazovat“ a hluk přijde s rozbíjením v 0.0.5b?
-   Výchozí: buší.
-2. **Paměť místností.** Má místnost, kterou hráč prošel, zůstat odkrytá (dům, který znám), nebo se po
-   odchodu znovu zakrýt (každý roh nejistý)? Výchozí podle GDD: znovu se zakryje.
-3. **Tma skrytých místností:** téměř černá (strach, horší orientace), nebo šero (čitelný půdorys)?
-   Výchozí `tune_room_cover_alpha` 0,92 (téměř černá); doladí se hraním.
+1. **Okno je oboustranné.** Zombie, která tě vidí oknem a nemůže k tobě, buší do okna. **Rozhodnuto: ano, buší.**
+2. **Paměť místností.** **Rozhodnuto: prošlá místnost se po odchodu znovu zakryje** (každý roh nejistý).
+3. **Tma skrytých místností.** **Rozhodnuto: tmavé tak, aby se v nich špatně četlo, ale ne černé** („to je moc
+   intenzivní barva na takovou hru“). Kryt má tlumenou tmavou barvu `tune_room_cover_color` (tmavě šedomodrá,
+   ne #000), výchozí `tune_room_cover_alpha` 0,75, tvary zdí jde tušit. Postavy v zakryté místnosti se přes kryt
+   nikdy neukážou, jejich viditelnost je jen z `ViewField`.
 
 ## 11. Soulad s knihami
 
