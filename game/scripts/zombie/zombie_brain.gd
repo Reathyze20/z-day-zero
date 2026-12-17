@@ -96,6 +96,14 @@ static func noise_counts(state: State, kind: NoiseSource) -> bool:
 	return not (kind == NoiseSource.ZOMBIE and state == State.CHASE)
 
 
+## Pravidlo 82: krok hráče slyšený do `step_range` spustí CHASE. Krok = hluk se zdrojem hráč přímo
+## u hráče (`at_source`; úder a rozbití jsou jinde), ne plížení. 0 = vypnuto.
+static func step_starts_chase(kind: NoiseSource, at_source: bool, sneaking: bool, distance: float,
+		step_range: float) -> bool:
+	return kind == NoiseSource.PLAYER and at_source and not sneaking and step_range > 0.0 \
+		and distance <= step_range
+
+
 ## Pravidlo 87: může hluk zombii vůbec ovlivnit? Nejdelší dosah bez zdi = poloměr × sluch × pásmo
 ## „tuší“ (`glance_factor`, 1 = pásmo se nevyhodnocuje, pod 1 dosah nezmenší). Kontroluje se dřív
 ## než paprsek zdi, ať se paprsek nepočítá pro hluk, který je stejně moc daleko.
@@ -299,6 +307,11 @@ static func next_state(state: State, inputs: Dictionary) -> Dictionary:
 	if noticed:
 		result["state"] = State.CHASE
 		result["reason"] = saw_reason
+		return result
+	if inputs.get("heard_step", false):
+		# Krok hráče zblízka (pravidlo 82) i přes hysterezi SEARCH ↔ INVESTIGATE.
+		result["state"] = State.CHASE
+		result["reason"] = Reason.HEARD_STEP
 		return result
 	if inputs["heard_noise"]:
 		result["state"] = State.INVESTIGATE

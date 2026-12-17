@@ -6,6 +6,9 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ## [Unreleased]
 
 ### Zombie podle knih (0.0.3e, pravidla 79–85, 87, 88, 2026-12-17)
+- Ostré otáčení zblízka (pravidlo 80): zombie v CHASE, která hráče nevidí (zná ho z hluku nebo jen dotekem) a je do `tune_close_range` (2,5 m, F1 0–4) od jeho posledního známého místa, mění rychlost až o `tune_close_accel` (30 m/s², F1 8–40) místo `tune_chase_accel`. Když vidí, přestřelení beze změny.
+- Nadbíhání se vypne (pravidlo 81), když paprsek k předpovězenému bodu narazí do překážky (dřív se bod jen zkrátil před zeď) nebo je hráč do `tune_close_range`; zombie pak míří přímo na hráče nebo na slyšené místo.
+- Krok zblízka spustí honičku (pravidlo 82): krok hráče (ne plížení) slyšený do `tune_step_chase_range` (2,5 m, F1 0–4) dá CHASE místo INVESTIGATE, i přes hysterezi hledání. Důvod v F3 „krok“.
 - Dotek (pravidlo 79): do `tune_touch_range` (1,0 m, F1 0–1,5) zombie hráče cítí bez paprsku, přes sloup i roh, plížícího jen do `tune_close_sense_sneak` (0,8 m). Nad dotekem platí blízký smysl s paprskem jako dosud. Přechod z doteku má v F3 důvod „dotek“.
 - Stabilní los pádu (pravidlo 85): pád po přelezení se losuje jednou na jeho začátku z generátoru zombie (`_rng`, dřív globální `randf()` na konci), takže boti se stejným seedem dají stejný výsledek. F3 během přelézání ukáže „přelézá: spadne / nespadne“. Spadne jen zombie, která je na konci přelezení pořád v CHASE (jako dosud).
 - Důvod přechodu stavu (pravidlo 88): `Brain.next_state` vrací `reason` (`Brain.Reason`: viděla, dotek, krok, hluk, ztratila, došla, hledání vypršelo, chycení, pustila, vyrušení, zásah, skript, reset), `Events.zombie_state_changed` ho nese jako 4. parametr. F3 ho ukáže za stavem („CHASE 1.2 ← viděla“), záznam pokusů ho píše do `zstate` jako `why`, `analyze_runs` hlásí nový nález „kmitání“ (víc než 2 přechody CHASE ↔ SEARCH jedné zombie za 1 s).

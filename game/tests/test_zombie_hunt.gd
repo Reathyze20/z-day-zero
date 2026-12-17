@@ -451,3 +451,21 @@ func test_noise_handler_drops_own_and_zombie_noise_in_chase() -> void:
 	assert_true(not zombie.get("_pending_noise_valid"), "hluk zombie CHASE neudrží")
 	zombie.free()
 	other.free()
+
+
+## Pravidlo 80: zblízka a bez zraku ostré otáčení, jinak setrvačnost CHASE (přestřelení beze změny).
+func test_chase_accel_sharp_only_close_and_blind() -> void:
+	assert_almost_eq(Hunt.chase_accel_now(2.0, false, 2.5, 30.0, 8.0), 30.0, 0.0001, "blízko, nevidí")
+	assert_almost_eq(Hunt.chase_accel_now(2.0, true, 2.5, 30.0, 8.0), 8.0, 0.0001, "blízko, vidí")
+	assert_almost_eq(Hunt.chase_accel_now(3.0, false, 2.5, 30.0, 8.0), 8.0, 0.0001, "daleko, nevidí")
+	assert_almost_eq(Hunt.chase_accel_now(INF, false, 2.5, 30.0, 8.0), 8.0, 0.0001, "neví kde")
+	assert_almost_eq(Hunt.chase_accel_now(1.0, false, 0.0, 30.0, 8.0), 8.0, 0.0001, "dosah 0 = vypnuto")
+	assert_almost_eq(Hunt.chase_accel_now(1.0, false, 2.5, 5.0, 8.0), 8.0, 0.0001, "nikdy pomalejší než CHASE")
+
+
+## Pravidlo 81: nadbíhání jen bez překážky na paprsku k předpovězenému bodu a s hráčem dál než `close_range`.
+func test_lead_off_at_obstacle_or_close() -> void:
+	assert_true(Hunt.lead_allowed(5.0, 2.5, false), "daleko, volno")
+	assert_true(not Hunt.lead_allowed(5.0, 2.5, true), "překážka")
+	assert_true(not Hunt.lead_allowed(2.4, 2.5, false), "zblízka")
+	assert_true(Hunt.lead_allowed(2.4, 0.0, false), "dosah 0 = jen překážka")

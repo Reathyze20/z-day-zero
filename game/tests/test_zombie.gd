@@ -479,3 +479,23 @@ func test_touch_without_ray() -> void:
 	assert_true(Brain.touches(0.75, true, 1.0, 0.8), "plížící 0,75 m")
 	assert_true(Brain.touches(0.45, true, 0.5, 0.8), "dotek menší než plížení: platí dotek")
 	assert_true(not Brain.touches(0.0, false, 0.0, 0.8), "dotek 0 = vypnuto")
+
+
+## Pravidlo 82: krok hráče (hluk u hráče, ne plížení) do `step_chase_range` spustí CHASE, ne INVESTIGATE.
+func test_close_player_step_starts_chase() -> void:
+	var P := Brain.NoiseSource.PLAYER
+	assert_true(Brain.step_starts_chase(P, true, false, 2.4, 2.5), "krok 2,4 m")
+	assert_true(not Brain.step_starts_chase(P, true, false, 2.6, 2.5), "krok 2,6 m")
+	assert_true(not Brain.step_starts_chase(P, true, true, 1.0, 2.5), "plížení ne")
+	assert_true(not Brain.step_starts_chase(P, false, false, 1.0, 2.5), "úder hráče jinde než hráč ne")
+	assert_true(not Brain.step_starts_chase(Brain.NoiseSource.ZOMBIE, true, false, 1.0, 2.5), "zombie ne")
+	assert_true(not Brain.step_starts_chase(Brain.NoiseSource.WORLD, true, false, 1.0, 2.5), "svět ne")
+	assert_true(not Brain.step_starts_chase(P, true, false, 0.0, 0.0), "dosah 0 = vypnuto")
+	for s: Brain.State in [Brain.State.WANDER, Brain.State.INVESTIGATE, Brain.State.SEARCH]:
+		var r: Dictionary = Brain.next_state(s, _inputs({"heard_noise": true, "heard_step": true}))
+		assert_eq(r["state"], Brain.State.CHASE, "krok zblízka z %s" % s)
+		assert_eq(r["reason"], Brain.Reason.HEARD_STEP)
+	# Hystereze může hluk v SEARCH na chvíli spolknout, krok zblízka ne.
+	assert_eq(_next(Brain.State.SEARCH, {"heard_step": true}), Brain.State.CHASE, "krok i přes hysterezi")
+	assert_eq(_next(Brain.State.FEEDING, {"heard_noise": true, "heard_step": true}), Brain.State.INVESTIGATE,
+		"žraní vyruší krok jako hluk")

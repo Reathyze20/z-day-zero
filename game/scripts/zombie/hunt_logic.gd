@@ -253,6 +253,22 @@ static func steer_velocity(current: Vector3, desired: Vector3, accel: float, del
 	return Vector3(flat.x, current.y, flat.z)
 
 
+## Zrychlení v CHASE (Tělo a útěk, pravidlo 80): zombie, která hráče nevidí (zná ho z hluku nebo
+## doteku) a je od něj do `close_range`, se otáčí ostře (`close_accel`), kolem sloupu neobíhá v kruhu.
+## Když vidí, platí `chase_accel` (přestřelení podle pravidel 17 a 18). Nikdy pomaleji než CHASE.
+static func chase_accel_now(dist: float, sees: bool, close_range: float, close_accel: float,
+		chase_accel: float) -> float:
+	if sees or close_range <= 0.0 or dist > close_range:
+		return chase_accel
+	return maxf(close_accel, chase_accel)
+
+
+## Nadbíhání (Tělo a útěk, pravidlo 81): předpověď platí, jen když paprsek k předpovězenému bodu
+## nenarazí do překážky a hráč je dál než `close_range`. Jinak míří přímo na hráče nebo poslední místo.
+static func lead_allowed(dist: float, close_range: float, ray_hit: bool) -> bool:
+	return not ray_hit and not (close_range > 0.0 and dist <= close_range)
+
+
 ## Úhel mezi rychlostí a požadovaným směrem, od kterého se počítá přestřelení (rad, 15°).
 const OVERRUN_ANGLE: float = 0.2618
 

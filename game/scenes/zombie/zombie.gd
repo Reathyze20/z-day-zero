@@ -87,8 +87,9 @@ const GLIMPSE_LINE_TIME: float = 1.0
 const ALERT_LEAN: float = 0.1
 ## Výška hlasu (zachrčení) nad zemí, m.
 const VOICE_HEIGHT: float = 1.6
-## Předpověď za zdí se zkrátí na tolik před zeď, m.
-const PREDICT_WALL_MARGIN: float = 0.3
+## Hluk do tolika metrů od hráče, který ho udělal, je jeho krok (pravidlo 82; krok i přeskok vznikají
+## přesně na místě hráče, úder a rozbití jinde).
+const STEP_AT_SOURCE: float = 0.05
 ## Bod hledání se přichytí na navmesh; když se posune víc, neplatí (navmesh tam není), m.
 const SEARCH_SNAP_TOLERANCE: float = 1.0
 ## Směr od zombie ke středu hledání je nulový, když stála blíž než tolik (pravidlo 13), m.
@@ -140,6 +141,12 @@ const TRACK_RECENT: float = 2.0
 ## Setrvačnost v CHASE (Tělo a útěk, pravidla 16–18): o kolik m/s za s se smí změnit vektor rychlosti.
 ## Menší = zombie víc přestřeluje v zatáčkách a útěk je snazší.
 @export_range(5.0, 14.0, 0.5) var tune_chase_accel: float = 8.0
+## Zblízka (Tělo a útěk, pravidla 80 a 81): do `tune_close_range` m od posledního známého místa hráče
+## se nenadbíhá, a když hráče nevidí (zná ho z hluku nebo doteku), otáčí se ostře `tune_close_accel`.
+@export_range(0.0, 4.0, 0.1) var tune_close_range: float = 2.5
+@export_range(8.0, 40.0, 1.0) var tune_close_accel: float = 30.0
+## Krok hráče (ne plížení) slyšený do tolika metrů spustí CHASE, ne INVESTIGATE (pravidlo 82).
+@export_range(0.0, 4.0, 0.1) var tune_step_chase_range: float = 2.5
 ## Náklon těla podle zrychlení (Tělo a útěk, pravidlo 64): největší náklon (°) a vyhlazení (1/s).
 ## Plný náklon dá zrychlení `tune_chase_accel`, takže je vidět hlavně přestřelení v zatáčce. Jen obraz.
 @export_range(0.0, 12.0, 0.5) var tune_lean_max: float = 6.0
@@ -313,6 +320,8 @@ var _path_i: int = 0
 var _path_ready: bool = false
 var _pending_noise_valid: bool = false
 var _pending_noise: Vector3 = Vector3.ZERO
+## Čekající hluk je krok hráče zblízka, spustí CHASE (pravidlo 82).
+var _pending_step: bool = false
 var _notice_progress: float = 0.0
 var _lost_time: float = 0.0
 var _search_time_left: float = 0.0
@@ -620,6 +629,7 @@ func _physics_process(delta: float) -> void:
 		"sees_target": sees,
 		"touched": touched,
 		"heard_noise": settled["heard"],
+		"heard_step": heard and _pending_step,
 		"notice_progress": _notice_progress,
 		"notice_time": tune_notice_time,
 		"lost_time": _lost_time,
@@ -656,6 +666,7 @@ func _physics_process(delta: float) -> void:
 		if result["emit_caught"] and target != null:
 			_grab(target)
 	_pending_noise_valid = false
+	_pending_step = false
 	_glimpse_pending = false
 	if stagger_ended or got_up:
 		# Po vstání honí útočníka bez reakční doby (pravidlo 60, jako 21).
@@ -898,10 +909,22 @@ func _on_noise(noise_pos: Vector3, radius: float, source: Node = null) -> void:
 	_heard_prev_pos = noise_pos
 	_heard_prev_t = _clock
 	# Z více hluků v jednom kroku platí ten nejbližší.
+	var step := _is_close_step(kind, source, noise_pos)
 	if not _pending_noise_valid or _flat_distance(global_position, perceived) < _flat_distance(global_position, _pending_noise):
 		_pending_noise = perceived
 		_pending_noise_vel = vel
+		_pending_step = step
 	_pending_noise_valid = true
+
+
+## Krok hráče zblízka (pravidlo 82): hluk se zdrojem hráč u jeho nohou, hráč se neplíží.
+func _is_close_step(kind: Brain.NoiseSource, source: Node, noise_pos: Vector3) -> bool:
+	var pl := source as Player
+	if pl == null:
+		return false
+	var at_source := _flat_distance(pl.global_position, noise_pos) <= STEP_AT_SOURCE
+	return Brain.step_starts_chase(kind, at_source, pl.current_mode == Stamina.Mode.SNEAK,
+		_flat_distance(global_position, noise_pos), tune_step_chase_range)
 
 
 func _tick_state_timers(delta: float) -> void:
@@ -1011,24 +1034,31 @@ func _predicted_aim(known: Node3D) -> Vector3:
 	return _clip_aim(known.global_position, aim)
 
 
-## Bod předpovědi `aim` od výchozího místa `origin` (hráč nebo hluk) zkrácený 0,3 m před zeď
-## a přichycený na navmesh. Uloží ho jako cíl pro F3.
+## Bod předpovědi `aim` od výchozího místa `origin` (hráč nebo hluk), přichycený na navmesh. Když paprsek
+## k němu narazí do překážky nebo je hráč zblízka, platí `origin` (pravidlo 81). Uloží ho jako cíl pro F3.
 func _clip_aim(origin: Vector3, aim: Vector3) -> Vector3:
 	var from := origin + Vector3(0.0, SENSE_HEIGHT, 0.0)
 	var to := Vector3(aim.x, from.y, aim.z)
+	var ray_hit := false
 	if from.distance_squared_to(to) > 0.0001:
 		var query := PhysicsRayQueryParameters3D.create(from, to, WALL_MASK)
-		var hit := get_world_3d().direct_space_state.intersect_ray(query)
-		if not hit.is_empty():
-			var hit_pos: Vector3 = hit["position"]
-			var back := (from - to).normalized() * PREDICT_WALL_MARGIN
-			aim = Vector3(hit_pos.x + back.x, origin.y, hit_pos.z + back.z)
+		ray_hit = not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	# Pravidlo 81: u překážky nebo zblízka bez předpovědi, přímo na hráče nebo hluk.
+	if not Hunt.lead_allowed(_flat_distance(global_position, origin), tune_close_range, ray_hit):
+		aim = origin
 	var map := get_world_3d().navigation_map
 	if NavigationServer3D.map_get_iteration_id(map) > 0:
 		aim = NavigationServer3D.map_get_closest_point(map, aim)
 	_chase_aim = aim
 	_has_chase_aim = true
 	return aim
+
+
+## Zrychlení CHASE teď (pravidlo 80): vzdálenost od posledního známého místa, „vidí“ = zrakem, ne jen dotekem.
+func _chase_accel() -> float:
+	var dist := _flat_distance(global_position, last_known) if has_last_known else INF
+	return Hunt.chase_accel_now(dist, sees_target and not _touch_only, tune_close_range, tune_close_accel,
+		tune_chase_accel)
 
 
 func _chase_speed_now() -> float:
@@ -1143,6 +1173,12 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, aler
 				last_known = target.global_position
 				has_last_known = true
 				_set_target(last_known)
+			elif _pending_noise_valid:
+				# Honička z kroku zblízka (pravidlo 82): hráče nevidí, běží na slyšené místo.
+				last_known = _pending_noise
+				has_last_known = true
+				_approach_from = global_position
+				_set_target(last_known)
 		Brain.State.SEARCH:
 			# Pravidlo 13: střed = `last_known`, směr útěku `last_dir`, jinak od zombie ke středu.
 			_search_looking = false
@@ -1253,9 +1289,10 @@ func _move(delta: float, target: Node3D) -> void:
 			if flat.length() > 0.01:
 				move_dir = flat.normalized()
 	if state == Brain.State.CHASE:
-		# Setrvačnost (pravidlo 16): k požadované rychlosti nejvýš o `tune_chase_accel` m/s za s.
+		# Setrvačnost (pravidlo 16): k požadované rychlosti nejvýš o `tune_chase_accel` m/s za s;
+		# zblízka bez zraku ostře (pravidlo 80).
 		_desired_velocity = move_dir * speed * limp
-		var steered := Hunt.steer_velocity(velocity, _desired_velocity, tune_chase_accel, delta)
+		var steered := Hunt.steer_velocity(velocity, _desired_velocity, _chase_accel(), delta)
 		velocity.x = steered.x
 		velocity.z = steered.z
 		var over := Hunt.overrun_step(_overrun_acc, velocity, _desired_velocity, delta)
