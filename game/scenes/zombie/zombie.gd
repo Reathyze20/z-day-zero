@@ -162,6 +162,8 @@ const TRACK_RECENT: float = 2.0
 @export_range(0.0, 4.0, 0.1) var tune_sense_radius: float = 1.5
 ## Blízký smysl, když se hráč plíží (BUG-16, 0.0.3d): pod dosahem nože, útok zezadu jde.
 @export_range(0.0, 2.0, 0.05) var tune_close_sense_sneak: float = 0.8
+## Dotek (Tělo a útěk, pravidlo 79): do tolika metrů cítí hráče bez paprsku, přes sloup i roh.
+@export_range(0.0, 1.5, 0.05) var tune_touch_range: float = 1.0
 @export_range(0.5, 2.0, 0.05) var tune_hearing_factor: float = 1.0
 @export_range(0.0, 1.0, 0.05) var tune_wall_muffle: float = 0.5
 ## Hluk jiné zombie (Tělo a útěk, pravidlo 87): poloměr × tato hodnota; nikdy nevede k CHASE.
@@ -256,6 +258,8 @@ const TRACK_RECENT: float = 2.0
 var state: Brain.State = Brain.State.WANDER
 ## Důvod posledního přechodu stavu (Brain.Reason, pravidlo 88), F3 ho ukáže.
 var last_reason: int = Brain.Reason.NONE
+## Cítí cíl jen dotekem, mimo kužel i blízký smysl (pravidla 79 a 80).
+var _touch_only: bool = false
 ## Poslední známá pozice hráče (viděná nebo slyšená) a zda nějaká je.
 var last_known: Vector3 = Vector3.ZERO
 var has_last_known: bool = false
@@ -571,6 +575,9 @@ func _physics_process(delta: float) -> void:
 	_tick_glimpse(players, sight["in_view"], delta)
 	var sees: bool = target != null
 	sees_target = sees
+	# Pravidlo 79: cítí hráče dotekem (důvod přechodu); jen dotekem = nevidí (pravidlo 80).
+	var touched: bool = sees and bool(sight["touch"])
+	_touch_only = sees and bool(sight["touch_only"])
 	var heard := _pending_noise_valid
 	var tracked := _tick_track(target, delta)
 
@@ -611,6 +618,7 @@ func _physics_process(delta: float) -> void:
 	var settled := Hunt.settle_inputs(state, _state_time, tune_state_min_time, heard, _arrived())
 	var inputs := {
 		"sees_target": sees,
+		"touched": touched,
 		"heard_noise": settled["heard"],
 		"notice_progress": _notice_progress,
 		"notice_time": tune_notice_time,
@@ -704,6 +712,8 @@ func _sense_players(players: Array[Node3D]) -> Dictionary:
 	var positions: Array[Vector3] = []
 	var seen: Array = []
 	var in_view_list: Array = []
+	var touch_list: Array = []
+	var touch_only_list: Array = []
 	var eye := global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
 	for p in players:
 		positions.append(p.global_position)
@@ -721,12 +731,20 @@ func _sense_players(players: Array[Node3D]) -> Dictionary:
 		var sense_r := Brain.close_sense_radius(tune_sense_radius, close_sneak, tune_close_sense_sneak)
 		var in_view := Brain.can_see(eye, view_yaw(), p.global_position, range_m,
 			deg_to_rad(tune_sight_half_angle), sense_r, false)
-		# Paprsek jen pro kandidáty, kteří by jinak byli vidět (šetří fyziku).
-		seen.append(in_view and not _wall_between(eye, target_eye))
+		# Dotek (pravidlo 79) bez paprsku; paprsek jen nad dosahem doteku a pro kandidáty,
+		# kteří by jinak byli vidět (šetří fyziku).
+		var touch := Brain.touches(_flat_distance(global_position, p.global_position), close_sneak,
+			tune_touch_range, tune_close_sense_sneak)
+		seen.append(touch or (in_view and not _wall_between(eye, target_eye)))
+		touch_list.append(touch)
+		touch_only_list.append(touch and not in_view)
 		in_view_list.append(in_view)
 	var idx := Brain.closest_visible(global_position, positions, seen)
 	# `in_view` = ve středním kuželu nebo blízkém smyslu (bez zdi), periferie je nepočítá (pravidlo 5).
-	return {"target": players[idx] if idx >= 0 else null, "in_view": in_view_list}
+	# `touch` = cítí dotekem; `touch_only` = jen dotekem, mimo kužel i blízký smysl (nevidí, pravidlo 80).
+	return {"target": players[idx] if idx >= 0 else null, "in_view": in_view_list,
+		"touch": touch_list[idx] if idx >= 0 else false,
+		"touch_only": touch_only_list[idx] if idx >= 0 else false}
 
 
 func _wall_between(from: Vector3, to: Vector3) -> bool:

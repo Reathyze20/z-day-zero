@@ -118,6 +118,13 @@ static func close_sense_radius(base: float, sneaking: bool, sneak_radius: float)
 	return minf(base, sneak_radius) if sneaking else base
 
 
+## Dotek (Tělo a útěk, pravidlo 79): do `touch_range` cítí hráče bez paprsku, přes sloup i roh.
+## Plížícího jen do menší z hodnot `touch_range` a `sneak_radius`. 0 = vypnuto.
+static func touches(distance: float, sneaking: bool, touch_range: float, sneak_radius: float) -> bool:
+	var r := close_sense_radius(touch_range, sneaking, sneak_radius)
+	return r > 0.0 and distance <= r
+
+
 ## Vidí zombie cíl? Zeď mezi nimi vylučuje zrak vždy. „Blízký smysl“ (`sense_radius`) vidí
 ## bez ohledu na úhel. Jinak platí dosah a kužel kolem směru pohledu (yaw 0 = do -Z).
 ## Dosah (plížení, tma) se předává parametrem.

@@ -6,6 +6,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ## [Unreleased]
 
 ### Zombie podle knih (0.0.3e, pravidla 79–85, 87, 88, 2026-12-17)
+- Dotek (pravidlo 79): do `tune_touch_range` (1,0 m, F1 0–1,5) zombie hráče cítí bez paprsku, přes sloup i roh, plížícího jen do `tune_close_sense_sneak` (0,8 m). Nad dotekem platí blízký smysl s paprskem jako dosud. Přechod z doteku má v F3 důvod „dotek“.
 - Stabilní los pádu (pravidlo 85): pád po přelezení se losuje jednou na jeho začátku z generátoru zombie (`_rng`, dřív globální `randf()` na konci), takže boti se stejným seedem dají stejný výsledek. F3 během přelézání ukáže „přelézá: spadne / nespadne“. Spadne jen zombie, která je na konci přelezení pořád v CHASE (jako dosud).
 - Důvod přechodu stavu (pravidlo 88): `Brain.next_state` vrací `reason` (`Brain.Reason`: viděla, dotek, krok, hluk, ztratila, došla, hledání vypršelo, chycení, pustila, vyrušení, zásah, skript, reset), `Events.zombie_state_changed` ho nese jako 4. parametr. F3 ho ukáže za stavem („CHASE 1.2 ← viděla“), záznam pokusů ho píše do `zstate` jako `why`, `analyze_runs` hlásí nový nález „kmitání“ (víc než 2 přechody CHASE ↔ SEARCH jedné zombie za 1 s).
 - Hluk má zdroj (pravidlo 87): `Events.noise_emitted(position, radius, source)`, hráč posílá sebe, svět null. Zombie vlastní hluk neslyší, dosah hluku kontroluje před paprskem zdi (vzdálený hluk paprsek nestojí), hluk jiné zombie bere s poloměrem × `tune_zombie_noise_factor` (1,0, F1 0–1) a nikdy z něj nevznikne ani nepokračuje CHASE.

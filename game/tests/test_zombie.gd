@@ -469,3 +469,13 @@ func test_next_state_reports_reason() -> void:
 	assert_eq(_reason(Brain.State.INVESTIGATE, {"heard_noise": true}), Brain.Reason.NONE, "zůstává")
 	assert_eq(Brain.reason_name(Brain.Reason.HEARD_STEP), "krok")
 	assert_eq(Brain.reason_name(Brain.Reason.SAW), "viděla")
+
+
+## Pravidlo 79: dotek do `touch_range` bez paprsku; plížícího jen do menší z hodnot dotek a blízký smysl.
+func test_touch_without_ray() -> void:
+	assert_true(Brain.touches(0.95, false, 1.0, 0.8), "0,95 m z 1,0")
+	assert_true(not Brain.touches(1.05, false, 1.0, 0.8), "1,05 m z 1,0")
+	assert_true(not Brain.touches(0.9, true, 1.0, 0.8), "plížícího jen do 0,8")
+	assert_true(Brain.touches(0.75, true, 1.0, 0.8), "plížící 0,75 m")
+	assert_true(Brain.touches(0.45, true, 0.5, 0.8), "dotek menší než plížení: platí dotek")
+	assert_true(not Brain.touches(0.0, false, 0.0, 0.8), "dotek 0 = vypnuto")
