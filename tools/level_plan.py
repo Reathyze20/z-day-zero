@@ -10,7 +10,9 @@ Formát (všechny seznamy jsou volitelné, kromě `size`, `player_start`, `first
   buildings [{id, name, rect, access: open|locked|barricaded|inaccessible, loot}]
   loot [{id, at, kind}]; player_start {at}; first_turn [{id, at, note}];
   markers [{id, at, note}] – ostatní body scénáře (např. odkud vybíhá kousač);
-  base_map {file, offset [x,y]} – volitelný podklad z `prepare_city.py` (budovy z RÚIAN).
+  base_map {file, offset [x,y]} – volitelný podklad z `prepare_city.py` (budovy z RÚIAN);
+  obstacles [{id, name, rect, height, vaultable}] – ploty, zídky, auta (výška v m; přelezitelná jen 0.8–1.2 m);
+  doors [{id, building, at, state: open|closed}] – dveře na hraně budovy (0.0.3e).
 """
 from __future__ import annotations
 
@@ -25,11 +27,22 @@ from zdz_paths import ROOT
 LEVELS = ROOT / "docs" / "levels"
 ACCESS = {"open": ("#7bc47f", "otevřená"), "locked": ("#e0a030", "zamčená"),
           "barricaded": ("#d96a3a", "barikáda"), "inaccessible": ("#8a8a8a", "nepřístupná")}
+DOOR_STATES = ("open", "closed")
+VAULT_HEIGHT = (0.8, 1.2)  # telo_a_utek.md pravidlo 27
+DOOR_EDGE_TOL = 0.6  # jak daleko od hrany budovy smí dveře ležet (m)
 ZONE_COLORS = ["#cfe8ff", "#e1f5d0", "#fff1c2", "#f6d6ee", "#d6f0ef", "#ffe0cc"]
 
 
 def in_rect(p: list[float], r: list[float]) -> bool:
     return r[0] <= p[0] <= r[0] + r[2] and r[1] <= p[1] <= r[1] + r[3]
+
+
+def on_edge(p: list[float], r: list[float], tol: float) -> bool:
+    """Leží bod do `tol` od obvodu obdélníku (zevnitř i zvenku)?"""
+    x0, y0, x1, y1 = r[0], r[1], r[0] + r[2], r[1] + r[3]
+    if not (x0 - tol <= p[0] <= x1 + tol and y0 - tol <= p[1] <= y1 + tol):
+        return False
+    return min(abs(p[0] - x0), abs(p[0] - x1), abs(p[1] - y0), abs(p[1] - y1)) <= tol
 
 
 def validate(plan: dict) -> list[str]:
@@ -44,7 +57,7 @@ def validate(plan: dict) -> list[str]:
         return abs(p[0]) <= half[0] and abs(p[1]) <= half[1]
 
     ids: set[str] = set()
-    for kind in ("zones", "passages", "buildings", "loot", "first_turn", "markers"):
+    for kind in ("zones", "passages", "buildings", "loot", "first_turn", "markers", "obstacles", "doors"):
         for item in plan.get(kind, []):
             iid = item.get("id")
             if not iid:
@@ -52,7 +65,7 @@ def validate(plan: dict) -> list[str]:
             elif iid in ids:
                 errors.append(f"duplicitní id '{iid}'")
             ids.add(iid)
-    for kind in ("zones", "buildings"):
+    for kind in ("zones", "buildings", "obstacles"):
         for item in plan.get(kind, []):
             r = item["rect"]
             if not (inside([r[0], r[1]]) and inside([r[0] + r[2], r[1] + r[3]])):
@@ -60,6 +73,21 @@ def validate(plan: dict) -> list[str]:
     for item in plan.get("buildings", []):
         if item.get("access") not in ACCESS:
             errors.append(f"budova '{item['id']}': access musí být {', '.join(ACCESS)}")
+    for o in plan.get("obstacles", []):
+        hgt = o.get("height", 0)
+        if not hgt > 0:
+            errors.append(f"překážka '{o['id']}': výška musí být > 0 m")
+        elif o.get("vaultable") and not VAULT_HEIGHT[0] <= hgt <= VAULT_HEIGHT[1]:
+            errors.append(f"překážka '{o['id']}': přelezitelná smí být vysoká {VAULT_HEIGHT[0]}–{VAULT_HEIGHT[1]} m, má {hgt} m")
+    buildings = {b["id"]: b for b in plan.get("buildings", []) if "id" in b}
+    for d in plan.get("doors", []):
+        if d.get("state") not in DOOR_STATES:
+            errors.append(f"dveře '{d['id']}': state musí být {', '.join(DOOR_STATES)}")
+        b = buildings.get(d.get("building"))
+        if b is None:
+            errors.append(f"dveře '{d['id']}': budova '{d.get('building')}' neexistuje")
+        elif not on_edge(d["at"], b["rect"], DOOR_EDGE_TOL):
+            errors.append(f"dveře '{d['id']}' neleží na hraně budovy '{b['id']}'")
     for item in plan.get("passages", []):
         if not (inside(item["from"]) and inside(item["to"])):
             errors.append(f"průchod '{item['id']}' leží mimo plochu úrovně")
@@ -129,6 +157,20 @@ def render_svg(plan: dict, base: list | None = None, px_per_m: float | None = No
         o.append(R(b["rect"], fill=color, fill_opacity="0.75", stroke="#333", stroke_width="1.5"))
         label = f'{b["name"]} · {ACCESS[b["access"]][1]}' + (f' · loot {b["loot"]}' if b.get("loot") else "")
         o.append(T(b["rect"][0] + b["rect"][2] / 2, b["rect"][1] + b["rect"][3] / 2, label, 11, text_anchor="middle", fill="#111"))
+    for ob in plan.get("obstacles", []):
+        vault = ob.get("vaultable", False)
+        o.append(R(ob["rect"], fill="#3c8d5a" if vault else "#555", fill_opacity="0.9" if not vault else "0.8",
+                   stroke="#1d4d2e" if vault else "#222", stroke_dasharray="3 2" if vault else "none"))
+        cx, cy = ob["rect"][0] + ob["rect"][2] / 2, ob["rect"][1] + ob["rect"][3] / 2
+        thin = min(ob["rect"][2], ob["rect"][3]) < 1.0
+        label = f'{ob.get("name", ob["id"])} {ob["height"]:.1f} m' + (" ⤴" if vault else "")
+        o.append(T(cx, cy - 0.5 if thin else cy + 0.3, label, 10, text_anchor="middle", fill="#1d4d2e" if vault else "#fff" if not thin else "#222"))
+    for d in plan.get("doors", []):
+        x, y = X(d["at"][0]), Y(d["at"][1])
+        closed = d.get("state") == "closed"
+        o.append(f'<rect x="{x - 6:.1f}" y="{y - 6:.1f}" width="12" height="12" fill="{"#7a4a1e" if closed else "#fff"}" '
+                 f'stroke="#7a4a1e" stroke-width="2.5"/>')
+        o.append(T(d["at"][0], d["at"][1] - 0.9, d.get("name", d["id"]), 10, text_anchor="middle", fill="#5a3410"))
     for l in plan.get("loot", []):
         o.append(f'<rect x="{X(l["at"][0]) - 5:.1f}" y="{Y(l["at"][1]) - 5:.1f}" width="10" height="10" fill="#e6b800" stroke="#333"/>')
         o.append(T(l["at"][0] + 0.4, l["at"][1] - 0.4, l.get("kind", "loot"), 10, fill="#640"))
@@ -159,7 +201,7 @@ def render_html(plan: dict, base: list | None = None) -> str:
 <style>body{{font-family:Segoe UI,Arial,sans-serif;margin:20px;color:#222}}ul{{list-style:none;padding:0;display:flex;gap:18px}}
 li span{{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:middle;border:1px solid #333}}</style>
 <h1>{html.escape(plan.get('title', plan['name']))}</h1><p>{html.escape(plan.get('note', ''))}</p>
-<ul>{legend}<li><span style="background:#e6b800"></span>loot</li><li><span style="background:#c0392b"></span>první proměna</li><li><span style="background:#6b1020"></span>bod scénáře</li><li><span style="background:#2060d0"></span>start hráče</li></ul>
+<ul>{legend}<li><span style="background:#e6b800"></span>loot</li><li><span style="background:#c0392b"></span>první proměna</li><li><span style="background:#6b1020"></span>bod scénáře</li><li><span style="background:#2060d0"></span>start hráče</li><li><span style="background:#3c8d5a"></span>přelezitelná překážka ⤴</li><li><span style="background:#555"></span>nepřelezitelná překážka</li><li><span style="background:#7a4a1e"></span>dveře zavřené (□ otevřené)</li></ul>
 {render_svg(plan, base)}
 <p><small>Generováno z docs/levels/{html.escape(plan['name'])}.json (tools/level_plan.py). Připomínky piš tomu, kdo plán vede, nebo přímo do JSON.</small></p></html>"""
 

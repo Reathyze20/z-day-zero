@@ -88,5 +88,49 @@ class Render(unittest.TestCase):
         self.assertEqual(lp.validate(plan), [])
 
 
+class ObstaclesAndDoors(unittest.TestCase):
+    def plan(self) -> dict:
+        p = copy.deepcopy(PLAN)
+        p["obstacles"] = [{"id": "o1", "name": "plot", "rect": [-30, 5, 10, 0.2], "height": 1.0, "vaultable": True},
+                          {"id": "o2", "name": "auto", "rect": [-10, 3, 4.2, 1.8], "height": 1.5}]
+        p["doors"] = [{"id": "d1", "building": "b1", "at": [15, 10], "state": "closed"}]
+        return p
+
+    def test_prekazky_a_dvere_jsou_platne_a_kresli_se(self):
+        p = self.plan()
+        self.assertEqual(lp.validate(p), [])
+        svg = lp.render_svg(p)
+        for needle in ("plot 1.0 m", "auto 1.5 m", "d1"):
+            self.assertIn(needle, svg)
+
+    def test_prelezitelna_prekazka_musi_byt_nizka(self):
+        p = self.plan()
+        p["obstacles"][0]["height"] = 1.8
+        self.assertTrue(any("přelezitelná" in e for e in lp.validate(p)))
+
+    def test_prekazka_mimo_plochu_a_bez_vysky(self):
+        p = self.plan()
+        p["obstacles"][1]["rect"] = [48, 3, 4, 2]
+        p["obstacles"][0]["height"] = 0
+        errs = lp.validate(p)
+        self.assertTrue(any("'o2' leží mimo plochu" in e for e in errs))
+        self.assertTrue(any("výška" in e for e in errs))
+
+    def test_dvere_patri_existujici_budove_na_jeji_hranu(self):
+        p = self.plan()
+        p["doors"].append({"id": "d2", "building": "nic", "at": [0, 0], "state": "closed"})
+        p["doors"].append({"id": "d3", "building": "b1", "at": [15, 15], "state": "closed"})
+        p["doors"].append({"id": "d4", "building": "b1", "at": [20, 12], "state": "pootevřené"})
+        errs = lp.validate(p)
+        self.assertTrue(any("'d2'" in e and "budova" in e for e in errs))
+        self.assertTrue(any("'d3'" in e and "hraně" in e for e in errs))
+        self.assertTrue(any("'d4'" in e and "state" in e for e in errs))
+
+    def test_ukazkovy_plan_test_ulice_je_platny(self):
+        import json
+        plan = json.loads((lp.LEVELS / "test_ulice.json").read_text(encoding="utf-8"))
+        self.assertEqual(lp.validate(plan), [])
+
+
 if __name__ == "__main__":
     unittest.main()
