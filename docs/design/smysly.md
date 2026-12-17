@@ -278,6 +278,7 @@ bez prozrazení; režisér řekne, která víc „drží napětí a je fér“.
 | Swink (game feel): ladí se vztahy čísel, pocit naslepo | Čísla jsou `tune_*` s rozsahy a varianty P1 / P2 (4, 6). |
 | Rogers kap. 11: rozestupy v sekundách | Kritérium 2 a 6 jsou v sekundách reakce. |
 | Odchylka: periferie hráče vidí i stojící postavy | Zombie jen pohyb (`periferni_videni.md`); hráč musí číst scénu z izometrie, kompromis čitelnosti. |
+| Čitelnost (Norman, Schell čočka 41, principy 1 a 5): hráč musí chápat, proč něco nevidí | Ztmavení mimo pohled ukazuje hranici zorného pole a obrys poslední polohy říká „tam byla“, bez značky či ikony (28–36). |
 
 ## 11. Otevřené otázky pro režiséra (max 2)
 
@@ -286,3 +287,73 @@ bez prozrazení; režisér řekne, která víc „drží napětí a je fér“.
    otáčení), nebo je zadarmo správně?
 2. **Smí vzácně přijít „slepé“ chycení?** Návrh cílí na ≤ 1 z 10 (strach potřebuje i nespravedlnost, kterou jde zpětně vysvětlit);
    výpad bez ohlášení je ale zakázán vždy. Chceš tvrdou spravedlnost (0), nebo malé procento nečekaného?
+
+## 12. Čitelnost skrytých postav (doplněk 2026-12-17)
+
+> Zadání režiséra po hraní: „je super, jak nejsou vidět, když na ně nekoukáme, ale pochopí to hráči? Vypadá to, jako by zombie
+> byli duchové.“ Příčina: postavy mimo pohled mizí, ale svět zůstává stejně světlý, takže hráč nevidí, **kam nevidí**.
+> Pravidlo 13 („nenechá značku ani siluetu“) se **mění**: skrytá postava nechá krátce obrys (pravidla 31–35). GDD „žádné herní
+> berličky“ platí dál: obrys není ikona ani šipka, je to doznívající vjem, zmizí sám a nenavádí.
+> Výhoda pohledu shora zůstává: hráč nevidí za roh, ztmavení nic neodhaluje, jen ukazuje hranici.
+
+### A. Ztmavení mimo pohled
+
+28. Plocha mimo zorné pole se **jemně ztmaví** (`tune_view_shade_alpha`, výchozí 0,35, nikdy ne černá): ulice, zdi a dveře zůstávají
+    čitelné, ztmaví se jen to, kam hráč nevidí. Tvar kopíruje `View.view_params`: střed (úhel `half`, dosah `range`), periferie
+    (úhel `peripheral`, dosah `peripheral_range`) a kruh blízkého dotyku (`sense`), vše kolem `view_yaw`. Uvnitř je plocha čistá.
+29. Okraj je **plynulý**: průhlednost roste od nuly na vnitřní hranici k plné hodnotě po šířce `tune_view_shade_soft` (výchozí
+    3 m); úhlové hrany kuželů se vyhladí (přechod ±3°). Ztmavení sleduje hráče a jeho `view_yaw`, takže se otáčí s pohledem.
+30. **Levná cesta, bez postprocessu:** jedna průsvitná unshaded plocha (`MeshInstance3D` s barvami vrcholů, 3 prstence × 96 úseků)
+    těsně nad zemí (0,05 m), připnutá k hráči, přenastavovaná z CPU; jeden draw call, bez shaderu, `SubViewport` a stínového
+    průchodu, bez zápisu hloubky, bez stínů. **Vědomý kompromis:** zdi, auta a předměty nad zemí výřezem neořezává a netmaví
+    (ztmavuje se země, ne objemy). Ztmavení tedy neříká „za zdí je tma“, jen „sem se nedíváš“; zrak za zdí řeší pravidlo 10.
+    Vypnutí: `tune_view_shade_alpha` = 0 (uzel se skryje).
+
+### B. Poslední známá poloha
+
+31. Když postava **zmizí z pohledu** (přechod `shown` z ano na ne, ne smrt a ne odstranění ze scény), zůstane na místě, kde
+    byla vidět naposledy (poloha a natočení z posledního vyhodnocení, kdy ji hráč viděl), **obrys z drobných kuliček**.
+    Obrys jsou body vzorkované z kapsle postavy (výška 1,8 m, poloměr 0,35 m, povrch), tedy v póze a směru v okamžiku zmizení.
+    Počet `tune_view_memory_dots` (výchozí 60).
+32. Vzorkování je **deterministické ze seedu** (id postavy a počet zmizení): stejný seed dá stejné body, obrys nemrská mezi snímky.
+33. Kuličky **zůstávají na místě a mizí po jedné v náhodném pořadí** během `tune_view_memory_time` (výchozí 2,5 s): každá má
+    své vteřinové místo v náhodné permutaci a krátce (0,3 s) zprůhlední, než zmizí. **Žádné rozlétání, pohyb ani třpyt.**
+    Čas 0 = obrys se nevytvoří.
+34. Barva je **tlumená tmavě šedá** (alfa 0,8 → 0, unshaded), čitelná na světlé zemi i na ztmavení. Je to jen doznívání,
+    **nenavádí** (nehýbe se za postavou, netvoří šipku, nezobrazuje se pro mrtvá těla).
+35. Když je postava **znovu vidět**, její obrys **hned zmizí**. Nejvýš 16 obrysů najednou, nejstarší se při přetečení zahodí.
+    Vykreslení: jeden `MultiMeshInstance3D` (kuličky `SphereMesh` o 4 úsecích, bez stínů) pro všechny obrysy, stav na CPU,
+    zapisují se jen živé kuličky (`visible_instance_count`).
+
+### C. Cit zblízka
+
+36. `tune_view_sense_radius` má výchozí hodnotu **1,5 m** (dřív 0): postavu do 1,5 m vidí hráč i za zády (pravidlo 9, stejně
+    jako zombie `tune_sense_radius` 1,5 m). Pravidla to unesou: pravidlo 9 už existuje, pravidlo 10 (zeď) ho dál omezuje,
+    ochrana výpadu (26) je na 1,5 m také a kritérium 1 se zlepší. Odchylka od GDD „za zády nic“ se zužuje na „za zády nic
+    dál než krok“ (Tomáš schválil 2026-12-17).
+
+### D. Laditelná čísla a presety
+
+| Název | Výchozí | Jednotka | Rozmezí | Když zvětším |
+|---|---|---|---|---|
+| `tune_view_shade_alpha` | 0,35 | – | 0–0,8 | Hranice pohledu je jasnější, svět mimo pohled tmavší; 0 = vypnuto. |
+| `tune_view_shade_soft` | 3 | m | 0,5–8 | Měkčí okraj, hranice je méně ostrá. |
+| `tune_view_memory_time` | 2,5 | s | 0–6 | Obrys zmizelé postavy doznívá déle (0 = vůbec). |
+| `tune_view_memory_dots` | 60 | ks | 20–120 | Hustší obrys, víc práce (a víc instancí v MultiMesh). |
+| `tune_view_sense_radius` | 1,5 | m | 0–4 | (už existuje, mění se výchozí 0 → 1,5). |
+
+Vše na `Player` (skupina `tunable`, panel F1). F3 duch (`tune_view_ghost_alpha`) zůstává.
+
+Presety (`game/presets/`): `default.json`, `feel_p1.json` a `feel_p2.json` dostanou nové klíče se stejnými hodnotami
+(P1 a P2 se smí lišit jen v `Melee.tune_hit_ends_swing`). Nové presety jen s klíči smyslů: `smysly_mirne.json` (shade 0,2,
+memory 4 s, sense 2,0) a `smysly_prisne.json` (shade 0,5, memory 1,5 s, sense 0,8).
+
+### E. Jak poznáme, že to funguje
+
+- Hráč v první minutě po otázce „proč tam zombie není?“ odpoví „nedívám se tam“, ne „je to duch“ (F2 poznámka).
+- Víc než jedno „to nebylo fér“ za pokus = zmírnit (`smysly_mirne`).
+- Výkon: žádný nový draw call kromě 2 (plocha, MultiMesh); 60 FPS ve městě beze změny (měření v 0.0.4b).
+- Test: tvar poloměru ztmavení (střed, bok, záda), vzorkování kuliček (počet, v kapsli, stejný seed = stejné body), pořadí
+  mizení (permutace), alfa v čase (všechny na začátku, žádná na konci, monotónně ubývá počet).
+
+Mimo rozsah: rozpoznatelný „typ“ postavy v obrysu, zvuková stopa obrysu, ztmavení zdí a stropů (až s interiéry 0.0.5a).
