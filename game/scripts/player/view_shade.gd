@@ -40,28 +40,36 @@ static func build_rings(view_yaw: float, params: Dictionary, soft: float, angles
 		reach: PackedFloat64Array, shadow_soft: float, far: float) -> Dictionary:
 	var steps := angles.size()
 	var verts := PackedVector3Array()
-	var colors := PackedColorArray()
 	verts.resize(steps * 3)
-	colors.resize(steps * 3)
+	# Čísla pohledu mimo smyčku (přepočet běží každý snímek, kdy se hráč hýbe); stejný vzorec jako boundary_radius.
+	var range_c := float(params["range"])
+	var range_p := float(params["peripheral_range"])
+	var half := float(params["half"])
+	var periph := float(params["peripheral"])
+	var sense := float(params["sense"])
 	for i in steps:
 		var a := angles[i]
 		var dir := Vector3(-sin(a), 0.0, -cos(a))
 		var phi := rad_to_deg(absf(angle_difference(view_yaw, a)))
-		var r := boundary_radius(phi, params)
+		var r := maxf(sense, maxf(range_c * (1.0 - _smooth(half, phi)), range_p * (1.0 - _smooth(periph, phi))))
 		var inner := minf(r, reach[i])
 		var outer := maxf(minf(r + soft, reach[i] + shadow_soft), inner + 0.01)
 		verts[i] = dir * inner
 		verts[steps + i] = dir * outer
 		verts[2 * steps + i] = dir * far
+	var colors := PackedColorArray()
+	colors.resize(steps * 3)
+	colors.fill(Color(1.0, 1.0, 1.0, 1.0))
+	for i in steps:
 		colors[i] = Color(1.0, 1.0, 1.0, 0.0)
-		colors[steps + i] = Color(1.0, 1.0, 1.0, 1.0)
-		colors[2 * steps + i] = Color(1.0, 1.0, 1.0, 1.0)
 	return {"vertices": verts, "colors": colors, "indices": indices(steps)}
 
 
 ## Indexy dvou pásů (vnitřní–vnější, vnější–daleký), trojúhelníky obrácené nahoru (+Y).
 static func indices(steps: int) -> PackedInt32Array:
 	var idx := PackedInt32Array()
+	idx.resize(steps * 12)
+	var n := 0
 	for ring in 2:
 		for i in steps:
 			var j := (i + 1) % steps
@@ -70,5 +78,11 @@ static func indices(steps: int) -> PackedInt32Array:
 			var c := (ring + 1) * steps + i
 			var d := (ring + 1) * steps + j
 			# Úhel roste proti směru hodin při pohledu shora; pořadí dává normálu +Y (materiál navíc bez cullingu).
-			idx.append_array([a, c, b, b, c, d])
+			idx[n] = a
+			idx[n + 1] = c
+			idx[n + 2] = b
+			idx[n + 3] = b
+			idx[n + 4] = c
+			idx[n + 5] = d
+			n += 6
 	return idx

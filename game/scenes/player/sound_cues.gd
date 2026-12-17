@@ -25,6 +25,8 @@ var _mm: MultiMesh = null
 func _ready() -> void:
 	_player = get_parent() as Player
 	Events.zombie_sound_heard.connect(_on_zombie_sound_heard)
+	# MultiMesh hned při startu, ne při prvním zvuku (jinak by první oblouček stál jednorázovou špičku).
+	_ensure_mesh()
 
 
 func _on_zombie_sound_heard(player: Node3D, zombie: Node3D, kind: StringName, distance: float, range_m: float,

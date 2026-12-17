@@ -90,6 +90,11 @@ func test_sample_angles_add_corners_sorted() -> void:
 	var corner := Occ.angle_of(Vector2(1.0, -4.0))
 	assert_true(a.has(wrapf(corner - Occ.CORNER_EPS, 0.0, TAU)) and a.has(wrapf(corner + Occ.CORNER_EPS, 0.0, TAU)),
 		"přes nulu se zabalí do 0 až 2π")
+	# Společný roh dvou navazujících hran je spojitý: stačí jeden směr přesně na něm.
+	var chain := PackedVector2Array([Vector2(-1.0, -4.0), Vector2(1.0, -4.0), Vector2(1.0, -4.0), Vector2(1.0, -6.0)])
+	var c := Occ.sample_angles(8, chain)
+	assert_eq(c.size(), 8 + 2 + 1 + 2, "společný roh jen jednou")
+	assert_true(c.has(Occ.angle_of(Vector2(1.0, -4.0))), "přesně na společném rohu")
 
 
 ## Poloměr výhledu ve směru: volno = `far`, jinak vzdálenost k přivrácené hraně.

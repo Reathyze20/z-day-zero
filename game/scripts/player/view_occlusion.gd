@@ -85,8 +85,18 @@ static func sample_angles(steps: int, edges: PackedVector2Array) -> PackedFloat6
 	var out := PackedFloat64Array()
 	for i in steps:
 		out.append(TAU * float(i) / float(steps))
-	for p in edges:
+	var n := edges.size()
+	for k in n:
+		var p := edges[k]
 		var a := angle_of(p)
+		# Konec hrany, na který navazuje sousední hrana (front_edges je řadí po obvodu), je roh bez skoku:
+		# stačí jeden směr přesně na něm. Volný konec (obrys tvaru) dostane dva směry těsně vedle.
+		var other := k + 1 if k % 2 == 1 else k - 1
+		var shared := other >= 0 and other < n and edges[other] == p
+		if shared:
+			if k % 2 == 1:
+				out.append(a)
+			continue
 		out.append(wrapf(a - CORNER_EPS, 0.0, TAU))
 		out.append(wrapf(a + CORNER_EPS, 0.0, TAU))
 	out.sort()
@@ -113,6 +123,13 @@ static func profile(angles: PackedFloat64Array, edges: PackedVector2Array, far: 
 	var out := PackedFloat64Array()
 	out.resize(angles.size())
 	out.fill(far)
+	if edges.is_empty():
+		return out
+	# Směry jednou předem (sin/cos), hrana pak jen čte.
+	var dirs := PackedVector2Array()
+	dirs.resize(angles.size())
+	for i in angles.size():
+		dirs[i] = Vector2(-sin(angles[i]), -cos(angles[i]))
 	for k in range(0, edges.size() - 1, 2):
 		var a := edges[k]
 		var b := edges[k + 1]
@@ -127,7 +144,7 @@ static func profile(angles: PackedFloat64Array, edges: PackedVector2Array, far: 
 			ranges.append(Vector2i(0, angles.bsearch(stop - TAU, false)))
 		for r in ranges:
 			for i in range(r.x, r.y):
-				var t := ray_hit(dir_of(angles[i]), a, b)
+				var t := ray_hit(dirs[i], a, b)
 				if t < out[i]:
 					out[i] = t
 	return out
