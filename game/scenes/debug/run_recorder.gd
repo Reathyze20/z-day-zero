@@ -275,7 +275,12 @@ func _flush_noise(src: String = "") -> void:
 
 
 func _on_swing_started(player: Node3D, item: Node3D) -> void:
-	_write("swing_start", {"pid": _player_id(player), "item": _item_or_null(item)})
+	var fields := {"pid": _player_id(player), "item": _item_or_null(item)}
+	# Pravidlo 102: plánované dokročení úderu (m, 0 = žádné).
+	var melee: Node = player.get("melee") if player != null else null
+	if melee != null:
+		fields["fu"] = RunRecord.r2(float(melee.get("followup_plan")))
+	_write("swing_start", fields)
 
 
 func _on_swing_interrupted(player: Node3D, item: Node3D) -> void:
@@ -299,8 +304,8 @@ func _on_zombie_hit(zombie: Node3D, attacker: Node3D, hit: HitInfo) -> void:
 		"effect": RunRecord.r2(hit.effect),
 		# Kolo 2B (pravidlo 73): zóna (0 nohy, 1 trup, 2 hlava), srazila / podrazila, ležela předtím, kulhání.
 		"zone": hit.zone, "down": hit.knocked_down, "was_down": hit.was_down, "limp": RunRecord.r2(hit.limp_after),
-		# Sekce 14 (pravidlo 109): zásah kopnutím.
-		"kick": hit.kick})
+		# Sekce 14 (pravidlo 109): zásah kopnutím. Pravidlo 102: ušlé dokročení během úderu (m).
+		"kick": hit.kick, "fu": RunRecord.r2(hit.followup)})
 
 
 func _on_zombie_killed(zombie: Node3D, attacker: Node3D) -> void:

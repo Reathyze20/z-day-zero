@@ -206,6 +206,11 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= _gravity * delta
 
 	move_and_slide()
+	if melee != null:
+		# Dokročení po zásahu (pravidlo 102): posun k zombii navíc ke klávesám, zastaví ho překážka.
+		var follow: Vector3 = melee.call("followup_motion", delta)
+		if follow != Vector3.ZERO:
+			move_and_collide(follow)
 	_move_metrics = MoveMetrics.step(_move_metrics, Vector2(velocity.x, velocity.z),
 		Vector2(direction.x, direction.z), _move_speed() * back, tune_run_speed, tune_sprint_speed, delta)
 	var flat_velocity := Vector3(velocity.x, 0.0, velocity.z)

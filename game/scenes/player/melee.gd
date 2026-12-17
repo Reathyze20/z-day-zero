@@ -62,6 +62,11 @@ const ZONE_NAMES: PackedStringArray = ["NOHY", "TRUP", "HLAVA"]
 ## Pravidlo 100 (telo_a_utek.md): úder hráče nezasekne, zpomalení při švihu 0,7 → 0,85.
 @export_range(90.0, 150.0, 1.0) var tune_hit_arc: float = 120.0
 @export_range(0.4, 1.0, 0.05) var tune_swing_move_slow: float = 0.85
+## Pravidlo 102 (telo_a_utek.md, dokročení): úder předmětem do trupu kliknutý do tolika s po zásahu,
+## který zombii nesrazil ani nezabil, posune hráče během nápřahu k zasažené zombii. 0 = vypnuto.
+@export_range(0.0, 0.8, 0.05) var tune_followup_window: float = 0.5
+## Pravidlo 102: nejdelší dokročení (m), jen do dosahu zbraně a jen se zombií v `tune_hit_arc`.
+@export_range(0.2, 0.7, 0.05) var tune_followup_step: float = 0.45
 @export_range(0.0, 10.0, 0.5) var tune_stamina_base: float = 3.0
 @export_range(2.0, 15.0, 0.5) var tune_stamina_per_inertia: float = 6.0
 @export_range(0.2, 1.0, 0.05) var tune_tired_damage: float = 0.5
@@ -196,6 +201,16 @@ var _candidate: PickupItem = null
 var _pickup_target: PickupItem = null
 var _label: Label3D
 var _label_left: float = 0.0
+## Dokročení (pravidlo 102): zombie z posledního zásahu, který ji nesrazil ani nezabil, a čas od něj (s).
+var _followup_target: Node3D = null
+var _followup_since: float = INF
+## Kliknutí přišlo do okna po zásahu (úder může začít později, po cyklu nebo z bufferu).
+var _followup_click_ok: bool = false
+## Plánované dokročení tohoto úderu (m, záznam `swing_start.fu`), zbytek, rychlost a ušlá vzdálenost.
+var followup_plan: float = 0.0
+var _followup_left: float = 0.0
+var _followup_speed: float = 0.0
+var _followup_done: float = 0.0
 
 
 func _ready() -> void:
@@ -283,6 +298,7 @@ func _physics_process(delta: float) -> void:
 		_clear_presses()
 		_set_candidate(null)
 		_aim = Aim.aim_state()
+		_clear_followup()
 		return
 	if _player.is_frozen():
 		# Hit-stop (pravidlo 63): časovače úderu stojí, stisky počkají na konec zastavení.
@@ -293,6 +309,7 @@ func _physics_process(delta: float) -> void:
 		_route_locked_presses()
 		_clear_presses()
 		return
+	_followup_since += delta
 	if _action == Action.NONE and not is_aiming():
 		_take_buffered()
 	elif _action == Action.SWING or _action == Action.PICKUP:
@@ -380,6 +397,8 @@ func charge_visible() -> bool:
 ## `fired_zone` je zóna z `_step_aim`, −1 = nic. Tady jsou jen vedlejší účinky.
 func _step_swing(p: Dictionary, fired_zone: int, delta: float) -> void:
 	var fired := fired_zone >= 0
+	if fired:
+		_followup_click_ok = _followup_since <= tune_followup_window
 	var before := int(_swing["phase"])
 	if before == Logic.SwingPhase.SWING and fired and not _swing["buffered"]:
 		_buffered_yaw = _press_yaw
@@ -523,6 +542,7 @@ func reset() -> void:
 	swings = 0
 	hits = 0
 	interrupted = 0
+	_clear_followup()
 
 
 # --- Úder --------------------------------------------------------------------
@@ -546,6 +566,7 @@ func _start_swing(p: Dictionary, yaw: float, zone: int) -> void:
 	_player.stamina_state = Stamina.spend(_player.stamina_state, cost, _player.tune_regen_delay)
 	# Úder se počítá teď, ne až při zásahu: i ten, který chycení přeruší (BUG-22).
 	swings += 1
+	_plan_followup(stats, yaw)
 	Events.melee_swing_started.emit(_player, _swing_item())
 	_profile = Logic.swing_profile(stats, tired, p)
 	_action = Action.SWING
@@ -553,6 +574,54 @@ func _start_swing(p: Dictionary, yaw: float, zone: int) -> void:
 	_hit_done = false
 	_fist.visible = held == null and not _kicking
 	_foot.visible = _kicking
+
+
+## Dokročení (pravidlo 102) při začátku úderu: kliknutí nebo začátek do okna po zásahu, úder předmětem
+## do trupu. Délku dá `Logic.followup_step`, hráč ji ujde rovnoměrně do zásahu (`followup_motion`).
+func _plan_followup(stats: Dictionary, yaw: float) -> void:
+	followup_plan = 0.0
+	_followup_left = 0.0
+	_followup_done = 0.0
+	var armed := _followup_click_ok
+	_followup_click_ok = false
+	if _followup_target == null or not is_instance_valid(_followup_target):
+		return
+	var since := 0.0 if armed else _followup_since
+	var torso_item := held != null and not _kicking and _swing_zone == Logic.Zone.TORSO
+	followup_plan = Logic.followup_step(_player.global_position, yaw, _followup_target.global_position,
+		_player.input_dir, since, tune_followup_window, tune_followup_step, float(stats["reach"]), tune_hit_arc,
+		torso_item)
+	_followup_left = followup_plan
+	_followup_speed = followup_plan / maxf(float(stats["hit_time"]), 0.05)
+
+
+## Posun hráče dokročením v tomto snímku (volá `Player` po vlastním pohybu, pohyb kláves se sčítá).
+## Jen do zásahu, jen do dosahu zbraně; pohyb kláves pryč od zombie zbytek dokročení zruší.
+func followup_motion(delta: float) -> Vector3:
+	if _followup_left <= 0.0 or _action != Action.SWING or _hit_done:
+		return Vector3.ZERO
+	if _followup_target == null or not is_instance_valid(_followup_target):
+		_followup_left = 0.0
+		return Vector3.ZERO
+	var to := _followup_target.global_position - _player.global_position
+	to.y = 0.0
+	var away := Logic.followup_away(_player.input_dir, to)
+	var d := Logic.followup_advance(_followup_left, to.length(), float(_profile.get("reach", 0.0)),
+		_followup_speed, delta, away)
+	_followup_left = 0.0 if away else _followup_left - d
+	_followup_done += d
+	if d <= 0.0 or to.length() < 0.0001:
+		return Vector3.ZERO
+	return to.normalized() * d
+
+
+func _clear_followup() -> void:
+	_followup_target = null
+	_followup_since = INF
+	_followup_click_ok = false
+	followup_plan = 0.0
+	_followup_left = 0.0
+	_followup_done = 0.0
 
 
 func _end_swing() -> void:
@@ -616,6 +685,8 @@ func _resolve_hit(p: Dictionary) -> void:
 		zone = Logic.strike_zone(charged, target_down, held != null)
 		effect = Logic.zone_hit(current_stats(p), zone, sharpness, unaware, tired, zp)
 	var hit := _make_hit(target, origin, effect, zone)
+	hit.followup = _followup_done
+	_followup_left = 0.0
 	hits += 1
 	last_swing["zone"] = zone
 	last_swing["energy_h"] = hit.energy_h()
@@ -623,6 +694,12 @@ func _resolve_hit(p: Dictionary) -> void:
 	_player.freeze(hit.hitstop)
 	target.call("take_hit", hit)
 	last_swing["knocked"] = hit.knocked_down
+	# Pravidlo 102: okno dokročení otevře jen zásah předmětem (ne kop ani odstrčení), který nesrazil ani nezabil.
+	if held != null and not _kicking and not hit.knocked_down and not hit.killed:
+		_followup_target = target
+		_followup_since = 0.0
+	else:
+		_followup_target = null
 	var noise := float(_profile["hit_noise"])
 	Events.noise_emitted.emit(target.global_position, noise, _player)
 	Events.melee_swing.emit(_player, _swing_item(), target, not unaware, noise)

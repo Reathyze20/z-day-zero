@@ -51,6 +51,8 @@ var was_down: bool = false
 var limp_after: float = 1.0
 ## Sekce 14 (pravidlo 109): zásah kopnutím (zóna nohy), ne předmětem ani odstrčením.
 var kick: bool = false
+## Pravidlo 102: kolik m hráč dokročil k zombii během úderu, který zasáhl (0 = bez dokročení).
+var followup: float = 0.0
 
 
 ## KE × H, ze kterého rostou hit-stop, otřes, třísky a hlasitost (pravidla 63–67).

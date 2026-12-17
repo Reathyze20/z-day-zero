@@ -543,3 +543,46 @@ func test_light_damage_floors_light_weapons_only() -> void:
 	var strong := {"damage": 45.0, "cycle": 0.84, "hit_time": 0.35, "light": true}
 	assert_almost_eq(Melee.light_damage(strong, p), 45.0, 0.0001, "silnější ránu nesnižuje")
 	assert_almost_eq(Melee.light_damage({"damage": 5.0}, p), 5.0, 0.0001, "bez klíče light")
+
+
+## Pravidlo 102 (dokročení): úder předmětem do trupu kliknutý do okna po zásahu posune hráče k zasažené
+## zombii nejvýš o `step` a jen do dosahu. Mimo okno, vypnuté okno, mimo úhel, v dosahu, couvání pryč,
+## nápřah do hlavy, kop i odstrčení (`torso_item` false) = 0.
+func test_followup_step_moves_toward_hit_zombie_up_to_reach() -> void:
+	var o := Vector3.ZERO
+	var yaw := 0.0 # dopředu = −Z
+	var far := Vector3(0.0, 0.0, -2.5)
+	var none := Vector3.ZERO
+	assert_almost_eq(Melee.followup_step(o, yaw, far, none, 0.2, 0.5, 0.45, 1.3, 120.0, true), 0.45, 0.0001,
+		"plný krok")
+	assert_almost_eq(Melee.followup_step(o, yaw, Vector3(0.0, 0.0, -1.5), none, 0.2, 0.5, 0.45, 1.3, 120.0, true),
+		0.2, 0.0001, "jen do dosahu")
+	assert_almost_eq(Melee.followup_step(o, yaw, Vector3(0.0, 0.0, -1.0), none, 0.2, 0.5, 0.45, 1.3, 120.0, true),
+		0.0, 0.0001, "už v dosahu")
+	assert_almost_eq(Melee.followup_step(o, yaw, far, none, 0.6, 0.5, 0.45, 1.3, 120.0, true), 0.0, 0.0001,
+		"po okně")
+	assert_almost_eq(Melee.followup_step(o, yaw, far, none, 0.0, 0.0, 0.45, 1.3, 120.0, true), 0.0, 0.0001,
+		"okno 0 = vypnuto")
+	assert_almost_eq(Melee.followup_step(o, yaw, Vector3(2.5, 0.0, 0.0), none, 0.2, 0.5, 0.45, 1.3, 120.0, true),
+		0.0, 0.0001, "zombie mimo úhel (90° vpravo, kužel ±60°)")
+	assert_almost_eq(Melee.followup_step(o, yaw, far, none, 0.2, 0.5, 0.45, 1.3, 120.0, false), 0.0, 0.0001,
+		"hlava, kop, odstrčení")
+	assert_almost_eq(Melee.followup_step(o, yaw, far, Vector3(0.0, 0.0, 1.0), 0.2, 0.5, 0.45, 1.3, 120.0, true),
+		0.0, 0.0001, "couvá pryč")
+	assert_almost_eq(Melee.followup_step(o, yaw, far, Vector3(0.7, 0.0, 0.7), 0.2, 0.5, 0.45, 1.3, 120.0, true),
+		0.0, 0.0001, "šikmo pryč")
+	assert_almost_eq(Melee.followup_step(o, yaw, far, Vector3(1.0, 0.0, 0.0), 0.2, 0.5, 0.45, 1.3, 120.0, true),
+		0.45, 0.0001, "do strany se sčítá")
+	assert_almost_eq(Melee.followup_step(o, yaw, far, Vector3(0.0, 0.0, -1.0), 0.2, 0.5, 0.45, 1.3, 120.0, true),
+		0.45, 0.0001, "dopředu se sčítá")
+
+
+## Pravidlo 102: krok dokročení v jednom snímku. Rychlost = délka / čas do zásahu, nejvýš zbytek,
+## nikdy blíž než dosah (zombie se mezitím mohla přiblížit) a nic, když hráč táhne pryč.
+func test_followup_advance_per_frame() -> void:
+	assert_almost_eq(Melee.followup_advance(0.45, 2.5, 1.3, 1.6, 0.1, false), 0.16, 0.0001, "rychlost × delta")
+	assert_almost_eq(Melee.followup_advance(0.05, 2.5, 1.3, 1.6, 0.1, false), 0.05, 0.0001, "zbytek")
+	assert_almost_eq(Melee.followup_advance(0.45, 1.35, 1.3, 1.6, 0.1, false), 0.05, 0.0001, "jen do dosahu")
+	assert_almost_eq(Melee.followup_advance(0.45, 1.2, 1.3, 1.6, 0.1, false), 0.0, 0.0001, "v dosahu stojí")
+	assert_almost_eq(Melee.followup_advance(0.45, 2.5, 1.3, 1.6, 0.1, true), 0.0, 0.0001, "pryč ruší")
+	assert_almost_eq(Melee.followup_advance(0.0, 2.5, 1.3, 1.6, 0.1, false), 0.0, 0.0001, "bez dokročení")

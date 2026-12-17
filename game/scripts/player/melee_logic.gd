@@ -142,6 +142,46 @@ static func light_damage(stats: Dictionary, params: Dictionary) -> float:
 	return maxf(damage, float(params["health"]) / (float(hits) - LIGHT_HITS_MARGIN))
 
 
+## Pravidlo 102 (dokročení): pohyb kláves, jehož směr k zombii má kosinus pod touto mezí, je „pryč“
+## a dokročení zruší. Úkrok do strany (kosinus kolem 0) se sčítá, couvání i šikmo pryč (−0,7) ruší.
+const FOLLOWUP_AWAY_COS: float = -0.3
+
+
+## Pravidlo 102: táhne pohyb kláves `move_dir` pryč od zombie ve směru `to_target` (XZ)?
+static func followup_away(move_dir: Vector3, to_target: Vector3) -> bool:
+	var m := Vector2(move_dir.x, move_dir.z)
+	var t := Vector2(to_target.x, to_target.z)
+	if m.length_squared() < 0.0001 or t.length_squared() < 0.0001:
+		return false
+	return m.normalized().dot(t.normalized()) < FOLLOWUP_AWAY_COS
+
+
+## Pravidlo 102: délka dokročení (m) při začátku úderu, 0 = bez dokročení. `since_hit` = čas od zásahu,
+## který zombii nesrazil ani nezabil, do kliknutí (s), `window` = `tune_followup_window` (0 = vypnuto).
+## `torso_item` = úder předmětem do trupu (ne nápřah do hlavy, kop ani odstrčení). Zombie na `target`
+## musí být v úhlu `arc_deg` od směru úderu `yaw`; hráč dojde nejvýš o `step` a jen do vzdálenosti
+## `reach` od ní. Pohyb kláves `move_dir` pryč od zombie dokročení zruší.
+static func followup_step(origin: Vector3, yaw: float, target: Vector3, move_dir: Vector3, since_hit: float,
+		window: float, step: float, reach: float, arc_deg: float, torso_item: bool) -> float:
+	if window <= 0.0 or since_hit > window or not torso_item:
+		return 0.0
+	var to := Vector3(target.x - origin.x, 0.0, target.z - origin.z)
+	var dist := to.length()
+	if dist <= reach or not in_arc(origin, yaw, target, INF, arc_deg):
+		return 0.0
+	if followup_away(move_dir, to):
+		return 0.0
+	return minf(step, dist - reach)
+
+
+## Pravidlo 102: posun dokročení v jednom snímku (m). Rovnoměrně `speed` (délka / čas do zásahu), nejvýš
+## zbytek `left`, nikdy blíž než `reach` od zombie ve vzdálenosti `dist`; `away` (hráč táhne pryč) = 0.
+static func followup_advance(left: float, dist: float, reach: float, speed: float, delta: float, away: bool) -> float:
+	if away or left <= 0.0:
+		return 0.0
+	return clampf(minf(speed * delta, left), 0.0, maxf(dist - reach, 0.0))
+
+
 ## Násobič poškození do hlavy (pravidlo 50): 1 + `head_bonus` × (1 − s). Tupé věci víc, nůž málo.
 static func head_multiplier(sharpness: float, params: Dictionary) -> float:
 	return 1.0 + float(params["head_bonus"]) * (1.0 - clampf(sharpness, 0.0, 1.0))
