@@ -360,6 +360,8 @@ zakolísání 0,09 s a odhoz 0,31 m, 22 zásahů a 1 zabití).
      - **Kratší souboj:** lehké zbraně (nůž, lať, láhev) zabijí vědomou zombii ranami do trupu za 3–5 ran
        (dnes nůž 9). Meze pilíře 2 platí dál: aspoň 3 rány a testy obrany (zabití ne pod hranicí v testech);
        když 3–5 ran s nimi nejde u rychlé zbraně dohromady, rychlá zbraň dostane víc ran (5), pomalá méně (3).
+       *Stav po implementaci (log 2026-12-17 [programátor]):* nůž a láhev 6 ran (s 5 by nůž zabil za 1,80 s,
+       pod mezí 2 s), lať 3, páčidlo beze změny 4. Pod 6 ran u nože jen rozhodnutím režiséra o mezi pilíře 2.
      - **Ověření naslepo:** P1 = stav po 101, P2 = P1 + 102 (presety `feel_p1/p2.json`, klíč v `ab_klic.md`).
        Cíle: mezi zásahy na stejnou zombii medián ≤ 0,8 s, souboj nožem do zabití ≤ 6 s, V1z (úder a útěk)
        se nezhorší, O1 / O1z neposílí obranu nad cíle (pilíř 2), O2 / O2e nůž bez chycení pod 18/20 C.
