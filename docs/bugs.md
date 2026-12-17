@@ -290,3 +290,10 @@
   - „AI přidá 8,4 ms“: `TIME_PHYSICS_PROCESS` je nejhorší fyzikální krok za poslední sekundu, ne průměr. Skutečný průměr skriptů fyziky (značky první/poslední uzel): 30 zombií kolem hráče 4,5 ms za krok, z toho zombie 128 µs × 30 = 3,8 ms; 30 vzdálených bloudících 3,4 ms, zombie 87 µs × 30 = 2,6 ms.
   - Oprava: LOD AI (`AiLod.think_now`, `tune_ai_lod_every` 3, `tune_ai_lod_radius` 35 m): klidná bloudící zombie dál než 35 m od hráčů přemýšlí každý 3. krok (sloty rozložené), mezi tím jen jde. 30 vzdálených: skripty fyziky 3,4 → 2,2 ms za krok, zombie 2,6 → 1,4 ms. V doslechu a dohledu beze změny.
   - Otevřené: zombie zblízka (v měření hráč zemře, pak žerou a hledají) 3,8 ms za krok (cíl 3 ms). Největší úsek je časovače stavu a poslední známé místo (`_tick_state_timers` + `_update_last_known`, 1,4 ms za krok, příčina uvnitř nezjištěna, podezřelý `_advance_path` a `_clip_aim`). Špičky dělají dotazy `map_get_path` na navmesh města (0,45 ms za dotaz): body hledání najednou až 6,7 ms, úsek bloudění až 3,5 ms. Návrh: body hledání přes frontu cest; mění načasování v dohledu, potřebuje souhlas designéra. Měření s živým hráčem v honičce chybí (harness nemá nesmrtelnost).
+
+## BUG-38: Ulice interiérů při každém startu vypíše varování navmesh agent_radius  [otevřený]
+- Verze / milník: pilot, větev exp/pilot, dc9bb8b (headless QA)
+- Kroky: 1. `godot --headless --path game res://scenes/building/interior_street.tscn --quit-after 400` (totéž v `interior_bots.gd`).
+- Očekávání: log bez varování.
+- Skutečnost: `WARNING: Property agent_radius is ceiled to cell_size voxel units and loses precision.` (nav_mesh_generator_3d.cpp:373, backtrace `interior_street.gd:70 build`). Kouřový test projde, protože hlídá jen ERROR. Poloměr se zaokrouhlí nahoru na násobek `cell_size`, takže navmesh je trochu užší, než se čeká (vliv na průchod dveřmi nezjištěn, boti I1–I4 prošli).
+- Závažnost: kosmetika
