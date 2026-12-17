@@ -282,3 +282,24 @@ výška z RÚIAN/OSM, ne z tagu `height` u bariér; jedna vrstva `overlays` v `l
 | Jádro první, nejistota se řeší stavbou a testem (principy 19–21) | krok 1 měří výkon dřív než data; `--city-scan` místo odhadu |
 | Nesouvisející systémy přes signály (princip 14, Observer) | zóny jen data + `Events.zone_state_changed`, město nezná šíření |
 | Výkon (game-programming-patterns) | výtah má jen Observer, State, Event Queue; dlaždice (prostorové dělení), sloučené sítě a MultiMesh jsou obecná technika, potvrdí je až měření G3 |
+
+## 15. Stav po implementaci (programátor, 2026-12-17)
+
+### Krok 1: nejlevnější test výkonu
+
+Měřeno `game/tests/city_perf.gd` (okno, vsync vypnutý, žádný jiný Godot neběžel), data RÚIAN
+z `art/previews/city/mesto.json` (2 638 budov, výška z `pocetpodlazi`, jinak odhad podle typu),
+sloučená síť na dlaždici 100 × 100 m, kolize `ConcavePolygonShape3D` na dlaždici, navmesh jen
+výřezu 400 × 400 m kolem středu (náměstí), stín slunce, SSAO, mlha. RTX 4070 SUPER.
+
+| Měření | Výřez 400 × 400 m | Celá Dobříš (bez AI) |
+|---|---|---|
+| Budovy / dlaždice / trojúhelníky | 148 / 16 / 3 583 | 2 638 / 323 / 52 894 |
+| Načtení + stavba | 18 + 26 ms | 19 + 120 ms |
+| Pečení navmeshe (cell 0,25) | 600 ms (3 384 polygonů) | 600 ms (jen výřez) |
+| FPS průměr / 1 % low | 1 530 / 994 | 1 609 / 1 051 |
+| Draw calls | 25 | 26 |
+| Paměť (statická Godot / video / celý proces) | 63 / 215 MB / – | 76 / 218 / 571 MB |
+
+Pečení s `cell_size` 0,125 (poloměr 0,375) trvá 2,75 s, proto zůstává 0,25 (viz log). Výkon
+s velkou rezervou, krok 2 může pokračovat. Integrovaná grafika a 30 zombie: krok 6.

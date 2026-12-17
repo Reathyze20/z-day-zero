@@ -5,6 +5,9 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Procedurální město (0.0.4b, `docs/design/mesto.md`)
+- Krok 1, test výkonu: `game/tests/city_perf.gd` extruduje data RÚIAN Dobříše do sloučené sítě na dlaždici 100 × 100 m a napeče navmesh výřezu 400 × 400 m (0,6 s). Výřez i celé město přes 1 500 FPS na RTX 4070 SUPER, proces 571 MB (výsledky ve specifikaci, sekce 15).
+
 ### Po hraní 2026-12-17: boj bez zaseknutí, tělo zombie (pravidla 86, 96, 100, 101, 102)
 - BUG-33: metrika návratu k minutému rohu (`wp_return`) nepočítá roh odškrtnutý před odhozem zásahem, sražením, přelézáním nebo změnou stavu zombie. Šest návratů z hraní byla nová cesta po odstrčení (4×), po přechodu do SEARCH (1×) a po přeskoku předpovědi za konec zdi (1×), ne chyba pravidla 93. Chování zombie beze změny.
 - Záznam pokusu: událost `press` u každého odloženého, z bufferu provedeného a zahozeného stisku (čas, akce, řádek tabulky 67, zbývající zámek). Dřív nesl záznam jen počty za pokus a u 2 zahozených kopů z hraní nešlo zjistit, kdy přišly.
