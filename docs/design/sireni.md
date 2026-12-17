@@ -523,3 +523,209 @@ Po pravidlu 35a (domov bez dveří), B1 skrytém v rohu domova od začátku (ne 
 |---|---|---|
 | 1% low FPS | ≥ 50 | **53,4** (průměr 59,9, strop vsync 60) |
 | Čas AI | ≤ 3 ms | **není izolován**; celý fyzikální krok (fyzika + AI 30 zombií) průměr 4,65 ms, p99 81 ms (špičky, nejspíš hledání cest). Cíl 3 ms pro samotnou AI tak není prokázán ani vyvrácen, potřeba profiler. |
+
+---
+
+## 15. Doplněk: šíření ve městě 2026-12-17
+
+Stav: návrh ke schválení producentem (autonomní režim). Řeší BUG-36 na městě (`docs/playtests/sireni_boti_mesto.md`).
+BUG-37 (výkon) se tu neřeší, doplněk jen drží rozpočet `tune_max_active` 30 (AI se souběžně optimalizuje, víc se nepočítá).
+Pravidla 47–58 mají přednost před pravidly, která vyjmenovává kap. 15.6.
+
+### 15.1 Záměr
+
+„Zóny se nakazí v čase z místa daného seedem, podle stavu zóny se objevují zombie, a když zóna padne,
+táhne z ní fronta nákazy do sousední: horda, kterou hráč vidí a slyší přicházet a kterou přečká.“
+(Beze změny, kap. 1. Doplněk ho přenáší na město se zónami ~200 m.)
+
+### 15.2 Proč to ve městě nefunguje
+
+- **Hustota závisí na velikosti zóny, ne na zástavbě.** Kvóta uzlů = cíl zóny × podíl plochy zóny v kruhu 50 m.
+  Zóna města má 4 ha, kruh 0,79 ha, podíl je tedy 0,2. Padlá zóna s cílem ~7 dá v kruhu 1 uzel. Na ploše
+  (zóny 0,36 ha) dávala stejná čísla několikanásobně víc.
+- **Fronta míjí hráče.** Trasa vede na `center` zóny. Domov leží 200–300 m od startu a v jiné zóně, proto
+  fronta k hráči vůbec nedojde. B1 „přežil 5/5“ jen proto, že kolem nikdo nebyl, a B2 neměl koho odlákat (0/5).
+
+### 15.3 Cíl pro hráče
+
+Hráč pozná stav zóny podle počtu zombií kolem sebe. V nervozitě potká cestou domů první osamělou zombii,
+v chaosu občas jednu. V padlé zóně jich bloudí několik a dá se mezi nimi potichu proplížit. Fronta přijde
+**jeho ulicí**. Je slyšet zdálky, projde kolem domu a odejde.
+
+- **Emoce:** očekávání (dread), potom vrchol a nakonec úleva, stejně jako v kap. 2. Fronta je navíc osobní,
+  protože jde „mou“ ulicí (pilíř 4).
+- **Lidská hodnota:** bezpečí (domov) a život.
+
+### 15.4 Pravidla (doplněk)
+
+**Hustota za plochu (nahrazuje 18, 20 a kapacitu z 1)**
+
+47. Cíl stavu se zadává jako počet rezidentů v **referenčním kruhu 50 m** (0,785 ha) při referenční zástavbě:
+    klid 0, nervozita `tune_circle_nervous`, chaos `tune_circle_chaos`, padlá `tune_circle_fallen`.
+    Referenční kruh je konstanta (`REF_RADIUS` 50 m). Na `tune_active_radius` nezávisí, takže změna
+    aktivní oblasti mění počet uzlů, ale ne hustotu.
+48. Zástavba zóny: `f = clamp((dwellings / plocha polygonu v ha) / tune_ref_dwellings_ha, tune_density_min, tune_density_max)`.
+    Hustota zóny = cíl stavu × `f` / 0,785 ha. Číslo zóny (zombie mimo uzly) = hustota zóny × plocha polygonu.
+49. Kvóta uzlů zóny = hustota zóny × plocha průniku jejího polygonu s aktivní oblastí. Kvóty všech zón se
+    zaokrouhlí **společně** metodou největších zbytků. Součet se rovná zaokrouhlenému součtu, a když se dva
+    zbytky shodují, rozhodne id zóny. Počet uzlů v kruhu tak nezávisí na velikosti ani počtu zón.
+50. Rezidenti, které nechala fronta (pravidlo 36), se počítají do čísla zóny. Když je zóna nad cílem,
+    nic se nedoplňuje a nic viditelného nemizí (pravidlo 24).
+51. Ve scéně se `SpreadDirector` město vlastní zombie nerozmísťuje (`tune_city_zombies` se nepoužije).
+    Všechny zombie dává šíření.
+
+**Kam fronta jde (doplňuje 3 a 28, nahrazuje trasu z 30)**
+
+52. Zdroj vypuknutí není zóna startu **ani zóna domova**. V mřížce 2 × 2 tak vždy zbude aspoň jeden kandidát.
+53. Dokud fronta neprošla kolem hráče (pravidlo 57), volí za cíl nepadlého souseda s **nejmenším počtem kroků
+    grafu k zóně hráče** (`zone_of(hráč)` v okamžiku volby). Při shodě rozhoduje nejvyšší `p` a potom pořadí
+    ze seedu, ve kterém je startovní zóna první. `sim_spread` bere za zónu hráče zónu domova.
+54. **Kotva.** Když fronta vstoupí do zóny, ve které je hráč, určí jednou kotvu:
+    - hráč stojí v obdélníku `safe_home` (od 0.0.5a v kterékoli budově): kotva je bod osy ulice nejbližší
+      dveřím té budovy;
+    - jinak je to bod osy ulice nejbližší hráči, a když žádná ulice není do 30 m, poloha hráče.
+
+    Kotva se potom nemění, ani když hráč odejde. Útěk je tedy platná volba.
+55. **Trasa v zóně hráče** vede ze vstupního přechodu přes kotvu dál po téže ulici o `tune_front_overshoot`
+    (směrem od vstupu) a odtud k výstupnímu přechodu dalšího cíle. Fronta jde **kolem** domu, ne k jeho
+    dveřím: pravidlo 35a platí beze změny a kotva ani cíle členů nikdy neleží v obdélníku domova.
+56. **Přechod** je bod osy ulice, která protíná sdílenou hranu zón, nejbližší přímce od hlavy ke kotvě
+    (bez kotvy k `center` cíle). Když hranu žádná ulice neprotíná, platí střed sdílené hrany. V zónách bez
+    hráče vede trasa ze vstupního přechodu přes bod ulice nejbližší `center` k výstupnímu přechodu.
+    Mezi body hledá cestu navmesh jako dosud.
+57. **Průchod kolem hráče:**
+    - `front_at_street` nastane, když se hlava poprvé přiblíží k hráči na `tune_front_pass_dist`;
+    - `front_passed_player` (jednou za běh) nastane, když se potom vzdálí na víc než `tune_front_pass_dist` + 20 m.
+
+    Od té chvíle fronta hráče nehledá. Další cíle volí jen podle `p` (pravidlo 28) a kotvu už nemá.
+
+**F3 a záznam**
+
+58. F3 ukazuje kotvu, trasu hlavy a u každé zóny `f` a kvótu. Záznam pokusů navíc ukládá kotvu,
+    nejmenší vzdálenost hlavy a nejbližšího člena od hráče a průměrný počet rezidentů v kruhu podle stavu
+    zóny hráče.
+
+### 15.5 Cílová čísla v kruhu 50 m
+
+| Stav | Rezidenti v kruhu (f = 1) | Podle zástavby (f 0,5–1,5) | Průměrný rozestup | Proč |
+|---|---|---|---|---|
+| Klid | 0 | 0 | – | Běžný den. Signálem je ruch a rozhlas, ne zombie (pilíř 1). |
+| Nervozita | 1 | 0–2 | – | První osamělá zombie cestou domů. Je to přímo otázka pilotu („utíkat před rychlou zombií“) a jednu jde zvládnout (pilíř 2). |
+| Chaos | 3 | 2–5 | ~50 m | Hráč obvykle vidí jednu. Hluk přivede druhou, a to už je útěk (pilíř 2: víc než jedna je sebevražda). |
+| Padlá | 5 | 3–8 | ~40 m | Přepočet pravidla 43: 2–4 v kruhu 40 m (0,5 ha) vychází na 0,785 ha zhruba na 5. Potichu se dá žít (log), hluk přivede 2–3. |
+| Fronta | +14 (beze změny) | – | pás 8 m × ~30 m | Řádově hustší než padlá zóna, takže vrchol zůstane nejsilnější a plochá místa se nezahušťují (princip 16). |
+
+**Rozpočet.** Nejhorší případ je padlá zóna s f 1,5 (7,5) a hysterezí (kruh 60 m, plocha × 1,44), tedy ~11 rezidentů.
+K tomu 14 členů fronty, celkem ~25 ≤ 30. Hluk (pravidlo 35) přidává k frontě rezidenty, kteří už uzly jsou,
+takže rozpočet nezvyšuje.
+
+### 15.6 Co se mění v pravidlech a tabulkách
+
+- **Pravidlo 1 a kap. 10, řádek `dwellings`:** kapacitu nahrazuje hustota (47–48), z `dwellings` se počítá `f`.
+- **Pravidla 18 a 20:** nahrazují je 47–49.
+- **Pravidlo 3:** doplňuje ho 52.
+- **Pravidlo 28:** doplňuje ho 53, platí do průchodu kolem hráče.
+- **Pravidlo 30:** trasu nahrazují 54–56, `front_routes` z plánu má dál přednost.
+- **Pravidlo 43:** v padlé zóně je v kruhu 50 m kolem 5 rezidentů (3–8 podle zástavby).
+- **Kap. 4, ruší se:** `tune_capacity_per_dwelling`, `tune_capacity_min` / `_max`, `tune_share_*`.
+- **Preset `sireni_plocha`:** nastaví `tune_ref_dwellings_ha` tak, aby f ≈ 1 (byty plochy jsou smyšlené, 280–500 bytů/ha).
+
+### 15.7 Laditelná čísla (nová)
+
+| Název | Výchozí | Jednotka | Rozmezí | Když zvětším |
+|---|---|---|---|---|
+| `tune_circle_nervous` | 1 | zombií v kruhu 50 m | 0–2 | Cestou domů potká hráč víc zombií a start je ostřejší. |
+| `tune_circle_chaos` | 3 | zombií v kruhu 50 m | 1–5 | Chaos je nebezpečnější a hluk častěji přivede dvě zombie. |
+| `tune_circle_fallen` | 5 | zombií v kruhu 50 m | 3–8 | Padlá zóna je hustší a plížení těžší. |
+| `tune_ref_dwellings_ha` | 40 | bytů / ha | 15–120 | Hustota se měří proti hustší zástavbě, takže je všude méně zombií. |
+| `tune_density_min` / `_max` | 0,5 / 1,5 | × | 0,25–1 / 1–2 | Řídká zástavba má víc zombií, nebo hustá (sídliště, centrum) ještě víc. |
+| `tune_front_pass_dist` | 30 | m | 15–50 | Průchod se počítá z větší dálky (měřítko pro B1, B2 a záznam). |
+| `tune_front_overshoot` | 40 | m | 20–80 | Fronta jde za domem déle rovně, zvuk odeznívá pomaleji a úleva přijde později. |
+
+Beze změny zůstávají `tune_max_active` 30, `tune_front_size` 14, `tune_front_audio_radius` 120 a `tune_active_radius` 50.
+
+### 15.8 Kritéria G5 ve městě
+
+Seed výřezu `CZ-7K3QX`, seedy šíření 1–5, `tune_spread_speed` 2,0. Na ploše se boti pustí znovu jen jako regrese.
+
+| Bot | Co dělá ve městě | Cíl |
+|---|---|---|
+| B1 Přečkej | Od 5 s stojí v obdélníku `safe_home` v bodě nejdál od kotvy, kam vede navmesh (za domem, mimo výhled z ulice). Odpovídá logu „frontu jde přečkat i venku, když hráče neuvidí ani neuslyší“. | Průchod **nastal** ve 5 z 5: hlava byla ≤ 30 m od B1 a aspoň jeden člen ≤ 20 m. Bez průchodu se seed počítá jako neúspěch. B1 přežije ve 4 z 5. |
+| B2 Hlučný | Stojí u domova. Když je hlava 40 m od něj, vydá hluk světa (poloměr 30 m) 12 m vedle hlavy, na straně odvrácené od sebe. | Aspoň 3 odlákaní členové ve 4 z 5 seedů. Podmínka platnosti: v tu chvíli je aspoň 8 členů fronty uzlem (měří se). |
+| B3 Výkon | Během průchodu běží ulicí proti frontě. | Zapíše nejvyšší počet uzlů (cíl ≥ 20, jinak to není zátěž). FPS a ms AI zůstávají kritériem G5 4, řeší je BUG-37. |
+| B4 Osa | Stojí na startu a jen pozoruje. | Milníky osy jsou v oknech pravidla 11, okno „fronta u hráče“ se pro diagonální domov prodlužuje na 12–18 min. Průměr rezidentů v kruhu podle stavu leží v rozmezí cíl × f ± 1 (chaos 2–4, padlá 4–6 při f ≈ 1) ve 4 z 5 seedů. |
+
+Předzvěst se měří od chvíle, kdy je hlava `tune_front_audio_radius` od hráče, do `front_at_street`: aspoň 20 s (B1, B2).
+Zvuk → `front_passed_player` trvá nejvýš 180 s.
+
+**Hraní (Tomáš, město):**
+
+1. Aspoň jednou přečká frontu bez boje.
+2. V padlé zóně ujde potichu aspoň 100 m bez chycení, aspoň v jednom ze dvou pokusů.
+3. Na otázku „Kolik jich kolem tebe bylo a v jakém stavu byla čtvrť?“ odpoví v souladu s F3, tedy pozná
+   stav bez F3 (čočka čitelnosti).
+4. Na otázku „Co byla nejsilnější chvíle?“ zazní fronta, ne náhodné setkání.
+
+### 15.9 Kroky (max 2 dny) a řez
+
+| # | Krok | Hotovo, když |
+|---|---|---|
+| 1 | `SpreadModel.zone_density` a `SpawnBudget.circle_quotas` (největší zbytky) nahradí kapacitu a podíly. Presety a výpis bytů/ha zón tří seedů (`[bot-progress]`). | Testy: stejné `f` dá stejný počet v kruhu pro zóny 200 m i 60 m, součet kvót = zaokrouhlený součet, nikdy přes `tune_max_active`. Když se medián bytů/ha OK středů liší od 40 o víc než 30 %, `tune_ref_dwellings_ha` = medián (zapsat do logu). |
+| 2 | Pravidla 52–53 ve `FrontLogic` a v `sim_spread` (zóna hráče = domov). | Testy: zdroj ≠ start ani domov, fronta v 2 × 2 dojde do zóny domova pro všechny polohy domova. Osa B4 v oknech. |
+| 3 | Kotva, přechody a trasa (pravidla 54–56). `CitySpread` dodá osy ulic, plocha dodá svou ulici. | Test: trasa projde ≤ `tune_front_pass_dist` od kotvy, žádný bod trasy neleží v `safe_home`, výsledek je deterministický. F6 „fronta za 60 s“ ve městě projde kolem domova. |
+| 4 | Boti podle 15.8 a záznam (pravidla 57–58). | `sireni_boti_mesto.md` má všechny sloupce včetně průchodu a uzlů fronty ve 40 m. |
+| 5 | Běh botů (město 1–5, plocha jako regrese) a zápis do kap. 14. | Kritéria 15.8 jsou změřená. |
+
+Kroky 1–2 zaberou den 1, kroky 3–5 den 2.
+
+**Když se nestíhá, škrtá se v tomto pořadí:**
+
+1. F3 vrstva kotvy (zůstane jen záznam);
+2. přechody po ulicích (zůstane střed sdílené hrany, kotva přes navmesh);
+3. škálování zástavbou (`f` = 1 všude).
+
+Neškrtají se: cíle v kruhu podle stavu, volba zóny podle hráče, kotva a definice průchodu v botech.
+
+### 15.10 Technická rozhodnutí (tým, zapsat do logu)
+
+- **Referenční kruh pevný (50 m), tune jsou „zombií v kruhu“.** F1 je tak čitelný pro režiséra a hustota se nemění s aktivní oblastí.
+- **Zaokrouhlení největšími zbytky** přes všechny zóny místo zaokrouhlení po zónách. U kruhu přes 2–4 zóny se tak neztratí 1–2 zombie a výsledek je deterministický.
+- **Kotva a trasa jsou `static func`** (`FrontLogic.anchor`, `FrontLogic.route_waypoints`), osy ulic jsou vstupní pole. Uliční graf s A* se nestaví. Body trasy leží na ulicích a mezi nimi vede navmesh. Graf ulic přijde, jen když heatmapa nebo F3 ukáže, že fronta zkracuje přes zahrady.
+- **Zóna hráče se čte při každé volbě cíle**, ne jednou na začátku. Kotva je naopak pevná, aby fronta hráče „nehonila“ (princip 13).
+- **Byty/ha** se počítají z `dwellings` města (RÚIAN `flats`). Zóna bez bytů (náměstí, průmysl) dostane `tune_density_min`.
+
+### 15.11 Kompromisy a nejlevnější test
+
+- **Cena:** ~2 dny. Vazby: `CitySpread` (osy ulic), `SpawnBudget`, `FrontLogic`, boti a `sim_spread`. Hráč se nic nového neučí.
+- **Riziko „hra mě sleduje“:** fronta míří k hráči (princip 10, systém podvádí ve prospěch očekávání).
+  Proti tomu působí tři věci:
+  - stane se to jednou za běh;
+  - kotva je pevná;
+  - fronta přichází ze směru padlé zóny, který hráč slyšel celou dobu.
+- **Riziko hustoty:** 5 v padlé zóně může být „prázdné“ nebo naopak „neprůchodné“. Proto se to ladí jedním knoflíkem `tune_circle_fallen` a ptáme se režiséra.
+- **Nejlevnější test (před boty, ~1 h po kroku 3):**
+  1. `sim_spread --city CZ-7K3QX` vypíše pro domov v čase počet rezidentů v kruhu a vzdálenost hlavy od kotvy. Když hlava nepřijde na ≤ 30 m, scéna se nepouští.
+  2. Potom F6 „fronta za 60 s“ ve městě s hráčem za domem a otázka z kap. 11: „Chtěl ses schovat dřív, než jsi je uviděl?“
+
+### 15.12 Soulad s knihami (doplněk)
+
+| Princip / doporučení knihy | Jak ho doplněk plní |
+|---|---|
+| L4D §3: zombie mimo aktivní oblast jsou čísla zóny, horda přichází po trase od fronty | Hustota za plochu (47–49): číslo zóny odpovídá zástavbě, uzly jen v kruhu. Fronta jde po ulicích ze směru padlé zóny ke kotvě (54–56). |
+| Princip 16: plochá místa se nezahušťují, fronta zůstává vrcholem | Rezidenti 0 → 1 → 3 → 5 v kruhu (náběh podle stavu), fronta 14 v pásu ulice je řádově hustší (15.5). |
+| Pilíř 2 a princip 9: víc než jedna zombie je sebevražda, částečná předvídatelnost | Rozestup 40–50 m, takže druhou přivede až hluk. Fronta je čitelná ze zvuku a směru a kotva se nemění. |
+| Princip 10: systém smí podvádět ve prospěch očekávání | Fronta jde hráčovou ulicí, jednou za běh, s pevnou kotvou (53–55). |
+| Princip 13: hordu dělá počet a hluk, ne taktika | Fronta jde kolem domu, ne k jeho dveřím. Cíle se domovu vyhýbají (55, 35a). |
+| Princip 2: očekávání je polovina strachu | Předzvěst se měří na skutečném přiblížení k hráči (aspoň 20 s), ne k abstraktní „ulici“ (57, 15.8). |
+| Princip 22: playtest s předem zapsaným očekáváním | B1 bez průchodu je neúspěch a B2 platí jen s ≥ 8 členy fronty jako uzly (15.8). |
+| Pilíř 4: známé místo | `f` z bytů RÚIAN, takže sídliště a centrum jsou nebezpečnější než rodinné domy. |
+| Sylvester, skill 04 (cítit budoucnost, rovnováha informací) | Stav zóny se pozná podle počtu kolem sebe a fronta podle zvuku. Hráč se rozhoduje dřív, než přijde střet. |
+
+### 15.13 Otevřené otázky pro režiséra
+
+1. **Hustota padlé zóny:** má být kolem hráče „pár bloudících, mezi kterými se dá proplížit“ (5 v kruhu 50 m, rozestup ~40 m),
+   nebo „ulice plná, každý krok je riziko“ (8, rozestup ~30 m)? **Doporučuji 5.** Vrchol má zůstat frontě (princip 16)
+   a v padlé zóně se má dát potichu žít (log).
+2. **Cesta domů:** má hráč v nervozitě potkat první osamělou zombii (1 v kruhu), nebo má být první minuta jen signály
+   (0, původní nastavení)? **Doporučuji 1.** Útěk před jednou rychlou zombií je přímo otázka pilotu a cesta domů
+   bez setkání by byla plochá.
