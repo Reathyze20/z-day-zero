@@ -353,6 +353,9 @@ var _path_ready: bool = false
 var _ticked: PackedVector3Array = PackedVector3Array()
 var _follow_wp: Vector3 = Vector3.ZERO
 var _has_follow_wp: bool = false
+## BUG-33: od tohoto času `_clock` platí odškrtnuté rohy. Odhoz, pád, přelézání a změna stavu zombii
+## přesunou nebo jí dají nový druh cíle; nová cesta přes dřív minutý roh pak není návrat.
+var _ticked_since: float = -INF
 var _pending_noise_valid: bool = false
 var _pending_noise: Vector3 = Vector3.ZERO
 ## Čekající hluk je krok hráče zblízka, spustí CHASE (pravidlo 82).
@@ -1225,6 +1228,7 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, aler
 		_visual.position = Vector3.ZERO
 	if next != previous:
 		last_reason = reason
+		_ticked_since = _clock
 		Events.zombie_state_changed.emit(self, previous, next, reason)
 	if previous == Brain.State.WANDER and next != Brain.State.WANDER:
 		# BUG-9: vyrušení čekající na další snímek i zvýhodnění směru k hluku patří jen k procházení.
@@ -2002,7 +2006,7 @@ func _follow_path() -> Variant:
 		return null
 	var wp: Vector3 = waypoint
 	if not _has_follow_wp or _flat_distance(wp, _follow_wp) > RETURN_EPS:
-		_ticked = Hunt.prune_ticked(_ticked, _clock, RETURN_WINDOW)
+		_ticked = Hunt.prune_ticked(_ticked, _clock, RETURN_WINDOW, _ticked_since)
 		if Hunt.waypoint_return(global_position, wp, _ticked, _clock, RETURN_WINDOW, RETURN_EPS,
 				tune_waypoint_reach + RETURN_MARGIN):
 			Events.zombie_waypoint_returned.emit(self, wp)
@@ -2070,7 +2074,7 @@ func debug_hunt() -> Dictionary:
 		"last_overrun": _last_overrun,
 		"path": _path if _path_ready and state != Brain.State.WANDER else PackedVector3Array(),
 		"path_i": _path_i,
-		"ticked": Hunt.prune_ticked(_ticked, _clock, RETURN_WINDOW),
+		"ticked": Hunt.prune_ticked(_ticked, _clock, RETURN_WINDOW, _ticked_since),
 	}
 
 
@@ -2236,6 +2240,7 @@ func _reset_brain() -> void:
 	_has_target = false
 	_path_ready = false
 	_ticked = PackedVector3Array()
+	_ticked_since = -INF
 	_has_follow_wp = false
 	_pending_noise_valid = false
 	_notice_progress = 0.0
@@ -2471,6 +2476,7 @@ func take_hit(hit: HitInfo) -> float:
 			_knockback_vel = dir.normalized() * (push / KNOCKBACK_TIME)
 			_knockback_left = KNOCKBACK_TIME
 			hit.knockback_applied = push
+			_ticked_since = _clock
 		_lunge_left = 0.0
 		_pose_tilt = STAGGER_TILT
 		if _visual != null:
@@ -2620,6 +2626,7 @@ func shown_hit_zone() -> int:
 ## Sražení nebo podražení (pravidla 54, 58, 100): konec zapotácení, odhozu a výpadu, začne pád.
 func _knock_down(zone: int) -> void:
 	_down_t = 0.0
+	_ticked_since = _clock
 	_down_lie_override = -1.0
 	_down_zone = zone
 	_stagger_left = 0.0
@@ -2651,6 +2658,7 @@ func _try_start_climb() -> bool:
 			continue
 		var c := v.crossing(global_position)
 		_climbing = true
+		_ticked_since = _clock
 		_climb_from = global_position
 		_climb_to = c["landing"]
 		_climb_to.y = global_position.y

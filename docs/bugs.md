@@ -244,9 +244,14 @@
 - Skutečnost: `VBoxContainer` má pevnou pozici `Vector2(16, 800)`. Text hráče má 4 řádky (101 px), takže `ProgressBar` leží na y 905–923, mimo okno 900 px. Na screenshotu `docs/review/screenshots/qa_2c_napruh_plny.png` je poslední řádek „nápřah do hlavy: 1.38 s NABÍJÍ 100 %“ u spodní hrany a pruh není vidět. Během nápřahu a kopnutí (stamina 12 a víc) tak hráč v F3 nevidí, kolik staminy mu zbývá.
 - Závažnost: kosmetika (jen ladicí F3)
 
-## BUG-33: Zombie se ve hře vrací k minutému rohu cesty, boti návraty nemají  [otevřený]
+## BUG-33: Zombie se ve hře vrací k minutému rohu cesty, boti návraty nemají  [opravený (metrika, ne pravidlo 93): krok 3 0.0.3e, H1 18/20 a H7 20/20 beze změny, návrat 0]
 - Verze / milník: 0.0.3e Tělo a útěk, pravidlo 93 (VERSION 0.0.2, větev exp/feel-podle-knih, 2cfb109)
 - Kroky: 1. Hřiště (`playground.tscn`), nech se honit kolem zdí a rohů. 2. Záznam `runs/2026-12-17_12-26-14.jsonl`, události `wp_return`.
 - Očekávání: Po pravidle 93 se zombie k odškrtnutému rohu nevrací (boti H1 a H7: 0 návratů ve 20 bězích).
 - Skutečnost: Režisér při hraní: 6× `wp_return`, z toho v pokusu 5 zombie 1 čtyřikrát za 12 s (t 257,9; 266,4; 268,3; 270,2; souřadnice v záznamu), zombie 3 jednou, v pokusu 1 zombie 2 jednou. Hráč to nehlásil. Hřiště má jiné rohy než scénáře botů (zdi 0,4 m, sloupy 1 × 1 m). Ověřit, jestli jde o skutečný návrat, nebo o legitimní novou cestu, když hráč oběhne roh dokola.
 - Závažnost: vadí (kroužení u rohu kazí honičku, pilíř 1)
+- Rozbor (programátor 2026-12-17, poloha hráče a zombie ze záznamu po 0,1 s): **žádný z 6 případů není návrat podle pravidla 93**, všechny jsou nová cesta s legitimní příčinou, kterou metrika nerozlišila:
+  - 4× (pokus 5, zombie 1, t 257,9; 266,4; 268,3; 270,2): vždy 0,6 s po odstrčení holýma rukama (`hit` dmg 0, zapotácení 0,6 s, odhoz 1,2 m). Zombie roh minula, rána ji odhodila 1,2–1,3 m zpátky za něj (např. 265,72 x −7,71 → roh −7,5 → zásah 265,78 → odhoz na −8,64) a po konci zapotácení vede nová cesta k hráči přes stejný roh. Fyzicky správně, hráč ji tam sám vrátil. Boti H1 a H7 neudeří, proto 0.
+  - 1× (pokus 5, zombie 3, t 255,3): o 0,1 s dřív přechod CHASE → SEARCH („ztratila“), cíl se přesunul na poslední známé místo za zombií (−3,02; 4,8), cesta tam vede přes roh, který minula při honičce.
+  - 1× (pokus 1, zombie 2, t 19,1): hráč oběhl konec zdi (x −9…−5, z −8) a předpovězený bod (pravidlo 14) přeskočil na druhou stranu zdi (z −8,4); navmesh vybral cestu zpět kolem západního konce. Nový cíl za překážkou, ne minutý roh; nadbíhání se nevyplo správně, paprsek od hráče k předpovědi zeď nekříží (pravidlo 81).
+- Oprava metriky: odhoz zásahem, sražení, začátek přelézání a změna stavu zombie zneplatní dřív odškrtnuté rohy (`Hunt.prune_ticked(..., since)`, `Zombie._ticked_since`, test `test_prune_ticked_forgets_corners_before_displacement`). Ze 6 případů by zůstal jen poslední (přeskok cíle za konec zdi). Chování zombie se nemění, boti H1 18/20 (medián 6,3 s) a H7 20/20 (3,8 s, návrat 0) jako před opravou (`runs/bots/2026-12-17_0.0.3e-krok3/bug33/`).

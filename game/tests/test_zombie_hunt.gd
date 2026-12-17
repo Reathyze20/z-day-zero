@@ -599,3 +599,12 @@ func test_waypoint_return() -> void:
 		"pořád u rohu (přepočet ho vrátil, zombie se nevrací)")
 	var kept := Hunt.prune_ticked(PackedVector3Array([Vector3(0, 0, 9.0), Vector3(2, 2, 10.2)]), 10.5, 1.0)
 	assert_eq(kept, PackedVector3Array([Vector3(2, 2, 10.2)]), "starší než okno se zahodí")
+
+
+## BUG-33: rohy odškrtnuté před odhozem zásahem nebo před změnou stavu (nový druh cíle) se do návratu
+## nepočítají. Zombie odhozená za minutý roh nebo hledající za sebou k němu jde legitimně novou cestou.
+func test_prune_ticked_forgets_corners_before_displacement() -> void:
+	var ticked := PackedVector3Array([Vector3(0, 0, 9.8), Vector3(2, 2, 10.2)])
+	assert_eq(Hunt.prune_ticked(ticked, 10.5, 1.0, 10.0), PackedVector3Array([Vector3(2, 2, 10.2)]),
+		"roh odškrtnutý před odhozem v 10,0 s se zapomene")
+	assert_eq(Hunt.prune_ticked(ticked, 10.5, 1.0), ticked, "bez odhozu platí jen okno")

@@ -5,6 +5,9 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Po hraní 2026-12-17: boj bez zaseknutí, tělo zombie (pravidla 86, 96, 100, 101)
+- BUG-33: metrika návratu k minutému rohu (`wp_return`) nepočítá roh odškrtnutý před odhozem zásahem, sražením, přelézáním nebo změnou stavu zombie. Šest návratů z hraní byla nová cesta po odstrčení (4×), po přechodu do SEARCH (1×) a po přeskoku předpovědi za konec zdi (1×), ne chyba pravidla 93. Chování zombie beze změny.
+
 ### Podle kapitol B (pravidla 92–95, 97, 99, 2026-12-17)
 - Kop z nápřahu (pravidlo 92, tabulka 67): RMB během drženého nápřahu nápřah zruší a hned kopne (dřív gesto „nejde“). Bot „heavy“ kope i z nápřahu. O1z po 20: 10 C / 10 K (cíl 40–60 % K), V1z 20 C.
 - Ohlášení výpadu aspoň 0,3 s (pravidlo 95): `tune_burst_telegraph` výchozí 0,4, rozsah F1 0,3–0,6; nižší hodnotu z presetu nebo `--tune` zombie zvedne na 0,3.

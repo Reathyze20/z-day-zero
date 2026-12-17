@@ -398,10 +398,12 @@ static func waypoint_return(pos: Vector3, waypoint: Vector3, ticked: PackedVecto
 	return false
 
 
-## Odškrtnuté body ([x, z, čas]) mladší než `window` s.
-static func prune_ticked(ticked: PackedVector3Array, now: float, window: float) -> PackedVector3Array:
+## Odškrtnuté body ([x, z, čas]) mladší než `window` s a odškrtnuté od `since` (BUG-33: odhoz zásahem,
+## pád, přelézání nebo změna stavu zombie staré rohy zneplatní, nová cesta přes ně není návrat).
+static func prune_ticked(ticked: PackedVector3Array, now: float, window: float,
+		since: float = -INF) -> PackedVector3Array:
 	var kept := PackedVector3Array()
 	for t in ticked:
-		if now - t.z < window:
+		if now - t.z < window and t.z >= since:
 			kept.append(t)
 	return kept
