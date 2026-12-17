@@ -86,6 +86,12 @@ func _save_preset() -> void:
 	_status.text = "Uloženo: " + _preset_path()
 
 
+func _on_ab_pressed(preset: String, label: String) -> void:
+	apply_preset(preset)
+	_rebuild_sliders()
+	_status.text = "Preset: " + label
+
+
 func _build_ui() -> void:
 	_layer = CanvasLayer.new()
 	_layer.layer = 90
@@ -99,6 +105,14 @@ func _build_ui() -> void:
 	var title := Label.new()
 	title.text = "Ladění (F1)"
 	box.add_child(title)
+	# A/B naslepo (pravidlo 97): neutrální jména, co je co, ví jen `docs/playtests/ab_klic.md`.
+	var ab := HBoxContainer.new()
+	box.add_child(ab)
+	for preset: String in ["feel_p1.json", "feel_p2.json"]:
+		var button := Button.new()
+		button.text = preset.get_basename().trim_prefix("feel_").to_upper()
+		button.pressed.connect(_on_ab_pressed.bind(preset, button.text))
+		ab.add_child(button)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(340, 700)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
