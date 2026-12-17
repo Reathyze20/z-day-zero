@@ -65,3 +65,24 @@ func test_build_arrays_rotates_with_view_yaw() -> void:
 	# Při yaw 180° míří střed do +Z; úsek 0 (světový úhel 0, do -Z) je teď za zády.
 	assert_almost_eq(Vector2(verts[0].x, verts[0].z).length(), 1.5, 0.01, "za zády jen dotek")
 	assert_almost_eq(Vector2(verts[4].x, verts[4].z).length(), 20.0, 0.01, "úsek 4 (do +Z) míří na pohled")
+
+
+## Stín za překážkou (pravidlo 38): vnitřní okraj je menší z hranice pohledu a překážky, za lícem
+## naroste do plna za `shadow_soft`, hranice pohledu si nechává svůj soft.
+func test_build_rings_cut_at_obstacle() -> void:
+	var angles := PackedFloat64Array([0.0, PI * 0.5, PI, PI * 1.5])
+	var reach := PackedFloat64Array([5.0, 50.0, 0.8, 9.0])
+	var a := Shade.build_rings(0.0, _params(), 3.0, angles, reach, 0.5, 40.0)
+	var verts: PackedVector3Array = a["vertices"]
+	assert_eq(verts.size(), 12)
+	assert_eq((a["indices"] as PackedInt32Array).size(), 4 * 2 * 6)
+	var r := func(i: int) -> float: return Vector2(verts[i].x, verts[i].z).length()
+	assert_almost_eq(r.call(0), 5.0, 0.001, "před hráčem zeď v 5 m")
+	assert_almost_eq(r.call(4), 5.5, 0.001, "plný stín 0,5 m za lícem")
+	assert_almost_eq(r.call(1), 10.0, 0.001, "do boku volno: hranice periferie")
+	assert_almost_eq(r.call(5), 13.0, 0.001, "a její soft")
+	assert_almost_eq(r.call(2), 0.8, 0.001, "za zády zeď blíž než dotek")
+	assert_almost_eq(r.call(3), 9.0, 0.001, "zeď těsně před hranicí periferie")
+	assert_almost_eq(r.call(7), 9.5, 0.001, "soft stínu, ne pohledu (nesmí prosvítat za zeď)")
+	assert_true(verts[1].x < 0.0, "směr π/2 míří na -X")
+	assert_almost_eq(r.call(8), 40.0, 0.001, "daleký prstenec")

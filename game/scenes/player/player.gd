@@ -87,6 +87,16 @@ const BREATH_HEIGHT: float = 1.5
 @export var tune_view_shade_color: Color = Color(0.10, 0.12, 0.18)
 @export_range(0.0, 6.0, 0.1) var tune_view_memory_time: float = 2.5
 @export_range(20, 120, 1) var tune_view_memory_dots: int = 60
+## Stín za překážkami (pravidla 37–40): náběh stínu za lícem překážky (m, 0 = ostrá hrana) a nejvyšší
+## frekvence přepočtu (Hz; počítá se jen při pohybu, otočení pohledu nebo změně překážek).
+@export_range(0.0, 3.0, 0.05) var tune_view_shadow_soft: float = 0.5
+@export_range(15.0, 60.0, 1.0) var tune_view_shadow_rate: float = 60.0
+## Obloučky slyšených, neviděných zvuků (pravidla 42–49): poloměr kruhu kolem hráče (m), doba doznění (s),
+## rozmazání směru (± °) a síla (0 = vypnuto).
+@export_range(1.5, 5.0, 0.1) var tune_sound_cue_radius: float = 2.5
+@export_range(0.3, 2.0, 0.05) var tune_sound_cue_time: float = 0.8
+@export_range(0.0, 45.0, 1.0) var tune_sound_cue_spread: float = 20.0
+@export_range(0.0, 1.0, 0.05) var tune_sound_cue_alpha: float = 0.6
 ## Jen F3: sytost ducha skryté postavy.
 @export_range(0.0, 1.0, 0.05) var tune_view_ghost_alpha: float = 0.25
 ## Pravidlo 64: největší náklon těla podle zrychlení (°) a rychlost jeho vyhlazení (1/s). Jen obraz.

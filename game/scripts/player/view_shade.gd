@@ -21,20 +21,37 @@ static func _smooth(edge_deg: float, phi: float) -> float:
 	return smoothstep(edge_deg - EDGE_SOFT_DEG, edge_deg + EDGE_SOFT_DEG, phi)
 
 
-## Vrcholy, barvy (jen alfa) a indexy plochy kolem počátku (hráče) pro `view_yaw`.
+## Vrcholy, barvy (jen alfa) a indexy plochy kolem počátku (hráče) pro `view_yaw`, bez překážek.
 ## Úsek `i` míří na světový úhel `2π·i/steps` (0 = -Z).
 static func build_arrays(view_yaw: float, params: Dictionary, soft: float, steps: int, far: float) -> Dictionary:
+	var angles := PackedFloat64Array()
+	var reach := PackedFloat64Array()
+	for i in steps:
+		angles.append(TAU * float(i) / float(steps))
+		reach.append(INF)
+	return build_rings(view_yaw, params, soft, angles, reach, 0.0, far)
+
+
+## Plocha ztmavení se zakrytím překážkami (pravidla 28–30 a 38): pro každý seřazený směr `angles[i]`
+## (0 = -Z, roste k -X) je vnitřní okraj menší z hranice pohledu a poloměru výhledu `reach[i]` (vzdálenost
+## k překážce, `view_occlusion.gd`). Plná síla nastane za hranicí pohledu po `soft`, za lícem překážky po
+## `shadow_soft`, podle toho, co je blíž (ztmavení nesmí prosvítat za zeď).
+static func build_rings(view_yaw: float, params: Dictionary, soft: float, angles: PackedFloat64Array,
+		reach: PackedFloat64Array, shadow_soft: float, far: float) -> Dictionary:
+	var steps := angles.size()
 	var verts := PackedVector3Array()
 	var colors := PackedColorArray()
 	verts.resize(steps * 3)
 	colors.resize(steps * 3)
 	for i in steps:
-		var a := TAU * float(i) / float(steps)
+		var a := angles[i]
 		var dir := Vector3(-sin(a), 0.0, -cos(a))
 		var phi := rad_to_deg(absf(angle_difference(view_yaw, a)))
 		var r := boundary_radius(phi, params)
-		verts[i] = dir * r
-		verts[steps + i] = dir * (r + soft)
+		var inner := minf(r, reach[i])
+		var outer := maxf(minf(r + soft, reach[i] + shadow_soft), inner + 0.01)
+		verts[i] = dir * inner
+		verts[steps + i] = dir * outer
 		verts[2 * steps + i] = dir * far
 		colors[i] = Color(1.0, 1.0, 1.0, 0.0)
 		colors[steps + i] = Color(1.0, 1.0, 1.0, 1.0)

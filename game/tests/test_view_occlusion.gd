@@ -127,6 +127,7 @@ func test_blocked_behind_wall_not_beside() -> void:
 	assert_true(not Occ.blocked(Vector2(0.0, -3.0), edges), "před boxem")
 	assert_true(not Occ.blocked(Vector2(2.5, -8.0), edges), "vedle boxu")
 	assert_true(not Occ.blocked(Vector2(0.0, 8.0), edges), "za zády")
+	assert_true(Occ.blocked(Vector2(0.2, -5.0), edges), "uvnitř tvaru")
 
 
 ## Jeden zdroj pravdy: bod je zakrytý právě tehdy, když leží dál než poloměr výhledu v jeho směru.
