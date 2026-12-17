@@ -8,6 +8,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ### Loot a potřeby 0.0.6 (2026-12-17)
 
 - Krok 1: data a logika. 5 nových předmětů (voda, kompot, prkna, bateri, kanystr), třída nesení (`carry.gd`), obsah kontejnerů ze seedu (`loot_rules.gd`), žízeň (`thirst.gd`), zdroj vody, logika batohu a hledání, vstupy `slot_1`..`slot_8` a `use`; testy `test_loot.gd`, `test_thirst.gd`.
+- Krok 2: batoh (`Inventory`, osm míst, klávesy 1–8, HUD čtverce), E bere do ruky / batohu / výměnou, náklad (kanystr, prkna) v rukou zpomalí a vyřadí zbraň, přebírání zbraně 0,3 s se zapamatovaným úderem, nové signály v `Events`.
 
 ### Sloučení boje jako volby, rvačky a smyslů (2026-12-17)
 

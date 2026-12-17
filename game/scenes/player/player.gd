@@ -144,6 +144,8 @@ const GRAB_LEGACY: int = 2
 var grab_mode: int = GRAB_GRAPPLE
 ## Rvačka při chycení: dítě `Grapple`, vzniká v `_ready`.
 var grapple: PlayerGrapple = null
+## Batoh (0.0.6 Loot), vytvořený v `_ready`.
+var inventory: Inventory = null
 ## Kolikrát byl hráč chycen od startu scény. Čte ho debug overlay.
 var grab_count: int = 0
 ## Kolikrát hráč přeskočil od startu scény (F3).
@@ -217,6 +219,9 @@ func _ready() -> void:
 	grapple = PlayerGrapple.new()
 	grapple.name = "Grapple"
 	add_child(grapple)
+	inventory = Inventory.new()
+	inventory.name = "Inventory"
+	add_child(inventory)
 	Events.action_denied.connect(_on_action_denied)
 	Events.press_resolved.connect(_on_press_resolved)
 	Events.attempt_started.connect(_on_attempt_started)
@@ -731,7 +736,11 @@ func set_stamina_mark(value: float) -> void:
 
 
 func _speed_mult() -> float:
-	return grapple.speed_mult() if grapple != null else 1.0
+	var wounded := grapple.speed_mult() if grapple != null else 1.0
+	if inventory == null or melee == null:
+		return wounded
+	# Náklad v rukou (0.0.6, pravidlo 6): × `tune_hands_slow`, se zraněním nejníž `tune_slow_floor`.
+	return inventory.speed_mult(wounded, melee.get("carried") != null)
 
 
 func _noise_mult() -> float:
@@ -794,6 +803,8 @@ func reset_to(pos: Vector3) -> void:
 		grapple.reset()
 	if melee != null:
 		melee.call("reset")
+	if inventory != null:
+		inventory.reset()
 
 
 ## Kořen vzhledu (otáčí se k myši). Melee na něj věší ruku s předmětem. Bez `@onready`,
