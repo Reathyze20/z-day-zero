@@ -9,6 +9,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - BUG-33: metrika návratu k minutému rohu (`wp_return`) nepočítá roh odškrtnutý před odhozem zásahem, sražením, přelézáním nebo změnou stavu zombie. Šest návratů z hraní byla nová cesta po odstrčení (4×), po přechodu do SEARCH (1×) a po přeskoku předpovědi za konec zdi (1×), ne chyba pravidla 93. Chování zombie beze změny.
 - Záznam pokusu: událost `press` u každého odloženého, z bufferu provedeného a zahozeného stisku (čas, akce, řádek tabulky 67, zbývající zámek). Dřív nesl záznam jen počty za pokus a u 2 zahozených kopů z hraní nešlo zjistit, kdy přišly.
 - Pravidlo 100: úder hráče nezasekne. Výchozí `Melee.tune_swing_move_slow` 0,7 → 0,85 a `tune_aim_move_slow` 0,85 → 0,95 (presety je nepřepisují). Boti O1, O1z a V1z po 20 beze změny (O1 20 C, O1z 10 C / 10 K, V1z 20 C).
+- Pravidlo 86 (krok 3): tělo zombie je samostatný automat `Body.State {FREE, STAGGERED, DOWN, RISING, CLIMBING}` vedle mozku (`scripts/zombie/zombie_body.gd`, `body_step`). Odpočty hit-stopu, vstávání, zapotácení, odolnosti, sražení a příznak přelézání se přesunuly z `zombie.gd` do jednoho slovníku časovačů. Jde o refaktor bez změny chování: záznamy botů H1, H7, S8, S9, O1, O1z a V1z po 20 jsou řádek po řádku shodné s během před refaktorem.
 
 ### Podle kapitol B (pravidla 92–95, 97, 99, 2026-12-17)
 - Kop z nápřahu (pravidlo 92, tabulka 67): RMB během drženého nápřahu nápřah zruší a hned kopne (dřív gesto „nejde“). Bot „heavy“ kope i z nápřahu. O1z po 20: 10 C / 10 K (cíl 40–60 % K), V1z 20 C.

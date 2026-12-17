@@ -15,6 +15,7 @@ const Peripheral := preload("res://scripts/zombie/peripheral_logic.gd")
 const Voice := preload("res://scenes/zombie/zombie_voice.gd")
 const Vault := preload("res://scripts/level/vault_logic.gd")
 const BodyLean := preload("res://scripts/anim/body_lean.gd")
+const Body := preload("res://scripts/zombie/zombie_body.gd")
 
 ## Podstavy procházení (0.0.3b) uvnitř WANDER; automat `next_state` je nezná.
 ## BACK není samostatný podstav: je to WALK na úseku zpět na předchozí POI.
@@ -317,8 +318,11 @@ signal risen(zombie: Node3D)
 @export var start_active: bool = true
 ## Aktivní zombie je vidět, má kolizi, vnímá a hýbe se. Neaktivní je skrytá a mimo skupinu `zombie`.
 var active: bool = true
-var _rise_left: float = 0.0
-var _rise_total: float = 0.0
+## Tělo (pravidlo 86, `Body`): souběžný automat vedle mozku. `_bt` = časovače těla (hit-stop `freeze`,
+## vstávání po proměně `rise`/`rise_total`, zapotácení `stagger` a odolnost `immunity`, sražení `down_t`,
+## `down_lie`, odolnost po vstání `down_immunity`, přelézání `climbing`), `_body_state` = stav z posledního kroku.
+var _bt: Dictionary = Body.initial_timers()
+var _body_state: int = Body.State.FREE
 var _collision_layer_on: int = 0
 var _collision_mask_on: int = 0
 @onready var _visual: Node3D = $Visual
@@ -375,14 +379,11 @@ var _search_time_left: float = 0.0
 var _search_looking: bool = false
 var _attack_time_left: float = 0.0
 ## Přelézání (pravidla 22–24): běží, odkud kam, uplynulý čas a zda začalo v CHASE.
-var _climbing: bool = false
 var _climb_from: Vector3 = Vector3.ZERO
 var _climb_to: Vector3 = Vector3.ZERO
 var _climb_t: float = 0.0
 var _climb_chasing: bool = false
 var _climb_will_fall: bool = false
-## Ležení po pádu z překážky (s); −1 = běžné sražení s `tune_down_time`.
-var _down_lie_override: float = -1.0
 ## Fáze opakovaného výpadu (`Brain.burst_step`).
 var _burst: Dictionary = Brain.burst_initial()
 ## Setrvačnost (F3, pravidlo 17): požadovaná rychlost v CHASE, rozběhnuté a poslední dokončené přestřelení (m).
@@ -397,8 +398,6 @@ var _material: StandardMaterial3D
 # --- Obrana (0.0.3d) ---
 var health: float = 100.0
 var dead: bool = false
-var _stagger_left: float = 0.0
-var _immunity_left: float = 0.0
 var _knockback_vel: Vector3 = Vector3.ZERO
 var _knockback_left: float = 0.0
 ## Kdo zombii naposledy zasáhl: po zapotácení ho honí bez reakční doby (pravidlo 21).
@@ -406,8 +405,6 @@ var _hit_by: Node3D = null
 ## Zbývající nápřah výpadu (s), 0 = žádný výpad (BUG-17).
 var _lunge_left: float = 0.0
 var _dead_overlay: StandardMaterial3D
-## Hit-stop (obrana kolo 2, pravidlo 63): zbývající zastavení po zásahu, s.
-var _freeze_left: float = 0.0
 ## Záblesk zásahu (pravidlo 64): zbývající čas a bílý materiál přes model i kapsli.
 var _flash_left: float = 0.0
 var _flash_overlay: StandardMaterial3D
@@ -422,12 +419,8 @@ var _flinch_t: float = INF
 # --- Kolo 2B (pravidla 53, 58–62, 100) ---
 ## Násobič rychlosti z kulhání (1 = zdravá, nejníž `tune_limp_floor`), do F4 nebo smrti.
 var limp: float = 1.0
-## Čas od sražení / podražení (s), −1 = stojí. Pád, ležení a vstávání podle `Melee.down_phase`.
-var _down_t: float = -1.0
 ## Zóna, která zombii poslala na zem (`Melee.Zone`: nohy = podražení, hlava = sražení; BUG-31).
 var _down_zone: int = Melee.Zone.LEGS
-## Odolnost proti sražení po vstání (s, pravidlo 60).
-var _down_immunity_left: float = 0.0
 ## Zóna posledního zásahu a kolik s ji ještě ukazuje F3 (pravidlo 72).
 var last_hit_zone: int = Melee.Zone.TORSO
 var _last_zone_left: float = 0.0
@@ -599,16 +592,21 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _freeze_left > 0.0:
+	var step := Body.body_step(_body_state, _bt, _body_inputs(), delta)
+	_bt = step["timers"]
+	_body_state = step["state"]
+	if step["frozen"]:
 		# Hit-stop: pohyb, mozek, časovače i klip stojí; zbytek světa běží dál (ne `Engine.time_scale`).
-		_freeze_left = maxf(_freeze_left - delta, 0.0)
-		_set_anim_paused(_freeze_left > 0.0)
+		_set_anim_paused(float(_bt["freeze"]) > 0.0)
 		return
-	if _rise_left > 0.0:
-		_tick_rise(delta)
+	if step["rising"]:
+		_tick_rise(delta, step["rose"])
 		return
-	var stagger_ended := _tick_stagger(delta)
-	var got_up := _tick_down(delta)
+	var stagger_ended: bool = step["stagger_ended"]
+	if stagger_ended:
+		_on_stagger_ended()
+	var got_up: bool = step["got_up"]
+	_tick_down(delta, got_up)
 	if scripted:
 		_tick_scripted(delta)
 		return
@@ -666,7 +664,7 @@ func _physics_process(delta: float) -> void:
 	# (zásah se vyhodnotí dřív, Melee má vyšší prioritu, pravidlo 13).
 	# Ležící a vstávající zombie nechytá, rozběhnutý výpad se zruší (pravidlo 58).
 	var lunge := Brain.lunge_step(_lunge_left, state == Brain.State.CHASE, distance, tune_attack_distance,
-		tune_grab_lunge_reach, tune_grab_windup, is_staggered() or is_down() or _climbing, delta)
+		tune_grab_lunge_reach, tune_grab_windup, is_staggered() or is_down() or bool(_bt["climbing"]), delta)
 	if _lunge_left <= 0.0 and float(lunge["lunge_left"]) > 0.0:
 		Events.zombie_lunge_started.emit(self)
 	_lunge_left = lunge["lunge_left"]
@@ -719,7 +717,7 @@ func _physics_process(delta: float) -> void:
 		# Po vstání honí útočníka bez reakční doby (pravidlo 60, jako 21).
 		_chase_attacker()
 
-	if _climbing:
+	if bool(_bt["climbing"]):
 		# Přelézá (pravidlo 23): kinematicky přes překážku, neotáčí se, nechytá, nic ho nepřeruší.
 		_tick_climb(delta)
 		return
@@ -878,7 +876,7 @@ func _tick_look_back(delta: float) -> void:
 ## Signál pozornosti (3F, pravidla 26–30): zaražení, škubnutí hlavou (bez hlavy náklon kapsle)
 ## a zachrčení. Ne v CHASE, ATTACK, při omámení, u neaktivní zombie a v cooldownu. Hluk nevysílá.
 func _try_alert(source: StringName, at: Vector3) -> void:
-	if not Peripheral.alert_allowed(state, _daze_left > 0.0, active and _rise_left <= 0.0, _since_alert,
+	if not Peripheral.alert_allowed(state, _daze_left > 0.0, active and float(_bt["rise"]) <= 0.0, _since_alert,
 			tune_alert_cooldown):
 		return
 	_since_alert = 0.0
@@ -2125,7 +2123,7 @@ func deactivate() -> void:
 	_set_dead_look(false)
 	dead = false
 	active = false
-	_rise_left = 0.0
+	_bt["rise"] = 0.0
 	visible = false
 	velocity = Vector3.ZERO
 	collision_layer = 0
@@ -2153,9 +2151,10 @@ func activate(at: Vector3, yaw: float, rise_time: float) -> void:
 	collision_mask = _collision_mask_on
 	add_to_group("zombie")
 	set_physics_process(true)
-	_rise_total = maxf(rise_time, 0.0)
-	_rise_left = _rise_total
-	if _rise_left > 0.0:
+	_bt["rise_total"] = maxf(rise_time, 0.0)
+	_bt["rise"] = _bt["rise_total"]
+	_body_state = Body.state_of(_bt)
+	if float(_bt["rise"]) > 0.0:
 		_apply_rise_pose()
 	else:
 		_finish_rise()
@@ -2190,15 +2189,15 @@ func start_investigate(pos: Vector3, alert: bool = true) -> void:
 
 ## Vstává? (F3 souseda ukazuje zbývající čas.)
 func rise_time_left() -> float:
-	return _rise_left
+	return float(_bt["rise"])
 
 
-func _tick_rise(delta: float) -> void:
-	_rise_left = maxf(_rise_left - delta, 0.0)
+## Krok vstávání po proměně (odpočet dělá `Body.body_step`); `rose` = v tomto kroku dovstala.
+func _tick_rise(delta: float, rose: bool) -> void:
 	velocity.x = 0.0
 	velocity.z = 0.0
 	_apply_gravity_and_slide(delta)
-	if _rise_left > 0.0:
+	if not rose:
 		_apply_rise_pose()
 	else:
 		_finish_rise()
@@ -2206,14 +2205,15 @@ func _tick_rise(delta: float) -> void:
 
 ## Greybox vstání: tělo se zvedá z polohy na zemi (překlopené dopředu) do stoje.
 func _apply_rise_pose() -> void:
-	var lying := _rise_left / _rise_total if _rise_total > 0.0 else 0.0
+	var total := float(_bt["rise_total"])
+	var lying := float(_bt["rise"]) / total if total > 0.0 else 0.0
 	lying = lying * lying  # nejdřív se prudce zvedne, pak se dorovná
 	_visual.rotation.x = -PI * 0.5 * lying
 	_visual.position.y = 0.35 * lying
 
 
 func _finish_rise() -> void:
-	_rise_left = 0.0
+	_bt["rise"] = 0.0
 	_visual.rotation = Vector3.ZERO
 	_visual.position = Vector3.ZERO
 	if not Events.noise_emitted.is_connected(_on_noise):
@@ -2262,13 +2262,12 @@ func _reset_brain() -> void:
 	# Obrana (0.0.3d, pravidla 17 a 27): plné zdraví, žádné zapotácení ani odolnost.
 	health = tune_health
 	dead = false
-	_stagger_left = 0.0
-	_immunity_left = 0.0
+	_bt = Body.initial_timers()
+	_body_state = Body.State.FREE
 	_knockback_vel = Vector3.ZERO
 	_knockback_left = 0.0
 	_hit_by = null
 	_lunge_left = 0.0
-	_freeze_left = 0.0
 	_set_anim_paused(false)
 	if _flash_left > 0.0:
 		_flash_left = 0.0
@@ -2278,10 +2277,6 @@ func _reset_brain() -> void:
 	_flinch_angle = 0.0
 	# Kolo 2B: zdravé nohy, stojí, bez odolnosti proti sražení.
 	limp = 1.0
-	_down_t = -1.0
-	_down_lie_override = -1.0
-	_climbing = false
-	_down_immunity_left = 0.0
 	_last_zone_left = 0.0
 	_buckle_t = INF
 	_limp_phase = 0.0
@@ -2315,7 +2310,7 @@ func appear_scripted(at: Vector3, yaw: float) -> void:
 	visible = true
 	add_to_group("zombie")
 	set_physics_process(true)
-	_rise_left = 0.0
+	_bt["rise"] = 0.0
 	_visual.rotation = Vector3.ZERO
 	_visual.position = Vector3.ZERO
 	if not Events.noise_emitted.is_connected(_on_noise):
@@ -2433,14 +2428,14 @@ func take_hit(hit: HitInfo) -> float:
 	if dead or not active:
 		return 0.0
 	var attacker := hit.attacker
-	var rising := _rise_left > 0.0
+	var rising := float(_bt["rise"]) > 0.0
 	var down := is_down()
 	# Kolo 2B: sražení (hlava) a podražení (nohy) od hybnosti, ne ležící ani s odolností (54, 59, 60, 100).
 	var knocked := not rising and Melee.knocks_down(hit.zone, hit.impulse, tune_trip_impulse,
-		tune_head_knockdown_impulse, down, _down_immunity_left)
+		tune_head_knockdown_impulse, down, float(_bt["down_immunity"]))
 	# Ležící, vstávající a právě sražená zombie se nepotácí ani neodlétá (pravidla 59 a 105).
 	var still := rising or down or knocked
-	var r := Melee.resolve_hit(health, _stagger_left, _immunity_left, hit.damage, 0.0 if still else hit.stagger,
+	var r := Melee.resolve_hit(health, float(_bt["stagger"]), float(_bt["immunity"]), hit.damage, 0.0 if still else hit.stagger,
 		0.0 if still else hit.knockback)
 	health = r["health"]
 	_hit_by = attacker
@@ -2468,7 +2463,7 @@ func take_hit(hit: HitInfo) -> float:
 	var new_stagger := 0.0
 	if r["staggered"]:
 		new_stagger = hit.stagger
-		_stagger_left = r["stagger_left"]
+		_bt["stagger"] = r["stagger_left"]
 		# Odhoz jen se zapotácením (sekce 12, pravidlo 80); zásah při odolnosti jen cukne.
 		var dir := Vector3(hit.dir.x, 0.0, hit.dir.z)
 		var push: float = r["knockback"]
@@ -2497,12 +2492,12 @@ func take_hit(hit: HitInfo) -> float:
 
 ## Hit-stop (pravidlo 63): zombie na `duration` s ztuhne (pohyb, mozek, časovače, klip).
 func freeze(duration: float) -> void:
-	_freeze_left = maxf(_freeze_left, duration)
-	_set_anim_paused(_freeze_left > 0.0)
+	_bt["freeze"] = maxf(float(_bt["freeze"]), duration)
+	_set_anim_paused(float(_bt["freeze"]) > 0.0)
 
 
 func is_frozen() -> bool:
-	return _freeze_left > 0.0
+	return float(_bt["freeze"]) > 0.0
 
 
 ## Záblesk zásahu (pravidlo 64, sekce 12.4 pravidlo 93): model i kapsle blikou podle účinku rány
@@ -2562,7 +2557,7 @@ func _apply_lunge_pose() -> void:
 ## Náklon `Visual`: větší z náklonu fyziky (`_pose_tilt`: výpad, zapotácení) a cuku (pravidla 74 a 76).
 ## Vstávání a mrtvá zombie mají vlastní pózu.
 func _apply_tilt() -> void:
-	if _visual == null or dead or _rise_left > 0.0 or is_down():
+	if _visual == null or dead or float(_bt["rise"]) > 0.0 or is_down():
 		return
 	var flinch := _flinch_angle * Melee.flinch_envelope(_flinch_t, tune_flinch_time)
 	_visual.rotation.x = (maxf(_pose_tilt, flinch) if flinch > 0.0 else _pose_tilt) + _alert_lean.x + _lean.x
@@ -2590,27 +2585,27 @@ func is_flinching() -> bool:
 
 ## Ví zombie o hráči? Bonus zezadu (pravidlo 18) jen když ne.
 func is_unaware() -> bool:
-	return Melee.is_unaware_state(state, _rise_left > 0.0, _daze_left > 0.0, is_staggered() or is_down())
+	return Melee.is_unaware_state(state, float(_bt["rise"]) > 0.0, _daze_left > 0.0, is_staggered() or is_down())
 
 
 ## Leží nebo vstává po sražení či podražení (kolo 2B, pravidlo 58)?
 func is_down() -> bool:
-	return _down_t >= 0.0
+	return float(_bt["down_t"]) >= 0.0
 
 
 ## Pro F3 a měření: fáze sražení (`Melee.DownPhase`), zbývající ležení (s) a odolnost po vstání (s).
 func down_phase() -> int:
 	if not is_down():
 		return Melee.DownPhase.NONE
-	return Melee.down_phase(_down_t, tune_fall_time, _lie_time(), tune_get_up_time)
+	return Melee.down_phase(float(_bt["down_t"]), tune_fall_time, _lie_time(), tune_get_up_time)
 
 
 func down_time_left() -> float:
-	return maxf(0.0, tune_fall_time + _lie_time() - _down_t) if is_down() else 0.0
+	return maxf(0.0, tune_fall_time + _lie_time() - float(_bt["down_t"])) if is_down() else 0.0
 
 
 func down_immunity_left() -> float:
-	return _down_immunity_left
+	return float(_bt["down_immunity"])
 
 
 ## Zóna posledního sražení pro F3 (BUG-31): `Melee.Zone.LEGS` podražení, `HEAD` sražení.
@@ -2625,11 +2620,9 @@ func shown_hit_zone() -> int:
 
 ## Sražení nebo podražení (pravidla 54, 58, 100): konec zapotácení, odhozu a výpadu, začne pád.
 func _knock_down(zone: int) -> void:
-	_down_t = 0.0
+	_bt = Body.knock_down(_bt, -1.0)
 	_ticked_since = _clock
-	_down_lie_override = -1.0
 	_down_zone = zone
-	_stagger_left = 0.0
 	_knockback_left = 0.0
 	_lunge_left = 0.0
 	_pose_tilt = 0.0
@@ -2642,7 +2635,7 @@ func _knock_down(zone: int) -> void:
 
 ## Doba ležení aktuálního sražení: po pádu z překážky `tune_climb_fall_time`, jinak `tune_down_time`.
 func _lie_time() -> float:
-	return _down_lie_override if _down_lie_override >= 0.0 else tune_down_time
+	return Body.lie_time(_bt, _body_inputs())
 
 
 ## Přelezitelná překážka, ke které zombie míří (do `CLIMB_REACH` od líce, pohyb do `CLIMB_ANGLE`),
@@ -2657,7 +2650,7 @@ func _try_start_climb() -> bool:
 		if v == null or not v.can_vault(global_position, want, CLIMB_REACH, CLIMB_ANGLE):
 			continue
 		var c := v.crossing(global_position)
-		_climbing = true
+		_bt["climbing"] = true
 		_ticked_since = _clock
 		_climb_from = global_position
 		_climb_to = c["landing"]
@@ -2681,7 +2674,7 @@ func _tick_climb(delta: float) -> void:
 	velocity = Vector3.ZERO
 	if k < 1.0:
 		return
-	_climbing = false
+	_bt["climbing"] = false
 	# Los padl na začátku (`_try_start_climb`); spadne jen ta, která je na konci pořád v CHASE.
 	var fell := _climb_will_fall and state == Brain.State.CHASE
 	_climb_will_fall = false
@@ -2692,10 +2685,8 @@ func _tick_climb(delta: float) -> void:
 
 ## Pád po přelezení: stejné ležení jako sražení (zásahy na hlavu, odolnost po vstání), kratší.
 func _fall_from_climb() -> void:
-	_down_t = 0.0
-	_down_lie_override = tune_climb_fall_time
+	_bt = Body.knock_down(_bt, tune_climb_fall_time)
 	_down_zone = Melee.Zone.LEGS
-	_stagger_left = 0.0
 	_knockback_left = 0.0
 	_lunge_left = 0.0
 	_pose_tilt = 0.0
@@ -2705,37 +2696,35 @@ func _fall_from_climb() -> void:
 
 ## Přelézá právě překážku (F3, záznam)?
 func is_climbing() -> bool:
-	return _climbing
+	return bool(_bt["climbing"])
 
 
 ## Spadne po tomhle přelezení (los dopředu, pravidlo 85; F3)? Na konci platí jen dál v CHASE.
 func climb_will_fall() -> bool:
-	return _climbing and _climb_will_fall
+	return bool(_bt["climbing"]) and _climb_will_fall
 
 
-## Odpočet sražení, odolnosti po vstání a ukazatele zóny. Vrací true, když zombie právě dovstávala.
-func _tick_down(delta: float) -> bool:
-	_down_immunity_left = maxf(_down_immunity_left - delta, 0.0)
+## Odpočet ukazatele zóny a podlomení (sražení a odolnost po vstání odpočítává `Body.body_step`).
+## `got_up` = zombie v tomto kroku dovstala: póza se vrátí do stoje.
+func _tick_down(delta: float, got_up: bool) -> void:
 	_last_zone_left = maxf(_last_zone_left - delta, 0.0)
 	_buckle_t += delta
-	if not is_down():
-		return false
-	_down_t += delta
-	if Melee.down_phase(_down_t, tune_fall_time, _lie_time(), tune_get_up_time) != Melee.DownPhase.NONE:
-		return false
-	_down_t = -1.0
-	_down_immunity_left = tune_down_immunity
-	if _visual != null:
+	if got_up and _visual != null:
 		_visual.rotation = Vector3.ZERO
 		_visual.position = Vector3.ZERO
-	return true
+
+
+## Vstupy kroku těla z `tune_*` zombie.
+func _body_inputs() -> Dictionary:
+	return {"stagger_immunity": tune_stagger_immunity, "fall_time": tune_fall_time, "down_time": tune_down_time,
+		"get_up_time": tune_get_up_time, "down_immunity": tune_down_immunity}
 
 
 ## Póza sražené zombie: `Visual` položený dopředu jako u smrti, bez zešednutí (pravidlo 58).
 func _apply_down_pose() -> void:
 	if _visual == null:
 		return
-	var lying := Melee.down_pose(_down_t, tune_fall_time, _lie_time(), tune_get_up_time)
+	var lying := Melee.down_pose(float(_bt["down_t"]), tune_fall_time, _lie_time(), tune_get_up_time)
 	_visual.rotation = Vector3(-PI * 0.5 * lying, 0.0, 0.0)
 	_visual.position = Vector3(0.0, 0.35 * lying, 0.0)
 
@@ -2749,30 +2738,23 @@ func _tick_limp_sway(delta: float) -> void:
 
 
 func is_staggered() -> bool:
-	return _stagger_left > 0.0
+	return float(_bt["stagger"]) > 0.0
 
 
 ## Pro F3: zbývající zapotácení a odolnost (s).
 func stagger_time_left() -> float:
-	return _stagger_left
+	return float(_bt["stagger"])
 
 
 func immunity_time_left() -> float:
-	return _immunity_left
+	return float(_bt["immunity"])
 
 
-## Odpočet zapotácení a odolnosti. Vrací true, když zapotácení právě skončilo.
-func _tick_stagger(delta: float) -> bool:
-	if _stagger_left <= 0.0 and _immunity_left <= 0.0:
-		return false
-	var t := Melee.tick_stagger(_stagger_left, _immunity_left, delta, tune_stagger_immunity)
-	_stagger_left = t["stagger_left"]
-	_immunity_left = t["immunity_left"]
-	if t["ended"]:
-		_knockback_left = 0.0
-		_pose_tilt = 0.0
-		_apply_tilt()
-	return t["ended"]
+## Konec zapotácení (odpočet dělá `Body.body_step`): konec odhozu a náklonu zapotácení.
+func _on_stagger_ended() -> void:
+	_knockback_left = 0.0
+	_pose_tilt = 0.0
+	_apply_tilt()
 
 
 ## Po zásahu honí útočníka bez reakční doby; sprint jen když je připravený (pravidlo 21).
@@ -2794,14 +2776,15 @@ func _chase_attacker() -> void:
 func _die(attacker: Node3D) -> void:
 	dead = true
 	health = 0.0
-	_stagger_left = 0.0
-	_immunity_left = 0.0
+	_bt["stagger"] = 0.0
+	_bt["immunity"] = 0.0
 	_knockback_left = 0.0
 	_lunge_left = 0.0
-	_rise_left = 0.0
+	_bt["rise"] = 0.0
 	_pose_tilt = 0.0
 	_flinch_t = INF
-	_down_t = -1.0
+	_bt["down_t"] = -1.0
+	_body_state = Body.state_of(_bt)
 	velocity = Vector3.ZERO
 	collision_layer = 0
 	collision_mask = 0
