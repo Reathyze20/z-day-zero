@@ -83,6 +83,8 @@ const BREATH_HEIGHT: float = 1.5
 @export_range(0.0, 0.15, 0.005) var tune_deny_shake: float = 0.06
 @export_range(0.05, 0.25, 0.01) var tune_deny_time: float = 0.12
 @export_range(0.0, 0.3, 0.01) var tune_input_buffer: float = 0.15
+## Pravidlo 94: buffer jen pro přeskok (s), ať hráč, kterému hrana blikla, k ní stihne doběhnout.
+@export_range(0.0, 0.5, 0.01) var tune_vault_buffer: float = 0.3
 ## Od jakého úhlu mezi pohybem a natočením je chůze pozpátku (pravidlo 63), °.
 const BACKPEDAL_ANGLE_DEG: float = 110.0
 ## Natočení kamery kolem osy Y (radiány). Nastavuje CameraRig.
@@ -364,7 +366,7 @@ func lock_left() -> float:
 ## Stisk akce tělem `action` (`Buf.Action`) podle pravidel 66 a 67. Odložený se uloží do místa,
 ## zahozený zahraje gesto. Vrací `Buf.Result`; EXECUTE = volající ho provede hned sám.
 func press_body(action: int) -> int:
-	var result := Buf.decide(buffer_state(), action, lock_left(), tune_input_buffer)
+	var result := Buf.decide(buffer_state(), action, lock_left(), buffer_for(action))
 	match result:
 		Buf.Result.DEFER:
 			_defer(action)
@@ -382,8 +384,13 @@ func take_buffered(action: int) -> bool:
 	return true
 
 
+## Buffer pro stisk `action`: přeskok `tune_vault_buffer` (94), ostatní `tune_input_buffer` (66).
+func buffer_for(action: int) -> float:
+	return Buf.buffer_for(action, tune_input_buffer, tune_vault_buffer)
+
+
 func _defer(action: int) -> void:
-	input_slot = Buf.store(input_slot, action, tune_input_buffer)
+	input_slot = Buf.store(input_slot, action, buffer_for(action))
 	Events.press_resolved.emit(self, action, Buf.Outcome.DEFERRED)
 
 

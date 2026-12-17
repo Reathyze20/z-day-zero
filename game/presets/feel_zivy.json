@@ -4,5 +4,6 @@
 	"Player.tune_decel": 45.0,
 	"Player.tune_reverse_accel": 70.0,
 	"Player.tune_input_buffer": 0.15,
+	"Player.tune_vault_buffer": 0.3,
 	"Player.tune_lean_max": 8.0
 }

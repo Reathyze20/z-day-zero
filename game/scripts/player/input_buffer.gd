@@ -50,6 +50,12 @@ static func decide(state: int, action: int, lock_left: float, buffer: float) -> 
 	return Result.EXECUTE
 
 
+## Buffer (s) pro stisk `action`: přeskok má vlastní delší `vault` (pravidlo 94, doběh k hraně, která
+## blikla), ostatní akce `input` (pravidlo 66).
+static func buffer_for(action: int, input: float, vault: float) -> float:
+	return vault if action == Action.VAULT else input
+
+
 ## Rezerva navíc k bufferu (s), ať uložený stisk přežije aspoň snímek, ve kterém zámek končí.
 const GRACE: float = 0.02
 

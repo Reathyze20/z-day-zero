@@ -95,3 +95,18 @@ func test_deny_shake_twitches_sideways_and_returns() -> void:
 	assert_almost_eq(Buf.deny_offset(0.12, 0.12, 0.06), 0.0, 0.0001)
 	assert_almost_eq(Buf.deny_offset(0.5, 0.12, 0.06), 0.0)
 	assert_almost_eq(Buf.deny_offset(0.05, 0.0, 0.06), 0.0, 0.0001, "nulová doba nic neudělá")
+
+
+## Pravidlo 94: přeskok odpouští doběh. Stisk mezerníku se drží `tune_vault_buffer`, ostatní akce
+## dál `tune_input_buffer`.
+func test_vault_has_its_own_longer_buffer() -> void:
+	assert_almost_eq(Buf.buffer_for(A.VAULT, 0.15, 0.3), 0.3)
+	for action in [A.ATTACK, A.KICK, A.INTERACT, A.CAMERA]:
+		assert_almost_eq(Buf.buffer_for(action, 0.15, 0.3), 0.15, 0.0001, "akce %s" % action)
+	# Hrana blikla 1 m před hráčem v běhu (≈ 0,25 s doběhu): s 0,3 s se stisk dočká, s 0,15 s propadne.
+	var slot := Buf.store(Buf.empty_slot(), A.VAULT, Buf.buffer_for(A.VAULT, 0.15, 0.3))
+	slot = Buf.tick(slot, 0.25)
+	assert_true(Buf.holds(slot, A.VAULT), "doběh 0,25 s")
+	# Zámek přeskoku (např. nápřah, hit-stop) končí do 0,3 s: odloží se, ne zahodí.
+	assert_eq(Buf.decide(S.HITSTOP, A.VAULT, 0.25, Buf.buffer_for(A.VAULT, 0.15, 0.3)), Buf.Result.DEFER)
+	assert_eq(Buf.decide(S.HITSTOP, A.ATTACK, 0.25, Buf.buffer_for(A.ATTACK, 0.15, 0.3)), Buf.Result.DROP)
