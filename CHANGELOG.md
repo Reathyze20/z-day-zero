@@ -6,6 +6,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ## [Unreleased]
 
 ### Zombie podle knih (0.0.3e, pravidla 79–85, 87, 88, 2026-12-17)
+- Dojití (pravidlo 84): ve WANDER, INVESTIGATE a SEARCH zombie od `tune_arrive_slow_radius` (2 m, F1 0–4) před cílem zpomaluje úměrně vzdálenosti až na `tune_arrive_min_factor` (0,3, F1 0,1–1) rychlosti. Nahrazuje dosavadní zpomalení ve WANDER (poslední metr, 40 %). CHASE nezpomaluje.
 - Kroužení (pravidlo 83): zombie v CHASE nebo SEARCH, která se otočí o víc než 360° za `tune_loop_detect_time` (4 s, F1 2–8) a neodejde dál než `tune_loop_radius` (3 m, F1 2–5), obrátí na `tune_loop_reverse_time` (1,5 s, F1 0,5–3) směr obcházení kolem středu kroužení. F3 ukáže „OBRACÍ KROUŽENÍ“.
 - Ostré otáčení zblízka (pravidlo 80): zombie v CHASE, která hráče nevidí (zná ho z hluku nebo jen dotekem) a je do `tune_close_range` (2,5 m, F1 0–4) od jeho posledního známého místa, mění rychlost až o `tune_close_accel` (30 m/s², F1 8–40) místo `tune_chase_accel`. Když vidí, přestřelení beze změny.
 - Nadbíhání se vypne (pravidlo 81), když paprsek k předpovězenému bodu narazí do překážky (dřív se bod jen zkrátil před zeď) nebo je hráč do `tune_close_range`; zombie pak míří přímo na hráče nebo na slyšené místo.

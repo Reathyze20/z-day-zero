@@ -19,9 +19,6 @@ const NOISE_BIAS_HALF_ANGLE_DEG: float = 45.0
 const LOOK_MIN_ANGLE_DEG: float = 20.0
 const LOOK_HOLD_MIN: float = 0.4
 const LOOK_HOLD_MAX: float = 1.0
-## Zpomalení před cílem (pravidlo 13): v posledním metru na 40 % rychlosti úseku.
-const SLOW_DOWN_DISTANCE: float = 1.0
-const APPROACH_MIN_FACTOR: float = 0.4
 ## Nad tímto úhlem ke směru cesty zombie stojí a otáčí se (pravidlo 14).
 const TURN_IN_PLACE_DEG: float = 60.0
 ## Pauza smí přetáhnout plánovaný konec, aby dokončila pohled, nejvýš o tolik s nad
@@ -234,13 +231,6 @@ static func distant_noise(distance: float, effective_radius: float, factor: floa
 	if effective_radius <= 0.0 or factor <= 1.0:
 		return false
 	return distance > effective_radius and distance <= effective_radius * factor
-
-
-## Cílová rychlost před koncem úseku (pravidlo 13): v posledním metru (`dist_to_arrival` = metry,
-## které zbývají do dojití) zpomalí lineárně až na APPROACH_MIN_FACTOR rychlosti úseku.
-static func approach_speed(leg_speed_value: float, dist_to_arrival: float) -> float:
-	var t := clampf(dist_to_arrival / SLOW_DOWN_DISTANCE, 0.0, 1.0)
-	return leg_speed_value * lerpf(APPROACH_MIN_FACTOR, 1.0, t)
 
 
 ## Je úhel ke směru cesty tak velký, že má zombie stát a otočit se (pravidlo 14)?

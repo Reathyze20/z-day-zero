@@ -256,13 +256,6 @@ func test_distant_noise_is_only_band_between_hearing_and_factor() -> void:
 	assert_true(not Wander.distant_noise(1.0, 0.0, 1.6), "nulový poloměr")
 
 
-func test_approach_speed_slows_in_last_metre() -> void:
-	assert_almost_eq(Wander.approach_speed(1.2, 5.0), 1.2, 0.0001, "daleko plná rychlost")
-	assert_true(Wander.approach_speed(1.2, 0.5) < 1.2, "v posledním metru zpomalí")
-	assert_true(Wander.approach_speed(1.2, 0.0) > 0.0, "ale nezastaví úplně, dojde")
-	assert_true(Wander.approach_speed(1.2, 0.2) < Wander.approach_speed(1.2, 0.8), "čím blíž, tím pomaleji")
-
-
 func test_turn_in_place_above_60_degrees() -> void:
 	assert_true(not Wander.must_turn_in_place(deg_to_rad(50.0)))
 	assert_true(Wander.must_turn_in_place(deg_to_rad(70.0)))

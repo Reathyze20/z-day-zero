@@ -155,6 +155,10 @@ const TRACK_RECENT: float = 2.0
 @export_range(2.0, 8.0, 0.5) var tune_loop_detect_time: float = 4.0
 @export_range(2.0, 5.0, 0.1) var tune_loop_radius: float = 3.0
 @export_range(0.5, 3.0, 0.1) var tune_loop_reverse_time: float = 1.5
+## Dojití (pravidlo 84): ve WANDER, INVESTIGATE a SEARCH od `tune_arrive_slow_radius` m před cílem
+## zpomaluje úměrně vzdálenosti až na `tune_arrive_min_factor` rychlosti. CHASE nikdy.
+@export_range(0.0, 4.0, 0.1) var tune_arrive_slow_radius: float = 2.0
+@export_range(0.1, 1.0, 0.05) var tune_arrive_min_factor: float = 0.3
 ## Náklon těla podle zrychlení (Tělo a útěk, pravidlo 64): největší náklon (°) a vyhlazení (1/s).
 ## Plný náklon dá zrychlení `tune_chase_accel`, takže je vidět hlavně přestřelení v zatáčce. Jen obraz.
 @export_range(0.0, 12.0, 0.5) var tune_lean_max: float = 6.0
@@ -1333,6 +1337,10 @@ func _move(delta: float, target: Node3D) -> void:
 		Brain.State.FEEDING:
 			face_target = _feed_victim
 			has_face_target = true
+	if (state == Brain.State.INVESTIGATE or state == Brain.State.SEARCH) and speed > 0.0 \
+			and _has_target and not loop_reversing():
+		speed *= Hunt.arrive_factor(_flat_distance(global_position, _target_pos), tune_arrive_slow_radius,
+			tune_arrive_distance, tune_arrive_min_factor)
 	# Reakční doba: zombie zastaví a otočí se ke zjištěnému hráči.
 	if target != null and state != Brain.State.CHASE and state != Brain.State.ATTACK:
 		face_target = target.global_position
@@ -1564,8 +1572,9 @@ func _tick_walk(delta: float) -> Vector2:
 	_turn_to_yaw(wanted, tune_wander_turn_speed, delta)
 	if turn_in_place:
 		return Vector2.ZERO
-	var to_arrival := maxf(minf(_remaining, to_end) - tune_arrive_distance, 0.0)
-	return Vector2(Wander.approach_speed(_leg_speed, to_arrival), 1.0)
+	var factor := Hunt.arrive_factor(minf(_remaining, to_end), tune_arrive_slow_radius, tune_arrive_distance,
+		tune_arrive_min_factor)
+	return Vector2(_leg_speed * factor, 1.0)
 
 
 func _on_leg_arrived() -> void:

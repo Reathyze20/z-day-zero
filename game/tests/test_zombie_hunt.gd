@@ -520,3 +520,13 @@ func test_orbit_dir_and_point() -> void:
 	assert_vec_almost_eq(Vector3(p.x, 0.0, p.y), Vector3(0.0, 0.0, 2.0), 0.001)
 	var q := Hunt.orbit_point(Vector2.ZERO, Vector2(0.5, 0.0), -1, PI / 2.0, 1.0)
 	assert_vec_almost_eq(Vector3(q.x, 0.0, q.y), Vector3(0.0, 0.0, -1.0), 0.001, "nejmenší poloměr")
+
+
+## Pravidlo 84: od `slow_r` před cílem zpomaluje úměrně vzdálenosti k `stop_r`, nejvýš na `min_f`.
+func test_arrive_factor() -> void:
+	assert_almost_eq(Hunt.arrive_factor(5.0, 2.0, 0.5, 0.3), 1.0, 0.001, "daleko plná rychlost")
+	assert_almost_eq(Hunt.arrive_factor(2.0, 2.0, 0.5, 0.3), 1.0, 0.001, "na hraně plná")
+	assert_almost_eq(Hunt.arrive_factor(1.25, 2.0, 0.5, 0.3), 0.65, 0.001, "napůl")
+	assert_almost_eq(Hunt.arrive_factor(0.5, 2.0, 0.5, 0.3), 0.3, 0.001, "u cíle nejmenší")
+	assert_almost_eq(Hunt.arrive_factor(0.1, 2.0, 0.5, 0.3), 0.3, 0.001, "pod zastavením nejmenší")
+	assert_almost_eq(Hunt.arrive_factor(0.3, 0.0, 0.5, 0.3), 1.0, 0.001, "slow_r 0 = vypnuto")

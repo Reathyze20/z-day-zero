@@ -321,3 +321,12 @@ static func orbit_point(center: Vector2, pos: Vector2, dir: int, step: float, mi
 	var r := maxf(rel.length(), min_r)
 	var angle := rel.angle() + float(dir) * step
 	return center + Vector2(cos(angle), sin(angle)) * r
+
+
+## Dojití (Tělo a útěk, pravidlo 84): násobek rychlosti podle vzdálenosti k cíli. Od `slow_r` m lineárně
+## klesá k `min_f` na `stop_r` m (vzdálenost dojití), blíž zůstává `min_f`. `slow_r` ≤ `stop_r` = vypnuto.
+static func arrive_factor(dist: float, slow_r: float, stop_r: float, min_f: float) -> float:
+	if slow_r <= stop_r:
+		return 1.0
+	var t := clampf((dist - stop_r) / (slow_r - stop_r), 0.0, 1.0)
+	return lerpf(min_f, 1.0, t)
