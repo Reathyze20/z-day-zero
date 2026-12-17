@@ -202,7 +202,7 @@ func _step_drink(delta: float) -> void:
 	var velocity: Vector3 = _player.get("velocity")
 	var fast := Vector2(velocity.x, velocity.z).length() > float(_player.get("tune_sneak_speed")) + 0.3
 	var melee: Node = _player.get("melee")
-	var changed := drink_source == &"item" and (melee == null or melee.call("hand_item") != _drink_item)
+	var changed: bool = drink_source == &"item" and (melee == null or melee.call("hand_item") != _drink_item)
 	if _blocked() or fast or changed or (drink_source == &"tap" and not (_tap_near() != null and _tap_on())):
 		# Zrušeno bez ztráty předmětu (tabulka 34).
 		drink_left = 0.0
