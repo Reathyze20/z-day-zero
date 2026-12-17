@@ -5,6 +5,13 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Přidáno (0.0.9a Šíření, krok 4)
+- Rytmus intenzity ve scéně (náběh, vrchol, doznění, oddech): v oddechu a před frontou se nedoplňují zombie; F3 ukazuje intenzitu a fázi.
+- Rozhlas: titulek v dolní části obrazovky podle stavu zóny hráče, hlášení o směru fronty, odstup `tune_broadcast_gap_s`; šablony v `game/data/broadcast_cs.json`, logika `broadcast_logic.gd` s testy. Zvuk je zatím jen signál `Events.broadcast_said`.
+- Signály `intensity_phase_changed`, `intensity_sampled`, `broadcast_said`, `front_heard`, `front_at_street`.
+- Záznam pokusů: `zone_state`, `front_started`, `front_heard_at`, `front_at_street`, `front_passed`, `intensity` (každou sekundu), `broadcast`.
+- `python tools/export_runs.py --intensity` vyrobí HTML graf intenzity s předzvěstí fronty (`tools/intensity_graph.py`).
+
 ### Přidáno (0.0.9a Šíření, krok 3)
 - Fronta nákazy ve scéně: vyráží po pádu zdroje, hlava jde `tune_front_speed` po trase center → sdílená hrana → center, vstup zónu shodí, členové se stávají uzly jen v aktivní oblasti mimo zorné pole, po zónách nechává `tune_front_drop_share` rezidentů, odpadlí se vracejí (`tune_front_rejoin_dist`).
 - Signály `Events.front_started`, `front_entered_zone`, `front_passed_player`, `front_done`.

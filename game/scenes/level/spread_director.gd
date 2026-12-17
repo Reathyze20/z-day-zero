@@ -10,6 +10,12 @@ const Model := preload("res://scripts/spread/spread_model.gd")
 const Sim := preload("res://scripts/spread/spread_sim.gd")
 const Budget := preload("res://scripts/spread/spawn_budget.gd")
 const Front := preload("res://scripts/spread/front_logic.gd")
+const Intensity := preload("res://scripts/spread/intensity_logic.gd")
+const Broadcast := preload("res://scripts/spread/broadcast_logic.gd")
+const BROADCAST_FILE: String = "res://data/broadcast_cs.json"
+const CAPTION_SECONDS: float = 8.0
+const INTENSITY_NEAR_DIST: float = 10.0
+const INTENSITY_HUNT_DIST: float = 30.0
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
 
@@ -152,6 +158,16 @@ var _front_near: bool = false
 var _front_min_d: float = INF
 var _front_passed_sent: bool = false
 var _head_marker: MeshInstance3D
+var intensity: Dictionary = Intensity.new_state()
+var _intensity_sec: float = 0.0
+var _front_heard_sent: bool = false
+var _broadcast: Dictionary = {}
+var _last_said: float = -1.0
+var _said_fallen: bool = false
+var _pick: int = 0
+var _caption: Label
+var _caption_left: float = 0.0
+var _silent: bool = false
 
 
 func _ready() -> void:
@@ -159,6 +175,7 @@ func _ready() -> void:
 	_level = get_node_or_null(level_path)
 	graph = ZoneGraph.from_level(_level.call("level_plan"))
 	_build_overlay()
+	_load_broadcast()
 	Events.zombie_killed.connect(_on_zombie_killed)
 	restart(tune_seed)
 
@@ -185,6 +202,11 @@ func restart(seed_arg: int = 0, source: StringName = &"") -> void:
 	_front_near = false
 	_front_min_d = INF
 	_front_passed_sent = false
+	_front_heard_sent = false
+	intensity = Intensity.new_state()
+	_intensity_sec = 0.0
+	_last_said = -1.0
+	_said_fallen = false
 	_tick_acc = 0.0
 	_manage_acc = 0.0
 	_clock = 0.0
@@ -194,8 +216,29 @@ func restart(seed_arg: int = 0, source: StringName = &"") -> void:
 	print("[šíření] seed %d, zdroj %s, start %s" % [seed_value, model["source"], start_zone])
 
 
-## Posune šíření o `seconds` bez zombií ve scéně (scénáře F6: „fronta za 60 s“). Události se vyšlou.
+## Posune šíření o `seconds` bez zombií ve scéně (scénáře F6). Události se vyšlou, rozhlas mlčí.
 func fast_forward(seconds: float) -> void:
+	_silent = true
+	_ff_plain(seconds)
+	_silent = false
+
+
+## Posune šíření, dokud hlava fronty nebude od hráče tak daleko, že ji dojde za `seconds` s.
+func fast_forward_until_front(seconds: float) -> void:
+	_silent = true
+	_ff_until_front(seconds)
+	_silent = false
+
+
+## Posune šíření, dokud zóna `zone` nedosáhne stavu `state`.
+func fast_forward_until_state(zone: StringName, state: int) -> void:
+	_silent = true
+	_ff_until_state(zone, state)
+	_silent = false
+
+
+## Vnitřek `fast_forward`.
+func _ff_plain(seconds: float) -> void:
 	_refresh_params()
 	var step: float = float(_p["tune_spread_tick_s"])
 	var t: float = 0.0
@@ -204,9 +247,8 @@ func fast_forward(seconds: float) -> void:
 		_apply_events(Sim.tick(model, graph, step, _p))
 
 
-## Posune šíření, dokud hlava fronty nebude od hráče tak daleko, že ji dojde za `seconds` s (scénář
-## „fronta za 60 s“). Končí i když fronta nevznikne (limit 4000 kroků).
-func fast_forward_until_front(seconds: float) -> void:
+## Vnitřek `fast_forward_until_front`; končí i když fronta nevznikne (limit 4000 kroků).
+func _ff_until_front(seconds: float) -> void:
 	_refresh_params()
 	var player := _primary_player()
 	if player == null:
@@ -221,8 +263,8 @@ func fast_forward_until_front(seconds: float) -> void:
 			return
 
 
-## Posune šíření, dokud zóna `zone` nedosáhne stavu `state` (scénář „zóna hráče v chaosu“).
-func fast_forward_until_state(zone: StringName, state: int) -> void:
+## Vnitřek `fast_forward_until_state`.
+func _ff_until_state(zone: StringName, state: int) -> void:
 	_refresh_params()
 	var step: float = float(_p["tune_spread_tick_s"])
 	for _i in 4000:
@@ -233,6 +275,10 @@ func fast_forward_until_state(zone: StringName, state: int) -> void:
 
 func _physics_process(delta: float) -> void:
 	_clock += delta
+	if _caption_left > 0.0:
+		_caption_left -= delta
+		if _caption_left <= 0.0:
+			_caption.visible = false
 	_tick_acc += delta
 	var step: float = maxf(0.1, tune_spread_tick_s)
 	if _tick_acc >= step:
@@ -245,6 +291,7 @@ func _physics_process(delta: float) -> void:
 		_manage_acc = 0.0
 		_refresh_params()
 		_manage_nodes()
+		_tick_intensity(MANAGE_INTERVAL)
 		if _overlay_on:
 			_update_overlay()
 
@@ -270,15 +317,19 @@ func _apply_events(events: Array) -> void:
 			"state":
 				print("[šíření %.0f s] zóna %s: %s" % [model["t"], e["zone"], STATE_NAMES[int(e["state"])]])
 				Events.zone_state_changed.emit(e["zone"], int(e["state"]))
+				_on_zone_state(e["zone"], int(e["state"]))
 			"front_started":
 				if not front_live:
 					front_live = true
 					front_n = roundi(tune_front_size)
 					print("[šíření %.0f s] fronta vyrazila ze zóny %s, členů %d" % [model["t"], e["from"], front_n])
 				Events.front_started.emit(e["from"], e["to"])
+				_announce_front()
 			"front_entered":
 				print("[šíření %.0f s] fronta vstoupila do zóny %s" % [model["t"], e["zone"]])
 				Events.front_entered_zone.emit(e["zone"])
+				if e["zone"] == _player_zone():
+					Events.front_at_street.emit()
 				_drop_members(e["zone"])
 			"front_done":
 				print("[šíření %.0f s] fronta se rozplynula v zóně %s" % [model["t"], e["from"]])
@@ -452,6 +503,8 @@ func _manage_front(ppos: Vector3, max_active: int) -> void:
 		_front_near = true
 	if _front_near and not _front_passed_sent and d > _front_min_d + PASS_AWAY:
 		_front_passed_sent = true
+		if Intensity.relax_after_front(intensity, _p):
+			Events.intensity_phase_changed.emit(int(intensity["phase"]))
 		print("[šíření %.0f s] fronta prošla kolem hráče" % float(model["t"]))
 		Events.front_passed_player.emit()
 	var used: Dictionary = {}
@@ -573,12 +626,113 @@ func _refill(ppos: Vector3, max_active: int) -> void:
 		return
 
 
+# --- Rytmus intenzity a rozhlas ----------------------------------------------
+
+## Vstupy intenzity ze scény: honí hráče, drží ho, je blízko (zranění zatím žádný signál nemá).
+func _intensity_inputs() -> Dictionary:
+	var hunted: bool = false
+	var near: bool = false
+	for z in pool:
+		if not bool(z.get("active")) or bool(z.get("dead")):
+			continue
+		var d: float = _nearest_dist(z.global_position)
+		var st: int = int(z.get("state"))
+		if d < INTENSITY_NEAR_DIST:
+			near = true
+		if d < INTENSITY_HUNT_DIST and (st == Brain.State.CHASE or st == Brain.State.ATTACK):
+			hunted = true
+	var grabbed: bool = false
+	for pl in _players():
+		if pl.has_method("is_grabbed") and bool(pl.call("is_grabbed")):
+			grabbed = true
+	return {"hunted": hunted, "grabbed": grabbed, "near": near}
+
+
+func _tick_intensity(dt: float) -> void:
+	if Intensity.step(intensity, _intensity_inputs(), dt, _p):
+		print("[šíření %.0f s] intenzita: %s" % [float(model["t"]), Intensity.phase_name(int(intensity["phase"]))])
+		Events.intensity_phase_changed.emit(int(intensity["phase"]))
+	_intensity_sec += dt
+	if _intensity_sec >= 1.0:
+		_intensity_sec -= 1.0
+		Events.intensity_sampled.emit(float(intensity["intensity"]), int(intensity["phase"]))
+	var player := _primary_player()
+	if player != null and front_live and not _front_heard_sent \
+			and Front.audible(front_distance(player.global_position), _p):
+		_front_heard_sent = true
+		Events.front_heard.emit()
+
+
+func _player_zone() -> StringName:
+	var player := _primary_player()
+	if player == null:
+		return &""
+	return ZoneGraph.zone_of(graph, Vector2(player.global_position.x, player.global_position.z))
+
+
+func _load_broadcast() -> void:
+	var f := FileAccess.open(BROADCAST_FILE, FileAccess.READ)
+	if f == null:
+		return
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if parsed is Dictionary:
+		_broadcast = parsed
+
+
+func _say(kind: String, dir_word: String = "") -> void:
+	var text: String = Broadcast.text_for(_broadcast, kind, _pick, String(_player_zone()), dir_word)
+	_pick += 1
+	if text == "":
+		return
+	if _silent:
+		return
+	_last_said = _clock
+	print("[rozhlas] %s" % text)
+	Events.broadcast_said.emit(text)
+	_show_caption(text)
+
+
+## Rozhlas mluví jen při změně stavu zóny hráče, nejvýš jednou za `tune_broadcast_gap_s` (pravidlo 17).
+## Dech v mikrofonu padlé zóny jen jednou za běh (pravidlo 15), mimo odstup.
+func _on_zone_state(zone: StringName, state: int) -> void:
+	if zone != _player_zone():
+		return
+	var kind: String = Broadcast.kind_for_state(state)
+	if kind == "":
+		return
+	if kind == "fallen":
+		if _said_fallen:
+			return
+		_said_fallen = true
+		_say(kind)
+		return
+	if Broadcast.can_say(_clock, _last_said, tune_broadcast_gap_s):
+		_say(kind)
+
+
+## Rozhlas ohlásí, odkud fronta jde (pravidlo 16), když se hráč nenachází v padlé zóně.
+func _announce_front() -> void:
+	var player := _primary_player()
+	if player == null or not Broadcast.can_say(_clock, _last_said, tune_broadcast_gap_s):
+		return
+	if int(model["state"][_player_zone()]) >= 3:
+		return
+	var head: Vector2 = _front_head()
+	var v := Vector2(head.x - player.global_position.x, head.y - player.global_position.z)
+	_say("front", Broadcast.direction_word(v))
+
+
+func _show_caption(text: String) -> void:
+	_caption.text = text
+	_caption.visible = true
+	_caption_left = CAPTION_SECONDS
+
+
 ## Místo pro krok doplňování (rytmus intenzity ho v kroku 4 omezuje).
 func _refill_allowed() -> bool:
 	var player := _primary_player()
-	if player != null and Front.warns(front_distance(player.global_position), _p):
-		return false
-	return true
+	var near: bool = player != null and Front.warns(front_distance(player.global_position), _p)
+	return Intensity.allow_refill(intensity, near)
 
 
 ## Nejvzdálenější rezident, kterého hráč nevidí, se vrátí do čísel (pravidlo 21).
@@ -724,6 +878,20 @@ func _build_overlay() -> void:
 	_head_marker.material_override = hmat
 	_head_marker.visible = false
 	add_child(_head_marker)
+	var cap_layer := CanvasLayer.new()
+	cap_layer.layer = 20
+	add_child(cap_layer)
+	_caption = Label.new()
+	_caption.visible = false
+	_caption.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_caption.offset_top = -90.0
+	_caption.offset_left = -360.0
+	_caption.offset_right = 360.0
+	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_caption.add_theme_color_override("font_outline_color", Color.BLACK)
+	_caption.add_theme_constant_override("outline_size", 6)
+	cap_layer.add_child(_caption)
 	_layer = CanvasLayer.new()
 	_layer.visible = false
 	add_child(_layer)
@@ -778,5 +946,7 @@ func summary_text() -> String:
 			("  %.0f m od hráče" % front_distance(pl.global_position)) if pl != null else ""])
 	elif not (model["front"] as Dictionary).is_empty():
 		lines.append("fronta se sbírá (%.0f s)" % float(model["front"]["gather_left"]))
+	lines.append("intenzita %.2f, fáze %s%s" % [float(intensity["intensity"]), Intensity.phase_name(int(intensity["phase"])),
+		(", oddech %.0f s" % float(intensity["relax_left"])) if int(intensity["phase"]) == Intensity.Phase.RELAX else ""])
 	lines.append("rozpočet %d / %d" % [_active_count(), tune_max_active])
 	return "\n".join(lines)

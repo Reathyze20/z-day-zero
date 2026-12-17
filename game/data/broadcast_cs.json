@@ -1,0 +1,18 @@
+{
+	"mesto": "Městečko",
+	"nervous": [
+		"Zde Civilní obrana města {mesto}. Probíhá cvičení. Zachovejte klid a vyčkejte pokynů.",
+		"Cvičení Civilní obrany, sektor {zona}. Občané, nevycházejte bez nutnosti."
+	],
+	"chaos": [
+		"Pozor, hlášení. Poplašné zprávy nepřátelských vysílačů neodpovídají skutečnosti. Zůstaňte v domech.",
+		"Občané sektoru {zona}, nevěřte poplašným zprávám. Zamkněte dveře a čekejte."
+	],
+	"front": [
+		"Hlášení: pohyb většího počtu osob od {smer}. Zamkněte dveře a nepřibližujte se k oknům.",
+		"Z {smer} se blíží skupina. Setrvejte uvnitř a zachovejte ticho."
+	],
+	"fallen": [
+		"...(dech v mikrofonu)..."
+	]
+}
