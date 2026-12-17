@@ -273,3 +273,8 @@
   - `game/scenes/player/player.gd:240–245` `_input_direction()` každý fyzikální snímek přepočítá klávesy přes `camera_relative(input, camera_yaw)` (`:743–745`) a výsledek jde rovnou do pohybu (`:192`, `:200`). Komentář u `_sync_target_yaw` („Hráč podle aktuálního natočení kamery určuje, kam je dopředu“) to dělá vědomě, ale nikde to není rozhodnuté ani pokryté testem (`test_camera_rig.gd` `camera_yaw` nezkouší).
 - Návrh (rozhodne tým / designér): při Q/R zamknout úhel pohybu na stav před otočkou, dokud je držený vstup stejný; při změně nebo puštění kláves převzít aktuální úhel kamery. Čistá `static func` na výběr úhlu + test.
 - Závažnost: vadí (mění směr útěku bez vstupu hráče)
+
+### BUG-36 – Šíření: hluk odláká z fronty málo členů (B2) [vadí, otevřený]
+- Kroky: `python tools/spread_bots.py` (seedy 1–5), scénář B2 na `sireni_plocha`.
+- Očekávání: hluk hráče odláká z fronty ≥ 3 členy (sireni.md G5).
+- Skutečnost: po seedech 0, 2, 1, 0, 5 odlákaných; ve frontě je jako uzlů jen 2–17 zombií. Přeměřit na městě 0.0.4b (log 2026-12-17).
