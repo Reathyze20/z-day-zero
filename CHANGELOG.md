@@ -5,6 +5,11 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Rychlejší smyčka hraní (2026-12-17)
+- F8 = panel „Co zkusit“ vpravo nahoře (jen debug build, hřiště a aréna): krátký seznam z `docs/playtests/co_zkusit.md`, co má režisér v téhle verzi vyzkoušet. Ukáže se při startu, F8 ho skryje.
+- `python tools/hraj.py` vypíše seznam a spustí hru; `--ready "<kousek>"` pošle notifikaci ve Windows, že je verze připravená ke hraní.
+- `/postav` staví po kouscích s hraním mezi nimi a před předáním pouští boty proti cílům specifikace.
+
 ### Hřiště (2026-12-16)
 - Hlavní scéna (F5 v editoru) je hřiště `scenes/level/playground.tscn`: 3 zombie od startu bloudí, každý pokus stojí na náhodných místech aspoň 12 m od hráče, 4 m od sebe, mimo zdi a kryty a zády k hráči. Bez proměny souseda, předměty obrany leží na zemi.
 - Greybox kryty jen na hřišti: 2 zídky 2 m, 2 auta 4,2 × 1,8 × 1,5 m (zakryjí výhled) a nízký plot 0,9 m (výhled nezakryje, překáží v cestě). Navmesh se peče i z nich, body zájmu procházení zůstávají dosažitelné.

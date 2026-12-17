@@ -89,8 +89,11 @@ Navíc `/status` (stav na max 15 řádků), `/asset` (model), `/release` (vydán
 ## Workflow změny
 
 1. Záměr → specifikace (`/zadani`) → schválení. U velké změny krátký plán a OK.
-2. Implementace v malých krocích, testy (po jednom: červený → zelený).
-3. `python tools/run_tests.py` + spustit hru / MCP screenshot.
+2. Implementace v malých krocích, testy (po jednom: červený → zelený). Milník se staví
+   po **kouscích, které Tomáš hraje hned** (ne celý milník najednou).
+3. `python tools/run_tests.py` + spustit hru / MCP screenshot. Před předáním ke hře
+   **boti ověří čísla** proti cílům specifikace a producent připraví
+   `docs/playtests/co_zkusit.md` (F8 ve hře, `python tools/hraj.py`). Detail: `/postav`.
 4. Zápis do `CHANGELOG.md` pod `[Unreleased]`.
 5. Commit ve stylu Conventional Commits: `feat:`, `fix:`, `art:`, `docs:`, `chore:`, `test:`.
 6. **Commit po každém dokončeném kroku** (ne až na konci dne), a po commitu `git push`.

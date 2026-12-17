@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scenes/debug/tuning_panel.gd" id="5_tuning"]
 [ext_resource type="Script" path="res://scenes/debug/playtest_notes_panel.gd" id="6_notes"]
 [ext_resource type="Script" path="res://scenes/debug/capture_hotkey.gd" id="8_capture"]
+[ext_resource type="Script" path="res://scenes/debug/checklist_panel.gd" id="20_checklist"]
 [ext_resource type="Script" path="res://scenes/level/playground.gd" id="10_playground"]
 [ext_resource type="Script" path="res://scenes/main/hit_feel.gd" id="11_hitfeel"]
 [ext_resource type="Script" path="res://scenes/debug/run_recorder.gd" id="12_recorder"]
@@ -67,6 +68,9 @@ script = ExtResource("6_notes")
 
 [node name="CaptureHotkey" type="Node" parent="."]
 script = ExtResource("8_capture")
+
+[node name="ChecklistPanel" type="Node" parent="."]
+script = ExtResource("20_checklist")
 
 [node name="RunRecorder" type="Node" parent="."]
 script = ExtResource("12_recorder")

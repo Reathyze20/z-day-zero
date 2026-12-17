@@ -24,6 +24,8 @@ const ACTIONS: Dictionary = {
 	"debug_tuning": [KEY_F1],
 	"debug_notes": [KEY_F2],
 	"debug_overlay": [KEY_F3],
+	# Seznam „Co zkusit“ od producenta (2026-12-17), jen debug build.
+	"debug_checklist": [KEY_F8],
 	# Reset pokusu scénáře proměny (0.0.3c), funguje jen v debug buildu.
 	"scenario_restart": [KEY_F4],
 	# Rychlý reset do boje (0.0.3d): jako F4, ale zombie je hned proměněná a honí. Jen debug build.
