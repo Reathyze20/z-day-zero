@@ -510,6 +510,8 @@ var _bang_node: Node3D = null
 var _bang_pos: Vector3 = Vector3.ZERO
 var _bang_hits: bool = true
 var _bang_check_left: float = 0.0
+## Seed osobního násobiče úderu do barikády (Domov 23, `BarricadeLogic.bang_multiplier`).
+var bang_seed: int = 0
 ## Iterace navigační mapy, ze které je spočítaná `_path` (zavřené dveře mění síť, pravidlo 36).
 var _path_map_iter: int = -1
 ## Jen pro řidiče bota (P6, sekce 9), ne `tune_*`: `debug_hold` = WANDER bez chůze, pauz, pohledů
@@ -649,6 +651,7 @@ func _ready() -> void:
 	add_to_group("viewable")
 	add_to_group("tunable")
 	_rng.randomize()
+	bang_seed = _rng.randi()
 	_home = Wander.wander_home(global_position, fixed_wander_home, wander_home)
 	_material = StandardMaterial3D.new()
 	_body.material_override = _material
@@ -914,9 +917,15 @@ func _tick_bang(delta: float) -> void:
 		if _bang_tick_left <= 0.0:
 			_bang_tick_left += tune_door_bang_interval
 			if _bang_hits:
-				_bang_node.call("bang", self)
+				var node := _bang_node
+				var broke := bool(node.call("bang", self))
 				Events.noise_emitted.emit(_bang_pos, tune_door_bang_noise, self)
-				Events.zombie_banged.emit(self, _bang_node)
+				Events.zombie_banged.emit(self, node)
+				if broke:
+					# Domov 5: otvor povolil, cesta je volná (navigace se přepočítá sama), bouchání končí.
+					_bang_left = 0.0
+					_bang_node = null
+					return
 			else:
 				# Pravidlo 27: okno mimo dosah, jen vrčí.
 				_voice.growl(tune_alert_sound_range)

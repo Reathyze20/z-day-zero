@@ -8,6 +8,10 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ### 0.0.7 Domov (barikády)
 
 - Krok 0: simulace výdrže `tools/sim_barricade.py` (cíle botů D1/D2), `tune_bang_damage` 0,5 → 0,35.
+- Krok 1: výdrž otvoru (dveře 20, vypáčené × 0,4, sklo 4, prkno 12, nábytek `BarricadeValue.of` z hmotnosti
+  a materiálu), údery zombie ji ubírají a otvor povolí: dveře `BROKEN` (průchozí), sklo se rozbije, prkna
+  odpadnou, nábytek se odsune, hluk bariéry. Výdrž, prkna, sklo a poloha nábytku jsou v `BuildingDiff`.
+  Laditelný uzel `Barricade` (F1). Testy `test_barricade.gd`.
 
 ### Pilot: výkon města (BUG-37)
 

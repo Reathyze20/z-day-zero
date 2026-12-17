@@ -8,6 +8,8 @@ extends Node3D
 ## Zombie dveře nikdy neotevírá (pravidlo 25), jen do nich bouchá (`bang`).
 
 const DoorLogic := preload("res://scripts/building/door_logic.gd")
+const BarricadeLogic := preload("res://scripts/building/barricade_logic.gd")
+const OpeningBarricade := preload("res://scenes/building/opening_barricade.gd")
 
 ## Vrstvy zavřeného křídla (Interiéry 7.3.7): svět + zdi pro zrak; vstupní dveře i akustická zeď.
 const WORLD_LAYER: int = 1
@@ -15,6 +17,7 @@ const WALL_LAYER: int = 2
 const ACOUSTIC_LAYER: int = 8
 const LEAF_COLOR: Color = Color(0.42, 0.30, 0.20)
 const PRIED_COLOR: Color = Color(0.55, 0.40, 0.28)
+const BROKEN_COLOR: Color = Color(0.25, 0.18, 0.12)
 ## Doznívání otřesu po úderu zombie (s) a jeho výchylka (rad).
 const SHAKE_TIME: float = 0.25
 const SHAKE_ANGLE: float = 0.06
@@ -33,6 +36,8 @@ var pried: bool = false
 var pry_progress: float = 0.0
 ## Navigační uzly otvoru (pás sítě, odkaz), zapnuté jen u otevřených dveří (pravidlo 36).
 var nav_nodes: Array[Node] = []
+## Barikáda otvoru (0.0.7 Domov): výdrž, prkna, blokující nábytek, povolení.
+var barricade: OpeningBarricade
 
 var _hinge: Node3D
 var _leaf: StaticBody3D
@@ -50,7 +55,11 @@ func _ready() -> void:
 	add_to_group("door")
 	add_to_group("bang_barrier")
 	_build()
-	_angle = _open_angle() if state == DoorLogic.State.OPEN else 0.0
+	barricade = OpeningBarricade.new()
+	barricade.name = "Barricade"
+	barricade.opening_id = door_id
+	add_child(barricade)
+	_angle = _open_angle() if _is_open_leaf() else 0.0
 	_apply_state()
 
 
@@ -88,8 +97,9 @@ func tune() -> Dictionary:
 	return DoorLogic.default_tune()
 
 
+## Zavřené nebo zamčené křídlo (otevřené a povolené BROKEN ne).
 func is_closed() -> bool:
-	return state != DoorLogic.State.OPEN
+	return state == DoorLogic.State.CLOSED or state == DoorLogic.State.LOCKED
 
 
 func is_locked() -> bool:
@@ -113,9 +123,36 @@ func bang_info() -> Dictionary:
 	return {"pos": global_position, "normal": normal(), "sill": global_position.y, "node": self, "window": false}
 
 
-## Brání dveře teď v průchodu (bouchání má smysl)?
+## Brání dveře teď v průchodu (bouchání má smysl)? Zavřené křídlo, prkna nebo nábytek (pravidlo 2).
 func blocks() -> bool:
-	return is_closed()
+	return barricade.blocks() if barricade != null else is_closed()
+
+
+## Zatlučené dveře nejdou otevřít z žádné strany (pravidlo 11).
+func is_boarded() -> bool:
+	return barricade != null and barricade.boards > 0
+
+
+## Základ výdrže pro barikádu (pravidlo 2).
+func barricade_base_hp(t: Dictionary) -> float:
+	return BarricadeLogic.door_base_hp(state, pried, t)
+
+
+## Rozměry otvoru v lokálních souřadnicích (pro prkna a jejich kolizi).
+func barricade_frame() -> Dictionary:
+	return {"width": width, "bottom": 0.1, "top": height - 0.1, "board_z": thickness * 0.5 + 0.06}
+
+
+## Otvor povolil (pravidlo 5): dveře jsou BROKEN, průchozí, už nejdou zavřít.
+func barricade_broken() -> void:
+	_act = {}
+	_set_state(DoorLogic.State.BROKEN, null)
+
+
+## Barikáda se změnila (prkna, nábytek): kolize a navigace podle `blocks()`.
+func barricade_refresh() -> void:
+	if _leaf != null:
+		_apply_state()
 
 
 ## Může `actor` s natočením `facing_yaw` dveře ovládat (pravidlo 32)?
@@ -137,6 +174,8 @@ func is_prying() -> bool:
 ## Stisk E (pravidla 33, 34, 18, 19). Vrací false, když dveře zrovna obsluhuje jiný hráč.
 func press(actor: Node3D) -> bool:
 	if not _act.is_empty() and not bool(_act["done"]):
+		return false
+	if is_boarded():
 		return false
 	var action := DoorLogic.press_action(state as DoorLogic.State)
 	if action == DoorLogic.Action.NONE:
@@ -168,9 +207,11 @@ func interrupt(actor: Node3D) -> void:
 	Events.door_pry_changed.emit(actor, self, false, pry_progress)
 
 
-## Úder zombie (pravidla 37 a 26): otřes křídla. Hluk vysílá zombie sama (zdroj zombie).
-func bang(_zombie: Node3D) -> void:
+## Úder zombie (pravidla 37 a 26, Domov 23): otřes křídla a poškození barikády. Hluk úderu vysílá zombie
+## sama (zdroj zombie). Vrací true, když dveře povolily.
+func bang(zombie: Node3D) -> bool:
 	_shake_left = SHAKE_TIME
+	return barricade.hit(zombie) if barricade != null else false
 
 
 ## Nastaví stav bez akce (obnova z `BuildingDiff`, skript). `actor` null.
@@ -179,7 +220,7 @@ func restore(new_state: int, new_pried: bool, progress: float) -> void:
 	pried = new_pried
 	pry_progress = progress
 	_act = {}
-	_angle = _open_angle() if state == DoorLogic.State.OPEN else 0.0
+	_angle = _open_angle() if _is_open_leaf() else 0.0
 	if is_inside_tree():
 		_apply_state()
 
@@ -235,16 +276,22 @@ func _apply_state() -> void:
 		return
 	var closed := is_closed()
 	_leaf.collision_layer = (WORLD_LAYER | WALL_LAYER | (ACOUSTIC_LAYER if is_entry else 0)) if closed else 0
-	_leaf_mat.albedo_color = PRIED_COLOR if pried else LEAF_COLOR
+	_leaf_mat.albedo_color = BROKEN_COLOR if state == DoorLogic.State.BROKEN else (PRIED_COLOR if pried else LEAF_COLOR)
+	var passable := not blocks()
 	for n in nav_nodes:
-		if is_instance_valid(n):
-			n.set("enabled", not closed)
+		if is_instance_valid(n) and bool(n.get("enabled")) != passable:
+			n.set("enabled", passable)
+
+
+## Křídlo stojí otevřené (OPEN, povolené BROKEN visí v pantu).
+func _is_open_leaf() -> bool:
+	return state == DoorLogic.State.OPEN or state == DoorLogic.State.BROKEN
 
 
 ## Tělo dveří: úhel křídla podle akce, výchylka páčení (pravidlo 22), otřes po úderu a cuknutí kliky.
 func _animate(delta: float) -> void:
 	var t := tune()
-	var target := _open_angle() if state == DoorLogic.State.OPEN else 0.0
+	var target := _open_angle() if _is_open_leaf() else 0.0
 	var speed := PI * 0.5 / maxf(float(t["open_time"]), 0.05)
 	if not _act.is_empty() and not bool(_act["done"]):
 		match int(_act["action"]):

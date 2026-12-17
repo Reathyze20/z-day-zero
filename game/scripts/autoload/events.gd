@@ -279,3 +279,14 @@ signal player_room_changed(player: Node3D, building_id: String, floor: int, room
 signal interior_spawned(building_id: String)
 @warning_ignore("unused_signal")
 signal interior_dropped(building_id: String)
+
+## Barikáda otvoru (0.0.7 Domov) se změnila: poškození, prkna, sklo okna. `opening_id` = id dveří nebo okna
+## (stejné jako v `BuildingDiff`). Zapisuje se do rozdílu budov (pravidlo 4).
+@warning_ignore("unused_signal")
+signal barricade_changed(opening: Node3D, opening_id: String, damage: float, boards: int, glass: bool)
+## Otvor povolil (pravidlo 5): dveře BROKEN nebo rozbité okno, prkna odpadla, nábytek odsunutý.
+@warning_ignore("unused_signal")
+signal opening_broken(opening: Node3D)
+## Nábytek se posunul (tlačení, povolení otvoru; pravidlo 20). Zapisuje se do rozdílu budov.
+@warning_ignore("unused_signal")
+signal furniture_moved(furniture: Node3D, furniture_id: String, pos: Vector3, yaw: float)

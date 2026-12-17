@@ -27,6 +27,8 @@ func _ready() -> void:
 	build()
 	Events.door_state_changed.connect(_on_door_state_changed)
 	Events.door_pry_changed.connect(_on_door_pry_changed)
+	Events.barricade_changed.connect(_on_barricade_changed)
+	Events.furniture_moved.connect(_on_furniture_moved)
 
 
 ## Hranoly budov podle `BUILDINGS`: {id: {footprint, floors, slots, type}}.
@@ -140,3 +142,15 @@ func _on_door_pry_changed(_player: Node3D, door: Node3D, _started: bool, _progre
 	var d := door as Door
 	if d != null:
 		diff.call("record", d.door_id, d.state, d.pried, d.pry_progress)
+
+
+## Barikáda otvoru do rozdílu budov (Domov, pravidlo 4).
+func _on_barricade_changed(_opening: Node3D, opening_id: String, damage: float, boards: int, glass: bool) -> void:
+	if opening_id != "":
+		diff.call("record_opening", opening_id, damage, boards, glass)
+
+
+## Poloha nábytku do rozdílu budov (Domov, pravidlo 20).
+func _on_furniture_moved(_furniture: Node3D, furniture_id: String, pos: Vector3, yaw: float) -> void:
+	if furniture_id != "":
+		diff.call("record_furniture", furniture_id, pos, yaw)
