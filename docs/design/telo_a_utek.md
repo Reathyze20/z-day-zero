@@ -308,7 +308,8 @@ stabilní náhoda), Nystrom (stav × vstup, souběžné automaty, zdroj událost
     čas obratu o 180° (od změny vstupu do 90 % rychlosti v novém směru) a počet odložených, z bufferu
     provedených a zahozených stisků podle akce.
 90. V `game/presets/` jsou dva presety pro A/B: **pevný** (všechna čtyři zrychlení 65, `tune_input_buffer` 0,
-    `tune_lean_max` 0) a **živý** (výchozí hodnoty této sekce).
+    `tune_vault_buffer` 0, `tune_lean_max` 0) a **živý** (výchozí hodnoty této sekce). Podle pravidla 97 se
+    jmenují neutrálně `feel_p1.json` a `feel_p2.json`, co je co, je v `docs/playtests/ab_klic.md`.
 91. `docs/playtests/co_zkusit.md` (panel F8) je přepsaný na otázky s předem zapsaným očekáváním („Čekám, že…“)
     a má vždy dvě pevné otázky: „Co tě překvapilo?“ a „Tři nejhorší chvíle“. Pocit se zapisuje zvlášť
     po první minutě a po 10 minutách.
@@ -670,6 +671,6 @@ Kolo přidává asi 4 dny k části 2 (dveře, rameno, ulice). Podle pravidla �
   přidá nález „kmitání“.
 - **Metriky (89):** čistá třída `MoveMetrics` (vzorky čas, rychlost, vstup → časy a dráhy) s testem,
   zapisuje `RunRecorder` a `[auto]` v F2.
-- **Presety (90):** `game/presets/feel_pevny.json` a `feel_zivy.json` ve formátu `default.json`.
+- **Presety (90, 97):** `game/presets/feel_p1.json` a `feel_p2.json` ve formátu `default.json`, klíč v `docs/playtests/ab_klic.md`.
 - **Log:** zapsat nahrazení pravidel 6 a 8 a části 30, upřesnění 48, výjimku z K7 (zvuky 65, 77, 78),
   přejmenování `distance`, obrácení kolem překážky (83) proti K4.

@@ -47,23 +47,34 @@ func test_parse_preset_ignores_garbage() -> void:
 	assert_eq(Tuning.parse_preset('{"a": "text", "b": 2.0}'), {"b": 2.0})
 
 
-## Pravidlo 90: presety pro A/B „pevný“ a „živý“ míří na existující `tune_*` hráče; živý = výchozí
-## hodnoty, pevný = zrychlení 65, bez bufferu (ani přeskoku) a bez náklonu.
+## Pravidla 90 a 97: presety pro A/B mají neutrální jména `feel_p1` a `feel_p2` (co je co, ví jen
+## `docs/playtests/ab_klic.md`). Oba míří na existující `tune_*` hráče, jeden má výchozí hodnoty („živý“),
+## druhý zrychlení 65, bez bufferu (ani přeskoku) a bez náklonu („pevný“). Test je nerozlišuje jménem.
 func test_feel_presets_target_player_tunables() -> void:
 	var player: Node = (load("res://scenes/player/player.gd") as GDScript).new()
-	var firm := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/feel_pevny.json"))
-	var lively := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/feel_zivy.json"))
-	assert_true(firm.size() >= 6, "pevný preset: %s" % firm)
-	assert_eq(firm.keys(), lively.keys())
-	for key: String in lively:
+	var p1 := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/feel_p1.json"))
+	var p2 := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/feel_p2.json"))
+	assert_true(p1.size() >= 7, "preset P1: %s" % p1)
+	assert_eq(p1.keys(), p2.keys())
+	for key: String in p1:
 		var prop := key.trim_prefix("Player.")
 		assert_true(key.begins_with("Player.") and prop in player, "klíč %s" % key)
-		assert_almost_eq(float(lively[key]), float(player.get(prop)), 0.0001)
+	var p1_default := _is_default(p1, player)
+	assert_true(p1_default != _is_default(p2, player), "právě jeden preset má výchozí hodnoty")
+	var firm := p2 if p1_default else p1
 	for name in ["tune_accel_initial", "tune_accel", "tune_decel", "tune_reverse_accel"]:
 		assert_almost_eq(float(firm["Player." + name]), 65.0, 0.0001)
 	assert_almost_eq(float(firm["Player.tune_input_buffer"]), 0.0, 0.0001)
-	# Pravidlo 94: pevný je bez odpuštění i u přeskoku, živý má výchozí 0,3 s.
+	# Pravidlo 94: pevný je bez odpuštění i u přeskoku (živý má výchozí 0,3 s).
 	assert_almost_eq(float(firm.get("Player.tune_vault_buffer", -1.0)), 0.0, 0.0001, "pevný bez bufferu přeskoku")
-	assert_almost_eq(float(lively.get("Player.tune_vault_buffer", -1.0)), 0.3, 0.0001, "živý s bufferem přeskoku")
 	assert_almost_eq(float(firm["Player.tune_lean_max"]), 0.0, 0.0001)
+	assert_true(not FileAccess.file_exists("res://presets/feel_pevny.json"), "pravidlo 97: žádná prozrazující jména")
+	assert_true(not FileAccess.file_exists("res://presets/feel_zivy.json"), "pravidlo 97: žádná prozrazující jména")
 	player.free()
+
+
+static func _is_default(preset: Dictionary, player: Node) -> bool:
+	for key: String in preset:
+		if absf(float(preset[key]) - float(player.get(key.trim_prefix("Player.")))) > 0.0001:
+			return false
+	return true
