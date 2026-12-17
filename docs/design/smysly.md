@@ -338,6 +338,7 @@ bez prozrazení; režisér řekne, která víc „drží napětí a je fér“.
 |---|---|---|---|---|
 | `tune_view_shade_alpha` | 0,35 | – | 0–0,8 | Hranice pohledu je jasnější, svět mimo pohled tmavší; 0 = vypnuto. |
 | `tune_view_shade_soft` | 3 | m | 0,5–8 | Měkčí okraj, hranice je méně ostrá. |
+| `tune_view_shade_color` | `#1A1F2E` (0,10; 0,12; 0,18) | barva | – | Barva ztmavení: tlumená tmavě šedomodrá, **ne černá** (režisér: černá je na takovou hru moc intenzivní). Interiéry (0.0.5a) kryjí místnosti ve stejném tónu. Jen inspektor, panel F1 umí čísla. |
 | `tune_view_memory_time` | 2,5 | s | 0–6 | Obrys zmizelé postavy doznívá déle (0 = vůbec). |
 | `tune_view_memory_dots` | 60 | ks | 20–120 | Hustší obrys, víc práce (a víc instancí v MultiMesh). |
 | `tune_view_sense_radius` | 1,5 | m | 0–4 | (už existuje, mění se výchozí 0 → 1,5). |

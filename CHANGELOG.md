@@ -5,6 +5,10 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Smysly: čitelnost skrytých postav (smysly.md §12)
+- Jemné ztmavení země mimo zorné pole (`tune_view_shade_alpha` 0,35, `tune_view_shade_soft`, barva `tune_view_shade_color`, ne černá) a obrys poslední polohy zmizelé postavy z kuliček, které po jedné mizí (`tune_view_memory_time` 2,5 s, `tune_view_memory_dots` 60). Cit zblízka `tune_view_sense_radius` 0 → 1,5 m.
+- Presety `smysly_mirne.json` a `smysly_prisne.json`, nové klíče i ve `default`, `feel_p1`, `feel_p2`. Testy `test_view_shade.gd`, `test_view_memory.gd`.
+
 ### Sloučení boje jako volby, rvačky a smyslů (2026-12-17)
 
 - Jedna sestava: zásah ukončí švih (103) a v rvačce jde bodat, ochrana výpadu smyslů platí vedle rvačky a boje,

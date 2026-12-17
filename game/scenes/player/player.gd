@@ -74,10 +74,19 @@ const BREATH_HEIGHT: float = 1.5
 @export_range(60.0, 140.0, 1.0) var tune_view_peripheral_angle: float = 100.0
 @export_range(10.0, 30.0, 0.5) var tune_view_range: float = 20.0
 @export_range(3.0, 20.0, 0.5) var tune_view_peripheral_range: float = 10.0
-@export_range(0.0, 4.0, 0.1) var tune_view_sense_radius: float = 0.0
+@export_range(0.0, 4.0, 0.1) var tune_view_sense_radius: float = 1.5
 @export_range(0.0, 0.5, 0.01) var tune_view_fade_time: float = 0.15
 @export_range(0.0, 0.4, 0.01) var tune_view_hold_time: float = 0.12
 @export_range(5.0, 30.0, 1.0) var tune_view_update_rate: float = 15.0
+## Čitelnost skrytých postav (pravidla 28–35): síla a šířka okraje ztmavení mimo pohled (0 = vypnuto), doba
+## doznívání obrysu poslední polohy (s, 0 = bez obrysu) a počet jeho kuliček.
+@export_range(0.0, 0.8, 0.01) var tune_view_shade_alpha: float = 0.35
+@export_range(0.5, 8.0, 0.1) var tune_view_shade_soft: float = 3.0
+## Barva ztmavení (ne černá, režisér 2026-12-17); alfu určuje `tune_view_shade_alpha`. Panel F1 umí jen čísla,
+## barva se mění v inspektoru. Stejný tón má kryt místností v interiérech (0.0.5a).
+@export var tune_view_shade_color: Color = Color(0.10, 0.12, 0.18)
+@export_range(0.0, 6.0, 0.1) var tune_view_memory_time: float = 2.5
+@export_range(20, 120, 1) var tune_view_memory_dots: int = 60
 ## Jen F3: sytost ducha skryté postavy.
 @export_range(0.0, 1.0, 0.05) var tune_view_ghost_alpha: float = 0.25
 ## Pravidlo 64: největší náklon těla podle zrychlení (°) a rychlost jeho vyhlazení (1/s). Jen obraz.
