@@ -303,3 +303,21 @@ výřezu 400 × 400 m kolem středu (náměstí), stín slunce, SSAO, mlha. RTX 
 
 Pečení s `cell_size` 0,125 (poloměr 0,375) trvá 2,75 s, proto zůstává 0,25 (viz log). Výkon
 s velkou rezervou, krok 2 může pokračovat. Integrovaná grafika a 30 zombie: krok 6.
+
+### Krok 2: příprava dat
+
+`python tools/prepare_city.py` (výchozí `--city dobris`, také `Dobříš` nebo kód `540153`) vyrobí
+`game/data/cities/dobris.city.json.gz`. Druhé město se podle producenta neověřuje (pravidlo 7 škrtnuto).
+
+| Měření | Dobříš (poloměr 1 200 m) |
+|---|---|
+| Budovy OSM ≥ 12 m² / s párem RÚIAN | 3 115 / 2 349 |
+| Typy | rodinný dům 1 394, jiná 852, garáž 648, bytový dům malý 83, velká jiná 61, bytový dům 41, panelák 32, kostel 4 |
+| Ulice / bariéry / plochy / křižovatky | 1 024 / 166 (plot 109, zeď 24, živý plot 23, brána 10 + 22 branek z uzlů) / 139 / 521 |
+| Orientační body | 28× náměstí, 5× kostel, 58 úseků hlavní ulice |
+| Platné středy výřezu (krok 50 m) | 700 |
+| Dveře | 3 350 (každá budova aspoň jedny) |
+| Velikost / čas | 232 kB; 25 s se stažením, 2 s z cache |
+
+Půdorysy: 69 % má 4 vrcholy, 18 % 6, zbytek 8–18 (všechny pravoúhlé, odchylka od 90° pod 1°, žádná stěna kratší než `--simplify_tol`). Soubor je deterministický
+(dvakrát stejný MD5). Pole prvků se jmenuje `osm_id` podle pravidla 6.
