@@ -2,16 +2,19 @@ extends RefCounted
 ## Stamina hráče. Čistá logika bez scény: `step` vezme stav, režim pohybu
 ## a čas a vrátí nový stav. Pravidla jsou v docs/GDD.md (kapitola Hráč).
 
-## RUN (Tělo a útěk, pravidlo 1) leží mezi chůzí a sprintem.
-enum Mode { IDLE, SNEAK, WALK, RUN, SPRINT }
+## RUN (Tělo a útěk, pravidlo 1) leží mezi chůzí a sprintem. TIRED_RUN (pravidlo 58) je běh
+## vyčerpaného hráče: požadavek na běh nebo sprint, dokud výdrž nedosáhne `unlock_at`. Je na konci
+## výčtu, ať se nemění čísla ostatních režimů.
+enum Mode { IDLE, SNEAK, WALK, RUN, SPRINT, TIRED_RUN }
 
 const MAX_VALUE := 100.0
 const RUN_DRAIN := 2.0
-const SPRINT_DRAIN := 25.0
+## Pravidlo 61 (2026-12-17): sprint 25 → 15/s, odemčení 30 → 15, prodleva 1,0 → 0,5 s.
+const SPRINT_DRAIN := 15.0
 const SNEAK_DRAIN := 3.0
 const REGEN := 15.0
-const REGEN_DELAY := 1.0
-const UNLOCK_AT := 30.0
+const REGEN_DELAY := 0.5
+const UNLOCK_AT := 15.0
 
 
 ## Laditelná čísla pro `step` (Tělo a útěk, pravidlo 4): hráč je skládá ze svých `tune_*`.
@@ -25,12 +28,21 @@ static func initial() -> Dictionary:
 	return {"value": MAX_VALUE, "delay": 0.0, "exhausted": false}
 
 
-## Režim, který hráč skutečně provádí: po vyčerpání se běh, sprint i plížení
-## chovají jako chůze (rychlost, hluk i obnova).
+## Režim, který hráč skutečně provádí. Po vyčerpání (pravidlo 58) je z běhu i sprintu unavený běh
+## a plížení se chová jako chůze (rychlost, hluk i obnova, GDD).
 static func effective_mode(state: Dictionary, mode: Mode) -> Mode:
-	if (mode == Mode.RUN or mode == Mode.SPRINT or mode == Mode.SNEAK) and state["exhausted"]:
+	if not state["exhausted"]:
+		return mode
+	if mode == Mode.RUN or mode == Mode.SPRINT:
+		return Mode.TIRED_RUN
+	if mode == Mode.SNEAK:
 		return Mode.WALK
 	return mode
+
+
+## Je hráč vyčerpaný (výdrž spadla na 0 a ještě nedosáhla `unlock_at`)?
+static func is_exhausted(state: Dictionary) -> bool:
+	return bool(state["exhausted"])
 
 
 ## `p` z `params()`; bez něj platí výchozí čísla specifikace.
@@ -46,6 +58,9 @@ static func step(state: Dictionary, mode: Mode, delta: float, p: Dictionary = {}
 	elif effective == Mode.RUN:
 		# Běh (pravidlo 3) čerpá pomalu a výdrž během něj neroste; prodleva po sprintu běží dál.
 		result["value"] = maxf(0.0, state["value"] - float(p["run_drain"]) * delta)
+		result["delay"] = maxf(0.0, state["delay"] - delta)
+	elif effective == Mode.TIRED_RUN:
+		# Unavený běh (pravidlo 58) výdrž nečerpá ani nedoplňuje; vydechnout jde jen chůzí a stáním.
 		result["delay"] = maxf(0.0, state["delay"] - delta)
 	elif effective == Mode.SNEAK:
 		# Plížení je náročné: ubírá a neobnovuje. Prodleva po sprintu ale běží dál.

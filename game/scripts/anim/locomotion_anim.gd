@@ -20,7 +20,7 @@ static func clip_for_player(speed: float, mode: Stamina.Mode, idle_threshold: fl
 	match mode:
 		Stamina.Mode.SNEAK:
 			return "sneak"
-		Stamina.Mode.RUN, Stamina.Mode.SPRINT:
+		Stamina.Mode.RUN, Stamina.Mode.SPRINT, Stamina.Mode.TIRED_RUN:
 			return "run"
 		Stamina.Mode.WALK:
 			return "walk"

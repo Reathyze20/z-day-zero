@@ -1,6 +1,7 @@
 extends "res://tests/test_case.gd"
 
 const PlayerScript := preload("res://scenes/player/player.gd")
+const StaminaScript := preload("res://scripts/player/stamina.gd")
 
 
 func test_no_input_means_no_movement() -> void:
@@ -76,3 +77,15 @@ func test_standing_with_sneak_held_counts_as_sneaking() -> void:
 	assert_true(not PlayerScript.sneak_stance(Stamina.Mode.IDLE, false), "jen stojí")
 	assert_true(not PlayerScript.sneak_stance(Stamina.Mode.WALK, false), "chůze")
 	assert_true(not PlayerScript.sneak_stance(Stamina.Mode.SPRINT, true), "sprint s Ctrl")
+
+
+## Pravidla 58 a 61: unavený běh 4,0 m/s (mezi chůzí a zombie v CHASE), nové výchozí hodnoty výdrže.
+func test_tired_run_speed_and_new_stamina_defaults() -> void:
+	var player := PlayerScript.new()
+	assert_almost_eq(player.speed_for(StaminaScript.Mode.TIRED_RUN), 4.0)
+	assert_true(player.speed_for(StaminaScript.Mode.TIRED_RUN) > player.speed_for(StaminaScript.Mode.WALK))
+	assert_true(player.speed_for(StaminaScript.Mode.TIRED_RUN) < player.speed_for(StaminaScript.Mode.RUN))
+	assert_almost_eq(player.tune_sprint_drain, 15.0)
+	assert_almost_eq(player.tune_unlock_at, 15.0)
+	assert_almost_eq(player.tune_regen_delay, 0.5)
+	player.free()

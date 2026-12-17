@@ -46,3 +46,9 @@ func test_run_steps_every_042_s_with_12_m_noise() -> void:
 	assert_almost_eq(Footsteps.radius(Stamina.Mode.RUN), 12.0)
 	assert_true(Footsteps.step(0.0, Stamina.Mode.RUN, 0.36, 0.35)["stepped"], "laditelný interval")
 	assert_almost_eq(Footsteps.radius(Stamina.Mode.RUN, 2.0, 10.0), 10.0, 0.0001, "laditelný hluk")
+
+
+## Tělo a útěk, pravidlo 58: unavený běh dělá kroky stejně hlasitě a často jako běh.
+func test_tired_run_steps_like_run() -> void:
+	assert_almost_eq(Footsteps.interval(Stamina.Mode.TIRED_RUN, 0.4), 0.4)
+	assert_almost_eq(Footsteps.radius(Stamina.Mode.TIRED_RUN, 2.0, 13.0), 13.0)

@@ -85,3 +85,8 @@ func test_ref_speeds_match_default_speeds() -> void:
 ## Tělo a útěk: běh používá klip běhu (vlastní klip zatím není, greybox).
 func test_run_mode_uses_run_clip() -> void:
 	assert_eq(Loco.clip_for_player(4.5, Stamina.Mode.RUN, 0.2), "run")
+
+
+## Pravidlo 58: unavený běh hraje klip běhu.
+func test_player_tired_run_uses_run_clip() -> void:
+	assert_eq(Loco.clip_for_player(4.0, Stamina.Mode.TIRED_RUN, 0.2), "run")

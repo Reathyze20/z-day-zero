@@ -18,7 +18,8 @@ static func interval(mode: Stamina.Mode, run_interval: float = RUN_INTERVAL) -> 
 			return 0.8
 		Stamina.Mode.WALK:
 			return 0.55
-		Stamina.Mode.RUN:
+		Stamina.Mode.RUN, Stamina.Mode.TIRED_RUN:
+			# Unavený běh (pravidlo 58) dupe stejně jako běh.
 			return run_interval
 		Stamina.Mode.SPRINT:
 			return 0.32
@@ -44,7 +45,7 @@ static func radius(mode: Stamina.Mode, sneak_radius: float = SNEAK_RADIUS, run_r
 			return sneak_radius
 		Stamina.Mode.WALK:
 			return 8.0
-		Stamina.Mode.RUN:
+		Stamina.Mode.RUN, Stamina.Mode.TIRED_RUN:
 			return run_radius
 		Stamina.Mode.SPRINT:
 			return 18.0

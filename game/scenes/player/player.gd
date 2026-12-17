@@ -19,12 +19,15 @@ const Vault := preload("res://scripts/level/vault_logic.gd")
 @export_range(0.5, 3.0, 0.05) var tune_sneak_step_noise: float = 2.0
 ## Zrychlení, brzdění i obrat (pravidlo 6): z klidu na sprint do 0,1 s (z 18 na 65).
 @export_range(40.0, 90.0, 1.0) var tune_acceleration: float = 65.0
-## Výdrž (pravidla 3–5), dřív konstanty `Stamina`.
+## Výdrž (pravidla 3–5), dřív konstanty `Stamina`. Pravidlo 61: sprint 15/s, prodleva 0,5 s, vyčerpání
+## končí na 15.
 @export_range(1.0, 4.0, 0.1) var tune_run_drain: float = 2.0
-@export_range(15.0, 35.0, 0.5) var tune_sprint_drain: float = 25.0
+@export_range(15.0, 35.0, 0.5) var tune_sprint_drain: float = 15.0
 @export_range(8.0, 25.0, 0.5) var tune_stamina_regen: float = 15.0
-@export_range(0.5, 2.0, 0.05) var tune_regen_delay: float = 1.0
-@export_range(15.0, 50.0, 1.0) var tune_unlock_at: float = 30.0
+@export_range(0.5, 2.0, 0.05) var tune_regen_delay: float = 0.5
+@export_range(15.0, 50.0, 1.0) var tune_unlock_at: float = 15.0
+## Unavený běh vyčerpaného hráče (pravidlo 58), m/s: pomalejší než zombie v CHASE, rychlejší než chůze.
+@export_range(3.5, 4.5, 0.05) var tune_tired_run_speed: float = 4.0
 ## Hluk kroku běhu (m) a interval kroků (s), pravidlo 2.
 @export_range(10.0, 14.0, 0.5) var tune_run_step_noise: float = 12.0
 @export_range(0.35, 0.5, 0.01) var tune_run_step_interval: float = 0.42
@@ -343,6 +346,8 @@ func speed_for(mode: Stamina.Mode) -> float:
 			return tune_sprint_speed
 		Stamina.Mode.RUN:
 			return tune_run_speed
+		Stamina.Mode.TIRED_RUN:
+			return tune_tired_run_speed
 		Stamina.Mode.WALK:
 			return tune_walk_speed
 	return 0.0

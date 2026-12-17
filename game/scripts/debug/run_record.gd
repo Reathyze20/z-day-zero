@@ -25,6 +25,8 @@ static func move_mode(mode: int, sneak_held: bool) -> String:
 			return "run"
 		Stamina.Mode.SPRINT:
 			return "sprint"
+		Stamina.Mode.TIRED_RUN:
+			return "tired_run"
 	return "stand_sneak" if sneak_held else "stand"
 
 

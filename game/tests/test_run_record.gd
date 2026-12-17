@@ -81,3 +81,8 @@ func test_opt_returns_value_or_null() -> void:
 ## Tělo a útěk: běh má v záznamu vlastní text (F2 `[auto]`, analýza pokusů).
 func test_move_mode_run() -> void:
 	assert_eq(RunRecord.move_mode(Stamina.Mode.RUN, false), "run")
+
+
+## Pravidlo 58: unavený běh má v záznamu vlastní název.
+func test_move_mode_tired_run() -> void:
+	assert_eq(RunRecord.move_mode(Stamina.Mode.TIRED_RUN, false), "tired_run")
