@@ -89,8 +89,10 @@ func test_tired_run_speed_and_new_stamina_defaults() -> void:
 	assert_almost_eq(player.tune_sprint_drain, 15.0)
 	assert_almost_eq(player.tune_unlock_at, 15.0)
 	assert_almost_eq(player.tune_regen_delay, 0.5)
-	# Pravidla 63 a 64: výchozí hodnoty ze specifikace.
-	assert_almost_eq(player.tune_backpedal_factor, 0.75)
+	# Smysly (pravidla 2–4) a pravidlo 64: výchozí hodnoty ze specifikace.
+	assert_almost_eq(player.tune_look_back_factor, 0.7)
+	assert_almost_eq(player.tune_look_free_angle, 90.0)
+	assert_almost_eq(player.tune_view_turn_speed, 720.0)
 	assert_almost_eq(player.tune_lean_max, 8.0)
 	assert_almost_eq(player.tune_lean_speed, 10.0)
 	player.free()
@@ -120,25 +122,24 @@ func test_facing_follows_movement_when_running_and_cursor_otherwise() -> void:
 	assert_almost_eq(float(PlayerScript.facing_target(M.RUN, true, false, cursor, Vector3.ZERO)), cursor, 0.0001)
 
 
-## Pravidlo 63: chůze a plížení pozpátku (pohyb víc než 110° od natočení) × `backpedal`; do strany,
-## dopředu a v běhu beze změny.
-func test_backpedal_slows_walk_and_sneak_only_beyond_110_degrees() -> void:
+## Chůze a plížení pozpátku (víc než 110° od natočení) jen pro animaci; rychlost řeší `look_slow_factor`.
+func test_moving_backward_only_for_walk_and_sneak_beyond_110_degrees() -> void:
 	var M := StaminaScript.Mode
 	var facing := 0.0  # hledí do −Z
 	var back := Vector3(0.0, 0.0, 1.0)
 	var side := Vector3(1.0, 0.0, 0.0)
 	var back_120 := Vector3(sin(deg_to_rad(120.0)), 0.0, -cos(deg_to_rad(120.0)))
 	var back_100 := Vector3(sin(deg_to_rad(100.0)), 0.0, -cos(deg_to_rad(100.0)))
-	assert_almost_eq(PlayerScript.backpedal_factor(M.WALK, back, facing, 0.75), 0.75)
-	assert_almost_eq(PlayerScript.backpedal_factor(M.SNEAK, back, facing, 0.75), 0.75)
-	assert_almost_eq(PlayerScript.backpedal_factor(M.WALK, back_120, facing, 0.75), 0.75, 0.0001, "120° je pozpátku")
-	assert_almost_eq(PlayerScript.backpedal_factor(M.WALK, back_100, facing, 0.75), 1.0, 0.0001, "100° je do strany")
-	assert_almost_eq(PlayerScript.backpedal_factor(M.WALK, side, facing, 0.75), 1.0, 0.0001, "do strany")
-	assert_almost_eq(PlayerScript.backpedal_factor(M.WALK, Vector3(0.0, 0.0, -1.0), facing, 0.75), 1.0)
-	assert_almost_eq(PlayerScript.backpedal_factor(M.RUN, back, facing, 0.75), 1.0, 0.0001, "běh beze změny")
-	assert_almost_eq(PlayerScript.backpedal_factor(M.WALK, Vector3.ZERO, facing, 0.75), 1.0, 0.0001, "stání")
+	assert_true(PlayerScript.moving_backward(M.WALK, back, facing))
+	assert_true(PlayerScript.moving_backward(M.SNEAK, back, facing))
+	assert_true(PlayerScript.moving_backward(M.WALK, back_120, facing), "120° je pozpátku")
+	assert_true(not PlayerScript.moving_backward(M.WALK, back_100, facing), "100° je do strany")
+	assert_true(not PlayerScript.moving_backward(M.WALK, side, facing), "do strany")
+	assert_true(not PlayerScript.moving_backward(M.WALK, Vector3(0.0, 0.0, -1.0), facing))
+	assert_true(not PlayerScript.moving_backward(M.RUN, back, facing), "běh beze změny")
+	assert_true(not PlayerScript.moving_backward(M.WALK, Vector3.ZERO, facing), "stání")
 	# Úhel přes ±π: hledí na yaw 3 (skoro +Z), jde do −Z = pozpátku.
-	assert_almost_eq(PlayerScript.backpedal_factor(M.WALK, Vector3(0.0, 0.0, -1.0), 3.0, 0.75), 0.75)
+	assert_true(PlayerScript.moving_backward(M.WALK, Vector3(0.0, 0.0, -1.0), 3.0))
 
 
 var _noise_count: int = 0

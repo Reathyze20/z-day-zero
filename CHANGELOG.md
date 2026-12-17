@@ -5,6 +5,10 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Smysly 0.0.4a (smysly.md, větev exp/smysly)
+- Krok 1: `scripts/player/view_logic.gd` (čistá logika výhledu, ohlédnutí, slyšitelnosti a ochrany výpadu) + `test_view.gd`. Hráč má `view_yaw` (sleduje kurzor rychlostí `tune_view_turn_speed` 720 °/s) a cena ohlédnutí `look_slow_factor`: odklon pohledu od pohybu do `tune_look_free_angle` (90 °) zadarmo, k 180 ° lineárně na `tune_look_back_factor` (0,7), ve všech režimech pohybu.
+- Zrušeno: `tune_backpedal_factor` (0,75 jen v chůzi a plížení) a `Player.backpedal_factor`; nahrazeno `look_slow_factor`. Animace chůze pozpátku zůstává (`Player.moving_backward`), rychlost už nemění. Presety klíč neobsahovaly.
+
 ### Po hraní 2026-12-17: boj bez zaseknutí, tělo zombie (pravidla 86, 96, 100, 101, 102)
 - BUG-33: metrika návratu k minutému rohu (`wp_return`) nepočítá roh odškrtnutý před odhozem zásahem, sražením, přelézáním nebo změnou stavu zombie. Šest návratů z hraní byla nová cesta po odstrčení (4×), po přechodu do SEARCH (1×) a po přeskoku předpovědi za konec zdi (1×), ne chyba pravidla 93. Chování zombie beze změny.
 - Záznam pokusu: událost `press` u každého odloženého, z bufferu provedeného a zahozeného stisku (čas, akce, řádek tabulky 67, zbývající zámek). Dřív nesl záznam jen počty za pokus a u 2 zahozených kopů z hraní nešlo zjistit, kdy přišly.
