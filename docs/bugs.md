@@ -279,7 +279,8 @@
 - Očekávání: hluk hráče odláká z fronty ≥ 3 členy (sireni.md G5).
 - Skutečnost: po seedech 0, 2, 1, 0, 5 odlákaných; ve frontě je jako uzlů jen 2–17 zombií. Přeměřit na městě 0.0.4b (log 2026-12-17).
 
-### BUG-37 – Šíření: špičky fyzikálního kroku při 30 zombiích [vadí, otevřený]
+### BUG-37 – Šíření: špičky fyzikálního kroku při 30 zombiích [vadí, opraveno, čeká na přeměření]
 - Kroky: `game/tests/spread_perf.gd` na `sireni_plocha`, 30 zombií, okenní běh 60 s (commit 0ea169f).
 - Očekávání: čas AI ≤ 3 ms, bez záškubů (G5).
 - Skutečnost: fyzika + AI průměr 4,65 ms, p99 81 ms (podezření: hledání cest najednou). 1% low FPS 53,4 drží. Izolovat AI profilerem a rozložit dotazy na cesty po snímcích; přeměřit na městě 0.0.4b.
+- 2026-12-17 pilot (`docs/playtests/sireni_vykon_mesto.md`): na městě potvrzeno, p99 38 ms (plocha 10,6 ms). Příčina: úsek bloudění se ptá `map_get_path` na každé POI zóny, na městě 6,8 ms za úsek. Oprava: fronta cest `tune_paths_per_frame` (4 dotazy na snímek pro všechny zombie, `WanderLogic.take_path_slots` + test). Stav: opraveno, čeká na přeměření (měření odložené, režisér hraje). Průměrný skript zombií na městě 3,67 ms na snímek, nad cílem 3 ms.

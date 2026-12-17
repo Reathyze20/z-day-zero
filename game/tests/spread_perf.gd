@@ -4,9 +4,11 @@ extends SceneTree
 ## Řízení rozpočtu ředitele se vypne a 30 zombií z poolu se rozmístí kolem hráče (bloumají). Měří délku snímku
 ## (1% low FPS = FPS nejhoršího percentilu snímků), průměr FPS a čas fyzikálního kroku (zahrnuje AI zombií).
 ## `-- --scene=city`: město se šířením (pilot, CZ-7K3QX); zombie dostanou `zone_id` své zóny (POI jako ve hře).
+## `-- --zombies=0`: základ bez zombií; čas AI = fyzikální krok s 30 zombiemi − základ (profiler v pilotu nemáme).
 const SCENE := "res://scenes/level/sireni_plocha.tscn"
 const CITY_SCENE := "res://scenes/level/city_spread.tscn"
 const ZOMBIES := 30
+var _zombies: int = ZOMBIES
 const WARMUP_S := 5.0
 const MEASURE_S := 60.0
 var _scene: Node
@@ -20,6 +22,9 @@ var _city: bool = false
 
 func _initialize() -> void:
 	_city = OS.get_cmdline_user_args().has("--scene=city")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--zombies="):
+			_zombies = arg.trim_prefix("--zombies=").to_int()
 	_scene = (load(CITY_SCENE if _city else SCENE) as PackedScene).instantiate()
 	_scene.get_node("RunRecorder").set("output_dir", "user://runs_perf")
 	root.add_child(_scene)
@@ -38,9 +43,9 @@ func _process(delta: float) -> bool:
 		var pool: Array = d.get("pool")
 		var n: int = 0
 		for z: Node3D in pool:
-			if n >= ZOMBIES:
+			if n >= _zombies:
 				break
-			var a: float = TAU * float(n) / float(ZOMBIES)
+			var a: float = TAU * float(n) / float(_zombies)
 			var r: float = 12.0 + float(n % 3) * 6.0
 			var at := p.global_position + Vector3(cos(a) * r, 0.1, sin(a) * r)
 			var map := (_scene as Node3D).get_world_3d().navigation_map
@@ -52,9 +57,13 @@ func _process(delta: float) -> bool:
 		print("[perf] aktivních zombií: %d, pool %d" % [n, pool.size()])
 		_t = 0.0
 		return false
+	var now_us := Time.get_ticks_usec()
 	if _t < WARMUP_S:
+		_last_us = now_us
 		return false
-	_frames.append(delta * 1000.0)
+	# Skutečná délka snímku: `delta` je při vsync vyhlazené (delta smoothing) a špičky skrývá.
+	_frames.append(float(now_us - _last_us) / 1000.0)
+	_last_us = now_us
 	_phys.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
 	if _t >= WARMUP_S + MEASURE_S:
 		var f := _frames.duplicate()

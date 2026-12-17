@@ -329,6 +329,17 @@ static func path_carrot(path: PackedVector3Array, progress: Dictionary, distance
 	return path[path.size() - 1]
 
 
+## Fronta cest (sireni.md Výkon, `tune_paths_per_frame`, BUG-37): `map_get_path` na navmeshi města stojí ~0,7 ms,
+## úsek bloudění se ptá na cestu ke každému POI zóny. Všechny zombie dohromady smí za fyzikální snímek nejvýš
+## `budget` dotazů; `slot_frame`/`used` = snímek a počet dotazů, které v něm už padly. Vrátí {granted, frame, used};
+## zbytek se dopočítá v dalších snímcích. `budget` <= 0 = bez omezení (scény bez šíření).
+static func take_path_slots(frame: int, slot_frame: int, used: int, budget: int, want: int) -> Dictionary:
+	if frame != slot_frame:
+		used = 0
+	var granted: int = want if budget <= 0 else clampi(budget - used, 0, want)
+	return {"granted": granted, "frame": frame, "used": used + granted}
+
+
 ## Náhradní cíl bez POI (pravidlo 9): bod v kruhu `radius` kolem `home` (původní
 ## `pick_wander_target`), aspoň `min_leg` m od `from`. Když se to nepovede na FALLBACK_TRIES pokusů,
 ## vrátí nejvzdálenější nalezený bod (zombie se nikdy nezasekne bez cíle).

@@ -549,6 +549,14 @@ var front_speed: float = 1.0
 var _poi_pos: Array[Vector3] = []
 var _poi_type: Array[String] = []
 var _poi_blocked_until: Array[float] = []
+## Fronta cest (BUG-37, sireni.md Výkon): rozpočet dotazů `map_get_path` na fyzikální snímek pro všechny zombie
+## (nastavuje ředitel šíření z `tune_paths_per_frame`, 0 = bez omezení) a kolik jich v snímku `_path_slot_frame` padlo.
+static var path_budget: int = 0
+static var _path_slot_frame: int = -1
+static var _path_slot_used: int = 0
+## Rozpracovaný úsek bloudění: cesty k prvním POI (zbytek v dalších snímcích) a odkud se plánuje.
+var _plan_paths: Array[PackedVector3Array] = []
+var _plan_from: Vector3 = Vector3.INF
 var _memory: Array[Dictionary] = []
 ## Cíle posledních 5 úseků (kritérium 4, BUG-12: žádný POI 3× v 6 úsecích).
 var _recent: Array[int] = []
@@ -1811,15 +1819,24 @@ func _begin_leg() -> bool:
 	if front_member:
 		return _begin_front_leg(map)
 	_ensure_pois(map)
-	var paths: Array[PackedVector3Array] = []
+	# Fronta cest: kolik cest k POI tento snímek nedostal, dopočítá se v dalších (zombie zatím stojí v PAUSE).
+	if _plan_from.distance_squared_to(global_position) > 0.25 or _plan_paths.size() > _poi_pos.size():
+		_plan_paths.clear()
+		_plan_from = global_position
+	for _k in _take_paths(_poi_pos.size() - _plan_paths.size()):
+		_plan_paths.append(NavigationServer3D.map_get_path(map, global_position, _poi_pos[_plan_paths.size()], true))
+	if _plan_paths.size() < _poi_pos.size():
+		return false
+	var paths: Array[PackedVector3Array] = _plan_paths.duplicate()
+	_plan_paths.clear()
+	_plan_from = Vector3.INF
 	var lengths: Array[float] = []
 	var here: Array[float] = []
 	var blocked: Array[bool] = []
 	for i in _poi_pos.size():
-		var poi_path := NavigationServer3D.map_get_path(map, global_position, _poi_pos[i], true)
+		var poi_path := paths[i]
 		var reached := not poi_path.is_empty() \
 			and _flat_distance(poi_path[poi_path.size() - 1], _poi_pos[i]) <= POI_REACH_TOLERANCE
-		paths.append(poi_path)
 		lengths.append(Wander.path_length(poi_path) if reached else -1.0)
 		here.append(_flat_distance(global_position, _poi_pos[i]))
 		blocked.append(_clock < _poi_blocked_until[i])
@@ -1841,8 +1858,11 @@ func _begin_leg() -> bool:
 	if idx >= 0:
 		path = paths[idx]
 	else:
-		# Pravidlo 9: bez POI nebo kandidáta náhodný bod v kruhu (pár pokusů v tomtéž snímku).
-		for _attempt in 4:
+		# Pravidlo 9: bez POI nebo kandidáta náhodný bod v kruhu (pár pokusů v tomtéž snímku, v rámci fronty cest).
+		var tries := _take_paths(4)
+		if tries == 0:
+			return false
+		for _attempt in tries:
 			var goal := Wander.pick_fallback_target(_home, _home_radius(), global_position, tune_leg_min, _rng)
 			path = NavigationServer3D.map_get_path(map, global_position, goal, true)
 			if Wander.path_length(path) > tune_arrive_distance:
@@ -1869,10 +1889,20 @@ func _begin_leg() -> bool:
 	return true
 
 
+## Kolik z `want` dotazů na cestu smí zombie tento fyzikální snímek položit (fronta cest, `path_budget`).
+func _take_paths(want: int) -> int:
+	var slot := Wander.take_path_slots(Engine.get_physics_frames(), _path_slot_frame, _path_slot_used, path_budget, want)
+	_path_slot_frame = slot["frame"]
+	_path_slot_used = slot["used"]
+	return slot["granted"]
+
+
 ## Úsek člena fronty: cesta po navmesh k `front_target` (šíření, kap. 6).
 func _begin_front_leg(map: RID) -> bool:
 	if _flat_distance(global_position, front_target) < 1.0:
 		return false  # už stojí na místě, cestu nehledá (každý snímek)
+	if _take_paths(1) == 0:
+		return false  # fronta cest: zkusí se další snímek
 	var path := NavigationServer3D.map_get_path(map, global_position, front_target, true)
 	if path.size() < 2:
 		return false

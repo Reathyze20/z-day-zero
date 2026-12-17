@@ -65,11 +65,12 @@ def evaluate(results: list[dict]) -> dict:
 
 def render(results: list[dict], ev: dict, title: str = "Boti plochy šíření (G5)") -> str:
     lines = ["# " + title, "", "Rychlost šíření 2,0, seedy " + ", ".join(str(s) for s in sorted({r["seed"] for r in results})), "",
-             "| Bot | Seed | Přežil | Chycení | Předzvěst s | Zvuk→průchod s | Odlákáno | Přidáno hlukem | Uzlů max |",
-             "|---|---|---|---|---|---|---|---|---|"]
+             "| Bot | Seed | Přežil | Chycení | Předzvěst s | Zvuk→průchod s | Odlákáno | Přidáno hlukem | Uzlů max | Model s |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
     for r in sorted(results, key=lambda r: (r["bot"], r["seed"])):
+        model = f"{r.get('model_s', '')}{' (limit reálného času)' if r.get('timeout') else ''}"
         lines.append(f"| {r['bot']} | {r['seed']} | {'ano' if r['survived'] else 'ne'} | {r['grabs']} | {r['foreshadow']} | "
-                     f"{r['heard_to_passed']} | {r['lured']} | {r['pulled']} | {r['max_nodes']} |")
+                     f"{r['heard_to_passed']} | {r['lured']} | {r['pulled']} | {r['max_nodes']} | {model} |")
     lines += ["", "## Kritéria",
               f"- B1 přežil {ev['b1_survived']} z {ev['b1_runs']} (cíl aspoň {SURVIVE_MIN} z 5).",
               f"- Předzvěst nejméně {ev['foreshadow_min']} s (cíl aspoň {FORESHADOW_MIN_S:.0f} s): {'ok' if ev['foreshadow_ok'] else 'NE'}.",
@@ -84,6 +85,8 @@ def run_one(bot: str, seed: int, scene: str = "plocha") -> dict | None:
     cmd = [str(godot()), "--headless", "--fixed-fps", "60", "--path", str(GAME), "-s", RUNNER, "--",
            f"--bot={bot}", f"--seed={seed}"] + (["--scene=city"] if scene == "city" else [])
     timeout = TIMEOUT_CITY_S if scene == "city" else TIMEOUT_S
+    # Bot sám skončí s částečným výsledkem chvíli před tím, než by ho tady zabil timeout.
+    cmd.append(f"--real-limit={timeout - 60}")
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired as exc:

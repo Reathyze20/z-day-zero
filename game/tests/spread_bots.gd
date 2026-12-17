@@ -45,6 +45,9 @@ var _wall_t: float = 0.0
 var _hunted_peak: int = 0
 var _city: bool = false
 var _progress_at: float = 0.0
+## Reálný čas, po kterém bot skončí s tím, co má (`"timeout": true`), ať `spread_bots.py` dostane výsledek
+## dřív, než proces zabije. 0 = bez limitu.
+var _real_limit_s: float = 0.0
 
 
 func _initialize() -> void:
@@ -55,6 +58,8 @@ func _initialize() -> void:
 			_seed = arg.trim_prefix("--seed=").to_int()
 		elif arg == "--scene=city":
 			_city = true
+		elif arg.begins_with("--real-limit="):
+			_real_limit_s = arg.trim_prefix("--real-limit=").to_float()
 	_scene = (load(CITY_SCENE if _city else SCENE) as PackedScene).instantiate()
 	_scene.get_node("RunRecorder").set("output_dir", "user://runs_bots_spread")
 	_scene.get_node("SpreadDirector").set("tune_spread_speed", SPEED)
@@ -131,8 +136,9 @@ func _physics_process(delta: float) -> bool:
 		_after = 0.0
 	if _after >= 0.0:
 		_after += delta
-	if _after >= AFTER_PASS_S or t > MAX_MODEL_S or _wall_t > 60.0 * 30.0:
-		_finish(t)
+	var real_out: bool = _real_limit_s > 0.0 and float(Time.get_ticks_msec()) / 1000.0 > _real_limit_s
+	if _after >= AFTER_PASS_S or t > MAX_MODEL_S or _wall_t > 60.0 * 30.0 or real_out:
+		_finish(t, real_out)
 	return false
 
 
@@ -195,7 +201,7 @@ func _percentile(values: Array, q: float) -> float:
 	return float(sorted[mini(sorted.size() - 1, int(floorf(float(sorted.size()) * q)))])
 
 
-func _finish(t: float) -> void:
+func _finish(t: float, timed_out: bool = false) -> void:
 	_done = true
 	var res := {
 		"bot": _bot, "seed": _seed, "scene": "city" if _city else "plocha", "model_s": snappedf(t, 0.1), "survived": _grabs == 0,
@@ -207,6 +213,7 @@ func _finish(t: float) -> void:
 		"lured": _lured, "pulled": int(_director.get("pulled_total")),
 		"phys_ms_p99": snappedf(_percentile(_frame_ms, 0.99), 0.01), "phys_samples": _frame_ms.size(),
 		"intensity_phase": int(_director.get("intensity")["phase"]),
+		"timeout": timed_out, "real_s": snappedf(float(Time.get_ticks_msec()) / 1000.0, 1.0),
 	}
 	print("[bot] " + JSON.stringify(res))
 	quit(0)

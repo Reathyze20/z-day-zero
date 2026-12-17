@@ -21,6 +21,7 @@ const INTENSITY_NEAR_DIST: float = 10.0
 const INTENSITY_HUNT_DIST: float = 30.0
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
+const ZombieScript := preload("res://scenes/zombie/zombie.gd")
 
 ## Jak často se vyhodnocuje aktivní oblast (s).
 const MANAGE_INTERVAL: float = 0.25
@@ -126,7 +127,7 @@ const HUNTING_STATES: Array = [Brain.State.CHASE, Brain.State.INVESTIGATE, Brain
 @export_range(15, 40, 1) var tune_max_active: int = 30
 ## Nejvíc civilistů v aktivní oblasti.
 @export_range(0, 4, 1) var tune_civilians_max: int = 2
-## Kolik cest se přepočítá za snímek.
+## Kolik cest se přepočítá za snímek: nové cíle členů fronty a dotazy `map_get_path` všech zombií (fronta cest, BUG-37).
 @export_range(2, 8, 1) var tune_paths_per_frame: int = 4
 
 var graph: Dictionary = {}
@@ -174,6 +175,10 @@ var _caption_left: float = 0.0
 var _silent: bool = false
 var _player_noise_clock: float = -100.0
 var pulled_total: int = 0
+
+
+func _exit_tree() -> void:
+	ZombieScript.path_budget = 0  # scény bez šíření hledají cesty bez fronty
 
 
 func _ready() -> void:
@@ -325,6 +330,7 @@ func _ff_until_state(zone: StringName, state: int) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	ZombieScript.path_budget = tune_paths_per_frame  # i po změně v F1
 	if model.is_empty():
 		return
 	_clock += delta

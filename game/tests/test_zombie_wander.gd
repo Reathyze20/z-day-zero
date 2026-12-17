@@ -568,3 +568,19 @@ func test_poi_in_home_zone_filters_by_zone_id() -> void:
 	assert_true(Wander.poi_in_home_zone(&"z_1_1", &""), "bez zóny domova (aréna) platí všechna POI")
 	assert_true(Wander.poi_in_home_zone(&"", &""), "aréna: POI bez zóny")
 	assert_true(not Wander.poi_in_home_zone(&"", &"z_0_0"), "POI bez zóny do zóny nepatří")
+
+
+## BUG-37 (sireni.md Výkon, `tune_paths_per_frame`): hledání cest jde frontou, nejvýš `budget` dotazů
+## za fyzikální snímek pro všechny zombie dohromady; nový snímek počítá od nuly, rozpočet 0 = bez omezení.
+func test_path_slots_limit_queries_per_physics_frame() -> void:
+	var s: Dictionary = Wander.take_path_slots(10, -1, 0, 4, 3)
+	assert_eq(s["granted"], 3, "první zombie ve snímku dostane, co chce")
+	s = Wander.take_path_slots(10, s["frame"], s["used"], 4, 3)
+	assert_eq(s["granted"], 1, "druhá dostane jen zbytek rozpočtu")
+	var third: Dictionary = Wander.take_path_slots(10, s["frame"], s["used"], 4, 2)
+	assert_eq(third["granted"], 0, "třetí čeká na další snímek")
+	assert_eq(third["used"], 4, "odmítnutá nic nespotřebuje")
+	var next: Dictionary = Wander.take_path_slots(11, third["frame"], third["used"], 4, 2)
+	assert_true(next["granted"] == 2 and next["used"] == 2, "nový snímek, nový rozpočet")
+	var free: Dictionary = Wander.take_path_slots(11, 11, 50, 0, 7)
+	assert_eq(free["granted"], 7, "rozpočet 0 = bez omezení")
