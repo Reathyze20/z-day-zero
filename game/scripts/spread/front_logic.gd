@@ -158,3 +158,32 @@ static func warns(dist_to_head: float, params: Dictionary) -> bool:
 ## Slyší hráč zvuk fronty (pravidlo 37)?
 static func audible(dist_to_centroid: float, params: Dictionary) -> bool:
 	return dist_to_centroid <= float(params["tune_front_audio_radius"])
+
+
+## Leží bod v některém z obdélníků (domov hráče, kam cíle bloudění nevedou)?
+static func inside_any(p: Vector2, rects: Array) -> bool:
+	for r: Rect2 in rects:
+		if r.has_point(p):
+			return true
+	return false
+
+
+## Cíl uvnitř obdélníku (bez dveří by tam fronta vešla) se přesune k nejbližší hraně venku, o `margin` m dál.
+static func keep_out(p: Vector2, rects: Array, margin: float) -> Vector2:
+	for r: Rect2 in rects:
+		if not r.has_point(p):
+			continue
+		var left: float = p.x - r.position.x
+		var right: float = r.end.x - p.x
+		var up: float = p.y - r.position.y
+		var down: float = r.end.y - p.y
+		var m: float = minf(minf(left, right), minf(up, down))
+		if m == left:
+			return Vector2(r.position.x - margin, p.y)
+		if m == right:
+			return Vector2(r.end.x + margin, p.y)
+		if m == up:
+			return Vector2(p.x, r.position.y - margin)
+		return Vector2(p.x, r.end.y + margin)
+	return p
+

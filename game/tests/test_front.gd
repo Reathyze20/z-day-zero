@@ -91,3 +91,13 @@ func test_rejoin_pull_drop_and_member_spread() -> void:
 	var t0 := Front.member_target(Vector2(100, 100), Vector2.RIGHT, 0, 8.0)
 	var t1 := Front.member_target(Vector2(100, 100), Vector2.RIGHT, 1, 8.0)
 	assert_true(t0.distance_to(t1) > 0.5, "členové nejdou v řadě")
+
+
+func test_keep_out_moves_target_out_of_home() -> void:
+	var home := [Rect2(0, 0, 10, 8)]
+	assert_eq(Front.keep_out(Vector2(20, 20), home, 1.5), Vector2(20, 20), "venku beze změny")
+	assert_eq(Front.keep_out(Vector2(5, 1), home, 1.5), Vector2(5, -1.5))
+	assert_eq(Front.keep_out(Vector2(9, 4), home, 1.5), Vector2(11.5, 4))
+	assert_true(not Front.inside_any(Front.keep_out(Vector2(5, 4), home, 1.5), home), "výsledek je venku")
+	assert_true(Front.inside_any(Vector2(5, 4), home))
+

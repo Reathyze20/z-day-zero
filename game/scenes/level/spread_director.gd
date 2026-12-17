@@ -588,8 +588,16 @@ func _pull_residents(head: Vector2, dir: Vector2, width: float, used: Dictionary
 		print("[šíření %.0f s] hluk přidal zombii k frontě (členů %d)" % [float(model["t"]), front_n])
 
 
+## Obdélníky domova (skupina `safe_home`): cíle fronty do nich nevedou (domov nemá dveře, jen otvory).
+func _home_rects() -> Array:
+	var out: Array = []
+	for n in get_tree().get_nodes_in_group("safe_home"):
+		out.append(n.get_meta("rect", Rect2()))
+	return out
+
+
 func _member_target3(head: Vector2, dir: Vector2, idx: int, width: float) -> Vector3:
-	var t := Front.member_target(head, dir, idx, width)
+	var t := Front.keep_out(Front.member_target(head, dir, idx, width), _home_rects(), 2.0)
 	return Vector3(t.x, 0.0, t.y)
 
 

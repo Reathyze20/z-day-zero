@@ -1870,6 +1870,15 @@ func _home_radius() -> float:
 
 
 ## Body zájmu ze skupiny `wander_poi`, přichycené na navmesh (jednou, až je mapa připravená).
+## Cíle bloudění nevedou do domova hráče (skupina `safe_home`, metadata `rect`); do honičky tam zombie vejde.
+func _in_safe_home(pos: Vector3) -> bool:
+	for n in get_tree().get_nodes_in_group("safe_home"):
+		var r: Rect2 = n.get_meta("rect", Rect2())
+		if r.has_point(Vector2(pos.x, pos.z)):
+			return true
+	return false
+
+
 func _ensure_pois(map: RID) -> void:
 	if _pois_ready:
 		return
@@ -1879,6 +1888,8 @@ func _ensure_pois(map: RID) -> void:
 		if marker == null:
 			continue
 		if zone_id != "" and String(marker.get_meta("zone_id", zone_id)) != zone_id:
+			continue
+		if _in_safe_home(marker.global_position):
 			continue
 		_poi_pos.append(NavigationServer3D.map_get_closest_point(map, marker.global_position))
 		_poi_type.append(String(marker.get_meta("poi_type", "open")))
