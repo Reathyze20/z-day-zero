@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://scenes/neighbour/turn_scenario.gd" id="10_scenario"]
 [ext_resource type="Script" path="res://scenes/main/hit_feel.gd" id="11_hitfeel"]
 [ext_resource type="Script" path="res://scenes/debug/run_recorder.gd" id="12_recorder"]
+[ext_resource type="Script" path="res://scenes/daynight/day_night.gd" id="30_daynight"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.45, 0.55, 0.68, 1)
@@ -99,3 +100,7 @@ target_path = NodePath("../Player")
 [node name="Camera3D" type="Camera3D" parent="CameraRig"]
 fov = 40.0
 far = 300.0
+
+[node name="DayNight" type="Node" parent="."]
+script = ExtResource("30_daynight")
+auto_run = false

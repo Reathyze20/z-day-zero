@@ -223,3 +223,26 @@ signal broadcast_said(text: String)
 signal front_heard()
 ## Hlava fronty vstoupila do zóny hráče.
 signal front_at_street()
+
+# --- Den / noc (0.0.8, docs/design/den_noc.md) ---
+
+## Poslední známé `daylight` (1 den, 0 noc), ať ho zombie vytvořená později nemusí čekat na signál.
+## Zapisuje jen uzel `DayNight`; ostatní systémy čtou signály nebo tuto hodnotu, nikdy čas přímo.
+var daylight: float = 1.0
+
+## Změnila se fáze dne (DayClock.Phase: 0 den, 1 soumrak, 2 noc, 3 svítání).
+@warning_ignore("unused_signal")
+signal day_phase_changed(phase: int)
+
+## Změnilo se `daylight` (nejvýš 10× za sekundu a o ≥ 0,01).
+@warning_ignore("unused_signal")
+signal daylight_changed(value: float)
+
+## Světlo láká (pravidlo 26): baterka hráče v noci nebo rozsvícené okno. Zombie v dosahu s volným výhledem
+## jdou do INVESTIGATE na místo světla, nikdy do CHASE. `source` je hráč nebo okno.
+@warning_ignore("unused_signal")
+signal light_emitted(position: Vector3, radius: float, source: Node)
+
+## Hráč zapnul nebo vypnul baterku (záznam pokusů); `charge` 0 až 1.
+@warning_ignore("unused_signal")
+signal flashlight_toggled(player: Node3D, on: bool, charge: float)

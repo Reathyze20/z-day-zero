@@ -84,7 +84,7 @@ const BREATH_HEIGHT: float = 1.5
 @export_range(0.5, 8.0, 0.1) var tune_view_shade_soft: float = 3.0
 ## Barva ztmavení (ne černá, režisér 2026-12-17); alfu určuje `tune_view_shade_alpha`. Panel F1 umí jen čísla,
 ## barva se mění v inspektoru. Stejný tón má kryt místností v interiérech (0.0.5a).
-@export var tune_view_shade_color: Color = Color(0.10, 0.12, 0.18)
+@export var tune_view_shade_color: Color = DayClock.SHADE_TINT
 @export_range(0.0, 6.0, 0.1) var tune_view_memory_time: float = 2.5
 @export_range(20, 120, 1) var tune_view_memory_dots: int = 60
 ## Stín za překážkami (pravidla 37–40): náběh stínu za lícem překážky (m, 0 = ostrá hrana) a nejvyšší
@@ -143,6 +143,13 @@ var backpedaling: bool = false
 var view_yaw: float = 0.0
 ## Násobič rychlosti z ohlédnutí v posledním kroku (1 = bez ceny), pro záznam a F3.
 var look_factor: float = 1.0
+## Den / noc (0.0.8): nastavuje `DayNight` každý snímek. `view_factor` = násobič dosahu zraku hráče ve tmě,
+## `concealment` = skrytost 0–1, `sight_factor` = kolik dosahu zraku zůstane zombiím (`1 − effect · c`), `lit` = hráč
+## stojí ve světle (baterka, kaluž lampy, okno). Bez `DayNight` je den: 1, 0, 1, false.
+var view_factor: float = 1.0
+var concealment: float = 0.0
+var sight_factor: float = 1.0
+var lit: bool = false
 ## Poslední směr vstupu z kláves vůči kameře (vodorovně, délka 0–1), pro záznam pokusů.
 var input_dir: Vector3 = Vector3.ZERO
 ## Kam postava hledí (yaw ve světě, 0 = do -Z). Čte ho budoucí kužel výhledu / světlo / zbraň.

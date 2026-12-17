@@ -35,6 +35,9 @@ const LIST: Array = [
 		"player": Vector3.ZERO, "mode": Mode.SCENE, "scene": CITY_SCENE},
 	{"id": "mesto_sireni", "name": "Město se šířením nákazy (CZ-7K3QX, F3 zóny, F6 scénáře šíření)",
 		"player": Vector3.ZERO, "mode": Mode.SCENE, "scene": CITY_SPREAD_SCENE},
+	# Den / noc (0.0.8, pravidlo 8): aréna skočí do noci (časy fází jsou v `DayClock`).
+	{"id": "noc", "name": "Noc v aréně: tma, výhled ×0,6 (zombie bloudí, F3 ukáže TMA)", "player": Vector3(8.0, 0.1, 12.0),
+		"mode": Mode.PHASE, "phase": NeighbourBrain.State.TURNED, "time_left": 0.0, "daytime": DayClock.Phase.NIGHT},
 ]
 
 

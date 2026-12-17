@@ -5,6 +5,17 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### 0.0.8 Den / noc, kroky 1 a 2 (den_noc.md)
+
+- Hodiny dne `DayClock` (čistá logika) a uzel `DayNight`: fáze den, soumrak, noc, svítání z časových hranic, hodiny jdou
+  s šířením (`tune_spread_speed`). Ztmavení jen hodnotami světel (slunce, ambient, obloha, mlha), noc je šedomodrá a jas
+  nikdy pod `tune_night_min_luma`. Signály `Events.day_phase_changed`, `daylight_changed`, pole `Events.daylight`.
+  F6 skoky `soumrak`, `noc`, `svitani` ve šíření a `noc` v aréně. Arény mimo šíření zůstávají den.
+- Dohled a skrytost: `view_range_factor`, `conceal`, `effective_sight`. Hráč ve tmě vidí postavy blíž (nový důvod `TMA`
+  ve F3), zombie vidí skrytého hráče blíž (zorný úhel, blízký smysl a sluch beze změny). Ve světle plný dosah.
+  Noční aktivita: bloudění rychleji a s kratšími pauzami; počty zombií na noci nezávisejí.
+- Sdílená konstanta ztmavení `DayClock.SHADE_TINT` (`#1A1F2E`).
+
 ### Pilot: šíření ve městě (sireni.md kap. 10, mesto.md §6)
 
 - Nová scéna `city_spread.tscn` (F6 v aréně „Město se šířením“): výřez Dobříše CZ-7K3QX, zóny šíření jsou zóny

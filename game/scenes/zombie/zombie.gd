@@ -844,6 +844,8 @@ func _sense_players(players: Array[Node3D]) -> Dictionary:
 		if state == Brain.State.FEEDING:
 			range_m = Brain.feeding_sight_range(tune_sight_range, sneaking, tune_sight_sneak_factor,
 				tune_feed_sight_factor)
+		# Skrytost ve tmě (den_noc.md pravidlo 18): zkracuje jen dosah, úhel a blízký smysl zůstávají.
+		range_m *= _sight_factor_of(pl)
 		var target_eye := p.global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
 		# Blízký smysl: plížení počítá i stání s drženým plížením (BUG-16 kolo 2); dosah zraku ne.
 		var close_sneak := pl.is_sneaking() if pl != null else false
@@ -864,6 +866,26 @@ func _sense_players(players: Array[Node3D]) -> Dictionary:
 	return {"target": players[idx] if idx >= 0 else null, "in_view": in_view_list,
 		"touch": touch_list[idx] if idx >= 0 else false,
 		"touch_only": touch_only_list[idx] if idx >= 0 else false}
+
+
+## Násobič dosahu zraku vůči hráči podle jeho skrytosti (nastavuje `DayNight`); bez hráče / bez noci 1.
+func _sight_factor_of(pl: Player) -> float:
+	return pl.sight_factor if pl != null else 1.0
+
+
+## Noční aktivita (pravidlo 21): rychlost bloudění a šance na pauzu podle `Events.daylight` a uzlu DayNight.
+func _night_wander_mult() -> float:
+	var dn := get_tree().get_first_node_in_group("day_night")
+	if dn == null:
+		return 1.0
+	return DayClock.wander_speed_mult(Events.daylight, float(dn.get("tune_night_wander_speed")))
+
+
+func _night_pause_mult() -> float:
+	var dn := get_tree().get_first_node_in_group("day_night")
+	if dn == null:
+		return 1.0
+	return DayClock.pause_mult(Events.daylight, float(dn.get("tune_night_pause")))
 
 
 func _wall_between(from: Vector3, to: Vector3) -> bool:
@@ -892,7 +914,8 @@ func _tick_glimpse(players: Array[Node3D], in_view: Array, delta: float) -> void
 		if growing and not bool(in_view[i]):
 			var pl := p as Player
 			var sneaking := pl != null and pl.current_mode == Stamina.Mode.SNEAK
-			var range_m := Peripheral.peripheral_range(tune_peripheral_range, tune_peripheral_sneak_range, sneaking)
+			var range_m := Peripheral.peripheral_range(tune_peripheral_range, tune_peripheral_sneak_range, sneaking) \
+				* _sight_factor_of(pl)
 			var speed := _flat_velocity(p).length()
 			# Paprsek zdi jen pro kandidáty, kteří projdou ostatním (šetří fyziku, pravidlo 4).
 			if Peripheral.can_glimpse(eye, view_yaw(), p.global_position, speed, center, peri, range_m,
@@ -1729,7 +1752,7 @@ func _on_leg_arrived() -> void:
 		_memory = Wander.memory_visit(_memory, _leg_poi, _clock)
 		_recent = Wander.recent_after_visit(_recent, _leg_poi)
 	_has_target = false
-	if _rng.randf() < tune_pause_chance:
+	if _rng.randf() < tune_pause_chance * _night_pause_mult():
 		var is_gate := _leg_poi >= 0 and _poi_type[_leg_poi] == Wander.POI_GATE
 		_enter_pause(_rng.randf_range(tune_wander_pause_min, maxf(tune_wander_pause_min, tune_wander_pause_max)),
 			Wander.look_count(is_gate, _rng), _pause_hard_cap(tune_wander_pause_max), false)
@@ -1879,7 +1902,7 @@ func _begin_leg() -> bool:
 	_has_target = true
 	_seg = 0
 	_remaining = Wander.path_length(path)
-	_leg_speed = Wander.leg_speed(tune_wander_speed, tune_pace_variation, _rng)
+	_leg_speed = Wander.leg_speed(tune_wander_speed * _night_wander_mult(), tune_pace_variation, _rng)
 	_midleg_at = _remaining * _rng.randf_range(0.3, 0.7) if _rng.randf() < tune_midleg_stop_chance else -1.0
 	_wsub = WanderSub.WALK
 	_stuck_buf.clear()

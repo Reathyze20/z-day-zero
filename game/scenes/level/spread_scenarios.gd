@@ -11,6 +11,10 @@ const LIST: Array = [
 	{"id": "fronta60", "name": "Fronta za 60 s: přichází ze západu, hlava je 60 s chůze od tebe", "source": &"z_0_0"},
 	{"id": "chaos", "name": "Zóna hráče je v chaosu (zombie v ulicích)", "source": &"z_0_0"},
 	{"id": "padla", "name": "Zóna hráče je padlá (tichá, hluk je tu drahý)", "source": &"z_0_0"},
+	# Den / noc (0.0.8, pravidlo 8): šíření i hodiny skočí na začátek fáze (hodiny dožene model, `daytime`).
+	{"id": "soumrak", "name": "Soumrak (600 s): světlo mizí, fronta vyráží", "source": &"z_0_0", "daytime": DayClock.Phase.DUSK},
+	{"id": "noc", "name": "Plná noc (720 s): fronta u hráče, výhled zkrácený", "source": &"z_0_0", "daytime": DayClock.Phase.NIGHT},
+	{"id": "svitani", "name": "Svítání (960 s): noc končí", "source": &"z_0_0", "daytime": DayClock.Phase.DAWN},
 ]
 
 @export var director_path: NodePath
@@ -78,6 +82,18 @@ func apply(index: int) -> void:
 			_director.call("fast_forward_until_state", _director.get("start_zone"), Model.ZoneState.CHAOS)
 		"padla":
 			_director.call("fast_forward_until_state", _director.get("start_zone"), Model.ZoneState.FALLEN)
+	var day_night := get_tree().get_first_node_in_group("day_night")
+	if day_night != null:
+		if sc.has("daytime"):
+			# Šíření se posune na stejný čas jako hodiny (model běží v reálných sekundách, hodiny × rychlost).
+			var speed := float(_director.get("tune_spread_speed"))
+			var target := DayClock.phase_start(int(sc["daytime"]), DayClock.default_params())
+			if day_night.get("tune_clock_follows_spread") == 0:
+				speed = 1.0
+			_director.call("fast_forward", maxf(target / maxf(speed, 0.01) - float(_director.get("model").get("t", 0.0)), 0.0))
+			day_night.call("jump_to", int(sc["daytime"]))
+		else:
+			day_night.call("reset_clock")
 	print("[scénář %d] %s" % [index + 1, sc["name"]])
 
 
