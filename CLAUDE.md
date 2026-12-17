@@ -100,7 +100,13 @@ Tým staví pilot do 0.1.0 sám, Tomáš pak pilot hraje a ladí společně s t�
   s `docs/knowledge/principy.md` a `docs/plan-z-knih.md` (mapa doporučení → milník → stav).
   Odchylka bez důvodu = specifikace se vrací designérovi.
 - **Milníky běží souběžně**, každý ve vlastním worktree a větvi `exp/<téma>`; producent
-  je slučuje a řeší konflikty. Headless Godot běží vždy jen jeden (agenti čekají ve frontě).
+  je slučuje a řeší konflikty.
+- **Souběh headless Godotu** (režisér 2026-12-17): testy a boti až 3 najednou, každý worktree
+  s vlastní uživatelskou složkou (`export APPDATA="C:/Users/reath/zdz_tmp/userdata/<worktree>"`
+  ve stejném shellu před `run_tests.py`, `bot_runs.py`, `export_runs.py`). Před spuštěním
+  `tasklist | grep -c Godot_v4`; při ≥ 3 nebo existujícím `C:/Users/reath/zdz_tmp/godot_exclusive.lock`
+  počkat. Import projektu a měření FPS jsou výhradní: počkat na 0 jiných běhů a držet ten zámek.
+  Když režisér hraje, neběží nic. Jeho hraní používá standardní `%APPDATA%`.
 - **Model podle náročnosti** (parametr `model` u Agent; agenti nemají model ve frontmatter):
   - `haiku`: mechanika – čtení záznamů a logů, souhrny botů, zápis bugů z hotového rozboru,
     drobné úpravy dokumentů, kontrola kódu proti jednoduchému pravidlu,
