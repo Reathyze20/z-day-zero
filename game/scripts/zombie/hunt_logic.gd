@@ -425,13 +425,12 @@ static func search_path_length(candidate: Vector3, center: Vector3, path: Packed
 	return length
 
 
-## Kolik cest k bodům hledání spočítat tento snímek (BUG-37): `granted` slotů fronty cest, ale aspoň podíl
-## zbylých (`pending`) na snímek, který do `max_wait` s zbývá (snímek trvá `step` s), takže v `max_wait` jsou
-## hotové všechny a bez špičky na konci. Hledající zombie hráče nevidí ani neslyší, vjem a přechod stavu jdou
-## mimo frontu, takže reakce na hráče se nezpozdí vůbec, výběr bodů nejvýš o `max_wait`.
-static func search_paths_now(pending: int, granted: int, waited: float, max_wait: float, step: float) -> int:
+## Kolik cest k bodům hledání spočítat tento snímek (BUG-37): zbylé (`pending`) rovnoměrně do snímků, které
+## do `max_wait` s zbývají (snímek trvá `step` s), takže v `max_wait` jsou hotové všechny a žádný snímek nenese
+## špičku. Hledající zombie hráče nevidí ani neslyší, vjem a přechod stavu jdou mimo, takže reakce na hráče se
+## nezpozdí vůbec, výběr bodů nejvýš o `max_wait`.
+static func search_paths_now(pending: int, waited: float, max_wait: float, step: float) -> int:
 	if waited >= max_wait - 0.0001 or step <= 0.0:
 		return pending
 	var frames_left: int = int(floorf((max_wait - waited) / step + 0.0001)) + 1
-	var spread: int = ceili(float(pending) / float(frames_left))
-	return mini(maxi(granted, spread), pending)
+	return mini(ceili(float(pending) / float(frames_left)), pending)

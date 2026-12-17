@@ -30,6 +30,10 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Měření `spread_perf.gd`: `--vsync=off`, `--walk` (hráč chodí po navmesh), `--ring=R`, délka snímku p99 a max,
   render CPU/GPU, draw calls, nové pipeline a úseky `PerfProbe` (zombie, pole zraku, skripty fyziky).
 - 1% low 47 FPS na prázdném městě je artefakt vsync (bez vsync 954 FPS, 1% low 421), viz `docs/bugs.md`.
+- Body hledání zombie bez špičky: kandidáti se nepřichytávají zvlášť (platnost dává konec cesty) a cesty k nim
+  se rozloží do 0,1 s. Výběr bodů na městě 6,4–8,2 → 0,8 ms na volání, nejhůř ~9 → ≤ 3 ms. Testy v `test_zombie_hunt.gd`.
+- `spread_perf.gd`: `--immortal` (rvačka hned skončí vyproštěním, měří se honička se živým hráčem) a `--seed=N`.
+  `tools/spread_bots.py` před každým Godotem čeká na < 3 běžící a na zámek výhradního měření.
 
 ### Pilot: sloučení interiérů (kroky 0–4)
 

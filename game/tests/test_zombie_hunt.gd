@@ -610,27 +610,25 @@ func test_prune_ticked_forgets_corners_before_displacement() -> void:
 	assert_eq(Hunt.prune_ticked(ticked, 10.5, 1.0), ticked, "bez odhozu platí jen okno")
 
 
-## BUG-37: body hledání jdou přes frontu cest, ale nejpozději po `max_wait` s se dopočítají všechny najednou
-## (rozhodnutí producenta: zpoždění ≤ 0,1 s).
-func test_search_paths_now_respects_queue_until_max_wait() -> void:
+## BUG-37: cesty k bodům hledání se rozloží rovnoměrně do snímků, které do `max_wait` (0,1 s, rozhodnutí
+## producenta) zbývají; v `max_wait` jsou hotové všechny a žádný snímek nenese víc, než musí.
+func test_search_paths_now_spreads_until_max_wait() -> void:
 	var step := 1.0 / 60.0
-	assert_eq(Hunt.search_paths_now(5, 2, 0.0, 0.1, step), 2, "fronta dala 2 sloty")
-	assert_eq(Hunt.search_paths_now(5, 0, 0.1, 0.1, step), 5, "po 0,1 s všechny zbylé")
-	assert_eq(Hunt.search_paths_now(1, 4, 0.0, 0.1, step), 1, "nikdy víc, než zbývá")
-
-
-## Bez slotů fronty se zbylé cesty rozloží do snímků, které do `max_wait` zbývají (žádná špička na konci).
-func test_search_paths_now_spreads_over_frames_left() -> void:
-	var step := 1.0 / 60.0
-	assert_eq(Hunt.search_paths_now(7, 0, 0.0, 0.1, step), 1, "7 cest, 7 snímků (6 + ten na 0,1 s)")
-	assert_eq(Hunt.search_paths_now(6, 0, 0.05, 0.1, step), 2, "6 cest, zbývají 4 snímky")
-	assert_eq(Hunt.search_paths_now(6, 4, 0.05, 0.1, step), 4, "fronta dá víc než rozložení")
-	var left := 7
+	assert_eq(Hunt.search_paths_now(5, 0.1, 0.1, step), 5, "po 0,1 s všechny zbylé")
+	assert_eq(Hunt.search_paths_now(1, 0.0, 0.1, step), 1, "jedna zbývá, jedna se spočítá")
+	assert_eq(Hunt.search_paths_now(7, 0.0, 0.1, step), 1, "7 cest, 7 snímků (6 + ten na 0,1 s)")
+	assert_eq(Hunt.search_paths_now(8, 0.0, 0.1, step), 2, "8 cest, 7 snímků")
+	assert_eq(Hunt.search_paths_now(6, 0.05, 0.1, step), 2, "6 cest, zbývají 4 snímky")
+	var left := 8
 	var waited := 0.0
+	var most := 0
 	while left > 0:
-		left -= Hunt.search_paths_now(left, 0, waited, 0.1, step)
+		var n := Hunt.search_paths_now(left, waited, 0.1, step)
+		most = maxi(most, n)
+		left -= n
 		waited += step
 	assert_true(waited <= 0.1 + step + 0.0001, "hotovo nejpozději v snímku 0,1 s")
+	assert_eq(most, 2, "nejvýš 2 cesty za snímek")
 
 
 ## BUG-37: kandidát hledání se nepřichytává zvlášť, posoudí ho konec cesty ze středu (map_get_path konec

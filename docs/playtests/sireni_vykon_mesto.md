@@ -42,3 +42,27 @@ Skutečný čas snímku (`Time.get_ticks_usec`), proto 1% low nejde srovnat s ta
 - Cíl G5 „AI ≤ 3 ms“ na městě nesplněn: 30 zombií přidá k fyzikálnímu kroku ~8,4 ms
   (skript zombií ~3,7 ms včetně `move_and_slide`, zbytek fyzika těl ve městě). Na ploše ~2,8 ms nad základem
   (základ plochy neměřen, odhad z města).
+
+## Body hledání a honička se živým hráčem (BUG-37), výhradní měření 2026-12-17 večer
+
+Metodika: zámek `godot_exclusive.lock`, 0 jiných běhů Godotu, okenní běh `spread_perf.gd -- --scene=city
+--vsync=off --walk --immortal --seed=N`, 30 zombií 12–24 m kolem hráče, hráč chodí po navmeshi, 60 s po 5 s
+zahřátí. `--immortal` ukončí každou rvačku vyproštěním (zombie odskočí a honí dál). Časy jsou průměry úseků
+`PerfProbe` (ms za fyzikální krok = ms na snímek × FPS / 60), ne `TIME_PHYSICS_PROCESS` (nejhorší krok
+za sekundu). Fyzika je nedeterministická, takže stejný seed nedá stejnou honičku; proto počet rvaček.
+
+| Běh | Rvaček | FPS | Skripty fyziky / krok | Zombie / krok | Body hledání / volání (max) | Cesta honičky / krok |
+|---|---|---|---|---|---|---|
+| před, seed 1 | 8 | 542 | 4,29 ms | 3,4 ms | 8,23 ms (9,80) | 0,2 ms |
+| před, seed 2 | 75 | 525 | 6,40 ms | 4,9 ms | 6,60 ms (8,73) | 1,8 ms |
+| před, seed 3 | 27 | 519 | 5,15 ms | 4,1 ms | 6,36 ms (8,52) | 0,8 ms |
+| po, seed 1 | 110 | 435 | 7,74 ms | 6,3 ms | 0,84 ms (2,27) | 2,5 ms |
+| po, seed 2 | 94 | 488 | 6,83 ms | 5,3 ms | 0,76 ms (3,11) | 2,0 ms |
+| po, seed 3 | 88 | 473 | 7,05 ms | 5,5 ms | 0,89 ms (2,84) | 2,1 ms |
+
+- Výběr bodů hledání zlevnil ~8× a jeho špička klesla z ~9 na ≤ 3 ms (kandidáti bez `map_get_closest_point`,
+  262 µs na navmeshi města, cesty rozložené do 0,1 s).
+- Cíl AI ≤ 3 ms za krok v honičce zblízka nesplněn: zombie 5,3–6,3 ms. Polovinu nese přepočet cesty honičky
+  (`map_get_path` ~0,44 ms pokaždé, když se předpověď hráče posune o > 1 cm). Oprava mění chování honičky,
+  návrh je v `docs/bugs.md` (BUG-37), potřebuje návrháře.
+- Snímek: p99 8–11 ms, nejhorší 15–28 ms, 0 snímků nad 33,4 ms ve všech šesti bězích.

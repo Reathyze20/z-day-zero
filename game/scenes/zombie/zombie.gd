@@ -117,7 +117,7 @@ const RETURN_MARGIN: float = 0.3
 const LOOP_MIN_R: float = 1.0
 ## Bod hledání se přichytí na navmesh; když se posune víc, neplatí (navmesh tam není), m.
 const SEARCH_SNAP_TOLERANCE: float = 1.0
-## BUG-37: cesty k bodům hledání jdou přes frontu cest, nejpozději po 0,1 s se dopočítají všechny (producent).
+## BUG-37: cesty k bodům hledání se rozloží do snímků, nejpozději po 0,1 s jsou všechny (producent).
 const SEARCH_PATH_MAX_WAIT: float = 0.1
 const SEARCH_LEN_TODO: float = -2.0
 ## Směr od zombie ke středu hledání je nulový, když stála blíž než tolik (pravidlo 13), m.
@@ -1753,7 +1753,7 @@ func _begin_search_points() -> void:
 	Probe.add(&"zp_search_points", t_sp)
 
 
-## Kandidáti se vyberou hned, cesty k nim přes frontu cest (`_continue_search_points`). Kandidát se zvlášť
+## Kandidáti se vyberou hned, cesty k nim rozložené do 0,1 s (`_continue_search_points`). Kandidát se zvlášť
 ## nepřichytává (map_get_closest_point stojí na městě 0,26 ms), posoudí ho konec cesty (`Hunt.search_path_length`).
 func _begin_search_points_now() -> void:
 	_search_looking = true
@@ -1785,19 +1785,18 @@ func _continue_search_points(delta: float) -> void:
 	Probe.add(&"zp_search_points", t_sp)
 
 
-## Spočítá tolik cest, kolik dovolí fronta cest (po `SEARCH_PATH_MAX_WAIT` s všechny), a když jsou všechny,
-## vybere body (pravidla 14, 15, 18).
+## Spočítá podíl cest na tento snímek (do `SEARCH_PATH_MAX_WAIT` s všechny, sloty fronty cest zabere),
+## a když jsou všechny, vybere body (pravidla 14, 15, 18).
 func _search_points_step(delta: float) -> void:
 	_sp_waited += delta
 	var todo: Array[int] = []
 	for i in _sp_lengths.size():
 		if _sp_lengths[i] == SEARCH_LEN_TODO:
 			todo.append(i)
-	var granted: int = 0
-	if not todo.is_empty() and _sp_waited < SEARCH_PATH_MAX_WAIT:
-		granted = _take_paths(todo.size())
-	var n: int = Hunt.search_paths_now(todo.size(), granted, _sp_waited, SEARCH_PATH_MAX_WAIT,
+	var n: int = Hunt.search_paths_now(todo.size(), _sp_waited, SEARCH_PATH_MAX_WAIT,
 		1.0 / float(Engine.physics_ticks_per_second))
+	if n > 0:
+		_take_paths(n)  # zabere sloty fronty, ať bloudění ostatních v tomhle snímku ustoupí
 	var map := get_world_3d().navigation_map
 	for k in n:
 		var i: int = todo[k]
