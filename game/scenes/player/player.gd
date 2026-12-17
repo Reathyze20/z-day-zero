@@ -13,6 +13,8 @@ const Motion := preload("res://scripts/player/player_motion.gd")
 const StaminaRing := preload("res://scenes/player/stamina_ring.gd")
 const BodyLean := preload("res://scripts/anim/body_lean.gd")
 const PlayerBreath := preload("res://scenes/player/player_breath.gd")
+const PlayerBodySound := preload("res://scenes/player/player_body_sound.gd")
+const Buf := preload("res://scripts/player/input_buffer.gd")
 ## Výška dechu nad zemí (m), u hlavy.
 const BREATH_HEIGHT: float = 1.5
 
@@ -67,6 +69,11 @@ const BREATH_HEIGHT: float = 1.5
 @export_range(0.6, 1.2, 0.05) var tune_vault_tired_time: float = 0.8
 @export_range(5.0, 20.0, 1.0) var tune_vault_stamina: float = 10.0
 @export_range(8.0, 16.0, 0.5) var tune_vault_noise: float = 12.0
+## Odezva na každý stisk (pravidla 65, 66): gesto „nejde“ = cuk vizuálu do strany (m) na dobu (s);
+## buffer vstupu (s), stisk, jehož zámek skončí do té doby, se provede později (0 = bez bufferu).
+@export_range(0.0, 0.15, 0.005) var tune_deny_shake: float = 0.06
+@export_range(0.05, 0.25, 0.01) var tune_deny_time: float = 0.12
+@export_range(0.0, 0.3, 0.01) var tune_input_buffer: float = 0.15
 ## Od jakého úhlu mezi pohybem a natočením je chůze pozpátku (pravidlo 63), °.
 const BACKPEDAL_ANGLE_DEG: float = 110.0
 ## Natočení kamery kolem osy Y (radiány). Nastavuje CameraRig.
@@ -91,6 +98,8 @@ var _held: bool = false
 var grab_count: int = 0
 ## Kolikrát hráč přeskočil od startu scény (F3).
 var vault_count: int = 0
+## Místo bufferu akcí tělem (pravidlo 66, `InputBuffer`): mezerník, LMB, RMB, E. Čte ho i `Melee`.
+var input_slot: Dictionary = Buf.empty_slot()
 
 @onready var _visual: Node3D = $Visual
 ## Boj zblízka (0.0.3d): dítě `Melee`, když ho scéna má (bez něj hráč jen chodí).
@@ -114,6 +123,12 @@ var _lean: Vector2 = Vector2.ZERO
 var _lean_prev_velocity: Vector3 = Vector3.ZERO
 ## Oddychování vyčerpaného hráče (pravidlo 60), vzniká v `_ready`.
 var _breath: AudioStreamPlayer3D = null
+## Oblouk výdrže (pravidlo 59), pulzuje při gestu u Shiftu (65).
+var _ring: StaminaRing = null
+## Čas od posledního gesta „nejde“ (s), INF = žádné.
+var _deny_elapsed: float = INF
+## Mezerník stisknutý v tomto snímku ve volném stavu (vyhodnotí `_update_vault`).
+var _vault_pressed_now: bool = false
 @onready var _char_visual: CharacterVisual = get_node_or_null("Visual/PlayerVisual") as CharacterVisual
 
 
@@ -121,17 +136,24 @@ func _ready() -> void:
 	add_to_group("player")
 	add_to_group("tunable")
 	# Výdrž u postavy (pravidlo 59), i mimo debug build.
-	var ring := StaminaRing.new()
-	ring.name = "StaminaRing"
-	add_child(ring)
+	_ring = StaminaRing.new()
+	_ring.name = "StaminaRing"
+	add_child(_ring)
 	# Dech vyčerpaného hráče (pravidlo 60), jen zvuk, žádný hluk pro zombie.
 	_breath = PlayerBreath.new()
 	_breath.name = "Breath"
 	_breath.position = Vector3(0.0, BREATH_HEIGHT, 0.0)
 	add_child(_breath)
+	# Zvuky těla (pravidla 65, 77, 78), jen pro hráče.
+	var body_sound := PlayerBodySound.new()
+	body_sound.name = "BodySound"
+	add_child(body_sound)
+	Events.action_denied.connect(_on_action_denied)
 
 
 func _physics_process(delta: float) -> void:
+	# Stisky se čtou i během hit-stopu a přeskoku (pravidla 66, 67).
+	_poll_presses(delta)
 	if _freeze_left > 0.0:
 		# Hit-stop: pohyb, stamina, kroky i natáčení stojí (časovače úderu zastaví `Melee`).
 		_freeze_left = maxf(_freeze_left - delta, 0.0)
@@ -215,27 +237,163 @@ func _update_lean(accel: Vector3, delta: float) -> void:
 	_visual.rotation.z = _lean.y
 
 
-## Zvýraznění hran a start přeskoku (pravidla 28–31). Ve stoje nic (nulový `direction`).
+## Zvýraznění hran a start přeskoku (pravidla 28–31, 66). Hrana se zvýrazní jen s pohybem k ní.
+## Mezerník (právě teď nebo z bufferu) přeskočí, když jsou podmínky splněné; stisk ve volném stavu
+## u hrany do `tune_vault_hint_distance`, kde podmínky ještě neplatí, se uloží do bufferu a hrana blikne.
 ## Vrací true, když přeskok začal.
 func _update_vault(direction: Vector3) -> bool:
-	if direction.length_squared() <= 0.001:
-		return false
-	var angle := deg_to_rad(tune_vault_angle)
+	var pressed := _vault_pressed_now
+	_vault_pressed_now = false
 	var chosen: Vaultable = null
+	if direction.length_squared() > 0.001:
+		var angle := deg_to_rad(tune_vault_angle)
+		var best := INF
+		for node in get_tree().get_nodes_in_group("vaultable"):
+			var v := node as Vaultable
+			if v == null or not v.can_vault(global_position, direction, tune_vault_hint_distance, angle):
+				continue
+			v.hint()
+			var d := float(v.crossing(global_position)["distance"])
+			if d <= tune_vault_reach and d < best:
+				best = d
+				chosen = v
+	var can_go := chosen != null and _can_start_vault()
+	if pressed:
+		if can_go:
+			_start_vault(chosen)
+			return true
+		var near := _nearest_edge()
+		if near != null:
+			near.flash()
+			_defer(Buf.Action.VAULT)
+		return false
+	if can_go and Buf.holds(input_slot, Buf.Action.VAULT):
+		_take(Buf.Action.VAULT)
+		_start_vault(chosen)
+		return true
+	return false
+
+
+## Nejbližší přelezitelná hrana do `tune_vault_hint_distance` bez ohledu na směr pohybu, nebo null.
+func _nearest_edge() -> Vaultable:
+	var nearest: Vaultable = null
 	var best := INF
 	for node in get_tree().get_nodes_in_group("vaultable"):
 		var v := node as Vaultable
-		if v == null or not v.can_vault(global_position, direction, tune_vault_hint_distance, angle):
+		if v == null or not Vault.is_vaultable_size(v.size):
 			continue
-		v.hint()
-		var d := float(v.crossing(global_position)["distance"])
-		if d <= tune_vault_reach and d < best:
+		var c := v.crossing(global_position)
+		var d := float(c["distance"])
+		if bool(c["in_span"]) and d <= tune_vault_hint_distance and d < best:
 			best = d
-			chosen = v
-	if chosen == null or not Input.is_action_just_pressed("vault") or not _can_start_vault():
+			nearest = v
+	return nearest
+
+
+# --- Odezva na stisk (pravidla 65–67) ------------------------------------------
+
+## Stisky mezerníku a Shiftu, krok místa bufferu a jeho propadnutí. Volá se první ve snímku.
+func _poll_presses(delta: float) -> void:
+	_vault_pressed_now = false
+	if is_grabbed():
+		# Chycen: mezerník a E se zahodí bez gesta, uložený stisk taky (tabulka 67).
+		input_slot = Buf.clear(input_slot)
+		return
+	input_slot = Buf.tick(input_slot, delta)
+	var expired := int(input_slot["expired"])
+	if expired >= 0:
+		deny(expired)
+	if Input.is_action_just_pressed("sprint") and Stamina.is_exhausted(stamina_state):
+		# Vyčerpaný hráč: unavený běh a gesto, oblouk výdrže pulzne (pravidla 65, 68).
+		deny(Buf.Action.SPRINT)
+	if Input.is_action_just_pressed("vault"):
+		_press_vault()
+
+
+## Mezerník podle tabulky 67: ve volném stavu ho vyhodnotí `_update_vault`, jinak odložit / zahodit.
+## Bez přelezitelné hrany poblíž nedělá nic (ani gesto).
+func _press_vault() -> void:
+	if _nearest_edge() == null:
+		return
+	if press_body(Buf.Action.VAULT) == Buf.Result.EXECUTE:
+		_vault_pressed_now = true
+
+
+## Řádek tabulky 67, ve kterém hráč právě je.
+func buffer_state() -> int:
+	var busy: bool = melee != null and (bool(melee.call("is_swinging")) or bool(melee.call("is_picking_up")))
+	var aiming: bool = melee != null and bool(melee.call("is_aiming"))
+	return Buf.player_state(is_grabbed(), is_frozen(), _vaulting, false, busy, aiming)
+
+
+## Za kolik sekund skončí všechny zámky, které teď drží akce tělem (hit-stop, přeskok, švih, kop,
+## sebrání; držený nápřah = INF).
+func lock_left() -> float:
+	var left := _freeze_left
+	if _vaulting:
+		left += maxf(_vault_duration - _vault_t, 0.0)
+	if melee != null:
+		left += float(melee.call("lock_left"))
+	return left
+
+
+## Stisk akce tělem `action` (`Buf.Action`) podle pravidel 66 a 67. Odložený se uloží do místa,
+## zahozený zahraje gesto. Vrací `Buf.Result`; EXECUTE = volající ho provede hned sám.
+func press_body(action: int) -> int:
+	var result := Buf.decide(buffer_state(), action, lock_left(), tune_input_buffer)
+	match result:
+		Buf.Result.DEFER:
+			_defer(action)
+		Buf.Result.DROP:
+			deny(action)
+	return result
+
+
+## Vezme z místa uložený stisk `action`, když tam je (provede ho volající). Započte ho jako provedený
+## z bufferu (pravidlo 89).
+func take_buffered(action: int) -> bool:
+	if not Buf.holds(input_slot, action):
 		return false
-	_start_vault(chosen)
+	_take(action)
 	return true
+
+
+func _defer(action: int) -> void:
+	input_slot = Buf.store(input_slot, action, tune_input_buffer)
+	Events.press_resolved.emit(self, action, Buf.Outcome.DEFERRED)
+
+
+func _take(action: int) -> void:
+	input_slot = Buf.clear(input_slot)
+	Events.press_resolved.emit(self, action, Buf.Outcome.BUFFERED)
+
+
+## Gesto „nejde“ (pravidlo 65) pro stisk `kind` (`Buf.Action`). Chycený hráč gesto nehraje.
+func deny(kind: int) -> void:
+	if is_grabbed():
+		return
+	Events.press_resolved.emit(self, kind, Buf.Outcome.DROPPED)
+	Events.action_denied.emit(self, kind)
+
+
+func _on_action_denied(player: Node3D, kind: int) -> void:
+	if player != self:
+		return
+	_deny_elapsed = 0.0
+	if kind == Buf.Action.SPRINT and _ring != null:
+		_ring.pulse()
+
+
+## Gesto „nejde“ jen vizuálem (kolize se nehýbe): posun do strany v rámci natočení postavy.
+func _process(delta: float) -> void:
+	if _deny_elapsed == INF:
+		return
+	_deny_elapsed += delta
+	var off := Buf.deny_offset(_deny_elapsed, tune_deny_time, tune_deny_shake)
+	_visual.position = Basis(Vector3.UP, facing_yaw) * Vector3(off, 0.0, 0.0)
+	if _deny_elapsed >= tune_deny_time:
+		_deny_elapsed = INF
+		_visual.position = Vector3.ZERO
 
 
 ## Přeskok jde jen bez rozdělaného úderu a sbírání (pravidlo 30).
@@ -388,6 +546,11 @@ func is_frozen() -> bool:
 	return _freeze_left > 0.0
 
 
+## Zbývající hit-stop (s), pro buffer kamery (pravidlo 66).
+func freeze_left() -> float:
+	return _freeze_left
+
+
 func _set_anim_paused(on: bool) -> void:
 	if _char_visual != null:
 		_char_visual.anim_paused = on
@@ -405,6 +568,10 @@ func reset_to(pos: Vector3) -> void:
 	_step_timer = 0.0
 	_freeze_left = 0.0
 	_vaulting = false
+	input_slot = Buf.empty_slot()
+	_vault_pressed_now = false
+	_deny_elapsed = INF
+	_visual.position = Vector3.ZERO
 	backpedaling = false
 	_lean = Vector2.ZERO
 	_lean_prev_velocity = Vector3.ZERO

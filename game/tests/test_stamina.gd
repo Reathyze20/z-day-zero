@@ -159,3 +159,12 @@ func test_ring_color_by_fraction_and_exhaustion() -> void:
 		alphas.append(Ring.color(0.0, true, i * 0.1).a)
 	assert_true(alphas.max() - alphas.min() > 0.3, "vyčerpaný bliká: %s" % [alphas])
 	assert_true(Ring.BLINK_HZ <= 2.0, "blikání je pomalé")
+
+
+## Pravidlo 65: Shift u vyčerpaného hráče oblouk jednou pulzne (zvětší se a vrátí).
+func test_ring_pulse_grows_and_returns() -> void:
+	assert_almost_eq(Ring.pulse_scale(INF), 1.0)
+	assert_almost_eq(Ring.pulse_scale(0.0), 1.0, 0.0001)
+	assert_almost_eq(Ring.pulse_scale(Ring.PULSE_TIME * 0.5), Ring.PULSE_SCALE, 0.0001)
+	assert_almost_eq(Ring.pulse_scale(Ring.PULSE_TIME), 1.0, 0.0001)
+	assert_true(Ring.PULSE_SCALE > 1.1, "pulz je vidět")

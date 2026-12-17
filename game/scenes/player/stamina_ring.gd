@@ -21,6 +21,8 @@ var _state: Dictionary = Logic.initial()
 var _arc_mesh: ImmediateMesh
 var _arc_material: StandardMaterial3D
 var _track_material: StandardMaterial3D
+## Čas od pulzu (pravidlo 65), INF = žádný.
+var _pulse_elapsed: float = INF
 ## Podíl a natočení, pro které je oblouk postavený (přestaví se jen při změně).
 var _built: Vector2 = Vector2(-1.0, 0.0)
 
@@ -47,10 +49,14 @@ func _process(delta: float) -> void:
 	var value := float(stamina["value"])
 	var exhausted := Stamina.is_exhausted(stamina)
 	_state = Logic.step(_state, value, Stamina.MAX_VALUE, delta)
-	visible = Logic.is_visible(_state)
+	_pulse_elapsed += delta
+	var pulsing := _pulse_elapsed < Logic.PULSE_TIME
+	visible = Logic.is_visible(_state) or pulsing
 	if not visible:
 		return
 	global_position = _player.global_position + Vector3(0.0, HEIGHT, 0.0)
+	var k := Logic.pulse_scale(_pulse_elapsed) if pulsing else 1.0
+	scale = Vector3(k, 1.0, k)
 	var fraction := clampf(value / Stamina.MAX_VALUE, 0.0, 1.0)
 	var color := Logic.color(fraction, exhausted, float(_state["t"]))
 	_arc_material.albedo_color = color
@@ -66,6 +72,11 @@ func _process(delta: float) -> void:
 		_arc_mesh.clear_surfaces()
 		if fraction > 0.002:
 			_add_band(_arc_mesh, start, -fraction * TAU)
+
+
+## Jednou pulzne (pravidlo 65: Shift u vyčerpaného hráče). Vidět je i při plné výdrži.
+func pulse() -> void:
+	_pulse_elapsed = 0.0
 
 
 ## Pás mezikruží od úhlu `from` o `sweep` (yaw, 0 = −Z, záporně = po směru hodinových ručiček shora).

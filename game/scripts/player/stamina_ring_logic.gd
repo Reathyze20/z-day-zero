@@ -39,3 +39,15 @@ static func color(fraction: float, exhausted: bool, t: float) -> Color:
 	if fraction < LOW_FRACTION:
 		return ORANGE
 	return WHITE
+
+
+## Pulz oblouku (pravidlo 65, Shift u vyčerpaného hráče): doba (s) a největší zvětšení.
+const PULSE_TIME: float = 0.25
+const PULSE_SCALE: float = 1.3
+
+
+## Měřítko oblouku `elapsed` s od pulzu (INF = žádný pulz): půlvlna sinu od 1 k `PULSE_SCALE` a zpět.
+static func pulse_scale(elapsed: float) -> float:
+	if elapsed <= 0.0 or elapsed >= PULSE_TIME:
+		return 1.0
+	return 1.0 + (PULSE_SCALE - 1.0) * sin(PI * elapsed / PULSE_TIME)

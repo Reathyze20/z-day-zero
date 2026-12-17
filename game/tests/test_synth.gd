@@ -89,3 +89,23 @@ static func _rms(s: PackedFloat32Array, from: int, to: int) -> float:
 	for i in range(from, to):
 		sum += s[i] * s[i]
 	return sqrt(sum / maxf(float(to - from), 1.0))
+
+
+## Pravidlo 65: tupý „ťuk“ gesta „nejde“ je krátký, rychle nastoupí a dozní do ticha.
+func test_deny_is_short_dull_knock() -> void:
+	var s := Synth.deny_samples(RATE)
+	assert_true(s.size() > 0 and s.size() <= roundi(0.12 * RATE), "krátký: %s vzorků" % s.size())
+	var all := _peak(s, 0, s.size())
+	assert_true(all > 0.5 and all <= 1.0, "rozumná špička: %s" % all)
+	var edge := roundi(0.01 * RATE)
+	assert_true(_rms(s, s.size() - edge, s.size()) < _rms(s, 0, s.size()) * 0.2, "dozní do ticha")
+	assert_true(_zero_crossings(s) < s.size() / 8, "tupý (málo průchodů nulou): %s" % _zero_crossings(s))
+	assert_eq(Synth.deny_samples(RATE), s, "deterministické")
+
+
+static func _zero_crossings(s: PackedFloat32Array) -> int:
+	var n := 0
+	for i in range(1, s.size()):
+		if (s[i - 1] < 0.0) != (s[i] < 0.0):
+			n += 1
+	return n

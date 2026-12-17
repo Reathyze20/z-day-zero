@@ -12,6 +12,7 @@ const MeleeDebug := preload("res://scenes/player/melee_debug.gd")
 const ReachArc := preload("res://scenes/player/reach_arc.gd")
 const Feel := preload("res://scripts/player/hit_feel_logic.gd")
 const Aim := preload("res://scripts/player/aim_logic.gd")
+const Buf := preload("res://scripts/player/input_buffer.gd")
 ## Měření pokusu (poměr zásahů pro F3).
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 
@@ -282,9 +283,24 @@ func _physics_process(delta: float) -> void:
 		# Hit-stop (pravidlo 63): časovače úderu stojí, stisky počkají na konec zastavení.
 		return
 	if _player.is_vaulting():
-		# Přeskok (Tělo a útěk, pravidlo 30): během něj hráč neútočí ani nesbírá, stisky propadnou.
+		# Přeskok (pravidla 30, 66, 67): během něj hráč neútočí ani nesbírá; LMB, RMB a E se odloží
+		# do bufferu hráče (provedou se po dopadu), nebo zahodí s gestem „nejde“.
+		_route_locked_presses()
 		_clear_presses()
 		return
+	if _action == Action.NONE and not is_aiming():
+		_take_buffered()
+	elif _action == Action.SWING or _action == Action.PICKUP:
+		# Švih, kop nebo sebrání běží (tabulka 67): RMB a E se odloží, LMB během sebrání taky.
+		# LMB během švihu má dosavadní zapamatované kliknutí (pravidlo 10).
+		_route_locked_presses(_action == Action.PICKUP)
+	elif _kick_pressed:
+		# Kop během připraveného úderu nebo nápřahu (tabulka 67: nápřah drží zámek neurčitě dlouho).
+		if is_aiming():
+			_player.call("press_body", Buf.Action.KICK)
+		else:
+			_player.call("deny", Buf.Action.KICK)
+		_kick_pressed = false
 	if _action == Action.PICKUP:
 		_t += delta
 		if _t >= tune_pickup_time:
@@ -300,8 +316,7 @@ func _physics_process(delta: float) -> void:
 	if _action != Action.PICKUP:
 		_step_swing(p, _step_aim(p, delta), delta)
 	if _kick_pressed and _action == Action.NONE:
-		# Kopnutí (pravidlo 109) jen z klidu; rozdělaný nápřah zruší bez úderu.
-		_aim = Aim.aim_state()
+		# Kopnutí (pravidlo 109) jen z klidu (nápřah ho zahodí výš, tabulka 67).
 		_start_kick(p)
 	if _action == Action.NONE:
 		if _interact_pressed:
@@ -697,6 +712,45 @@ func _cancel_action() -> void:
 	_t = 0.0
 	_pickup_target = null
 	_swing = Logic.swing_state()
+
+
+## Stisky během zámku předá bufferu hráče (`Player.press_body`, pravidla 66 a 67) a smaže je,
+## ať se neprovedou ještě v tomto snímku. `with_attack` = i LMB.
+func _route_locked_presses(with_attack: bool = true) -> void:
+	if with_attack and _attack_pressed:
+		_player.call("press_body", Buf.Action.ATTACK)
+		_attack_pressed = false
+		_attack_released = false
+	if _kick_pressed:
+		_player.call("press_body", Buf.Action.KICK)
+		_kick_pressed = false
+	if _interact_pressed:
+		_player.call("press_body", Buf.Action.INTERACT)
+		_interact_pressed = false
+
+
+## Provede stisk uložený v bufferu hráče, když je zase volno (pravidlo 66). LMB, která už není
+## držená, se provede jako klik.
+func _take_buffered() -> void:
+	if _player.call("take_buffered", Buf.Action.ATTACK):
+		_attack_pressed = true
+		_attack_released = not Input.is_action_pressed("attack")
+	elif _player.call("take_buffered", Buf.Action.KICK):
+		_kick_pressed = true
+	elif _player.call("take_buffered", Buf.Action.INTERACT):
+		_interact_pressed = true
+
+
+## Za kolik sekund skončí rozdělaná akce (švih, kop, sebrání); nápřah = INF (pravidlo 66).
+func lock_left() -> float:
+	if is_aiming():
+		return INF
+	match _action:
+		Action.SWING:
+			return maxf(float(_profile.get("cycle", 0.0)) - float(_swing["t"]), 0.0)
+		Action.PICKUP:
+			return maxf(tune_pickup_time - _t, 0.0)
+	return 0.0
 
 
 func _clear_presses() -> void:

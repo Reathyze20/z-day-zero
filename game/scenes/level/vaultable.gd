@@ -20,6 +20,11 @@ const STRIP_MARGIN: float = 0.04
 var _hint_strip: MeshInstance3D
 var _debug_strip: MeshInstance3D
 var _hinted_frame: int = -10
+## Bliknutí hrany po mezerníku, který ještě nejde provést (pravidlo 66), zbývající s.
+var _flash_left: float = 0.0
+## Délka bliknutí (s) a frekvence (Hz).
+const FLASH_TIME: float = 0.3
+const FLASH_HZ: float = 10.0
 
 
 func _init() -> void:
@@ -41,9 +46,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		_debug_strip.visible = not _debug_strip.visible
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	# Zvýraznění drží jen tak dlouho, dokud ho některý hráč každý fyzikální snímek žádá (co-op).
-	_hint_strip.visible = Engine.get_physics_frames() - _hinted_frame <= 1
+	var hinted := Engine.get_physics_frames() - _hinted_frame <= 1
+	var flashing := false
+	if _flash_left > 0.0:
+		_flash_left = maxf(_flash_left - delta, 0.0)
+		flashing = fmod((FLASH_TIME - _flash_left) * FLASH_HZ, 1.0) < 0.5
+	_hint_strip.visible = flashing or (hinted and _flash_left <= 0.0)
 
 
 ## Střed kvádru ve světě.
@@ -64,6 +74,11 @@ func can_vault(pos: Vector3, move_dir: Vector3, max_distance: float, max_angle: 
 ## Zvýraznit hranu v tomto snímku (pravidlo 29).
 func hint() -> void:
 	_hinted_frame = Engine.get_physics_frames()
+
+
+## Bliknout hranou (pravidlo 66): mezerník u hrany, kde přeskok ještě nejde, dostal odezvu.
+func flash() -> void:
+	_flash_left = FLASH_TIME
 
 
 func is_hinted() -> bool:

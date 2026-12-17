@@ -140,3 +140,14 @@ signal zombie_climbed(zombie: Node3D, fell: bool)
 ## Tělo a útěk (pravidla 30, 31, 56): hráč začal přeskok, `tired` = unavený (pomalejší).
 @warning_ignore("unused_signal")
 signal player_vaulted(player: Node3D, tired: bool)
+
+## Ovládání podle knih (pravidlo 65): stisk hráče `player` nešel provést a propadl, hraje se gesto
+## „nejde“. `kind` = `InputBuffer.Action` (VAULT, ATTACK, KICK, INTERACT, CAMERA, SPRINT).
+@warning_ignore("unused_signal")
+signal action_denied(player: Node3D, kind: int)
+
+## Pravidla 66 a 89: co se stalo se stiskem, který nešel provést hned. `kind` = `InputBuffer.Action`,
+## `outcome` = `InputBuffer.Outcome` (DEFERRED odložen, BUFFERED z bufferu proveden, DROPPED zahozen
+## s gestem). Počítá záznam pokusu a [auto] řádek.
+@warning_ignore("unused_signal")
+signal press_resolved(player: Node3D, kind: int, outcome: int)

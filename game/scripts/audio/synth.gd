@@ -192,3 +192,51 @@ static func breath_samples(rate: int) -> PackedFloat32Array:
 		for i in n:
 			out[i] *= g
 	return out
+
+
+# --- Zvuky těla hráče (telo_a_utek.md, pravidla 65, 77, 78), zástupné ---
+
+## Tupý „ťuk“ gesta „nejde“: délka (s), tón (Hz), dolní propust šumu, podíl šumu, semínko.
+const DENY_LENGTH: float = 0.09
+const DENY_HZ: float = 180.0
+const DENY_LP: float = 0.12
+const DENY_NOISE: float = 0.35
+const DENY_SEED: int = 6161
+## Nástup krátkých zvuků těla (s) a doznění (na konci e^-THUMP_DECAY_K, ~ −40 dB).
+const THUMP_ATTACK: float = 0.003
+const THUMP_DECAY_K: float = 4.6
+
+
+## Vzorky gesta „nejde“ (mono, -1..1). Slyší ho jen hráč, není to hluk pro zombie.
+static func deny_samples(rate: int) -> PackedFloat32Array:
+	return thump_samples(DENY_LENGTH, DENY_HZ, DENY_LP, DENY_NOISE, DENY_SEED, rate)
+
+
+## Krátký tupý zvuk: nízký tón a šum přes dolní propust (`lp` = koeficient jednopólového filtru),
+## rychlý nástup a exponenciální doznění do ticha. Normalizovaný na `PEAK`, deterministický (`seed`).
+static func thump_samples(length: float, tone_hz: float, lp: float, noise: float, seed: int,
+		rate: int) -> PackedFloat32Array:
+	var n := roundi(length * float(rate))
+	var out := PackedFloat32Array()
+	out.resize(n)
+	if n <= 0:
+		return out
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var low := 0.0
+	var low2 := 0.0
+	var peak := 0.0
+	for i in n:
+		var t := float(i) / float(rate)
+		low += lp * (rng.randf_range(-1.0, 1.0) - low)
+		low2 += lp * (low - low2)
+		var tone := sin(TAU * tone_hz * t)
+		var env := minf(t / THUMP_ATTACK, 1.0) * exp(-THUMP_DECAY_K * t / length)
+		var v := (tone * (1.0 - noise) + low2 * 6.0 * noise) * env
+		out[i] = v
+		peak = maxf(peak, absf(v))
+	if peak > 0.0:
+		var g := PEAK / peak
+		for i in n:
+			out[i] *= g
+	return out
