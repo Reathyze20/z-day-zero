@@ -165,10 +165,12 @@ enum Burst { READY, TELEGRAPH, BURST, COOLDOWN }
 const BURST_TELEGRAPH_MIN: float = 0.3
 
 
-## Laditelná čísla výpadu pro `burst_step` (s, s, s, m). Ohlášení nikdy pod `BURST_TELEGRAPH_MIN`.
-static func burst_tune(telegraph: float, duration: float, cooldown: float, trigger_distance: float) -> Dictionary:
+## Laditelná čísla výpadu pro `burst_step` (s, s, s, m, m). Ohlášení nikdy pod `BURST_TELEGRAPH_MIN`.
+## `min_distance` (smysly, pravidlo 26): blíž výpad nezačne, zombie přejde do běžného chycení.
+static func burst_tune(telegraph: float, duration: float, cooldown: float, trigger_distance: float,
+		min_distance: float = 0.0) -> Dictionary:
 	return {"telegraph": maxf(telegraph, BURST_TELEGRAPH_MIN), "duration": duration, "cooldown": cooldown,
-		"trigger_distance": trigger_distance}
+		"trigger_distance": trigger_distance, "min_distance": min_distance}
 
 
 ## Výchozí stav výpadu: připravený (první výpad nečeká na cooldown). `t` = s ve fázi.
@@ -176,10 +178,12 @@ static func burst_initial() -> Dictionary:
 	return {"phase": Burst.READY, "t": 0.0}
 
 
-## Jeden krok výpadu. `chasing` = zombie je v CHASE, `sees` = vidí hráče, `distance` = m k hráči.
-## Vrací nový stav {phase, t}, vstup nemění.
+## Jeden krok výpadu. `chasing` = zombie je v CHASE, `sees` = vidí hráče, `distance` = m k hráči,
+## `audible` = hráč ohlášení slyší (smysly, pravidlo 25). Vrací nový stav {phase, t} (v ohlášení navíc
+## `d0` = vzdálenost na jeho začátku a `replay` = ohlášení se musí přehrát znovu), vstup nemění.
+## Pravidla 25 a 26 jsou stejná jako `ViewLogic.burst_allowed` (test je porovnává; preload by byl cyklický).
 static func burst_step(state: Dictionary, chasing: bool, sees: bool, distance: float, delta: float,
-		tune: Dictionary) -> Dictionary:
+		tune: Dictionary, audible: bool = true) -> Dictionary:
 	var phase: int = state["phase"]
 	var t: float = float(state["t"]) + delta
 	if not chasing:
@@ -189,18 +193,27 @@ static func burst_step(state: Dictionary, chasing: bool, sees: bool, distance: f
 			return {"phase": Burst.COOLDOWN, "t": 0.0}
 	match phase:
 		Burst.READY:
-			if chasing and sees and distance <= float(tune["trigger_distance"]):
-				return {"phase": Burst.TELEGRAPH, "t": 0.0}
+			if chasing and sees and distance <= float(tune["trigger_distance"]) \
+					and distance >= float(tune.get("min_distance", 0.0)):
+				return {"phase": Burst.TELEGRAPH, "t": 0.0, "d0": distance}
 		Burst.TELEGRAPH:
 			if t >= float(tune["telegraph"]):
-				return {"phase": Burst.BURST, "t": 0.0}
+				var d0: float = float(state.get("d0", distance))
+				if audible and d0 >= float(tune.get("min_distance", 0.0)):
+					return {"phase": Burst.BURST, "t": 0.0}
+				# Ohlášení nebylo slyšet: přehraje se znovu a výpad se o jeho délku odloží (pravidlo 25).
+				return {"phase": Burst.TELEGRAPH, "t": 0.0, "d0": d0, "replay": true}
 		Burst.BURST:
 			if t >= float(tune["duration"]):
 				return {"phase": Burst.COOLDOWN, "t": 0.0}
 		Burst.COOLDOWN:
 			if t >= float(tune["cooldown"]):
 				return {"phase": Burst.READY, "t": 0.0}
-	return {"phase": phase, "t": t}
+	var out := state.duplicate()
+	out["phase"] = phase
+	out["t"] = t
+	out.erase("replay")
+	return out
 
 
 ## Rychlost v CHASE podle fáze výpadu: jen BURST běží `burst_speed`, ohlášení běží rychlostí CHASE.

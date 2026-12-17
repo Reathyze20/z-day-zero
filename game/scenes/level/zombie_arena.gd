@@ -7,6 +7,8 @@ extends Node3D
 
 const WORLD_LAYER: int = 1
 const WALL_LAYER: int = 2
+## Akustická zeď (smysly, pravidlo 19): budovy a silné zdi tlumí zvuk, sloupy, auta a ploty ne.
+const ACOUSTIC_LAYER: int = 8
 const WALL_HEIGHT: float = 3.0
 const HALF: float = 15.0
 const T: float = 0.4
@@ -167,7 +169,7 @@ func build() -> void:
 	for i in WALLS.size():
 		var w: Array = WALLS[i]
 		_add_box("Wall%d" % i, Vector3(w[0], w[4] * 0.5, w[1]), Vector3(w[2], w[4], w[3]),
-			Color(0.55, 0.55, 0.57), WORLD_LAYER | WALL_LAYER, source)
+			Color(0.55, 0.55, 0.57), WORLD_LAYER | WALL_LAYER | ACOUSTIC_LAYER, source)
 	if with_cover:
 		for i in COVER.size():
 			var c: Array = COVER[i]

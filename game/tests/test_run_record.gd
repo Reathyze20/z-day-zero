@@ -131,3 +131,11 @@ func test_press_fields_name_action_outcome_and_state() -> void:
 		{"pid": 1, "act": "kick", "out": "dropped", "st": "action", "lock": 0.73})
 	assert_eq(RunRecord.press_fields(2, Buf.Action.VAULT, Buf.Outcome.DEFERRED, Buf.State.AIM, INF),
 		{"pid": 2, "act": "vault", "out": "deferred", "st": "aim", "lock": null}, "držený nápřah = zámek neznámý")
+
+
+func test_flat_distance_and_angle_to_view() -> void:
+	assert_almost_eq(RunRecord.flat_distance(Vector3(0, 5, 0), Vector3(3, 0, 4)), 5.0, 0.0001)
+	assert_almost_eq(RunRecord.angle_to_view(Vector3.ZERO, 0.0, Vector3(0, 0, -5)), 0.0, 0.01, "před")
+	assert_almost_eq(RunRecord.angle_to_view(Vector3.ZERO, 0.0, Vector3(0, 0, 5)), 180.0, 0.01, "za zády")
+	assert_almost_eq(RunRecord.angle_to_view(Vector3.ZERO, 0.0, Vector3(5, 0, 0)), 90.0, 0.01, "bokem")
+	assert_almost_eq(RunRecord.angle_to_view(Vector3.ZERO, PI * 0.5, Vector3(-5, 0, 0)), 0.0, 0.01, "yaw π/2 míří na −X")

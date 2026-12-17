@@ -16,6 +16,7 @@ const PlayerBreath := preload("res://scenes/player/player_breath.gd")
 const PlayerBodySound := preload("res://scenes/player/player_body_sound.gd")
 const Buf := preload("res://scripts/player/input_buffer.gd")
 const MoveMetrics := preload("res://scripts/player/move_metrics.gd")
+const View := preload("res://scripts/player/view_logic.gd")
 ## Výška dechu nad zemí (m), u hlavy.
 const BREATH_HEIGHT: float = 1.5
 
@@ -61,8 +62,24 @@ const BREATH_HEIGHT: float = 1.5
 ## Pravidlo 62: 1 = v běhu, unaveném běhu a sprintu natočení po směru pohybu (ke kurzoru jen úder,
 ## nápřah a kop), 0 = vždy ke kurzoru jako dřív. Celé číslo, protože panel F1 neumí bool.
 @export_range(0, 1, 1) var tune_face_move_when_running: int = 1
-## Pravidlo 63: chůze a plížení pozpátku (pohyb víc než `BACKPEDAL_ANGLE_DEG` od natočení) × tolik.
-@export_range(0.5, 1.0, 0.05) var tune_backpedal_factor: float = 0.75
+## Smysly (smysly.md, pravidla 2–4): rychlost otáčení pohledu ke kurzoru (°/s), odklon pohledu od směru
+## pohybu zadarmo (°) a násobič rychlosti při pohledu přesně dozadu (od volného úhlu k 180° lineárně).
+## Nahrazuje `tune_backpedal_factor` (pravidlo 63 obrany).
+@export_range(180.0, 1440.0, 10.0) var tune_view_turn_speed: float = 720.0
+@export_range(0.0, 120.0, 1.0) var tune_look_free_angle: float = 90.0
+@export_range(0.4, 1.0, 0.01) var tune_look_back_factor: float = 0.7
+## Zorné pole (pravidla 7–15): střed (poloviční úhel °, dosah m), periferie (úhel °, dosah m), blízký
+## dotek (m; 0 = za zády opravdu nic), plynulé mizení a držení proti blikání (s), vyhodnocení (Hz).
+@export_range(30.0, 80.0, 1.0) var tune_view_half_angle: float = 55.0
+@export_range(60.0, 140.0, 1.0) var tune_view_peripheral_angle: float = 100.0
+@export_range(10.0, 30.0, 0.5) var tune_view_range: float = 20.0
+@export_range(3.0, 20.0, 0.5) var tune_view_peripheral_range: float = 10.0
+@export_range(0.0, 4.0, 0.1) var tune_view_sense_radius: float = 0.0
+@export_range(0.0, 0.5, 0.01) var tune_view_fade_time: float = 0.15
+@export_range(0.0, 0.4, 0.01) var tune_view_hold_time: float = 0.12
+@export_range(5.0, 30.0, 1.0) var tune_view_update_rate: float = 15.0
+## Jen F3: sytost ducha skryté postavy.
+@export_range(0.0, 1.0, 0.05) var tune_view_ghost_alpha: float = 0.25
 ## Pravidlo 64: největší náklon těla podle zrychlení (°) a rychlost jeho vyhlazení (1/s). Jen obraz.
 @export_range(0.0, 15.0, 0.5) var tune_lean_max: float = 8.0
 ## Unavený běh: shrbení dopředu navíc k náklonu (°, pravidlo 69).
@@ -100,8 +117,13 @@ var stamina_state: Dictionary = Stamina.initial()
 var current_mode: Stamina.Mode = Stamina.Mode.IDLE
 ## Drží hráč plížení (Ctrl)? I ve stoje (BUG-16 kolo 2): pro blízký smysl zombie se počítá jako plížení.
 var sneak_held: bool = false
-## Jde hráč pozpátku (pravidlo 63)? Čte ho `PlayerVisual` (klip pozpátku) a overlay.
+## Jde hráč pozpátku (pravidlo 63)? Čte ho `PlayerVisual` (klip pozpátku) a overlay. Jen animace.
 var backpedaling: bool = false
+## Kam se hráč dívá (smysly, pravidlo 1): yaw, který sleduje kurzor rychlostí `tune_view_turn_speed`.
+## Jediný zdroj pravdy pro zorné pole i F3; tělo se otáčí zvlášť (`facing_yaw`).
+var view_yaw: float = 0.0
+## Násobič rychlosti z ohlédnutí v posledním kroku (1 = bez ceny), pro záznam a F3.
+var look_factor: float = 1.0
 ## Poslední směr vstupu z kláves vůči kameře (vodorovně, délka 0–1), pro záznam pokusů.
 var input_dir: Vector3 = Vector3.ZERO
 ## Kam postava hledí (yaw ve světě, 0 = do -Z). Čte ho budoucí kužel výhledu / světlo / zbraň.
@@ -183,6 +205,13 @@ func _ready() -> void:
 	var body_sound := PlayerBodySound.new()
 	body_sound.name = "BodySound"
 	add_child(body_sound)
+	# Zorné pole hráče (smysly, pravidla 6–15), vlastní každému hráči.
+	var field := ViewField.new()
+	field.name = "ViewField"
+	add_child(field)
+	var scape := SoundScape.new()
+	scape.name = "SoundScape"
+	add_child(scape)
 	_build_run_mark()
 	# Rvačka při chycení (0.0.3e+): tune_* rvačky jsou v F1 pod `Grapple`.
 	grapple = PlayerGrapple.new()
@@ -219,8 +248,12 @@ func _physics_process(delta: float) -> void:
 	if not is_grabbed() and not is_recovering() and _update_vault(direction):
 		return
 
-	var back := backpedal_factor(current_mode, direction, facing_yaw, tune_backpedal_factor)
-	backpedaling = back < 1.0
+	view_yaw = View.step_view_yaw(view_yaw, aim_yaw(), tune_view_turn_speed, delta)
+	# Cena ohlédnutí (pravidla 3–5): násobí cílovou rychlost před akcelerací, odezva kláves zůstává okamžitá.
+	var back := 1.0 if is_grabbed() else View.look_slow_factor(direction, view_yaw, tune_look_free_angle,
+		tune_look_back_factor)
+	look_factor = back
+	backpedaling = moving_backward(current_mode, direction, facing_yaw)
 	var horizontal := Motion.accel_step(velocity, direction * _move_speed() * back, tune_walk_speed,
 		motion_params(), delta)
 	velocity.x = horizontal.x
@@ -795,18 +828,15 @@ func speed_for(mode: Stamina.Mode) -> float:
 	return 0.0
 
 
-## Násobič rychlosti chůze a plížení pozpátku (pravidlo 63): `factor`, když pohyb `direction` svírá
-## s natočením `facing` víc než `BACKPEDAL_ANGLE_DEG`; jinak (do strany, dopředu, běh, stání) 1.
-## Statická kvůli testům.
-static func backpedal_factor(mode: Stamina.Mode, direction: Vector3, facing: float, factor: float) -> float:
+## Jde hráč chůzí nebo plížením pozpátku (pohyb víc než `BACKPEDAL_ANGLE_DEG` od natočení)? Jen pro
+## animaci chůze pozpátku, rychlost řeší `View.look_slow_factor` (smysly, pravidlo 4). Statická kvůli testům.
+static func moving_backward(mode: Stamina.Mode, direction: Vector3, facing: float) -> bool:
 	if mode != Stamina.Mode.WALK and mode != Stamina.Mode.SNEAK:
-		return 1.0
+		return false
 	if direction.length_squared() <= 0.001:
-		return 1.0
+		return false
 	var move_yaw := atan2(-direction.x, -direction.z)
-	if absf(angle_difference(facing, move_yaw)) > deg_to_rad(BACKPEDAL_ANGLE_DEG):
-		return factor
-	return 1.0
+	return absf(angle_difference(facing, move_yaw)) > deg_to_rad(BACKPEDAL_ANGLE_DEG)
 
 
 ## Plíží se hráč pro blízký smysl zombie (BUG-16 kolo 2)? Plížení, nebo stání s drženým plížením.

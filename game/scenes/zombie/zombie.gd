@@ -196,6 +196,9 @@ const TRACK_RECENT: float = 2.0
 @export_range(5.0, 12.0, 0.5) var tune_burst_cooldown: float = 7.0
 @export_range(0.3, 0.6, 0.05) var tune_burst_telegraph: float = 0.4
 @export_range(6.0, 14.0, 0.5) var tune_burst_trigger_distance: float = 10.0
+## Smysly (pravidlo 26): výpad nezačne blíž než tolik m od hráče, zombie pak chytá běžně (`tune_grab_windup`),
+## takže hráč má aspoň jeden korekční cyklus na uhnutí.
+@export_range(0.8, 3.0, 0.1) var tune_burst_min_distance: float = 1.5
 @export_range(0.0, 1.0, 0.05) var tune_notice_time: float = 0.35
 @export_range(0.5, 6.0, 0.1) var tune_lose_sight_time: float = 2.5
 ## Hledání od příchodu do středu (zombie_honicka: 18 s, dřív 6).
@@ -578,6 +581,7 @@ var _stat_octants: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0]
 
 func _ready() -> void:
 	add_to_group("zombie")
+	add_to_group("viewable")
 	add_to_group("tunable")
 	_rng.randomize()
 	_home = Wander.wander_home(global_position, fixed_wander_home, wander_home)
@@ -677,7 +681,7 @@ func _physics_process(delta: float) -> void:
 	var distance := INF
 	if sees:
 		distance = _flat_distance(global_position, target.global_position)
-	_tick_burst(sees, distance, delta)
+	_tick_burst(sees, distance, delta, target)
 	var nearest: Node3D = null
 	var nearest_d := INF
 	if state == Brain.State.FEEDING:
@@ -1187,10 +1191,19 @@ func _chase_speed_now() -> float:
 
 ## Krok výpadu (pravidla 19–21). Ohlášení zavrčí, předkloní a přebarví zombie a vyšle
 ## `Events.zombie_burst_telegraphed`; konec výpadu vyšle `zombie_burst_ended` (minul = nechytil).
-func _tick_burst(sees: bool, distance: float, delta: float) -> void:
+func _tick_burst(sees: bool, distance: float, delta: float, target: Node3D = null) -> void:
 	var before: int = _burst["phase"]
-	_burst = Brain.burst_step(_burst, state == Brain.State.CHASE, sees, distance, delta, burst_tune())
+	# Pravidlo 25: výpad začne, jen když hráč ohlášení slyšel (SoundScape hráče; bez něj platí vždy).
+	var audible := _burst_audible(target) if before == Brain.Burst.TELEGRAPH else true
+	_burst = Brain.burst_step(_burst, state == Brain.State.CHASE, sees, distance, delta, burst_tune(), audible)
 	var after: int = _burst["phase"]
+	if after == Brain.Burst.TELEGRAPH and bool(_burst.get("replay", false)):
+		# Ohlášení nebylo slyšet: přehraje se znovu a výpad se odloží (pravidlo 25).
+		_burst.erase("replay")
+		if _voice != null:
+			_voice.growl(tune_alert_sound_range)
+		Events.zombie_burst_telegraphed.emit(self)
+		return
 	if after == before:
 		return
 	if after == Brain.Burst.TELEGRAPH:
@@ -1207,10 +1220,29 @@ func _tick_burst(sees: bool, distance: float, delta: float) -> void:
 	_apply_color()
 
 
+## Slyší hráč `target` řev ohlášení této zombie (smysly, pravidla 25, 27)? Rozhoduje `SoundScape` hráče
+## (dosah řevu, akustická zeď); bez něj (testy, scény bez hráče) ano.
+func _burst_audible(target: Node3D) -> bool:
+	if target == null:
+		var players := _player_nodes()
+		if players.is_empty():
+			return true
+		target = players[0]
+	var scape := target.get_node_or_null("SoundScape")
+	if scape == null or not scape.has_method("burst_audible"):
+		return true
+	return bool(scape.call("burst_audible", self))
+
+
+## Má se postava kreslit i mimo zorné pole hráče (smysly, pravidlo 12)? Útočící zombie a ta, která hráče drží.
+func view_forced() -> bool:
+	return state == Brain.State.ATTACK or _grab_hold
+
+
 ## Laditelná čísla výpadu pro `Brain.burst_step`.
 func burst_tune() -> Dictionary:
 	return Brain.burst_tune(tune_burst_telegraph, tune_burst_duration, tune_burst_cooldown,
-		tune_burst_trigger_distance)
+		tune_burst_trigger_distance, tune_burst_min_distance)
 
 
 ## Fáze výpadu (`Brain.Burst`) a čas v ní, pro F3 a záznam.
@@ -2171,6 +2203,7 @@ func deactivate() -> void:
 	collision_layer = 0
 	collision_mask = 0
 	remove_from_group("zombie")
+	remove_from_group("viewable")
 	set_physics_process(false)
 	scripted = false
 	if Events.noise_emitted.is_connected(_on_noise):
@@ -2192,6 +2225,7 @@ func activate(at: Vector3, yaw: float, rise_time: float) -> void:
 	collision_layer = _collision_layer_on
 	collision_mask = _collision_mask_on
 	add_to_group("zombie")
+	add_to_group("viewable")
 	set_physics_process(true)
 	_bt["rise_total"] = maxf(rise_time, 0.0)
 	_bt["rise"] = _bt["rise_total"]
@@ -2385,6 +2419,7 @@ func appear_scripted(at: Vector3, yaw: float) -> void:
 	active = true
 	visible = true
 	add_to_group("zombie")
+	add_to_group("viewable")
 	set_physics_process(true)
 	_bt["rise"] = 0.0
 	_visual.rotation = Vector3.ZERO
@@ -2904,6 +2939,7 @@ func _die(attacker: Node3D) -> void:
 	collision_layer = 0
 	collision_mask = 0
 	remove_from_group("zombie")
+	remove_from_group("viewable")
 	set_physics_process(false)
 	if Events.noise_emitted.is_connected(_on_noise):
 		Events.noise_emitted.disconnect(_on_noise)

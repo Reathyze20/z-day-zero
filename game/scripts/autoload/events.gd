@@ -181,3 +181,16 @@ signal grapple_started(player: Node3D, zombie: Node3D)
 ## (pravidlo 28): start, reaction, method, item, stamina, duration, hits, near_start, near_end.
 @warning_ignore("unused_signal")
 signal grapple_ended(player: Node3D, zombie: Node3D, outcome: int, info: Dictionary)
+
+# --- Smysly (docs/design/smysly.md) ---
+
+## Postava vstoupila do zorného pole hráče (`seen` true) nebo ho opustila (po hysterezi). `distance` (m)
+## a `angle_deg` od směru pohledu v okamžiku změny. Záznam pokusů (`view_enter` / `view_leave`), F3.
+@warning_ignore("unused_signal")
+signal view_changed(player: Node3D, character: Node3D, seen: bool, distance: float, angle_deg: float)
+
+## Hráč začal nebo přestal slyšet zdroj (zombie): `kind` je `&"step"`, `&"burst"`, `&"alert"`, `&"noise"`,
+## `muffled` = za akustickou zdí. Jen při změně slyšitelnosti (záznam `heard`).
+@warning_ignore("unused_signal")
+signal sound_heard_changed(player: Node3D, source: Node3D, kind: StringName, audible: bool, distance: float,
+	muffled: bool)

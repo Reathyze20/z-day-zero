@@ -166,3 +166,16 @@ static func press_fields(pid: int, action: int, outcome: int, state: int, lock_l
 		else str(outcome)
 	var st := str(Buf.State.keys()[state]).to_lower() if state >= 0 and state < Buf.State.size() else str(state)
 	return {"pid": pid, "act": act, "out": out, "st": st, "lock": opt(is_finite(lock_left), r2(lock_left))}
+
+
+## Vodorovná vzdálenost dvou bodů (m).
+static func flat_distance(a: Vector3, b: Vector3) -> float:
+	return Vector2(b.x - a.x, b.z - a.z).length()
+
+
+## Úhel (°, 0–180) mezi směrem pohledu `yaw` (0 = do −Z) a směrem z `from` k `to`.
+static func angle_to_view(from: Vector3, yaw: float, to: Vector3) -> float:
+	var d := Vector2(to.x - from.x, to.z - from.z)
+	if d.length() < 0.001:
+		return 0.0
+	return rad_to_deg(absf(Vector2(-sin(yaw), -cos(yaw)).angle_to(d)))

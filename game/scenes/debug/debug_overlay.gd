@@ -14,6 +14,7 @@ var _label: Label
 
 
 func _ready() -> void:
+	add_to_group("debug_overlay")
 	_build_ui()
 	_set_enabled(false)
 	Events.noise_emitted.connect(_on_noise)
@@ -43,6 +44,11 @@ func _process(_delta: float) -> void:
 	# Obrana (0.0.3d, pravidlo 33): držený předmět a jeho vypočtené statistiky.
 	if player.melee != null:
 		_label.text += "\n" + String(player.melee.call("debug_text"))
+
+
+## Je F3 zapnuté? Čte ho zorné pole (duchové skrytých postav).
+func is_enabled() -> bool:
+	return _enabled
 
 
 func _set_enabled(value: bool) -> void:
