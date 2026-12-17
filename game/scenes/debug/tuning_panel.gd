@@ -9,12 +9,19 @@ const Tuning := preload("res://scripts/debug/tuning.gd")
 
 ## Soubor presetu; look-dev scéna si nastaví vlastní.
 @export var preset_name: String = "default.json"
+## Preset, jehož hodnoty už platí (prázdný = ještě žádný); čte ho záznam pokusů.
+var applied_preset: String = ""
 
 var _layer: CanvasLayer
 var _list: VBoxContainer
 var _status: Label
 ## klíč `<uzel>.<proměnná>` → [uzel, proměnná]
 var _bindings: Dictionary = {}
+
+
+func _enter_tree() -> void:
+	# Záznam pokusů čte preset už v hlavičce (`RunRecorder._enter_tree`, A/B P1 a P2, pravidlo 97).
+	add_to_group("tuning_panel")
 
 
 func _ready() -> void:
@@ -46,6 +53,12 @@ func _collect() -> void:
 			_bindings["%s.%s" % [node.name, prop["name"]]] = [node, prop]
 
 
+## Přepne preset za běhu (např. A/B `feel_p1.json` ↔ `feel_p2.json`) a použije jeho hodnoty.
+func apply_preset(name: String) -> void:
+	preset_name = name
+	_apply_saved_preset()
+
+
 func _apply_saved_preset() -> void:
 	_collect()
 	if not FileAccess.file_exists(_preset_path()):
@@ -56,6 +69,8 @@ func _apply_saved_preset() -> void:
 			var node: Node = _bindings[key][0]
 			var prop: Dictionary = _bindings[key][1]
 			node.set(prop["name"], values[key])
+	applied_preset = preset_name
+	Events.tuning_preset_applied.emit(preset_name)
 
 
 func _save_preset() -> void:

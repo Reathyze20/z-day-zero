@@ -79,7 +79,7 @@ func _open() -> bool:
 		path = ""
 		return false
 	var parent := get_parent()
-	_write("run", {
+	var header := {
 		"version": ProjectSettings.get_setting("application/config/version", "?"),
 		"scene": parent.scene_file_path if parent != null else "",
 		# Zombie volí náhodu přes `randomize()`, záznam proto nese scénu, ne semínko.
@@ -90,12 +90,28 @@ func _open() -> bool:
 		"walls": RunRecord.walls(_level_walls(parent)),
 		"player_fields": RunRecord.PLAYER_FIELDS,
 		"zombie_fields": RunRecord.ZOMBIE_FIELDS,
-	})
+	}
+	# Hlavička: preset, který panel použije v prvním snímku (hodnoty ještě neplatí, `tune` až v `preset`).
+	var panel := get_tree().get_first_node_in_group("tuning_panel")
+	header.merge(RunRecord.preset_fields(String(panel.get("preset_name")) if panel != null else "", []))
+	_write("run", header)
 	return true
+
+
+## Použitý preset ladicího panelu a hodnoty, které mění (A/B P1 a P2, pro tools/feel_curves.py).
+func _preset_fields() -> Dictionary:
+	var panel := get_tree().get_first_node_in_group("tuning_panel")
+	var preset := String(panel.get("applied_preset")) if panel != null else ""
+	return RunRecord.preset_fields(preset, get_tree().get_nodes_in_group("player"))
+
+
+func _on_tuning_preset_applied(_preset: String) -> void:
+	_write("preset", _preset_fields())
 
 
 func _connect_events() -> void:
 	Events.attempt_started.connect(_on_attempt_started)
+	Events.tuning_preset_applied.connect(_on_tuning_preset_applied)
 	Events.attempt_finished.connect(_on_attempt_finished)
 	Events.noise_emitted.connect(_on_noise)
 	Events.melee_swing_started.connect(_on_swing_started)
@@ -145,7 +161,7 @@ func _write_sample() -> void:
 			swinging = p.melee.call("is_swinging")
 		prows.append(RunRecord.player_row(_player_id(p), p.global_position, p.facing_yaw,
 			RunRecord.move_mode(p.current_mode, p.sneak_held), float(p.stamina_state["value"]), held,
-			p.is_grabbed(), swinging))
+			p.is_grabbed(), swinging, p.velocity, p.input_dir))
 	var zrows: Array = []
 	for node in get_tree().get_nodes_in_group("zombie"):
 		var z := node as ZombieScript
@@ -204,6 +220,7 @@ func _on_attempt_started(index: int, quick: bool) -> void:
 	_attempt = index
 	var data := {"quick": quick}
 	data.merge(attempt_tags)
+	data.merge(_preset_fields())
 	_write("attempt", data)
 
 

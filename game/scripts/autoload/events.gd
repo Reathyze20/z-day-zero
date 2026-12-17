@@ -143,6 +143,10 @@ signal zombie_climbed(zombie: Node3D, fell: bool)
 @warning_ignore("unused_signal")
 signal zombie_waypoint_returned(zombie: Node3D, at: Vector3)
 
+## Ladicí panel (F1) použil preset `preset` (soubor v `game/presets/`); záznam pokusů zapíše jméno a hodnoty.
+@warning_ignore("unused_signal")
+signal tuning_preset_applied(preset: String)
+
 ## Tělo a útěk (pravidla 30, 31, 56): hráč začal přeskok, `tired` = unavený (pomalejší).
 @warning_ignore("unused_signal")
 signal player_vaulted(player: Node3D, tired: bool)

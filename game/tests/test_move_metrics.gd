@@ -31,6 +31,22 @@ func test_time_from_rest_to_ninety_percent_of_run_and_sprint() -> void:
 	assert_true(sprint > run and sprint <= 0.25, "90 %% sprintu za %s s" % sprint)
 
 
+
+## Jen čistý rozjezd (log 2026-12-17): z klidu rovnou chůzí a Shift až potom se nepočítá, jinak by
+## čas měřil hlavně okamžik stisku Shiftu. Rozjezd do běhu bez sprintu má jen čas běhu.
+func test_only_clean_start_into_run_or_sprint_counts() -> void:
+	var walk := _run(Metrics.initial(), Vector2.ZERO, Vector2(1, 0), WALK, 20)
+	var late := _run(walk[0], walk[1], Vector2(1, 0), SPRINT, 40)
+	var s := Metrics.summary(late[0])
+	assert_eq(float(s["t_run90"]), -1.0, "Shift až po rozjezdu chůzí")
+	assert_eq(float(s["t_sprint90"]), -1.0)
+	var run := _run(Metrics.initial(), Vector2.ZERO, Vector2(1, 0), RUN, 30)
+	var late_sprint := _run(run[0], run[1], Vector2(1, 0), SPRINT, 30)
+	s = Metrics.summary(late_sprint[0])
+	assert_true(float(s["t_run90"]) > 0.0, "čistý rozjezd do běhu")
+	assert_eq(float(s["t_sprint90"]), -1.0, "sprint až po rozjezdu během")
+
+
 func test_braking_distance_from_sprint_after_release() -> void:
 	var r := _run(Metrics.initial(), Vector2.ZERO, Vector2(0, -1), SPRINT, 40)
 	r = _run(r[0], r[1], Vector2.ZERO, SPRINT, 30)

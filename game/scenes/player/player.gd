@@ -97,6 +97,8 @@ var current_mode: Stamina.Mode = Stamina.Mode.IDLE
 var sneak_held: bool = false
 ## Jde hráč pozpátku (pravidlo 63)? Čte ho `PlayerVisual` (klip pozpátku) a overlay.
 var backpedaling: bool = false
+## Poslední směr vstupu z kláves vůči kameře (vodorovně, délka 0–1), pro záznam pokusů.
+var input_dir: Vector3 = Vector3.ZERO
 ## Kam postava hledí (yaw ve světě, 0 = do -Z). Čte ho budoucí kužel výhledu / světlo / zbraň.
 var facing_yaw: float = 0.0
 ## Stav výkladu Shiftu a směrů (`SprintInput`): přepínač běhu, ťuknutí.
@@ -228,12 +230,14 @@ func _physics_process(delta: float) -> void:
 		facing_yaw = _visual.rotation.y
 
 
-## Požadovaný směr pohybu z kláves vůči kameře (chycený hráč stojí).
+## Požadovaný směr pohybu z kláves vůči kameře (chycený hráč stojí). Poslední hodnotu drží `input_dir`
+## (záznam pokusů, tools/feel_curves.py).
 func _input_direction() -> Vector3:
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if is_grabbed():
 		input = Vector2.ZERO
-	return camera_relative(input, camera_yaw)
+	input_dir = camera_relative(input, camera_yaw)
+	return input_dir
 
 
 ## Výklad Shiftu a směrů (`SprintInput`) a režim pohybu. `spend` = krok výdrže a dech (ne během přeskoku).

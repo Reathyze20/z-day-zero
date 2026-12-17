@@ -38,14 +38,16 @@ static func line(t: float, attempt: int, kind: String, data: Dictionary) -> Stri
 
 
 ## Pořadí polí ve vzorku hráče (zapisuje se i do hlavičky souboru, `k: "run"`).
-const PLAYER_FIELDS: Array[String] = ["id", "x", "z", "yaw", "mode", "stamina", "item", "grabbed", "swinging"]
+## `vx`, `vz` = vodorovná rychlost (m/s), `ix`, `iz` = směr vstupu z kláves vůči kameře (0 = bez vstupu).
+const PLAYER_FIELDS: Array[String] = ["id", "x", "z", "yaw", "mode", "stamina", "item", "grabbed", "swinging",
+	"vx", "vz", "ix", "iz"]
 
 
 ## Vzorek hráče jako pole podle `PLAYER_FIELDS`. `item` = id předmětu v ruce, "" = prázdné ruce.
 static func player_row(id: int, pos: Vector3, yaw: float, mode: String, stamina: float, item: String,
-		grabbed: bool, swinging: bool) -> Array:
+		grabbed: bool, swinging: bool, vel: Vector3, input: Vector3) -> Array:
 	return [id, r2(pos.x), r2(pos.z), r2(yaw), mode, roundf(stamina * 10.0) / 10.0,
-		opt(not item.is_empty(), item), int(grabbed), int(swinging)]
+		opt(not item.is_empty(), item), int(grabbed), int(swinging), r2(vel.x), r2(vel.z), r2(input.x), r2(input.z)]
 
 
 ## `value`, nebo null (JSON `null`), když chybí. Místo ternárního `x if c else null`, který
@@ -101,3 +103,29 @@ static func walls(level_walls: Array) -> Array:
 	for w: Array in level_walls:
 		out.append([r2(w[0]), r2(w[1]), r2(w[2]), r2(w[3])])
 	return out
+
+
+## `tune_*` hráče, které mění presety pro A/B (`game/presets/feel_p*.json`), ve stejném pořadí.
+const FEEL_TUNES: Array[String] = ["tune_accel_initial", "tune_accel", "tune_decel", "tune_reverse_accel",
+	"tune_input_buffer", "tune_vault_buffer", "tune_lean_max"]
+
+
+## Aktuální hodnoty `FEEL_TUNES` hráčů s klíči jako v presetech (`<jméno uzlu>.tune_*`), na tisíciny.
+static func feel_tune(players: Array) -> Dictionary:
+	var tune := {}
+	for player: Node in players:
+		for prop in FEEL_TUNES:
+			tune["%s.%s" % [player.name, prop]] = roundf(float(player.get(prop)) * 1000.0) / 1000.0
+	return tune
+
+
+## Pole presetu do hlavičky `run`, do `attempt` a do události `preset`: jméno souboru presetu ladicího
+## panelu a `feel_tune`. Prázdný preset (ještě nepoužitý, nebo panel ve scéně není) = nic, ať
+## tools/feel_curves.py nezaloží skupinu z hodnot před použitím presetu; bez hráčů bez `tune`.
+static func preset_fields(preset: String, players: Array) -> Dictionary:
+	if preset.is_empty():
+		return {}
+	var fields := {"preset": preset}
+	if not players.is_empty():
+		fields["tune"] = feel_tune(players)
+	return fields

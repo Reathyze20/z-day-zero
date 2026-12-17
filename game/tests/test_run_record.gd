@@ -3,6 +3,7 @@ extends "res://tests/test_case.gd"
 
 const RunRecord := preload("res://scripts/debug/run_record.gd")
 const Stamina := preload("res://scripts/player/stamina.gd")
+const Tuning := preload("res://scripts/debug/tuning.gd")
 
 
 func test_file_name_is_sortable_date_and_time() -> void:
@@ -25,12 +26,16 @@ func test_line_starts_with_time_attempt_and_kind() -> void:
 		'{"t":12.35,"a":2,"k":"note","text":"zombie mě ztratila"}')
 
 
-## Vzorek hráče: pole v pořadí `PLAYER_FIELDS`, pozice a yaw na cm / setiny rad, příznaky 0/1.
+## Vzorek hráče: pole v pořadí `PLAYER_FIELDS`, pozice a yaw na cm / setiny rad, příznaky 0/1,
+## na konci vodorovná rychlost (`vx`, `vz`, m/s) a směr vstupu (`ix`, `iz`) pro tools/feel_curves.py.
 func test_player_row_is_compact_and_matches_schema() -> void:
-	var row := RunRecord.player_row(1, Vector3(1.234, 0.1, -5.678), 0.5, "walk", 87.46, "crowbar", false, true)
-	assert_eq(row, [1, 1.23, -5.68, 0.5, "walk", 87.5, "crowbar", 0, 1])
+	var row := RunRecord.player_row(1, Vector3(1.234, 0.1, -5.678), 0.5, "walk", 87.46, "crowbar", false, true,
+		Vector3(2.345, -9.0, -0.004), Vector3(0.7071, 0.0, -0.7071))
+	assert_eq(row, [1, 1.23, -5.68, 0.5, "walk", 87.5, "crowbar", 0, 1, 2.35, 0.0, 0.71, -0.71])
 	assert_eq(row.size(), RunRecord.PLAYER_FIELDS.size())
-	var empty := RunRecord.player_row(2, Vector3.ZERO, 0.0, "stand", 100.0, "", true, false)
+	assert_eq(RunRecord.PLAYER_FIELDS.slice(-4), ["vx", "vz", "ix", "iz"])
+	var empty := RunRecord.player_row(2, Vector3.ZERO, 0.0, "stand", 100.0, "", true, false, Vector3.ZERO,
+		Vector3.ZERO)
 	assert_eq(empty[6], null, "prázdná ruka = null")
 	assert_eq(empty[7], 1, "chycen")
 
@@ -86,3 +91,20 @@ func test_move_mode_run() -> void:
 ## Pravidlo 58: unavený běh má v záznamu vlastní název.
 func test_move_mode_tired_run() -> void:
 	assert_eq(RunRecord.move_mode(Stamina.Mode.TIRED_RUN, false), "tired_run")
+
+
+## Preset v záznamu (tools/feel_curves.py rozliší P1 a P2): `tune` má klíče jako soubory presetů
+## (`<jméno uzlu hráče>.tune_*`) a aktuální hodnoty hráče, zaokrouhlené na tisíciny.
+func test_feel_tune_uses_preset_keys() -> void:
+	var player: Node = (load("res://scenes/player/player.gd") as GDScript).new()
+	player.name = "Player"
+	player.set("tune_accel", 65.00004)
+	var tune := RunRecord.feel_tune([player])
+	var preset := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/feel_p1.json"))
+	assert_eq(tune.keys(), preset.keys(), "stejné klíče jako presety")
+	assert_eq(tune["Player.tune_accel"], 65.0)
+	assert_eq(tune["Player.tune_vault_buffer"], float(player.get("tune_vault_buffer")))
+	assert_eq(RunRecord.preset_fields("feel_p2.json", [player]), {"preset": "feel_p2.json", "tune": tune})
+	assert_eq(RunRecord.preset_fields("", [player]), {}, "preset ještě nepoužitý (nebo bez panelu): nic")
+	assert_eq(RunRecord.preset_fields("feel_p2.json", []), {"preset": "feel_p2.json"}, "hráči ještě nejsou")
+	player.free()

@@ -20,7 +20,7 @@ const TURN_MIN_SPEED: float = 1.0
 
 
 static func initial() -> Dictionary:
-	return {"prev_speed": 0.0, "accel_t": -1.0, "run_done": false,
+	return {"prev_speed": 0.0, "accel_t": -1.0, "run_done": false, "accel_sprint": false,
 		"run_sum": 0.0, "run_n": 0, "sprint_sum": 0.0, "sprint_n": 0,
 		"brake_d": -1.0, "brake_sum": 0.0, "brake_n": 0,
 		"prev_dir": Vector2.ZERO, "turn_t": -1.0, "turn_dir": Vector2.ZERO, "turn_sum": 0.0, "turn_n": 0}
@@ -33,7 +33,7 @@ static func step(m: Dictionary, velocity: Vector2, dir: Vector2, target: float, 
 	var s := m.duplicate()
 	var speed := velocity.length()
 	var moving := dir.length_squared() > 0.01
-	_step_accel(s, speed, moving, run_speed, sprint_speed, delta)
+	_step_accel(s, speed, moving, target, run_speed, sprint_speed, delta)
 	_step_brake(s, speed, moving, sprint_speed, delta)
 	_step_turn(s, velocity, dir, moving, target, delta)
 	s["prev_speed"] = speed
@@ -42,14 +42,16 @@ static func step(m: Dictionary, velocity: Vector2, dir: Vector2, target: float, 
 
 
 ## Z klidu na 90 % běhu a sprintu: měří se od snímku, kdy hráč z klidu začal mačkat směr; puštění
-## měření zruší. Hráč, který sprint nedrží, má jen čas běhu.
-static func _step_accel(s: Dictionary, speed: float, moving: bool, run_speed: float, sprint_speed: float,
-		delta: float) -> void:
+## měření zruší. Počítá se jen čistý rozjezd: cílová rychlost už v prvním snímku je běh (sprint), jinak
+## by čas měřil hlavně okamžik, kdy hráč zmáčkl Shift (log 2026-12-17). Rozjezd do běhu má jen čas běhu.
+static func _step_accel(s: Dictionary, speed: float, moving: bool, target: float, run_speed: float,
+		sprint_speed: float, delta: float) -> void:
 	if float(s["accel_t"]) < 0.0:
-		if not moving or float(s["prev_speed"]) >= REST:
+		if not moving or float(s["prev_speed"]) >= REST or target < REACH * run_speed:
 			return
 		s["accel_t"] = 0.0
 		s["run_done"] = false
+		s["accel_sprint"] = target >= REACH * sprint_speed
 	if not moving:
 		s["accel_t"] = -1.0
 		return
@@ -58,6 +60,9 @@ static func _step_accel(s: Dictionary, speed: float, moving: bool, run_speed: fl
 		s["run_done"] = true
 		s["run_sum"] = float(s["run_sum"]) + float(s["accel_t"])
 		s["run_n"] = int(s["run_n"]) + 1
+		if not s["accel_sprint"]:
+			s["accel_t"] = -1.0
+			return
 	if speed >= REACH * sprint_speed:
 		s["sprint_sum"] = float(s["sprint_sum"]) + float(s["accel_t"])
 		s["sprint_n"] = int(s["sprint_n"]) + 1

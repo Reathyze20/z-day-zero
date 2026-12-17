@@ -12,6 +12,8 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Minutý roh cesty je splněný (pravidlo 93): bod cesty se odškrtne v okruhu `tune_waypoint_reach` (0,35 m, F1 0,2–1,0) nebo když je roh za zombií; zombie dál než `tune_path_max_distance` (1,0 m, F1 0,5–3) od úseku cestu přepočítá. F3 kreslí cestu, aktuální bod a odškrtnuté rohy. Nová metrika „návrat k odškrtnutému rohu“ (`Events.zombie_waypoint_returned`, záznam `wp_return`, tabulka „Cesta“ v `analyze_runs`) a bot H7 `house_corner` (roh domu, obrat 90°). H1 po 20: 18/20 chycen, medián 6,3 s, návraty 0, kmitání 0.
 - A/B naslepo (pravidlo 97): presety `feel_p1.json` / `feel_p2.json`, klíč v `docs/playtests/ab_klic.md`.
 - `co_zkusit.md` (pravidlo 99): otázky „Chápal jsi, co zombie ví?“ a „Chovalo se něco jinak, než bys čekal?“.
+- Záznam pokusů zapisuje preset (pro `tools/feel_curves.py`, P1 vs P2): hlavička `run` a každý `attempt` mají `preset` a `tune` (hodnoty `Player.tune_*` z presetů), přepnutí presetu za běhu (`TuningPanel.apply_preset`, `Events.tuning_preset_applied`) zapíše událost `preset`. Vzorek hráče má navíc rychlost `vx`, `vz` a směr vstupu `ix`, `iz`.
+- Metrika „z klidu na 90 % běhu / sprintu“ (pravidlo 89) počítá jen čistý rozjezd: běh (sprint) zmáčknutý už při prvním kroku z klidu. Dřív u hráče, který jde a Shift zmáčkne později, měřila hlavně okamžik stisku Shiftu.
 
 ### Zombie podle knih (0.0.3e, pravidla 79–85, 87, 88, 2026-12-17)
 - Bot „heavy“ (O1z, V1z) už nekope z drženého nápřahu (hra takový kop od pravidel 66 a 67 zahodí s gestem „nejde“), o kopu rozhodne před nápřahem.
