@@ -70,3 +70,24 @@ func test_climb_falls_only_in_chase_by_chance() -> void:
 	assert_true(not Vault.climb_falls(true, 0.3, 0.3))
 	assert_true(not Vault.climb_falls(false, 0.0, 0.3), "mimo CHASE bez pádu")
 	assert_true(not Vault.climb_falls(true, 0.0, 0.0), "šance 0")
+
+
+## Pravidlo 85: los pádu jednou na přelezení z generátoru zombie. Stejný seed = stejný výsledek
+## a z generátoru se vezme právě jedno číslo, i mimo CHASE (posloupnost nezávisí na stavu).
+func test_climb_fall_roll_once_from_rng() -> void:
+	var a := RandomNumberGenerator.new()
+	var b := RandomNumberGenerator.new()
+	a.seed = 42
+	b.seed = 42
+	for i in 20:
+		assert_eq(Vault.climb_fall_roll(a, true, 0.3), Vault.climb_fall_roll(b, true, 0.3), "stejný seed, los %d" % i)
+	var c := RandomNumberGenerator.new()
+	var d := RandomNumberGenerator.new()
+	c.seed = 7
+	d.seed = 7
+	assert_true(not Vault.climb_fall_roll(c, false, 1.0), "mimo CHASE nepadá")
+	d.randf()
+	assert_eq(c.randf(), d.randf(), "i mimo CHASE se vezme právě jedno číslo")
+	var e := RandomNumberGenerator.new()
+	e.seed = 1
+	assert_true(Vault.climb_fall_roll(e, true, 1.0), "šance 1 padá vždy")

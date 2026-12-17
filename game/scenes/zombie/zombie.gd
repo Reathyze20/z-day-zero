@@ -321,6 +321,7 @@ var _climb_from: Vector3 = Vector3.ZERO
 var _climb_to: Vector3 = Vector3.ZERO
 var _climb_t: float = 0.0
 var _climb_chasing: bool = false
+var _climb_will_fall: bool = false
 ## Ležení po pádu z překážky (s); −1 = běžné sražení s `tune_down_time`.
 var _down_lie_override: float = -1.0
 ## Fáze opakovaného výpadu (`Brain.burst_step`).
@@ -2461,6 +2462,8 @@ func _try_start_climb() -> bool:
 		_climb_to.y = global_position.y
 		_climb_t = 0.0
 		_climb_chasing = state == Brain.State.CHASE
+		# Pravidlo 85: los jednou, na začátku, z generátoru zombie; F3 ho ukáže dopředu.
+		_climb_will_fall = Vault.climb_fall_roll(_rng, _climb_chasing, tune_climb_fall_chance)
 		_lunge_left = 0.0
 		velocity = Vector3.ZERO
 		return true
@@ -2477,7 +2480,9 @@ func _tick_climb(delta: float) -> void:
 	if k < 1.0:
 		return
 	_climbing = false
-	var fell := Vault.climb_falls(_climb_chasing and state == Brain.State.CHASE, randf(), tune_climb_fall_chance)
+	# Los padl na začátku (`_try_start_climb`); spadne jen ta, která je na konci pořád v CHASE.
+	var fell := _climb_will_fall and state == Brain.State.CHASE
+	_climb_will_fall = false
 	if fell:
 		_fall_from_climb()
 	Events.zombie_climbed.emit(self, fell)
@@ -2499,6 +2504,11 @@ func _fall_from_climb() -> void:
 ## Přelézá právě překážku (F3, záznam)?
 func is_climbing() -> bool:
 	return _climbing
+
+
+## Spadne po tomhle přelezení (los dopředu, pravidlo 85; F3)? Na konci platí jen dál v CHASE.
+func climb_will_fall() -> bool:
+	return _climbing and _climb_will_fall
 
 
 ## Odpočet sražení, odolnosti po vstání a ukazatele zóny. Vrací true, když zombie právě dovstávala.

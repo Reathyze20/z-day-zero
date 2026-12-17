@@ -70,3 +70,9 @@ static func arc(start: Vector3, landing: Vector3, k: float, height: float) -> Ve
 ## Spadne zombie po přelezení (pravidlo 24)? `roll` = náhodné číslo 0..1, `chance` = pravděpodobnost.
 static func climb_falls(chasing: bool, roll: float, chance: float) -> bool:
 	return chasing and roll < chance
+
+
+## Los pádu na začátku přelezení (Tělo a útěk, pravidlo 85): právě jedno číslo z `rng` (generátor
+## zombie), i mimo CHASE, ať posloupnost se stejným seedem nezávisí na stavu.
+static func climb_fall_roll(rng: RandomNumberGenerator, chasing: bool, chance: float) -> bool:
+	return climb_falls(chasing, rng.randf(), chance)
