@@ -1818,6 +1818,8 @@ func _begin_leg() -> bool:
 
 ## Úsek člena fronty: cesta po navmesh k `front_target` (šíření, kap. 6).
 func _begin_front_leg(map: RID) -> bool:
+	if _flat_distance(global_position, front_target) < 1.0:
+		return false  # už stojí na místě, cestu nehledá (každý snímek)
 	var path := NavigationServer3D.map_get_path(map, global_position, front_target, true)
 	if path.size() < 2:
 		return false

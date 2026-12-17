@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scenes/debug/capture_hotkey.gd" id="8_capture"]
 [ext_resource type="Script" path="res://scenes/debug/checklist_panel.gd" id="20_checklist"]
 [ext_resource type="Script" path="res://scenes/level/spread_director.gd" id="10_director"]
+[ext_resource type="Script" path="res://scenes/level/spread_scenarios.gd" id="13_scen"]
 [ext_resource type="Script" path="res://scenes/main/hit_feel.gd" id="11_hitfeel"]
 [ext_resource type="Script" path="res://scenes/debug/run_recorder.gd" id="12_recorder"]
 
@@ -50,6 +51,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 0.1, -30)
 
 [node name="SpreadDirector" type="Node3D" parent="."]
 script = ExtResource("10_director")
+level_path = NodePath("../Level")
+
+[node name="SpreadScenarios" type="Node" parent="."]
+script = ExtResource("13_scen")
+director_path = NodePath("../SpreadDirector")
 level_path = NodePath("../Level")
 
 [node name="HitFeel" type="Node3D" parent="." groups=["tunable"]]

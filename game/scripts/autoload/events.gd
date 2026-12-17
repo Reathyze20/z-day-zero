@@ -169,3 +169,13 @@ signal player_stepped(player: Node3D, mode: int)
 ## Pravidlo 78: hráč po přeskoku dopadl, `tired` = unavený přeskok.
 @warning_ignore("unused_signal")
 signal player_landed(player: Node3D, tired: bool)
+
+## Fronta nákazy (0.0.9a): vyrazila z / do zóny, vstoupila do zóny (ta padla), prošla kolem hráče, rozplynula se.
+@warning_ignore("unused_signal")
+signal front_started(from_zone: StringName, to_zone: StringName)
+@warning_ignore("unused_signal")
+signal front_entered_zone(zone_id: StringName)
+@warning_ignore("unused_signal")
+signal front_passed_player()
+@warning_ignore("unused_signal")
+signal front_done()

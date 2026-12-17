@@ -4,11 +4,14 @@ extends SceneTree
 ## Pustí `sireni_plocha.tscn`, hráč stojí. Přetočí šíření na `SKIP_S` s (zóny kolem zdroje jsou v chaosu a
 ## padlé), nechá běžet `DURATION` s a ověří: aspoň jedna zombie vznikla, každá nová vznikla aspoň
 ## `tune_spawn_min_dist` od hráče a mimo domov, nikdy víc než `tune_max_active` uzlů a každý uzel má zónu.
+## Pak scénář „fronta za 60 s“ (`SpreadScenarios`): hlava je ~60 m od hráče, za `FRONT_S` s fronta zónu hráče
+## shodí, členové vzniknou jako uzly (ne blíž než `tune_spawn_min_dist`) a fronta projde kolem hráče.
 ## Konec: „[sireni-smoke] OK“, jinak „[sireni-smoke] FAIL …“ a kód 1.
 
 const SCENE := "res://scenes/level/sireni_plocha.tscn"
 const DURATION := 20.0
 const SKIP_S := 600.0
+const FRONT_S := 110.0
 
 var _scene: Node
 var _player: Node3D
@@ -20,6 +23,9 @@ var _failed: PackedStringArray = []
 var _done: bool = false
 var _started: bool = false
 var _max_seen: int = 0
+var _phase: int = 0
+var _passed: bool = false
+var _members_seen: int = 0
 
 
 func _initialize() -> void:
@@ -29,6 +35,7 @@ func _initialize() -> void:
 	current_scene = _scene
 	_player = _scene.get_node("Player") as Node3D
 	_director = _scene.get_node("SpreadDirector")
+	root.get_node("Events").connect("front_passed_player", func() -> void: _passed = true)
 
 
 func _physics_process(delta: float) -> bool:
@@ -56,9 +63,27 @@ func _physics_process(delta: float) -> bool:
 		_was_active[z] = on
 	_max_seen = maxi(_max_seen, active)
 	_check(active <= int(_director.get("tune_max_active")), "uzlů %d > rozpočet" % active)
-	if _t >= DURATION:
-		_check(_spawned > 0, "žádná zombie nevznikla")
-		print("[sireni-smoke] vzniklo %d zombií, nejvíc naráz %d" % [_spawned, _max_seen])
+	var limit: float = DURATION if _phase == 0 else 0.0
+	if _t >= limit:
+		if _phase == 0:
+			_check(_spawned > 0, "žádná zombie nevznikla")
+			print("[sireni-smoke] vzniklo %d zombií, nejvíc naráz %d" % [_spawned, _max_seen])
+			print(_director.call("summary_text"))
+			_phase = 1
+			_t = 0.0
+			_was_active.clear()
+			_scene.get_node("SpreadScenarios").call("apply", 1)
+			var head: Vector2 = _director.get("model")["front"]["head"]
+			var d := Vector2(head.x - _player.global_position.x, head.y - _player.global_position.z).length()
+			_check(absf(d - 60.0) < 3.0, "hlava fronty je %.1f m od hráče, má 60" % d)
+			return false
+		if _t < FRONT_S:
+			_members_seen = maxi(_members_seen, _count_members())
+			return false
+		_check(_members_seen > 0, "žádný člen fronty nevznikl jako uzel")
+		_check(_passed, "fronta nenahlásila průchod kolem hráče")
+		_check(int(_director.get("model")["state"][&"z_1_0"]) == 3, "zóna hráče nepadla")
+		print("[sireni-smoke] fronta: členů uzlů nejvíc %d" % _members_seen)
 		print(_director.call("summary_text"))
 		_done = true
 		if _failed.is_empty():
@@ -69,6 +94,14 @@ func _physics_process(delta: float) -> bool:
 				print("[sireni-smoke] FAIL %s" % f)
 			quit(1)
 	return false
+
+
+func _count_members() -> int:
+	var n: int = 0
+	for z: Node3D in _director.get("pool"):
+		if bool(z.get("active")) and bool(z.get("front_member")):
+			n += 1
+	return n
 
 
 func _in_home(p: Vector3) -> bool:

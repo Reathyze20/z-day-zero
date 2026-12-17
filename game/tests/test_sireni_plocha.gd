@@ -81,3 +81,11 @@ func test_poi_outside_door_is_outside_building() -> void:
 			and p.z > float(b[2]) and p.z < float(b[2]) + float(b[4])
 		assert_true(not inside, "%s: bod před dveřmi je venku" % b[0])
 		assert_true(Plocha.zone_at(Vector2(p.x, p.z)) != &"", "%s: bod před dveřmi je v nějaké zóně" % b[0])
+
+
+func test_scenario_menu_keys() -> void:
+	var sc := preload("res://scenes/level/spread_scenarios.gd")
+	assert_eq(sc.index_for_key(KEY_1), 0)
+	assert_eq(sc.index_for_key(KEY_KP_4), 3)
+	assert_eq(sc.index_for_key(KEY_5), -1, "scénář 5 neexistuje")
+	assert_eq(sc.LIST.size(), 4)

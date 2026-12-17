@@ -5,6 +5,12 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Přidáno (0.0.9a Šíření, krok 3)
+- Fronta nákazy ve scéně: vyráží po pádu zdroje, hlava jde `tune_front_speed` po trase center → sdílená hrana → center, vstup zónu shodí, členové se stávají uzly jen v aktivní oblasti mimo zorné pole, po zónách nechává `tune_front_drop_share` rezidentů, odpadlí se vracejí (`tune_front_rejoin_dist`).
+- Signály `Events.front_started`, `front_entered_zone`, `front_passed_player`, `front_done`.
+- F6 na ploše šíření: 1 od začátku, 2 fronta za 60 s, 3 zóna hráče v chaosu, 4 zóna hráče padlá (F4 opakuje). F3 ukazuje hlavu fronty.
+- Smoke `sireni_smoke.gd` projede scénář fronty (členové jako uzly, průchod kolem hráče, pád zóny hráče).
+
 ### Přidáno (0.0.9a Šíření, krok 2)
 - Plán `docs/levels/sireni_plocha.json` (+ HTML `sireni_plocha.html`): greybox plocha 180 × 120 m, 3 × 2 zóny po 60 m, ulice, 9 domů s dveřmi, domov hráče (`safe_home`).
 - Scéna `game/scenes/level/sireni_plocha.tscn` (jen kvádry a plochy) a `SpreadDirector`: model zón, pool zombií, kvóty podle plochy v aktivní oblasti, pravidla vzniku (mimo zorné pole, domov, `tune_spawn_min_dist`, dveře a POI zóny), vracení do čísel, rozpočet `tune_max_active`; F3 vybarví zóny podle stavu a vypíše `p`, cíl, kvótu, uzly. Všechna `tune_*` v F1, preset `game/presets/sireni_plocha.json`.
