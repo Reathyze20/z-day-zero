@@ -59,7 +59,9 @@ func test_feel_presets_target_player_tunables() -> void:
 	var p2 := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/feel_p2.json"))
 	assert_true(p1.size() >= 10, "preset P1: %s" % p1)
 	assert_eq(p1.keys(), p2.keys())
-	var nodes := {"Player": player, "Melee": melee, "Grapple": grapple}
+	var door: Node = (load("res://scenes/building/door_rules.gd") as GDScript).new()
+	var zombie: Node = (load("res://scenes/zombie/zombie.gd") as GDScript).new()
+	var nodes := {"Player": player, "Melee": melee, "Grapple": grapple, "Door": door, "Zombie": zombie}
 	var grapple_keys := 0
 	for key: String in p1:
 		var parts := key.split(".")
@@ -69,6 +71,11 @@ func test_feel_presets_target_player_tunables() -> void:
 			grapple_keys += 1
 			assert_almost_eq(float(p1[key]), float(grapple.get(parts[1])), 0.0001, "P1 rvačka výchozí: %s" % key)
 			assert_almost_eq(float(p2[key]), float(grapple.get(parts[1])), 0.0001, "P2 rvačka výchozí: %s" % key)
+		if parts[0] == "Door" or parts[0] == "Zombie":
+			# Dveře a bouchání (Interiéry) nejsou A/B pocitu: oba presety mají výchozí hodnoty.
+			var def := float((nodes[parts[0]] as Node).get(parts[1]))
+			assert_almost_eq(float(p1[key]), def, 0.0001, "P1 dveře výchozí: %s" % key)
+			assert_almost_eq(float(p2[key]), def, 0.0001, "P2 dveře výchozí: %s" % key)
 		if parts[0] == "Player":
 			assert_almost_eq(float(p1[key]), float(player.get(parts[1])), 0.0001, "P1 pohyb výchozí: %s" % key)
 			assert_almost_eq(float(p2[key]), float(player.get(parts[1])), 0.0001, "P2 pohyb výchozí: %s" % key)
@@ -85,6 +92,8 @@ func test_feel_presets_target_player_tunables() -> void:
 	player.free()
 	melee.free()
 	grapple.free()
+	door.free()
+	zombie.free()
 
 
 static func _is_default(preset: Dictionary, nodes: Dictionary) -> bool:

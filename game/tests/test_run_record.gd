@@ -113,7 +113,10 @@ func test_feel_tune_uses_preset_keys() -> void:
 	assert_eq(tune["Melee.tune_followup_window"], 0.0, "boj (pravidlo 102)")
 	assert_eq(tune["Grapple.tune_bite_time"], 1.6, "rvačka (0.0.3e+)")
 	var preset := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/feel_p1.json"))
-	assert_eq(tune.keys(), preset.keys(), "stejné klíče jako presety")
+	# Klíče světa (Door, Zombie: Interiéry) jsou v presetech se stejnou hodnotou, záznam pocitu je nenese.
+	var player_keys := preset.keys().filter(func(k: String) -> bool:
+		return k.begins_with("Player.") or k.begins_with("Melee.") or k.begins_with("Grapple."))
+	assert_eq(tune.keys(), player_keys, "stejné klíče jako presety (uzly hráče)")
 	assert_eq(tune["Player.tune_accel"], 65.0)
 	assert_eq(tune["Player.tune_vault_buffer"], float(player.get("tune_vault_buffer")))
 	assert_eq(RunRecord.preset_fields("feel_p2.json", [player]), {"preset": "feel_p2.json", "tune": tune})

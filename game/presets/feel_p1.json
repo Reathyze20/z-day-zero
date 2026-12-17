@@ -33,5 +33,18 @@
 	"Grapple.tune_breakfree_recover": 0.3,
 	"Grapple.tune_post_wound_daze": 1.5,
 	"Grapple.tune_wounded_speed_mult": 0.9,
-	"Grapple.tune_wounded_noise_mult": 1.3
+	"Grapple.tune_wounded_noise_mult": 1.3,
+	"Door.tune_door_reach": 1.5,
+	"Door.tune_door_open_time": 0.3,
+	"Door.tune_door_slam_time": 0.25,
+	"Door.tune_door_slam_noise": 10.0,
+	"Door.tune_door_block_radius": 0.8,
+	"Door.tune_door_quiet_close": 0,
+	"Door.tune_pry_time": 4.0,
+	"Door.tune_pry_noise_radius": 15.0,
+	"Door.tune_pry_break_noise_radius": 22.0,
+	"Door.tune_pry_rattle_noise": 3.0,
+	"Zombie.tune_door_bang_time": 6.0,
+	"Zombie.tune_door_bang_interval": 0.8,
+	"Zombie.tune_door_bang_noise": 15.0
 }
