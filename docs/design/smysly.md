@@ -1,0 +1,288 @@
+# Smysly: zorné pole hráče a prostorový zvuk (`smysly`, milník 0.0.4a)
+
+> Zadání režiséra 2026-12-16 (GDD „Co hráč vidí a slyší“, log: otázka 9a pohled za myší, otázka 19 rozdělení 0.0.4).
+> Na stávající aréně, **do 3 dnů**, greybox, bez města. Verze se nevydává zvlášť (0.0.4 vyjde po 0.0.4b).
+> Kontrola: nekoliduje s pilíři (podporuje 2: strach z hluku, 1: hráč vidí a slyší blížící se hrozbu),
+> „Co NEDĚLÁME“ ani ADR. Respektuje GDD „žádné herní berličky“ (žádné značky poslední polohy, šipky, ikony).
+> Zapracuje rozpor 1 z `plan-z-knih.md` (ohlédnutí a „za zády nic“ vs. princip 24): pravidla 25–27.
+
+## Pojmy (aby se nepletly)
+
+- **Výhled hráče** (`view_*`, tato specifikace): co vidí **hráč** na obrazovce. Určuje, které postavy se kreslí.
+- **Periferie zombie** (`peripheral_*`, `periferni_videni.md`): co vidí **zombie**. Tady se nemění.
+- **Slyšitelnost** (`hear_*`): co hráč slyší. Odlišné od **hluku** (`noise_emitted`), kterým hráč láká zombie.
+- Svět (terén, ulice, budovy zvenku, mrtvá těla) je vidět vždy a celý, beze mlhy.
+
+## 1. Záměr
+
+„Svět vidím celý, ale lidi a zombie jen tam, kam se dívám; co nevidím, slyším.“ (režisér 2026-12-16)
+
+## 2. Cíl pro hráče
+
+- Při útěku se **ohlédne** a ví, že to něco stojí: dokud se dívá za sebe, nevidí před sebe a jde pomaleji.
+- Zombie za zády **neviděl, ale slyšel**: kroky zleva zezadu, hlasitost říká, jak je blízko. Napětí vzniká z toho,
+  že neví, ale tuší (princip 2).
+- Neprohrává „slepě“. Každé chycení jde vysvětlit („slyšel jsem ji, nevšiml jsem si“, „ohlédl jsem se pozdě“),
+  nikdy „zabila mě zombie, kterou jsem nemohl ani vidět, ani slyšet“. Výpad zezadu je vždy slyšet dřív, než dopadne.
+- Emoce: nejistota a ostražitost, pak úleva, když se ohlédne a nic tam není. Lidská hodnota: bezpečí a znalost.
+
+## 3. Pravidla
+
+### A. Směr pohledu a cena ohlédnutí
+
+1. Směr pohledu hráče `view_yaw` míří ke kurzoru myši (už existuje: `Player.aim_yaw()`), pohyb zůstává na klávesách.
+   Bez kurzoru platí natočení těla.
+2. `view_yaw` sleduje kurzor rychlostí `tune_view_turn_speed` (720 °/s, 180° za 0,25 s). Otáčet se začne v prvním snímku
+   po pohybu myši (odezva do 100 ms, princip 4).
+3. Rychlost pohybu se násobí `look_slow_factor`: odklon pohledu od směru pohybu do `tune_look_free_angle` (90°) je zadarmo,
+   od 90° do 180° násobič **lineárně klesá** na `tune_look_back_factor` (0,7). Stání a pohyb bez kláves se netrestají.
+4. Zpomalení platí v chůzi, plížení, běhu i sprintu. Nahrazuje `backpedal_factor` a `tune_backpedal_factor` z 0.0.3d
+   (0,75 jen v chůzi a plížení → hladká křivka 0,7 pro všechny režimy). Je to další násobič cílové rychlosti před
+   `Motion.accel_step`, odezva na klávesy zůstává okamžitá, rychlost se mění plynule akcelerací (princip 4, 6).
+5. Zpomalení **nebere kontrolu**: hráč se hýbe a mění směr dál, jen pomaleji (princip 24). Při chycení, přeskoku a rvačce
+   se násobič nepoužije.
+
+### B. Zorné pole (co se kreslí)
+
+6. Skupina `viewable` = živé postavy (zombie, soused, později lidé). Postava je viditelná jen když ji hráč vidí podle
+   pravidel 7–10; jinak se její `Visual` skryje **včetně stínu**. Svět a mrtvá těla se skupiny netýkají.
+7. **Střed:** úhel mezi `view_yaw` a postavou ≤ `tune_view_half_angle` (55°), vzdálenost ≤ `tune_view_range` (20 m).
+8. **Periferie:** úhel ≤ `tune_view_peripheral_angle` (100°), vzdálenost ≤ `tune_view_peripheral_range` (10 m).
+   Periferie vidí i stojící postavy (na rozdíl od zombie).
+9. **Blízký dotek:** vzdálenost ≤ `tune_view_sense_radius` (výchozí 0 m = za zády opravdu nic, GDD) je vidět bez ohledu na
+   úhel. Páka spravedlnosti, zvedá se v F1.
+10. **Volný výhled:** paprsek od očí hráče (1 m) k postavě nesmí zasáhnout vrstvu zdí (zeď, auto, sloup, zavřené dveře).
+    Postava za překážkou je skrytá i ve středu kužele.
+11. Použije se `ZombieBrain.can_see` (úhel + dosah + blízký smysl + zeď), dvakrát (střed, periferie). Platí „vidím ji, když by
+    ona mohla vidět mě“ až na pravidla 8 a 9 (záměr: hráč je zrakově slabší než zombie, zvuk to vyrovnává).
+12. **Vždy se kreslí:** zombie ve stavu ATTACK, zombie, která hráče drží (rvačka), a postava, kterou hráč právě zasáhl.
+    Hráč, kterého něco drží, musí vidět, co ho drží.
+13. Postava mimo pole **plynule zmizí** za `tune_view_fade_time` (0,15 s, `GeometryInstance3D.transparency`, bez shaderu).
+    Zmizelá postava nenechá značku ani siluetu (jen F3, pravidlo 23). Při vstupu do pole se zobrazí za stejný čas.
+14. **Hystereze proti blikání:** postava, která pole opustila, zmizí až po `tune_view_hold_time` (0,12 s) nepřetržité
+    neviditelnosti. Vstup do pole je okamžitý.
+15. Zorné pole se vyhodnocuje `tune_view_update_rate` (15×/s), rozloženě mezi postavy. Paprsek se pouští jen kandidátovi, který
+    prošel úhlem a dosahem (stejný vzor jako `_sense_players`).
+
+### C. Zvuk jako druhé oko
+
+16. Zvuk je prostorový: `AudioStreamPlayer3D` v místě zdroje, **posluchač je na hráči** (`AudioListener3D`, výška
+    `tune_audio_listener_height` 1,5 m), ne na kameře (ta je 14 m nad zemí a zkreslila by útlum).
+17. **Panorama podle obrazovky, ne podle těla:** posluchač se otáčí podle `camera_yaw`. Zombie vpravo na obrazovce je vpravo
+    v uších, i když se hráč dívá jinam; otočení kamery (Q / R) panoramu otočí s ní.
+18. Hlasitost klesá se vzdáleností od `tune_audio_unit_size` (4 m); nad dosahem zdroje (pravidlo 20) se zdroj **nepřehrává**.
+    Vzdálenost je čitelná z hlasitosti i z tlumení výšek (`attenuation_filter_cutoff_hz`).
+19. **Akustická zeď:** zvuk jde za roh a kolem malých překážek (Millington kap. 10): tlumí ho jen **akustické zdi**, tedy budovy
+    a silné zdi (vlastní kolizní vrstva), **ne** sloupy, auta a ploty. Leží-li mezi zdrojem a hráčem akustická zeď, zdroj
+    se přefiltruje dolní propustí `tune_audio_wall_cutoff_hz` (1200 Hz) a dosah se zkrátí o `tune_audio_wall_range_factor`
+    (0,6). Hráč pozná „je tu, ale za zdí“. (Zrak: pravidlo 10, ten zastaví i sloup a auto.)
+20. **Zdroje a dosah slyšení** (zvuk nese stav zombie, princip 13). Kroky nastanou jen při skutečné rychlosti
+    ≥ `tune_step_min_speed` jako u hráče:
+
+    | Zdroj | Priorita | Dosah |
+    |---|---|---|
+    | Řev ohlášeného výpadu (`telo_a_utek.md` 20) | 1 (nejvyšší) | `tune_hear_range_burst` (32 m) |
+    | Zachrčení při zahlédnutí / zaslechnutí (existuje) | 1 | `tune_alert_sound_range` (8 m) |
+    | Krok zombie v CHASE | 2 | `tune_hear_range_chase` (26 m) |
+    | Bouchání do dveří, zabouchnutí, páčení, boj | 3 | dosah hluku události × `tune_hear_noise_factor` (1,5) |
+    | Krok zombie v INVESTIGATE / SEARCH | 4 | `tune_hear_range_investigate` (14 m) |
+    | Krok zombie ve WANDER | 5 | `tune_hear_range_wander` (10 m) |
+
+21. **Sluch nesmí lhát ani mlčet:** zvuk zombie vychází z její **skutečné polohy** (ne z `last_known`) a zombie v CHASE není
+    nikdy tichá: do poloviny `tune_hear_range_chase` ji hráč slyší vždy (akustická zeď ji může ztlumit, ne ztišit).
+22. Nejvýš `tune_audio_max_voices` (12) současně slyšitelných 3D přehrávačů, při přetečení se vypne zdroj s nejnižší
+    prioritou a pak nejvzdálenější. **Priorita 1 (řev výpadu, zachrčení) se limitem nikdy nevypne a nesmí být zakryta**
+    ostatními zvuky (hlasitost priority 1 ≥ ostatní). Zvuk hráčových kroků se do limitu nepočítá.
+
+### D. Ochrana před slepým výpadem (rozpor s knihami, princip 24)
+
+Ohlédnutí a „za zády nic“ berou hráči obraz. Kniha (Rogers kap. 11) a princip 24 požadují, aby nedobrovolná ztráta
+kontroly (výpad) byla ohlášená. Proto:
+
+25. **Výpad se vždy ohlásí zvukem.** Zombie nesmí zahájit pohyb výpadu, dokud neodezněl řev ohlášení po dobu `tune_burst_telegraph`
+    (0,4 s, `telo_a_utek.md` 20) a zdroj nebyl **slyšitelný** hráči (vzdálenost ≤ `tune_hear_range_burst`, akustická zeď jen ztlumí).
+    Dostane-li zombie povel k výpadu bez přehraného ohlášení (např. po přelézání nebo vyběhnutí zpoza rohu), ohlášení se přehraje
+    a výpad se o jeho délku odloží.
+26. **Minimální vzdálenost výpadu:** výpad nezačne blíž než `tune_burst_min_distance` (1,5 m) od hráče, měřeno k poloze hráče
+    na začátku ohlášení. Do 1,5 m zombie přechází do běžného chycení (`tune_grab_windup`), ne do výpadu, takže hráč má vždy
+    aspoň jeden korekční cyklus (~240 ms) na uhnutí.
+27. **Směr a vzdálenost z ohlášení:** řev ohlášení se přehraje ze **skutečné polohy zombie** (ne z `last_known`) a podle pravidla 17
+    zazní ve správném panoramatu. Hráč, který se dívá opačným směrem, tak ví, odkud výpad míří.
+
+### E. Debug (F3)
+
+23. F3 ukáže **zorné pole**: výseč středu a periferie kolem `view_yaw` v poloprůhledné barvě a kruh blízkého dotyku. Skryté
+    postavy se kreslí jako **duch** (alfa `tune_view_ghost_alpha`) s důvodem `ÚHEL`, `DOSAH` nebo `ZEĎ`. Slyšené zdroje mají
+    kruh dosahu a čáru k hráči (zdroje za akustickou zdí jinou barvou).
+24. `RunRecorder` zapisuje `view_enter` / `view_leave` (zombie, vzdálenost, úhel), `heard` (zombie, zdroj, vzdálenost, za zdí
+    ano/ne; jen při změně slyšitelnosti), `burst_telegraph` (zombie, vzdálenost, úhel proti `view_yaw`, byla v zorném poli
+    ano/ne, slyšitelná ano/ne) a `burst_start`. K události `grab` pole `seen_ago` a `heard_ago` (s od posledního zahlédnutí
+    a zaslechnutí zombie, která chytila). K události `reaction` (první změna směru pohybu o ≥ 30° nebo pohybu pohledu o ≥ 60°
+    po `burst_telegraph`) doba reakce v s. Z nich se počítají kritéria 1 a 6.
+
+## 4. Laditelná čísla
+
+`@export var tune_*` (skupina `tunable`, F1). Hráč: `tune_view_*`, `tune_look_*` na `Player`; zvuk: `tune_audio_*`, `tune_hear_*`
+na uzlu `SoundScape`; `tune_burst_min_distance` na zombii. V F1 seskupit podle vrstev a nahoře nechat hlavní tři:
+`tune_look_back_factor`, `tune_view_peripheral_range`, `tune_hear_range_chase`.
+
+| Název | Výchozí | Jednotka | Rozmezí | Když zvětším |
+|---|---|---|---|---|
+| `tune_view_half_angle` | 55 | ° (poloviční) | 30–80 | Širší střed, ohlédnutí je potřeba méně často. |
+| `tune_view_peripheral_angle` | 100 | ° | 60–140 | Slepý pruh za zády se zmenší; nad ~140° je vidět skoro vše. |
+| `tune_view_range` | 20 | m | 10–30 | Zombie vidím z dálky, víc času na přípravu (kamera ukazuje ~20 m). |
+| `tune_view_peripheral_range` | 10 | m | 3–20 | Bokem vidím dál, boční útok je méně nečekaný. |
+| `tune_view_sense_radius` | 0 | m | 0–4 | Postavu těsně za zády vidím i bez ohlédnutí: spravedlivější, méně strachu. |
+| `tune_view_turn_speed` | 720 | °/s | 180–1440 | Ohlédnutí je rychlejší, levnější. Pod 360 působí těžkopádně. |
+| `tune_view_fade_time` | 0,15 | s | 0–0,5 | Postavy mizí a zjevují se pomaleji; 0 = okamžitě (nejlevnější). |
+| `tune_view_hold_time` | 0,12 | s | 0–0,4 | Méně blikání u hran, postava za rohem zmizí později. |
+| `tune_view_update_rate` | 15 | Hz | 5–30 | Přesnější okraj, víc práce CPU (ve městě držet nízko). |
+| `tune_look_free_angle` | 90 | ° | 0–120 | Ohlédnutí je levnější, rozhlížení při běhu skoro nestojí. |
+| `tune_look_back_factor` | 0,7 | × | 0,4–1,0 | Ohlédnutí méně bolí (1,0 = zadarmo, ztrácí smysl). |
+| `tune_audio_listener_height` | 1,5 | m | 0–14 | Posluchač výš: plošší útlum blízkých zdrojů. |
+| `tune_audio_unit_size` | 4 | m | 1–10 | Zdroje hlasitější z dálky, vzdálenost hůř čitelná. |
+| `tune_audio_wall_cutoff_hz` | 1200 | Hz | 400–4000 | Akustické zdi tlumí méně (nad 3000 skoro vůbec). |
+| `tune_audio_wall_range_factor` | 0,6 | × | 0,2–1,0 | Zdi zkracují dosah méně. |
+| `tune_audio_max_voices` | 12 | ks | 4–24 | Víc zvuků najednou, víc práce (30 zombií ve městě). |
+| `tune_hear_range_wander` | 10 | m | 4–20 | Bloudící zombii slyším dřív, ticho je kratší. |
+| `tune_hear_range_investigate` | 14 | m | 6–24 | Zkoumající zombii slyším dřív. |
+| `tune_hear_range_chase` | 26 | m | 12–40 | Pronásledující zombii slyším z dálky, ubývá „nevím odkud“. |
+| `tune_hear_range_burst` | 32 | m | 12–45 | Řev výpadu zazní dál (ohlášení ve zvuku). |
+| `tune_hear_noise_factor` | 1,5 | × | 1,0–3,0 | Bouchání, boj a páčení slyším dál než zombie. |
+| `tune_burst_min_distance` | 1,5 | m | 0,8–3,0 | Výpad začíná dál od hráče, víc času na uhnutí, honička je zdlouhavější. |
+| `tune_view_ghost_alpha` | 0,25 | – | 0–1 | Jen F3: sytost ducha skryté postavy. |
+
+Test vztahů: `view_half_angle < view_peripheral_angle`, `view_peripheral_range ≤ view_range`, `look_free_angle ≤ 180`,
+`0,4 ≤ look_back_factor ≤ 1`, `tune_hear_range_chase / 2 ≥ 8`, `tune_burst_min_distance ≥ 0,8`, `tune_burst_telegraph ≥ 0,3`.
+
+## 5. Mimo rozsah
+
+- **Tvorba zvuků** a nahrávky patří větvi `exp/zvuky` (soubory `tmp_*`, log 2026-12-17). Smysly počítají s tím, že zdrojem je
+  libovolný `AudioStream` (dnes `synth.gd`, později `tmp_*`); mění se přiřazení souboru k události, ne přehrávač, útlum ani
+  mapování. Do té doby jedou syntetické zvuky.
+- Hudba, siréna, rozhlas a zvuk prostředí města (0.0.4b, 0.0.9a).
+- **Noc** a menší dohled (0.0.8): `tune_view_range` a `tune_view_peripheral_range` se vynásobí parametrem `view_range_factor`.
+- **Interiér** („do místnosti je vidět, až když v ní postava je“, 0.0.5a): zorné pole zůstává stejná funkce, zdi interiéru
+  se přidají do vrstvy zdí.
+- Značka poslední polohy zmizelé postavy, šipky, ikony nad hlavami, radar (GDD „žádné herní berličky“).
+- Zorné pole zombie (zůstává, `periferni_videni.md`), nový stav automatu, animace a grafika.
+- Hlasový chat a gamepad (0.2.0, menu). Kód ale nepředpokládá jediného hráče.
+- Graf smyslů s místnostmi a průchody (Millington, kap. 10): až s interiéry; teď stačí akustická zeď.
+
+## 6. Jak poznáme, že je to zábavné
+
+Otázka pilotu: „Je zábavné utíkat před rychlou zombií a schovávat se?“ Tady: **je útěk napínavý a spravedlivý, když za zády nic
+není vidět a hráč se spoléhá na uši?** (verdikt plánu: napínavé a spravedlivé / upravit / zahodit).
+
+**Záznam pokusů (`export_runs --analyze`, bot P1, hraní režiséra):**
+
+1. **Spravedlnost:** `slepé chycení` = `grab`, kde `seen_ago > 3 s` **a** `heard_ago > 3 s`. Cíl: **0** v botských scénářích,
+   v hraní režiséra nejvýš **1 z 10 chycení**. Víc = zvednout `tune_hear_range_chase`, `tune_view_peripheral_range` nebo
+   `tune_view_sense_radius`.
+2. **Čas na reakci:** medián od prvního vjemu (pohled nebo zvuk) po chycení ≥ **1,5 s**. Kratší = útěk je loterie.
+3. **Ohlédnutí se používá:** aspoň v **1 ze 3** honiček přesune hráč pohled > 120° od směru pohybu a pohledem „zpět“ (> 90°)
+   stráví **5–30 %** honičky. Pod 5 % je ohlédnutí zbytečné nebo moc drahé, nad 30 % je honička jen koukání zpět.
+4. **Zvuk se čte:** v ≥ 70 % případů, kdy hráč při honičce změní směr nebo se ohlédne, to udělá do 1,5 s po začátku slyšitelného
+   zdroje (`heard` → `view_yaw`). Zvuk tedy nese informaci.
+5. **Regrese:** úspěšnost útěku v S3, S8, S9 a P1 se oproti 0.0.3e nezhorší o víc než 1 z 5; honička trvá dál 20–60 s.
+6. **Reakce na výpad:** u každého `burst_telegraph` se měří doba reakce (událost `reaction`, pravidlo 24), zvlášť pro výpady
+   zombie **v zorném poli** a **mimo něj** (za zády). Cíl: medián reakce na výpad **mimo** zorné pole ≤ **0,5 s**, ≥ **70 %**
+   těchto výpadů má reakci do 0,8 s a rozdíl proti výpadům v zorném poli je ≤ **0,3 s** (zvuk nahradil obraz). **Výpadů mimo
+   zorné pole bez slyšitelného ohlášení: 0** a výpadů zahájených blíž než `tune_burst_min_distance`: **0** (pravidla 25, 26). Chycení
+   do 1 s po `burst_start` mimo zorné pole: nejvýš 1 z 10.
+
+**Hraní režiséra (po 2 honičkách, F2):**
+
+- „Kdy ses naposledy lekl? Viděl jsi, co tě lekla, nebo ne?“ (cíl: lekl ses zvuku nebo ohlédnutí, ne „zombie z ničeho“).
+- „Chytila tě zombie, kterou jsi nemohl vidět ani slyšet?“ (cíl: nejvýš 1×).
+- „Ohlédl ses aspoň jednou schválně? Stálo to za to?“ (cíl: ano, a ne „otrava“).
+- „Poznal jsi podle zvuku, odkud zombie jde a jak je blízko? Slyšel jsi výpad dřív, než tě zasáhl?“ (cíl: směr, „blízko / daleko“,
+  výpad ano).
+
+**Naslepo (princip 25):** varianty **P1** (výchozí) a **P2** (`tune_view_sense_radius` 3 m, `tune_view_peripheral_range` 14 m)
+bez prozrazení; režisér řekne, která víc „drží napětí a je fér“.
+
+## 7. Kompromisy a nejlevnější test
+
+- **Cena:** hráč ztrácí informaci a dohání ji sluchem a ohlédnutím, což je záměr. Největší riziko celého pilotu je frustrace
+  „slepého“ chycení (plán 0.0.4a). Proto jsou všechny páky na F1 a kritéria 1 a 6 měří slepá chycení a výpady přímo.
+- **Složitost pro hráče:** přibývá jedna dovednost (ohlédnutí) a jedno čtení (zvuk). Žádný nový ovládací prvek. Zpomalení je vidět
+  na postavě, takže to není skrytý práh (princip 5).
+- **Vazby:** `obrana.md` pravidlo 63 (zpomalení pozpátku nahrazeno), `telo_a_utek.md` (výpad: min. vzdálenost a ohlášení zvukem se
+  doplňují k pravidlům 19–20), `periferni_videni.md` (zachrčení se využije), `rvacka_pri_chyceni.md` (pravidlo 12), 0.0.4b
+  a 0.0.5a (zdi, výkon), 0.0.8 (násobič dohledu).
+- **Výkon (60 FPS i ve městě):** žádný stínový, zakrývací ani postprocess průchod, žádný shader ani `SubViewport`. Jen `visible`
+  a `transparency` na existujícím `Visual`; 15 Hz rozloženě; paprsek jen kandidátům po úhlu a dosahu (do ~450 paprsků/s i pro
+  30 zombií); audio nejvýš 12 hlasů, zdroje mimo dosah se nepřehrávají. Zátěžový test v 0.0.4b (G3).
+- **Nejlevnější test (půl dne):** nejdřív jen ohlédnutí (krok 2) + zorné pole (krok 3) **bez zvuku**, pak přidat **jen kroky
+  zombie v CHASE a řev výpadu** a porovnat. Když hráč samotnými kroky pozná směr a vzdálenost, zbytek je doplněk; jinak se ladí zvuk,
+  ne čísla.
+- **Hodnota:** posouvá bezpečí a znalost; emoce je nejistota (principy 1, 2). „Neviděl jsem, ale slyšel jsem“ dělá z hrozby
+  napětí, ne náhodu.
+
+## 8. Rozsah a priority (max 3 dny, greybox)
+
+**Den 1: ohlédnutí a logika.**
+1. `game/scripts/player/view_logic.gd` (`extends RefCounted`, `static func`): `look_slow_factor`, `step_view_yaw`,
+   `sees_character` (dvě volání `can_see`), `visibility_step` (hystereze + fade), `hear_range(state)`, `audible` (dosah + akustická
+   zeď), `burst_allowed(telegraph_done, audible, distance, min_distance)`. Test `game/tests/test_view.gd`: stání, 90°, 135°, 180°
+   (násobič), hranice 54° / 56° a 99° / 101°, dosah, zeď (zrak ano, akustická zeď jen budova), CHASE do poloviny dosahu vždy
+   slyšitelná, hystereze, **výpad: bez dokončeného ohlášení nezačne, bez slyšitelnosti nezačne, v 1,4 m nezačne, v 1,6 m po
+   ohlášení začne; zombie za zády (úhel 180°) při startu výpadu je slyšitelná v 100 % pokusů** (přesun hráče a zombie po
+   mřížce vzdáleností 1,6–12 m a úhlů 0–360°).
+2. Napojení `look_slow_factor` místo `backpedal_factor`, `view_yaw` za myší.
+
+**Den 2: zorné pole ve hře + F3.**
+3. Uzel `ViewField` v hlavní scéně, skupina `viewable`, `visible` + `transparency`, výjimky (pravidlo 12), F3 (23), `RunRecorder` (24).
+   Bot: krok `look` (směr pohledu), scénář „výpad zezadu“ (zombie startuje za zády hráče, hráč běží od ní).
+
+**Den 3: zvuk a ověření.**
+4. Uzel `SoundScape`: `AudioListener3D` podle `camera_yaw`, přehrávače zombie (krok podle stavu, řev výpadu), útlum, akustická zeď,
+   limit hlasů s prioritami; zdroj zvuku zaměnitelný za `tmp_*`. Napojení `burst_allowed` do výpadu zombie.
+5. QA: bot scénáře (kritéria 1–6), hraní režiséra, `/verdikt`.
+
+**Škrtá se (v pořadí), když se nestíhá:** fade a hystereze (okamžité), zvuky stavů mimo kroky a výpad, filtr akustické zdi,
+`tune_view_ghost_alpha`. **Nevynechává se:** ohlédnutí s cenou, zorné pole se zdí, prostorový zvuk kroků zombie v CHASE,
+**ochrana výpadu (pravidla 25–27)** a `seen_ago` / `heard_ago` / `reaction` (bez nich kritéria 1 a 6 nejdou změřit).
+
+## 9. Technické poznámky (rozhodnuto týmem, zapsat do `docs/decisions/log.md` při stavbě)
+
+- `AudioListener3D` na pomocném uzlu v hráči, který se netočí s tělem; `make_current()`; rotace = animovaný `camera_yaw`.
+  `AudioStreamPlayer3D` s inverse distance, `unit_size` = `tune_audio_unit_size`, `max_distance` = dosah zdroje.
+  Přehrávače zombie jsou v poolu 12.
+- Akustická zeď je vlastní vrstva kolizí (budovy, silné zdi); zrak používá vrstvu zdí včetně sloupů a aut. Výsledek paprsku se
+  cachuje pro dvojici zdroj–hráč ve snímku.
+- `view_yaw` je jediný zdroj pravdy pro zorné pole i F3. Tělo se dál otáčí podle `facing_target` (běh po směru), zorné pole ho
+  nenásleduje.
+- Zvuk zombie nevysílá `noise_emitted` (princip 15); hluk hráče se nemění.
+- Pravidla 25–26 jsou brána ve výpadu zombie (`ZombieBrain.burst_step`), čistá funkce `burst_allowed` ji hlídá; telegraph a
+  řev jsou existující (`telo_a_utek.md` 20), přibývá jen podmínka slyšitelnosti a minimální vzdálenost.
+- `tune_backpedal_factor` se ruší, preset se přepíše na `tune_look_back_factor`; zapsat do CHANGELOGu.
+
+## 10. Soulad s knihami
+
+| Princip / doporučení knihy | Jak specifikace plní (nebo proč se odchyluje) |
+|---|---|
+| 2: očekávání je polovina strachu | Zombie za zády se nezobrazí, ale ozve (kroky, řev výpadu): hráč tuší, neví (pravidla 6, 20). |
+| 4: odezva do 100 ms, plynulost na vizuálu | `view_yaw` se točí od 1. snímku, zpomalení je akcelerace cílové rychlosti, ne zpožděný vstup (2, 4). |
+| 5: žádné skryté prahy ani módy | Zpomalení je spojitá křivka a vidět na postavě; zorné pole je vidět v F3 (3, 23). |
+| 6: únava mění schopnosti, ne odezvu | Cena ohlédnutí je v rychlosti, ne v zadrhnutí kláves (4). |
+| 11: blízký smysl je dotek | Zombie beze změny. Hráčův `tune_view_sense_radius` 0 je odchylka (GDD: za zády nic); laditelná, kritérium 1 ji hlídá. |
+| 13: hráč čte změny chování | Kroky se mění podle stavu zombie, řev ohlašuje výpad (20, 25). |
+| 24 a Rogers kap. 11: nedobrovolná ztráta kontroly se ohlásí; výpad slyšet i mimo záběr | Pravidla 25–27: výpad jen po slyšitelném ohlášení, nejblíž 1,5 m, test a měření reakce (kritérium 6). Řeší rozpor 1 z `plan-z-knih.md`. |
+| Millington (kap. 10): podnět má sílu a práh, zvuk jde za roh | Dosahy slyšení = síla; akustickou zeď tvoří jen budovy a silné zdi, ne sloupy, auta a ploty (19). |
+| Millington: vyhodnocení od levného k drahému, zrak dotazem | Dosah, úhel, pak paprsek; 15 Hz rozloženě (15). |
+| Millington: hry zkracují dohled, na dlouhé ulici útěk selhává | `tune_view_range` 20 m a násobič pro noc a město (5, 7). |
+| Game feel (kap. 9, 10): zástupné zvuky mají priority, výstraha se nezakryje | Tabulka priorit a pravidlo 22 (priorita 1 se nikdy nevypne). |
+| L4D (Booth): hráč má mít čas reagovat, zombie vznikají mimo dohled | Zvuk dává varování místo značek; spawn mimo zorné pole zůstává pro 0.0.9a. |
+| Swink (game feel): ladí se vztahy čísel, pocit naslepo | Čísla jsou `tune_*` s rozsahy a varianty P1 / P2 (4, 6). |
+| Rogers kap. 11: rozestupy v sekundách | Kritérium 2 a 6 jsou v sekundách reakce. |
+| Odchylka: periferie hráče vidí i stojící postavy | Zombie jen pohyb (`periferni_videni.md`); hráč musí číst scénu z izometrie, kompromis čitelnosti. |
+
+## 11. Otevřené otázky pro režiséra (max 2)
+
+1. **Rozhlížení ve stoje zdarma, nebo drahé?** Podle návrhu stojící hráč otáčí pohled zdarma (cena je jen za pohyb), takže
+   „zastavit a rozhlédnout se“ je vždy bezpečná, jen pomalá volba. Má i rozhlížení ve stoje trochu stát (výdrž, pomalejší
+   otáčení), nebo je zadarmo správně?
+2. **Smí vzácně přijít „slepé“ chycení?** Návrh cílí na ≤ 1 z 10 (strach potřebuje i nespravedlnost, kterou jde zpětně vysvětlit);
+   výpad bez ohlášení je ale zakázán vždy. Chceš tvrdou spravedlnost (0), nebo malé procento nečekaného?
