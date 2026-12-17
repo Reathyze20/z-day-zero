@@ -14,6 +14,8 @@ const Feel := preload("res://scripts/player/hit_feel_logic.gd")
 const Aim := preload("res://scripts/player/aim_logic.gd")
 const Buf := preload("res://scripts/player/input_buffer.gd")
 ## Měření pokusu (poměr zásahů pro F3).
+const Carry := preload("res://scripts/items/carry.gd")
+const InvLogic := preload("res://scripts/loot/inventory_logic.gd")
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 
 ## READY = připravený úder čeká na zombii (sekce 12.3), cyklus ještě neběží.
@@ -165,6 +167,8 @@ func params() -> Dictionary:
 
 ## Předmět v ruce (null = prázdné ruce, úder je odstrčení).
 var held: PickupItem = null
+## Náklad v rukou (0.0.6, štítek `cargo`: kanystr, prkna): není zbraň, takže `held` je při něm null a úder je odstrčení.
+var carried: PickupItem = null
 ## Poslední úder pro F3: {id, origin, yaw, reach, arc, hit}. `id` roste s každým úderem,
 ## aby F3 poznal i opakovaný stejný úder (BUG-19).
 var last_swing: Dictionary = {}
@@ -208,6 +212,8 @@ var _buffered_zone: int = Logic.Zone.TORSO
 ## Běží kopnutí (pravidlo 109)? Kopnutí jde stejným cyklem úderu se statistikami `Stats.kick`.
 var _kicking: bool = false
 var _interact_pressed: bool = false
+## Úder zapamatovaný během přebírání zbraně z batohu (pravidlo 5), provede se po `draw_left`.
+var _draw_buffered: bool = false
 var _drop_pressed: bool = false
 var _candidate: PickupItem = null
 var _pickup_target: PickupItem = null
@@ -359,6 +365,7 @@ func _physics_process(delta: float) -> void:
 		# E a G zruší i nápřah bez úderu (pravidlo 108).
 		_aim = Aim.aim_state()
 		_attack_released = false
+	_step_draw(delta)
 	if _action != Action.PICKUP:
 		_step_swing(p, _step_aim(p, delta), delta)
 	if _kick_pressed and _action == Action.NONE:
@@ -372,6 +379,21 @@ func _physics_process(delta: float) -> void:
 	_clear_presses()
 	_set_candidate(_find_candidate() if _action == Action.NONE else null)
 	_update_in_reach(p)
+
+
+## Přebírání zbraně z batohu (pravidlo 5): úder v té době se zapamatuje a provede po uplynutí (princip 8).
+func _step_draw(delta: float) -> void:
+	var inv := _inventory()
+	if inv != null and inv.draw_left > 0.0:
+		inv.draw_left = maxf(inv.draw_left - delta, 0.0)
+		if _attack_pressed or _attack_released:
+			_draw_buffered = true
+			_attack_pressed = false
+			_attack_released = false
+	elif _draw_buffered:
+		_draw_buffered = false
+		_attack_pressed = true
+		_attack_released = not Input.is_action_pressed("attack")
 
 
 ## Nápřah (sekce 14, pravidla 107–108): stisk a puštění LMB přes `Aim.aim_step`. Vrací zónu úderu
@@ -569,6 +591,10 @@ func reset() -> void:
 	if held != null:
 		held.reset()
 	held = null
+	if carried != null:
+		carried.reset()
+	carried = null
+	_draw_buffered = false
 	_label_left = 0.0
 	last_swing = {}
 	swings = 0
@@ -997,6 +1023,11 @@ func _set_candidate(item: PickupItem) -> void:
 
 func _start_pickup() -> void:
 	var item := _find_candidate()
+	# Neprohledaný kontejner blíž než předmět: E patří hledání (0.0.6, `LootContainer`), ne sebrání.
+	var container := LootContainer.nearest(get_tree(), _player.global_position, tune_pickup_radius)
+	if container != null and (item == null or container.edge_distance(_player.global_position)
+			< Logic._flat(_player.global_position, item.global_position)):
+		return
 	if item == null:
 		return
 	_pickup_target = item
@@ -1006,7 +1037,38 @@ func _start_pickup() -> void:
 		_finish_pickup(params())
 
 
-## Dokončí sebrání; když hráč už něco drží, položí to k nohám (výměna, pravidlo 6).
+## Batoh hráče (0.0.6), null = hráč ho nemá (starší scény).
+func _inventory() -> Inventory:
+	return _player.get("inventory") as Inventory if _player != null else null
+
+
+## Předmět v ruce: náklad, nebo zbraň (null = prázdné ruce).
+func hand_item() -> PickupItem:
+	return carried if carried != null else held
+
+
+## Veřejně: dá `item` rovnou do ruky bez sebrání (ladění, boti, scénáře). Dosavadní věc v ruce zůstane viset,
+## proto volat jen s prázdnou rukou. `null` nedělá nic.
+func give_in_hand(item: PickupItem) -> void:
+	if item == null:
+		return
+	_equip(item)
+
+
+## Vezme `item` do ruky: náklad (`cargo`) do `carried`, jinak do `held`. Předchozí věc musí být už pryč.
+func _equip(item: PickupItem) -> void:
+	var inv := _inventory()
+	held = null
+	carried = null
+	if inv != null and Carry.is_cargo(item.data, inv.carry_params()):
+		carried = item
+	else:
+		held = item
+	item.attach_to(_hand, _player)
+
+
+## Dokončí sebrání podle `InventoryLogic.pickup` (pravidlo 4): prázdná ruka bere do ruky, další malé věci jdou do
+## batohu, plno = výměna s rukou (stará věc spadne k nohám), moc těžké = gesto „nejde“ (pravidlo 32).
 func _finish_pickup(p: Dictionary) -> void:
 	var item := _pickup_target
 	_action = Action.NONE
@@ -1014,17 +1076,103 @@ func _finish_pickup(p: Dictionary) -> void:
 	_pickup_target = null
 	if item == null or not item.is_available():
 		return
-	if held != null:
-		drop(p)
-	held = item
-	item.attach_to(_hand, _player)
+	var inv := _inventory()
+	if inv == null:
+		if hand_item() != null:
+			drop(p)
+		_equip(item)
+		Events.item_picked.emit(_player, item)
+		_show_pickup_label(p)
+		return
+	var cp := inv.carry_params()
+	var cur := hand_item()
+	var cur_packable := cur != null and Carry.is_packable(cur.data, cp)
+	var r := InvLogic.pickup(item, Carry.class_of(item.data, cp), inv.view(), cur, cur_packable)
+	match StringName(r["result"]):
+		&"deny":
+			_player.call("deny", Buf.Action.INTERACT)
+			_show_text("%s: příliš těžké, jde jen tlačit" % item.data.display_name)
+			return
+		&"slot":
+			inv.stash(item, int(r["slot"]))
+			Events.item_picked.emit(_player, item)
+			_show_text("%s do batohu (%d)" % [item.data.display_name, int(r["slot"]) + 1])
+			return
+		&"swap":
+			drop(p)
+		_:
+			if int(r["slot"]) >= 0 and cur != null:
+				held = null
+				carried = null
+				inv.stash(cur, int(r["slot"]))
+	_equip(item)
 	Events.item_picked.emit(_player, item)
 	_show_pickup_label(p)
+	Events.inventory_changed.emit(_player)
+
+
+## Spotřebuje věc v ruce (vypití): zmizí, vrátí se až s resetem pokusu.
+func consume_hand() -> void:
+	var item := hand_item()
+	held = null
+	carried = null
+	if item != null:
+		item.break_apart()
+		Events.inventory_changed.emit(_player)
+
+
+## Klávesa 1–8 (pravidlo 5): výměna ruky s místem batohu. Vrací false, když nejde (gesto „nejde“).
+func swap_slot(index: int) -> bool:
+	var inv := _inventory()
+	if inv == null or _player.is_grabbed() or _player.is_recovering() or _player.is_vaulting():
+		return false
+	if _action == Action.READY:
+		_cancel_action()
+	if _action != Action.NONE:
+		_player.call("deny", Buf.Action.INTERACT)
+		return false
+	if is_aiming():
+		_aim = Aim.aim_state()
+		_attack_released = false
+	var cp := inv.carry_params()
+	var cur := hand_item()
+	var cur_packable := cur != null and Carry.is_packable(cur.data, cp)
+	var r := InvLogic.swap_slot(inv.view(), cur, cur_packable, index)
+	if not bool(r["ok"]):
+		_player.call("deny", Buf.Action.INTERACT)
+		return false
+	var incoming := r["hand"] as PickupItem
+	held = null
+	carried = null
+	if cur != null:
+		inv.stash(cur, index)
+	else:
+		inv.clear_slot(index)
+	if incoming != null:
+		_equip(incoming)
+		inv.draw_left = inv.tune_draw_time if held != null else 0.0
+		_show_pickup_label(params())
+	else:
+		inv.draw_left = 0.0
+	Events.inventory_changed.emit(_player)
+	return true
+
+
+## Krátký text nad hráčem (`tune_pickup_label_time` s).
+func _show_text(text: String) -> void:
+	if _label == null or tune_pickup_label_time <= 0.0:
+		return
+	_label.text = text
+	_label_left = tune_pickup_label_time
+	Events.item_label_shown.emit(_player, text)
 
 
 ## Nápis „PŘEDMĚT · síla: slovo“ a nápadné vlastnosti na `tune_pickup_label_time` s (pravidla 90, 91). Slovo podle poškození
 ## do trupu vědomé zombie (bez únavy) a zdraví zombie ve scéně.
 func _show_pickup_label(p: Dictionary) -> void:
+	if held == null and carried != null and carried.data != null:
+		_show_text("%s: náklad, bez zbraně a pomaleji" % carried.data.display_name)
+		return
 	if held == null or held.data == null or tune_pickup_label_time <= 0.0 or _label == null:
 		return
 	var stats := current_stats(p).duplicate()
@@ -1050,13 +1198,14 @@ func _zombie_health() -> float:
 
 ## Položí držený předmět k nohám (G, pravidlo 7) s hlukem podle hmotnosti a materiálu.
 func drop(p: Dictionary = {}) -> void:
-	if held == null:
+	var item := hand_item()
+	if item == null:
 		return
 	if p.is_empty():
 		p = params()
-	var item := held
-	var noise := float(current_stats(p)["drop_noise"])
+	var noise := float(Stats.compute(item.data, Stats.material_constants(item.data.material), p)["drop_noise"])
 	held = null
+	carried = null
 	var at := _drop_point(item)
 	item.drop_at(at)
 	if noise > 0.0:
@@ -1083,6 +1232,31 @@ func _drop_point(item: PickupItem) -> Vector3:
 
 
 # --- Debug (F3) ----------------------------------------------------------------
+
+## Loot v F3 (pravidlo 33): ruka, třída nesení, batoh, nejbližší kontejner.
+func loot_debug_text() -> String:
+	var inv := _inventory()
+	if inv == null:
+		return ""
+	var cp := inv.carry_params()
+	var item := hand_item()
+	var hand := "–"
+	if item != null:
+		hand = "%s [%s]%s" % [item.data.display_name, Carry.class_name_cs(Carry.class_of(item.data, cp)),
+			" NÁKLAD" if carried != null else ""]
+	var names: Array[String] = []
+	for it: Variant in inv.view():
+		names.append(String((it as PickupItem).data.id) if it != null else "·")
+	var text := "ruka: %s  |  batoh %d/%d: %s  |  přebírání %.2f s" % [hand, inv.count(), inv.tune_pack_slots,
+		" ".join(names), inv.draw_left]
+	var container := LootContainer.nearest(get_tree(), _player.global_position, 3.0)
+	if container != null:
+		var field := container.field
+		text += "\nkontejner %s (%s) postup %.2f bohatost %.2f" % [container.container_id, container.kind,
+			container.progress, float(field.call("richness_at", container.global_position, container.zone_id))
+			if field != null else 1.0]
+	return text
+
 
 ## Řádek pro F3: držený předmět a jeho vypočtené statistiky (pravidlo 33).
 func debug_text() -> String:

@@ -223,3 +223,34 @@ signal broadcast_said(text: String)
 signal front_heard()
 ## Hlava fronty vstoupila do zóny hráče.
 signal front_at_street()
+
+## Loot a potřeby (0.0.6, docs/design/loot.md).
+## Batoh nebo ruka hráče se změnily (HUD, měření).
+@warning_ignore("unused_signal")
+signal inventory_changed(player: Node3D)
+
+## Stav kontejneru se změnil (`LootState.State`); háček pro stav budov (0.0.5a/b) a záznam pokusu.
+@warning_ignore("unused_signal")
+signal container_state_changed(container_id: String, state: int)
+
+## Hledání kontejneru začalo (`began`) nebo skončilo: `done` = dokončeno, jinak zrušeno. `noise` = hluk (m).
+@warning_ignore("unused_signal")
+signal container_search(player: Node3D, container_id: String, kind: StringName, phase: StringName, noise: float)
+
+## Obsah kontejneru se vysypal: `items` = id záznamů předmětů (prázdné pole = prázdný kontejner).
+@warning_ignore("unused_signal")
+signal container_spilled(player: Node3D, container_id: String, kind: StringName, items: Array)
+
+## Hráč se napil (`source`: `item` nebo `tap`) a o kolik klesla žízeň.
+@warning_ignore("unused_signal")
+signal player_drank(player: Node3D, source: StringName, amount: float)
+
+## Žízeň změnila pásmo (`Thirst.Band`).
+@warning_ignore("unused_signal")
+signal thirst_band_changed(player: Node3D, band: int)
+
+## Vyschlý hráč kašle: ohlášení 0,25 s předem (`telegraphed`) a hluk (`coughed`).
+@warning_ignore("unused_signal")
+signal player_cough_telegraphed(player: Node3D)
+@warning_ignore("unused_signal")
+signal player_coughed(player: Node3D, noise: float)

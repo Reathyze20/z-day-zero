@@ -122,6 +122,7 @@ func is_available() -> bool:
 ## Vezme do ruky: přivěsí na `hand`, nejdelší rozměr míří dopředu (-Z) od ruky.
 func attach_to(hand: Node3D, by: Node3D) -> void:
 	holder = by
+	visible = true
 	_prompted_by.clear()
 	_label.visible = false
 	reparent(hand, false)
@@ -130,6 +131,17 @@ func attach_to(hand: Node3D, by: Node3D) -> void:
 	# bylo v ruce a zbytek mířil dopředu.
 	var length := data.length() if data != null else 0.0
 	_mesh.position = _hold_basis().inverse() * Vector3(0.0, 0.0, -length * 0.4)
+
+
+## Uloží do batohu (0.0.6): skryté pod `parent`, drží se, nerozbíjí se a nejde ho sebrat ze země.
+func stash(by: Node3D, parent: Node) -> void:
+	holder = by
+	visible = false
+	_prompted_by.clear()
+	if _label != null:
+		_label.visible = false
+	if get_parent() != parent:
+		reparent(parent, false)
 
 
 ## Položí k nohám: zpět pod původního rodiče na `at` (výška země), ve výchozím natočení.
