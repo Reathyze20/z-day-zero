@@ -88,6 +88,10 @@ func test_tired_run_speed_and_new_stamina_defaults() -> void:
 	assert_almost_eq(player.tune_sprint_drain, 15.0)
 	assert_almost_eq(player.tune_unlock_at, 15.0)
 	assert_almost_eq(player.tune_regen_delay, 0.5)
+	# Pravidla 63 a 64: výchozí hodnoty ze specifikace.
+	assert_almost_eq(player.tune_backpedal_factor, 0.75)
+	assert_almost_eq(player.tune_lean_max, 8.0)
+	assert_almost_eq(player.tune_lean_speed, 10.0)
 	player.free()
 
 

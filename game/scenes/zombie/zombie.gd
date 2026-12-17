@@ -14,6 +14,7 @@ const Feel := preload("res://scripts/player/hit_feel_logic.gd")
 const Peripheral := preload("res://scripts/zombie/peripheral_logic.gd")
 const Voice := preload("res://scenes/zombie/zombie_voice.gd")
 const Vault := preload("res://scripts/level/vault_logic.gd")
+const BodyLean := preload("res://scripts/anim/body_lean.gd")
 
 ## Podstavy procházení (0.0.3b) uvnitř WANDER; automat `next_state` je nezná.
 ## BACK není samostatný podstav: je to WALK na úseku zpět na předchozí POI.
@@ -139,6 +140,10 @@ const TRACK_RECENT: float = 2.0
 ## Setrvačnost v CHASE (Tělo a útěk, pravidla 16–18): o kolik m/s za s se smí změnit vektor rychlosti.
 ## Menší = zombie víc přestřeluje v zatáčkách a útěk je snazší.
 @export_range(5.0, 14.0, 0.5) var tune_chase_accel: float = 8.0
+## Náklon těla podle zrychlení (Tělo a útěk, pravidlo 64): největší náklon (°) a vyhlazení (1/s).
+## Plný náklon dá zrychlení `tune_chase_accel`, takže je vidět hlavně přestřelení v zatáčce. Jen obraz.
+@export_range(0.0, 12.0, 0.5) var tune_lean_max: float = 6.0
+@export_range(4.0, 20.0, 0.5) var tune_lean_speed: float = 10.0
 ## Opakovaný výpad v CHASE (Tělo a útěk, pravidla 19–21): rychlost, délka, rozestup dvou výpadů
 ## (od konce jednoho do začátku dalšího), ohlášení před výpadem a do jaké vzdálenosti od viděného hráče se spustí.
 @export_range(5.5, 7.0, 0.05) var tune_burst_speed: float = 6.0
@@ -388,6 +393,9 @@ var _alert_left: float = 0.0
 var _alert_pos: Vector3 = Vector3.ZERO
 var _since_alert: float = INF
 var _alert_lean: Vector2 = Vector2.ZERO
+## Náklon podle zrychlení (předklon, úklon) a vodorovná rychlost minulého snímku (pravidlo 64).
+var _lean: Vector2 = Vector2.ZERO
+var _lean_prev_velocity: Vector3 = Vector3.ZERO
 var _voice: Voice = null
 ## Jen pro řidiče bota (P6, sekce 9), ne `tune_*`: `debug_hold` = WANDER bez chůze, pauz, pohledů
 ## a GLANCE (končí odchodem z WANDER), `debug_deaf` = neslyší hluk.
@@ -648,6 +656,7 @@ func _physics_process(delta: float) -> void:
 		# Leží nebo vstává: nechodí, vidí a slyší dál (pravidlo 58). Kolize zůstává.
 		velocity.x = 0.0
 		velocity.z = 0.0
+		_lean = Vector2.ZERO
 		_apply_down_pose()
 	elif is_staggered():
 		# Stojí, neotáčí se, jen ji nese odhození (pravidlo 19 obrany). Vidí a slyší dál.
@@ -655,6 +664,8 @@ func _physics_process(delta: float) -> void:
 		velocity.x = _knockback_vel.x if pushing else 0.0
 		velocity.z = _knockback_vel.z if pushing else 0.0
 		_knockback_left = maxf(_knockback_left - delta, 0.0)
+		# Zapotácení má vlastní náklon (`_pose_tilt`), náklon ze zrychlení se nesčítá.
+		_lean = Vector2.ZERO
 	else:
 		_move(delta, target)
 		# Kulhání (pravidlo 53) zpomalí každý pohyb z mozku; výpad je jen póza, nemění se.
@@ -663,10 +674,12 @@ func _physics_process(delta: float) -> void:
 			velocity.x *= limp
 			velocity.z *= limp
 		_tick_limp_sway(delta)
+		_tick_lean(delta)
 		_apply_lunge_pose()
 		if _try_start_climb():
 			return
 	_apply_gravity_and_slide(delta)
+	_lean_prev_velocity = Vector3(velocity.x, 0.0, velocity.z)
 	if state == Brain.State.FEEDING:
 		_apply_feed_pose()
 
@@ -2336,12 +2349,22 @@ func _apply_tilt() -> void:
 	if _visual == null or dead or _rise_left > 0.0 or is_down():
 		return
 	var flinch := _flinch_angle * Melee.flinch_envelope(_flinch_t, tune_flinch_time)
-	_visual.rotation.x = (maxf(_pose_tilt, flinch) if flinch > 0.0 else _pose_tilt) + _alert_lean.x
+	_visual.rotation.x = (maxf(_pose_tilt, flinch) if flinch > 0.0 else _pose_tilt) + _alert_lean.x + _lean.x
 	# Náklon kapsle bez hlavy ke zdroji při zaražení (3F, pravidlo 28), podlomení nohy po zásahu
 	# do nohou (pravidlo 61) a kymácení při kulhání (62).
 	var buckle := BUCKLE_TILT if _buckle_t < BUCKLE_TIME else 0.0
 	var sway := LIMP_SWAY * (1.0 - limp) * sin(_limp_phase) if limp < 1.0 else 0.0
-	_visual.rotation.z = _alert_lean.y + buckle + sway
+	_visual.rotation.z = _alert_lean.y + buckle + sway + _lean.y
+
+
+## Náklon podle zrychlení z mozku (pravidlo 64). Promítne se v `_apply_tilt`; kolize ani
+## `facing_yaw` se nemění. Skok rychlosti (start toulání, zeď) utne strop a vyhlazení.
+func _tick_lean(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	var accel := (Vector3(velocity.x, 0.0, velocity.z) - _lean_prev_velocity) / delta
+	var goal := BodyLean.target(accel, facing_yaw, tune_chase_accel, deg_to_rad(tune_lean_max))
+	_lean = BodyLean.step(_lean, goal, tune_lean_speed, delta)
 
 
 ## Probíhá cuk po zásahu? (F3 ukazuje „CUK“.)

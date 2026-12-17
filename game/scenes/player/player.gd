@@ -10,6 +10,7 @@ const Footsteps := preload("res://scripts/player/footsteps.gd")
 const SprintInput := preload("res://scripts/player/sprint_input.gd")
 const Vault := preload("res://scripts/level/vault_logic.gd")
 const StaminaRing := preload("res://scenes/player/stamina_ring.gd")
+const BodyLean := preload("res://scripts/anim/body_lean.gd")
 
 @export var tune_walk_speed: float = 3.5
 ## Běh (Tělo a útěk, pravidlo 1): stejně rychle jako zombie v CHASE, honičku rozhoduje prostředí.
@@ -45,6 +46,9 @@ const StaminaRing := preload("res://scenes/player/stamina_ring.gd")
 @export_range(0, 1, 1) var tune_face_move_when_running: int = 1
 ## Pravidlo 63: chůze a plížení pozpátku (pohyb víc než `BACKPEDAL_ANGLE_DEG` od natočení) × tolik.
 @export_range(0.5, 1.0, 0.05) var tune_backpedal_factor: float = 0.75
+## Pravidlo 64: největší náklon těla podle zrychlení (°) a rychlost jeho vyhlazení (1/s). Jen obraz.
+@export_range(0.0, 15.0, 0.5) var tune_lean_max: float = 8.0
+@export_range(4.0, 20.0, 0.5) var tune_lean_speed: float = 10.0
 ## Přeskok (Tělo a útěk, pravidla 27–31): dosah od hrany (m), největší úhel pohybu k překážce (°),
 ## od jaké vzdálenosti se hrana zvýrazní (m), doba přeskoku a unaveného přeskoku (s), cena ve výdrži
 ## a hluk (m).
@@ -97,6 +101,9 @@ var _vault_to: Vector3 = Vector3.ZERO
 var _vault_t: float = 0.0
 var _vault_duration: float = 0.0
 var _vault_exit_speed: float = 0.0
+## Náklon vizuálu (předklon, úklon) a vodorovná rychlost minulého snímku (pravidlo 64).
+var _lean: Vector2 = Vector2.ZERO
+var _lean_prev_velocity: Vector3 = Vector3.ZERO
 @onready var _char_visual: CharacterVisual = get_node_or_null("Visual/PlayerVisual") as CharacterVisual
 
 
@@ -118,6 +125,7 @@ func _physics_process(delta: float) -> void:
 	grab_time_left = grab_step(grab_time_left, delta)
 	if _vaulting:
 		_tick_vault(delta)
+		_update_lean(Vector3.ZERO, delta)
 		return
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if is_grabbed():
@@ -148,6 +156,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= _gravity * delta
 
 	move_and_slide()
+	var flat_velocity := Vector3(velocity.x, 0.0, velocity.z)
+	_update_lean((flat_velocity - _lean_prev_velocity) / delta, delta)
 
 	var footstep := Footsteps.step(_step_timer, current_mode, delta, tune_run_step_interval)
 	_step_timer = footstep["timer"]
@@ -164,6 +174,16 @@ func _physics_process(delta: float) -> void:
 	if target_yaw != null:
 		_visual.rotation.y = lerp_angle(_visual.rotation.y, target_yaw, tune_turn_speed * delta)
 		facing_yaw = _visual.rotation.y
+
+
+## Náklon vizuálu podle skutečného zrychlení (pravidlo 64). Jen `Visual.rotation.x/z`:
+## kolize, `facing_yaw` ani směr úderu se nemění. Skok rychlosti (zeď, konec přeskoku) utne strop.
+func _update_lean(accel: Vector3, delta: float) -> void:
+	var goal := BodyLean.target(accel, facing_yaw, tune_acceleration, deg_to_rad(tune_lean_max))
+	_lean = BodyLean.step(_lean, goal, tune_lean_speed, delta)
+	_lean_prev_velocity = Vector3(velocity.x, 0.0, velocity.z)
+	_visual.rotation.x = _lean.x
+	_visual.rotation.z = _lean.y
 
 
 ## Zvýraznění hran a start přeskoku (pravidla 28–31). Ve stoje nic (nulový `direction`).
@@ -351,6 +371,10 @@ func reset_to(pos: Vector3) -> void:
 	_freeze_left = 0.0
 	_vaulting = false
 	backpedaling = false
+	_lean = Vector2.ZERO
+	_lean_prev_velocity = Vector3.ZERO
+	_visual.rotation.x = 0.0
+	_visual.rotation.z = 0.0
 	_set_anim_paused(false)
 	if melee != null:
 		melee.call("reset")
