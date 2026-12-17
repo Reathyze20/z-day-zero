@@ -348,6 +348,21 @@ zakolísání 0,09 s a odhoz 0,31 m, 22 zásahů a 1 zabití).
      `tune_stagger_floor` (0,25 s, rozsah 0,15–0,4) s tělesným projevem podle 96 (zakolísá, hlava a trup
      ucuknou od rány). Imunita `tune_stagger_immunity` platí dál, takže rychlé rány zombii nezamknou.
      Dělá se v kroku 3 (86) spolu s 96, krok 3 jde před A1–A5.
+102. **Dokročení a kratší souboj** (doplněno po upřesnění režiséra „když jsem zasáhl zombie a pak mezera
+     pro další zásah“). Data z pokusu 3 (nůž): 8 zásahů za 11 s, mezi zásahy 1,3–1,8 s, přitom cyklus nože
+     je 0,38 s. Mezeru nedělá zbraň, ale vzdálenost: po zásahu zombie odletí a stojí, hráč se vzdaluje
+     (2,6 m/s), odstup naroste z 0,9 na 2,5 m a zombie se vrací ~1,3 s. Nůž potřeboval 9 ran.
+     - **Dokročení:** úder (klik) spuštěný do `tune_followup_window` (0,5 s, rozsah 0–0,8, 0 = vypnuto)
+       po zásahu, který zombii nesrazil ani nezabil, posune hráče během nápřahu k zasažené zombii nejvýš
+       o `tune_followup_step` (0,45 m, rozsah 0,2–0,7), ale jen do vzdálenosti dosahu zbraně (nenaráží do ní)
+       a jen když je zombie v úhlu `tune_hit_arc` před hráčem. Pohyb kláves hráče se sčítá, směr pryč od
+       zombie dokročení zruší (hráč, který couvá, nedokračuje). Neplatí pro nápřah do hlavy, kop a odstrčení.
+     - **Kratší souboj:** lehké zbraně (nůž, lať, láhev) zabijí vědomou zombii ranami do trupu za 3–5 ran
+       (dnes nůž 9). Meze pilíře 2 platí dál: aspoň 3 rány a testy obrany (zabití ne pod hranicí v testech);
+       když 3–5 ran s nimi nejde u rychlé zbraně dohromady, rychlá zbraň dostane víc ran (5), pomalá méně (3).
+     - **Ověření naslepo:** P1 = stav po 101, P2 = P1 + 102 (presety `feel_p1/p2.json`, klíč v `ab_klic.md`).
+       Cíle: mezi zásahy na stejnou zombii medián ≤ 0,8 s, souboj nožem do zabití ≤ 6 s, V1z (úder a útěk)
+       se nezhorší, O1 / O1z neposílí obranu nad cíle (pilíř 2), O2 / O2e nůž bez chycení pod 18/20 C.
 
 ### Ladění a měření
 
