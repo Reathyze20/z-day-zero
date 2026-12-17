@@ -65,6 +65,8 @@ const BREATH_HEIGHT: float = 1.5
 @export_range(0.5, 1.0, 0.05) var tune_backpedal_factor: float = 0.75
 ## Pravidlo 64: největší náklon těla podle zrychlení (°) a rychlost jeho vyhlazení (1/s). Jen obraz.
 @export_range(0.0, 15.0, 0.5) var tune_lean_max: float = 8.0
+## Unavený běh: shrbení dopředu navíc k náklonu (°, pravidlo 69).
+@export_range(0.0, 20.0, 0.5) var tune_tired_hunch: float = 10.0
 @export_range(4.0, 20.0, 0.5) var tune_lean_speed: float = 10.0
 ## Přeskok (Tělo a útěk, pravidla 27–31): dosah od hrany (m), největší úhel pohybu k překážce (°),
 ## od jaké vzdálenosti se hrana zvýrazní (m), doba přeskoku a unaveného přeskoku (s), cena ve výdrži
@@ -137,6 +139,8 @@ var _ring: StaminaRing = null
 ## Měření pohybu a počitadla stisků za pokus (pravidlo 89), nuluje je `Events.attempt_started`.
 var _move_metrics: Dictionary = MoveMetrics.initial()
 var _press_counts: Dictionary = MoveMetrics.press_counts()
+## Bílá čárka na zemi před postavou se zapnutým přepínačem běhu (pravidlo 69), vzniká v `_ready`.
+var _run_mark: MeshInstance3D = null
 ## Čas od posledního gesta „nejde“ (s), INF = žádné.
 var _deny_elapsed: float = INF
 ## Mezerník stisknutý v tomto snímku ve volném stavu (vyhodnotí `_update_vault`).
@@ -160,6 +164,7 @@ func _ready() -> void:
 	var body_sound := PlayerBodySound.new()
 	body_sound.name = "BodySound"
 	add_child(body_sound)
+	_build_run_mark()
 	Events.action_denied.connect(_on_action_denied)
 	Events.press_resolved.connect(_on_press_resolved)
 	Events.attempt_started.connect(_on_attempt_started)
@@ -249,6 +254,7 @@ func _update_mode(direction: Vector3, delta: float, spend: bool) -> void:
 func _update_lean(accel: Vector3, delta: float) -> void:
 	# Plný náklon odpovídá obratu (pravidlo 70: reference je `tune_reverse_accel`).
 	var goal := BodyLean.target(accel, facing_yaw, tune_reverse_accel, deg_to_rad(tune_lean_max))
+	goal.x += hunch(current_mode, tune_tired_hunch)
 	_lean = BodyLean.step(_lean, goal, tune_lean_speed, delta)
 	_lean_prev_velocity = Vector3(velocity.x, 0.0, velocity.z)
 	_visual.rotation.x = _lean.x
@@ -417,8 +423,52 @@ func _on_action_denied(player: Node3D, kind: int) -> void:
 		_ring.pulse()
 
 
+## Shrbení unaveného běhu (rad, záporné = dopředu jako předklon `BodyLean`), jinak 0 (pravidlo 69).
+static func hunch(mode: Stamina.Mode, hunch_deg: float) -> float:
+	return -deg_to_rad(hunch_deg) if mode == Stamina.Mode.TIRED_RUN else 0.0
+
+
+## Je vidět čárka přepínače běhu? Jen varianta A se zapnutým přepínačem (pravidlo 69).
+static func run_mark_visible(scheme: int, sprint_state: Dictionary) -> bool:
+	return scheme == SprintInput.SCHEME_A and bool(sprint_state.get("toggle", false))
+
+
+## Délka (m) a odstup čárky přepínače běhu před středem postavy (m).
+const RUN_MARK_LENGTH: float = 0.4
+const RUN_MARK_AHEAD: float = 0.9
+const RUN_MARK_HEIGHT: float = 0.02
+
+
+func _build_run_mark() -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.06, 0.01, RUN_MARK_LENGTH)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color.WHITE
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_run_mark = MeshInstance3D.new()
+	_run_mark.name = "RunMark"
+	_run_mark.mesh = mesh
+	_run_mark.material_override = mat
+	_run_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_run_mark.visible = false
+	add_child(_run_mark)
+
+
+## Čárka leží na zemi ve směru natočení postavy (vizuál i mimo debug build).
+func _update_run_mark() -> void:
+	if _run_mark == null:
+		return
+	_run_mark.visible = run_mark_visible(tune_sprint_scheme, sprint_input) and not _vaulting
+	if _run_mark.visible:
+		var forward := Vector3(-sin(facing_yaw), 0.0, -cos(facing_yaw))
+		_run_mark.position = forward * RUN_MARK_AHEAD + Vector3(0.0, RUN_MARK_HEIGHT, 0.0)
+		_run_mark.rotation = Vector3(0.0, facing_yaw, 0.0)
+
+
 ## Gesto „nejde“ jen vizuálem (kolize se nehýbe): posun do strany v rámci natočení postavy.
+## K tomu čárka přepínače běhu (pravidlo 69).
 func _process(delta: float) -> void:
+	_update_run_mark()
 	if _deny_elapsed == INF:
 		return
 	_deny_elapsed += delta

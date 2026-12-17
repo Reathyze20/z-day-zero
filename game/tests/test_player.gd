@@ -2,6 +2,7 @@ extends "res://tests/test_case.gd"
 
 const PlayerScript := preload("res://scenes/player/player.gd")
 const StaminaScript := preload("res://scripts/player/stamina.gd")
+const SprintInputScript := preload("res://scripts/player/sprint_input.gd")
 
 
 func test_no_input_means_no_movement() -> void:
@@ -165,3 +166,15 @@ func test_breath_only_when_exhausted_and_is_not_noise() -> void:
 	events.disconnect("noise_emitted", _count_noise)
 	assert_eq(_noise_count, 0, "žádný noise_emitted")
 	breath.free()
+
+
+## Pravidlo 69: unavený běh shrbí postavu dopředu o `tune_tired_hunch` (záporný předklon = dopředu),
+## čárka před postavou jen se zapnutým přepínačem běhu ve variantě A.
+func test_tired_run_hunches_forward_and_run_mark_follows_toggle() -> void:
+	assert_almost_eq(PlayerScript.hunch(StaminaScript.Mode.TIRED_RUN, 10.0), -deg_to_rad(10.0), 0.0001)
+	assert_almost_eq(PlayerScript.hunch(StaminaScript.Mode.RUN, 10.0), 0.0, 0.0001)
+	var on := SprintInputScript.initial()
+	on["toggle"] = true
+	assert_true(PlayerScript.run_mark_visible(0, on), "A + zapnutý přepínač")
+	assert_true(not PlayerScript.run_mark_visible(0, SprintInputScript.initial()), "vypnutý přepínač")
+	assert_true(not PlayerScript.run_mark_visible(1, on), "varianta B přepínač nemá")
