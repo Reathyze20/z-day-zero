@@ -144,3 +144,35 @@ func test_bang_slots() -> void:
 	BarricadeLogic.slot_release(holders, 2)
 	assert_true(BarricadeLogic.slot_claim(holders, 4, 3), "po uvolnění jde čtvrtá")
 	assert_true(not BarricadeLogic.slot_claim(holders, 5, 2), "okno se 2 sloty je plné i po snížení ladění")
+
+
+## Pravidlo 8: údery kladiva rovnoměrně po `time`, první hned při stisku (do 100 ms), celkem `hits`.
+func test_hammer_hits_spread_over_board_time() -> void:
+	assert_eq(BarricadeLogic.hammer_hits(0.0, 1.0 / 60.0, 2.4, 4), 1, "první úder v prvním kroku")
+	var total := 0
+	var t := 0.0
+	var dt := 1.0 / 60.0
+	while t < 2.4:
+		total += BarricadeLogic.hammer_hits(t, t + dt, 2.4, 4)
+		t += dt
+	assert_eq(total, 4, "4 údery za prkno")
+	assert_eq(BarricadeLogic.hammer_hits(0.5, 0.7, 2.4, 4), 1, "druhý úder v 0,6 s")
+	assert_eq(BarricadeLogic.hammer_hits(0.7, 1.1, 2.4, 4), 0, "mezi údery nic")
+
+
+## Pravidla 7, 9, 11: co udělá E u otvoru. Prkno v ruce + kladivo = zatlouct zavřený otvor (dveře OPEN ne,
+## ty E zavře); zatlučené dveře bez prkna v ruce s kladivem = odbít, bez kladiva „nejde“.
+func test_work_kind() -> void:
+	var W := BarricadeLogic.Work
+	var C := DoorLogic.State.CLOSED
+	assert_eq(BarricadeLogic.work_kind(true, true, true, C, 0, 3), W.BOARD, "dveře, prkno + kladivo")
+	assert_eq(BarricadeLogic.work_kind(true, true, true, DoorLogic.State.LOCKED, 2, 3), W.BOARD, "zamčené dveře")
+	assert_eq(BarricadeLogic.work_kind(true, true, true, DoorLogic.State.OPEN, 0, 3), W.NONE, "otevřené: E zavře")
+	assert_eq(BarricadeLogic.work_kind(true, true, true, DoorLogic.State.BROKEN, 0, 3), W.NONE, "povolené nejdou")
+	assert_eq(BarricadeLogic.work_kind(true, false, true, C, 0, 3), W.DENY, "bez kladiva nejde")
+	assert_eq(BarricadeLogic.work_kind(true, true, true, C, 3, 3), W.DENY, "plno prken")
+	assert_eq(BarricadeLogic.work_kind(false, true, true, C, 0, 3), W.NONE, "bez prkna E ovládá dveře")
+	assert_eq(BarricadeLogic.work_kind(false, true, true, C, 1, 3), W.UNBOARD, "zatlučené dveře s kladivem")
+	assert_eq(BarricadeLogic.work_kind(false, false, true, C, 1, 3), W.DENY, "zatlučené dveře bez kladiva")
+	assert_eq(BarricadeLogic.work_kind(true, true, false, -1, 0, 3), W.BOARD, "okno")
+	assert_eq(BarricadeLogic.work_kind(false, true, false, -1, 2, 3), W.NONE, "okno se neodbíjí")

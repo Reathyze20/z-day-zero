@@ -1123,6 +1123,24 @@ func _wall_between(from: Vector3, to: Vector3) -> bool:
 	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
+## Zeď pro hluk: jako `_wall_between`, ale prkna zatlučeného okna (skupina `sound_transparent`) hluk
+## propouští jako celé okno (Domov 10), zrak ne.
+func _noise_wall_between(from: Vector3, to: Vector3) -> bool:
+	var space := get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(from, to, WALL_MASK)
+	for i in 4:
+		var hit := space.intersect_ray(query)
+		if hit.is_empty():
+			return false
+		var body := hit["collider"] as Node
+		if body == null or not body.is_in_group("sound_transparent"):
+			return true
+		var ex := query.exclude
+		ex.append(hit["rid"])
+		query.exclude = ex
+	return true
+
+
 ## Periferní vidění (pravidla 1–7, 13–18): měřič zahlédnutí pro každého hráče. Po dosažení prahu
 ## zombie hráče zahlédla: přesné místo jde do mozku jako slyšený hluk (bez `noisy_target`,
 ## `last_noise_pos` se nemění) a všechny měřiče se vynulují. Zahlédnutí má přednost před hlukem
@@ -1259,7 +1277,7 @@ func _hear_noise(noise_pos: Vector3, radius: float, source: Node = null) -> void
 			tune_distant_noise_factor if glance else 1.0):
 		return
 	var eye := global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
-	var wall := _wall_between(eye, Vector3(noise_pos.x, global_position.y + SENSE_HEIGHT, noise_pos.z))
+	var wall := _noise_wall_between(eye, Vector3(noise_pos.x, global_position.y + SENSE_HEIGHT, noise_pos.z))
 	var effective := radius * factor * (tune_wall_muffle if wall else 1.0)
 	if not Brain.can_hear(global_position, noise_pos, radius, factor, wall, tune_wall_muffle):
 		# Pásmo „tuší“ (pravidlo 20) se vyhodnotí před návratem a `_pending_noise` nemění.

@@ -9,6 +9,9 @@ extends SceneTree
 ##       žádný úder bez řádku „ano“ tabulky 22 (podnět „ano“ ne starší než `tune_door_bang_time`).
 ##   D3 Bloudění: 8 rezidentů bloudí kolem domova `--duration` s (výchozí 600), bez hluku a bez fronty.
 ##       Kritérium: 0 úderů do otvorů domova.
+##   DZ Zatloukání (kontrola kroku 3, ne bot ze spec): hráč s prknem v ruce a kladivem v batohu drží E u okna
+##       (1 prkno, 4 údery, první do 100 ms), puštění E úkon zruší, zombie za zatlučeným oknem hráče nevidí,
+##       ale hluk přes prkna slyší, odbití prkna ze dveří vrátí prkno do ruky.
 ## Výstup: řádky `[dbot] …`, souhrn a s `--out=<soubor>` JSON výsledků.
 
 const SCENE := "res://scenes/building/interior_street.tscn"
@@ -24,6 +27,7 @@ const SETTLE_TIME: float = 0.5
 const SCENARIOS: Dictionary = {
 	"D1": {"zombies": 10, "noises": 2, "duration": 110.0, "front_speed": 1.3},
 	"D3": {"zombies": 8, "noises": 0, "duration": 600.0},
+	"DZ": {"zombies": 1, "noises": 0, "duration": 30.0},
 }
 ## D1: fronta jde ulicí v pásu kolem z = FRONT_Z od x = -START_X k +START_X, dvojstup po FRONT_GAP m.
 const FRONT_Z: float = 3.0
@@ -169,7 +173,9 @@ func _start_rep() -> void:
 	_player.call("reset_to", Vector3(inside.x, 0.1, inside.z))
 	_st = {"bangs": 0, "home_bangs": 0, "bad": 0, "broken": 0, "max_age": 0.0, "noises": 0, "lured": {},
 		"last_noise": -1.0, "closest": INF, "start_hp": _home_hp(), "bad_detail": ""}
-	if _name == "D1":
+	if _name == "DZ":
+		_start_dz(door, n)
+	elif _name == "D1":
 		for i in _zombies.size():
 			var z := _zombies[i]
 			var p := Vector3(-FRONT_START_X + float(i / 2) * FRONT_GAP, 0.1,
@@ -215,6 +221,9 @@ func _home_hp() -> float:
 
 
 func _tick() -> void:
+	if _name == "DZ":
+		_tick_dz()
+		return
 	var lured: Dictionary = _st["lured"]
 	for z in _zombies:
 		if bool(z.get("active")) and float(z.call("bang_lure_age")) <= _bang_time:
@@ -263,6 +272,8 @@ func _end_rep() -> void:
 		"lured": (_st["lured"] as Dictionary).size(), "start_hp": snappedf(float(_st["start_hp"]), 0.1),
 		"end_hp": snappedf(_home_hp(), 0.1),
 		"closest": snappedf(float(_st["closest"]), 0.1)}
+	if _st.has("fails"):
+		r["fails"] = _st["fails"]
 	r["ok"] = _passed(r)
 	_results.append(r)
 	print("[dbot] %s %d/%d: %s úderů %d (do domova %d), bez „ano“ %d, povolilo %d, přilákaných %d, hluků %d, "
@@ -276,6 +287,8 @@ func _end_rep() -> void:
 
 
 func _passed(r: Dictionary) -> bool:
+	if _name == "DZ":
+		return (r.get("fails", []) as Array).is_empty()
 	if _name == "D3":
 		return int(r["home_bangs"]) == 0
 	return int(r["broken"]) == 0 and int(r["bad"]) == 0
@@ -293,7 +306,7 @@ func _finish() -> void:
 	if _name == "D1":
 		print("[dbot] D1: nepovolilo %d/%d (kritérium ≥ 4/5), úderů bez „ano“ %d (kritérium 0)" % [
 			_results.size() - broken, _results.size(), bad])
-	else:
+	elif _name == "D3":
 		var hb := 0
 		for r in _results:
 			hb += int(r["home_bangs"])
@@ -304,3 +317,150 @@ func _finish() -> void:
 			f.store_string(JSON.stringify(_results, "  "))
 	var need := ceili(float(_results.size()) * 0.8) if _name == "D1" else _results.size()
 	quit(0 if ok >= need and bad == 0 else 1)
+
+
+# --- DZ: zatloukání a odbíjení ---------------------------------------------------------------------
+
+func _start_dz(door: Node3D, n: Vector3) -> void:
+	for cab in _scene.get_tree().get_nodes_in_group("dbot_cabinet"):
+		cab.queue_free()
+	var w := _openings[1]
+	(w.get("barricade") as Object).call("restore", 0.0, 0, true)
+	(door.get("barricade") as Object).call("restore", 0.0, 1, true)
+	(door as Object).call("barricade_refresh")
+	(w as Object).call("barricade_refresh")
+	var wn: Vector3 = w.call("normal")
+	var at := _nav_point(w.global_position - wn * 0.9)
+	_player.call("reset_to", Vector3(at.x, 0.1, at.z))
+	_face(w.global_position)
+	var melee: Object = _player.get("melee")
+	var inv: Object = _player.get("inventory")
+	inv.call("stash", _make_item("res://data/items/hammer.tres"), 0)
+	melee.call("give_in_hand", _make_item("res://data/items/prkna.tres"))
+	_st["stage"] = "board"
+	_st["stage_t"] = 0.0
+	_st["hammer"] = []
+	_st["fails"] = []
+	_st["door_n"] = n
+	_st["door"] = door
+	_hold_e(true)
+	if not root.get_node("Events").is_connected("barricade_hammered", _on_hammered):
+		root.get_node("Events").connect("barricade_hammered", _on_hammered)
+
+
+func _on_hammered(_opening: Node3D, _actor: Node3D) -> void:
+	if _st.has("hammer"):
+		(_st["hammer"] as Array).append(_t - float(_st["stage_t"]))
+
+
+func _make_item(path: String) -> Node3D:
+	var item := (load(ITEM_SCENE) as PackedScene).instantiate() as Node3D
+	item.set("data", load(path))
+	_scene.add_child(item)
+	item.global_position = _player.global_position
+	return item
+
+
+func _face(at: Vector3) -> void:
+	var to := at - _player.global_position
+	_player.call("face_now", atan2(-to.x, -to.z))
+
+
+func _hold_e(on: bool) -> void:
+	Input.action_release("interact")
+	if on:
+		var ev := InputEventAction.new()
+		ev.action = "interact"
+		ev.pressed = true
+		Input.parse_input_event(ev)
+
+
+func _check(ok: bool, what: String) -> void:
+	print("[dbot] DZ %s: %s" % ["ok  " if ok else "FAIL", what])
+	if not ok:
+		(_st["fails"] as Array).append(what)
+
+
+func _next(stage: String) -> void:
+	_st["stage"] = stage
+	_st["stage_t"] = _t
+	_st["hammer"] = []
+
+
+func _tick_dz() -> void:
+	var w := _openings[1]
+	var wb: Object = w.get("barricade")
+	var melee: Object = _player.get("melee")
+	var tune: Dictionary = wb.call("tune")
+	var since := _t - float(_st["stage_t"])
+	var z := _zombies[0]
+	match String(_st["stage"]):
+		"board":
+			_face(w.global_position)
+			if since >= float(tune["board_time"]) + 0.4:
+				_hold_e(false)
+				var hits: Array = _st["hammer"]
+				_check(int(wb.get("boards")) == 1, "okno má po %.1f s držení E 1 prkno (má %d)" % [since,
+					int(wb.get("boards"))])
+				_check(melee.call("hand_item") == null, "prkno z ruky zmizelo")
+				_check(hits.size() == int(tune["board_hits"]), "%d úderů kladiva (bylo %d)" % [
+					int(tune["board_hits"]), hits.size()])
+				_check(not hits.is_empty() and float(hits[0]) <= 0.1, "první úder do 100 ms (%s)" % [
+					str(hits[0]) if not hits.is_empty() else "-"])
+				_check(int(w.get("state")) == 2, "okno je BOARDED")
+				melee.call("give_in_hand", _make_item("res://data/items/prkna.tres"))
+				_next("cancel")
+				_hold_e(true)
+		"cancel":
+			_face(w.global_position)
+			if since >= 1.0 and Input.is_action_pressed("interact"):
+				_hold_e(false)
+			if since >= 1.4:
+				_check(int(wb.get("boards")) == 1, "puštění E po 1 s: prkno nepřibyto")
+				_check(melee.call("hand_item") != null, "puštění E: prkno zůstalo v ruce")
+				var wn: Vector3 = w.call("normal")
+				var zp := _nav_point(w.global_position + wn * 3.0)
+				z.call("activate", Vector3(zp.x, 0.1, zp.z), atan2(wn.x, wn.z), 0.0)
+				_st["saw"] = false
+				_next("sight")
+		"sight":
+			_st["saw"] = bool(_st["saw"]) or bool(z.get("sees_target"))
+			if since >= 3.0:
+				_check(not bool(_st["saw"]), "zombie 3 m za zatlučeným oknem hráče nevidí")
+				var wn: Vector3 = w.call("normal")
+				var zp := _nav_point(w.global_position + wn * 5.5)
+				z.call("deactivate")
+				z.call("activate", Vector3(zp.x, 0.1, zp.z), atan2(-wn.x, -wn.z), 0.0)
+				_next("hear")
+		"hear":
+			if since >= 0.5 and not bool(_st.get("noised", false)):
+				_st["noised"] = true
+				root.get_node("Events").emit_signal("noise_emitted", _player.global_position, 8.0, _player)
+			if since >= 1.0:
+				_check(float(z.get("last_noise_age")) < 1.0, "zombie 5,5 m za prkny slyší hluk 8 m (prkna netlumí)")
+				z.call("deactivate")
+				melee.call("drop")
+				var door: Node3D = _st["door"]
+				var n: Vector3 = _st["door_n"]
+				var at := _nav_point(door.global_position - n * 1.0)
+				# reset_to vyprázdní batoh: kladivo zpátky do batohu.
+				_player.call("reset_to", Vector3(at.x, 0.1, at.z))
+				(_player.get("inventory") as Object).call("stash", _make_item("res://data/items/hammer.tres"), 0)
+				_face(door.global_position)
+				_next("unboard")
+		"unboard":
+			var door: Node3D = _st["door"]
+			_face(door.global_position)
+			if since >= 0.3 and not bool(_st.get("pressed", false)):
+				_st["pressed"] = true
+				_hold_e(true)
+			var db: Object = door.get("barricade")
+			if since >= 0.3 + float(tune["unboard_time"]) + 0.4:
+				_hold_e(false)
+				_check(int(db.get("boards")) == 0, "dveře po odbití bez prken (mají %d)" % int(db.get("boards")))
+				var hand: Variant = melee.call("hand_item")
+				_check(hand != null and (hand as Node3D).get("data").get("tags").has("barricade"),
+					"odbité prkno je v ruce")
+				_check((_st["hammer"] as Array).size() >= 1, "odbíjení je hlučné (%d úderů)" % (
+					_st["hammer"] as Array).size())
+				_end_rep()

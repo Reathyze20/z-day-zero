@@ -16,6 +16,8 @@ const Buf := preload("res://scripts/player/input_buffer.gd")
 ## Měření pokusu (poměr zásahů pro F3).
 const Carry := preload("res://scripts/items/carry.gd")
 const InvLogic := preload("res://scripts/loot/inventory_logic.gd")
+const BarricadeLogic := preload("res://scripts/building/barricade_logic.gd")
+const DoorLogic := preload("res://scripts/building/door_logic.gd")
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 
 ## READY = připravený úder čeká na zombii (sekce 12.3), cyklus ještě neběží.
@@ -23,6 +25,12 @@ enum Action { NONE, READY, SWING, PICKUP }
 
 ## Rychlost hráče (m/s), nad kterou pohyb přeruší páčení (Interiéry 20).
 const DOOR_MOVE_INTERRUPT: float = 0.6
+## Domov 7: zatloukat jde do 1,5 m od otvoru, natočený k němu do BOARD_ANGLE ° od směru pohledu.
+const BOARD_REACH: float = 1.5
+const BOARD_ANGLE: float = 70.0
+## Domov 11: odbité prkno se vrátí jako nový předmět z těchto dat.
+const PLANK_DATA := "res://data/items/prkna.tres"
+const PICKUP_SCENE := "res://scenes/items/pickup_item.tscn"
 
 ## Fyzikální vrstva zdí (bit 2), stejná jako u zombie.
 const WALL_MASK: int = 2
@@ -222,6 +230,9 @@ var _candidate: PickupItem = null
 var _pickup_target: PickupItem = null
 ## Dveře, u kterých běží akce hráče (Tělo a útěk 32–40, Interiéry 18–20).
 var _door: Door = null
+## Domov 7, 11: barikáda otvoru, u které hráč zatlouká nebo odbíjí, a prkno, které při zatloukání drží.
+var _board: Node3D = null
+var _board_plank: PickupItem = null
 var _label: Label3D
 var _label_left: float = 0.0
 ## Dokročení (pravidlo 102): zombie z posledního zásahu, který ji nesrazil ani nezabil, a čas od něj (s).
@@ -327,6 +338,7 @@ func _physics_process(delta: float) -> void:
 			Events.melee_swing_interrupted.emit(_player, _swing_item())
 		_cancel_action()
 		_release_door()
+		_release_board()
 		_forward_grapple_presses()
 		_clear_presses()
 		_set_candidate(null)
@@ -345,6 +357,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_followup_since += delta
 	_tick_door()
+	_tick_board()
 	if _action == Action.NONE and not is_aiming():
 		_take_buffered()
 	elif _action == Action.SWING or _action == Action.PICKUP:
@@ -380,8 +393,9 @@ func _physics_process(delta: float) -> void:
 		_start_kick(p)
 	if _action == Action.NONE:
 		if _interact_pressed:
-			# Pravidlo 32: E u dveří ovládá dveře, jinde sbírá.
-			if not _try_door():
+			# Pravidlo 32: E u dveří ovládá dveře, jinde sbírá. Domov 7, 11: s prknem v ruce zatlouká,
+			# u zatlučených dveří odbíjí (přednost před dveřmi).
+			if not _try_board() and not _try_door():
 				_start_pickup()
 		elif _drop_pressed:
 			drop(p)
@@ -1074,7 +1088,112 @@ func _tick_door() -> void:
 
 ## Patří E dveřím (běžící akce u dveří, nebo dveře v dosahu a natočení)? Kontejner pak nehledá.
 func door_in_use() -> bool:
-	return _door != null or _find_door() != null
+	return _board != null or _door != null or _find_door() != null
+
+
+## Domov 7, 9, 11: E u otvoru (do `BOARD_REACH`, natočený k němu). Vrací true, když E patří otvoru
+## (úkon začal, nebo gesto „nejde“); false = E patří dveřím nebo sebrání.
+func _try_board() -> bool:
+	var plank := hand_item()
+	var has_plank := plank != null and plank.data != null and plank.data.tags.has("barricade")
+	var has_hammer := _has_tag("hammer")
+	var best: Node3D = null
+	var best_d := INF
+	var best_kind := BarricadeLogic.Work.NONE
+	for node in get_tree().get_nodes_in_group("opening_barricade"):
+		var b := node as Node3D
+		var owner_node := b.get_parent() as Node3D if b != null else null
+		if owner_node == null or not owner_node.is_visible_in_tree() \
+				or absf(b.global_position.y - _player.global_position.y) > 2.0:
+			continue
+		if not DoorLogic.can_use(_player.global_position, _player.facing_yaw, b.global_position, BOARD_REACH,
+				BOARD_ANGLE):
+			continue
+		var is_door := owner_node is Door
+		var door_state := int(owner_node.get("state")) if is_door else -1
+		var t: Dictionary = b.call("tune")
+		var kind := BarricadeLogic.work_kind(has_plank, has_hammer, is_door, door_state, int(b.get("boards")),
+			int(t["boards_max"]))
+		if kind == BarricadeLogic.Work.NONE:
+			continue
+		var d := Logic._flat(_player.global_position, b.global_position)
+		if d < best_d:
+			best_d = d
+			best = b
+			best_kind = kind
+	if best == null:
+		return false
+	if best_kind == BarricadeLogic.Work.DENY:
+		_player.call("deny", Buf.Action.INTERACT)
+		_show_text("bez kladiva nejde" if not has_hammer else "víc prken se nevejde")
+		return true
+	var done := _on_boarded if best_kind == BarricadeLogic.Work.BOARD else _on_unboarded
+	if not bool(best.call("start_work", _player, best_kind, done)):
+		_player.call("deny", Buf.Action.INTERACT)
+		return true
+	_board = best
+	_board_plank = plank if best_kind == BarricadeLogic.Work.BOARD else null
+	return true
+
+
+## Rozdělaný úkon u otvoru: E držené, pohyb, útok nebo výměna prkna v ruce ho přeruší (pravidlo 7).
+func _tick_board() -> void:
+	if _board == null:
+		return
+	if not is_instance_valid(_board) or not bool(_board.call("is_working", _player)):
+		_board = null
+		_board_plank = null
+		return
+	var moving := Vector2(_player.velocity.x, _player.velocity.z).length() > DOOR_MOVE_INTERRUPT
+	var swapped := _board_plank != null and hand_item() != _board_plank
+	if moving or swapped or _attack_pressed or _kick_pressed:
+		_release_board()
+		return
+	_board.call("set_work_held", _player, Input.is_action_pressed("interact"))
+
+
+func _release_board() -> void:
+	if _board != null and is_instance_valid(_board):
+		_board.call("interrupt_work", _player)
+	_board = null
+	_board_plank = null
+
+
+## Prkno přibité: zmizí z ruky (vrátí se až s resetem pokusu, jako vypitá láhev).
+func _on_boarded() -> void:
+	if _board_plank != null and hand_item() == _board_plank:
+		consume_hand()
+	_board_plank = null
+
+
+## Prkno odbité (pravidlo 11): vrátí se hráči do prázdné ruky, jinak spadne k nohám.
+func _on_unboarded() -> void:
+	var item := (load(PICKUP_SCENE) as PackedScene).instantiate() as PickupItem
+	item.data = load(PLANK_DATA) as ItemData
+	var parent := get_tree().current_scene if get_tree().current_scene != null else _player.get_parent()
+	parent.add_child(item)
+	item.global_position = _player.global_position
+	if hand_item() == null:
+		_equip(item)
+		Events.item_picked.emit(_player, item)
+		Events.inventory_changed.emit(_player)
+	else:
+		item.drop_at(_drop_point(item))
+
+
+## Má hráč předmět s tagem `tag` v ruce nebo v batohu?
+func _has_tag(tag: String) -> bool:
+	var hand := hand_item()
+	if hand != null and hand.data != null and hand.data.tags.has(tag):
+		return true
+	var inv := _inventory()
+	if inv == null:
+		return false
+	for it: Variant in inv.slots:
+		var pi := it as PickupItem
+		if pi != null and pi.data != null and pi.data.tags.has(tag):
+			return true
+	return false
 
 
 func _release_door() -> void:

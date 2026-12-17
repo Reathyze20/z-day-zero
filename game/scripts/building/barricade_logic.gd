@@ -10,6 +10,8 @@ const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 ## Poslední podnět zombie pro tabulku 22: vidí / slyší hráče zblízka, hluk hráče, hluk bariéry (povolení,
 ## páčení, zatloukání má zdroj hráč), světlo (háček 0.0.8), hluk jiné zombie, hluk světa (bez zdroje).
 enum Stimulus { NONE, PLAYER_SENSED, PLAYER_NOISE, BARRIER_NOISE, LIGHT, ZOMBIE_NOISE, WORLD_NOISE }
+## Co udělá E u otvoru (pravidla 7, 9, 11): nic (E patří dveřím nebo sebrání), zatlouct, odbít, gesto „nejde“.
+enum Work { NONE, BOARD, UNBOARD, DENY }
 
 
 ## Výchozí ladění (kap. 4); uzel `BarricadeTuning` vrací stejný tvar přes `tune()`.
@@ -142,3 +144,34 @@ static func slot_claim(holders: Array, who: int, slots: int) -> bool:
 
 static func slot_release(holders: Array, who: int) -> void:
 	holders.erase(who)
+
+
+## Pravidlo 8: kolik úderů kladiva padne v úseku [t0, t1) úkonu dlouhého `time` s `hits` údery.
+## Údery jsou v časech k × time / hits (k = 0 … hits − 1), první tedy hned při stisku.
+static func hammer_hits(t0: float, t1: float, time: float, hits: int) -> int:
+	if hits <= 0 or time <= 0.0 or t1 <= t0:
+		return 0
+	var step := time / float(hits)
+	var n := 0
+	for k in hits:
+		var at := float(k) * step
+		if at >= t0 - 0.000001 and at < t1 - 0.000001:
+			n += 1
+	return n
+
+
+## Pravidla 7, 9, 11: úkon E u otvoru. `plank` = v ruce prkno (tag `barricade`), `hammer` = má předmět
+## s tagem `hammer`, `door_state` = `DoorLogic.State` (u okna −1). Dveře OPEN zatlouct nejde (E je zavře),
+## povolené (BROKEN) také ne (oprava je mimo rozsah). Odbíjí se jen dveře a jen bez prkna v ruce.
+static func work_kind(plank: bool, hammer: bool, is_door: bool, door_state: int, boards: int,
+		boards_max: int) -> int:
+	var closed := not is_door or door_state == DoorLogic.State.CLOSED or door_state == DoorLogic.State.LOCKED
+	if plank:
+		if not closed:
+			return Work.NONE
+		if not hammer or boards >= boards_max:
+			return Work.DENY
+		return Work.BOARD
+	if is_door and boards > 0:
+		return Work.UNBOARD if hammer else Work.DENY
+	return Work.NONE

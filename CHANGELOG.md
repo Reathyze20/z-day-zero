@@ -17,6 +17,12 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
   takového podnětu a nový ho obnoví, takže tichý hráč barikádu neztrácí. U dveří bouchají nejvýš 3 zombie, u okna 2,
   ostatní stojí za nimi a cestu nepřepočítávají. Háček `lure_source` pro světlo z 0.0.8. Boti `domov_bots.gd`
   D1 (tichý domov, fronta) a D3 (10 min bloudění).
+- Krok 3: zatloukání a odbíjení prken. S prknem v ruce a kladivem v batohu drží hráč E u okna nebo zavřených
+  dveří (`tune_board_time`, 4 údery, první hned): prkno zmizí z ruky a přibude na otvor, puštění E, pohyb, útok
+  nebo kop úkon zruší. U zatlučených dveří E s kladivem a prázdnou rukou prkno odbije (`tune_unboard_time`) a vrátí
+  ho do ruky (jinak k nohám). Údery jsou hlučné (`tune_board_noise`), signál `Events.barricade_hammered`. Bez
+  kladiva nebo s plným otvorem gesto „nejde“. Zatlučené okno blokuje zrak oběma směry, hluk ale propouští jako
+  celé okno (zombie ho slyší netlumený). Kladivo má tag `hammer`. Kontrola `domov_bots.gd --scenario=DZ`.
 
 ### Pilot: výkon města (BUG-37)
 

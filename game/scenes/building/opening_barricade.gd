@@ -39,6 +39,13 @@ var hp_at_bang_start: float = 0.0
 var _last_hit_clock: float = -100.0
 ## id zombií, které u otvoru bouchají (sloty, pravidlo 25).
 var _bangers: Array = []
+## Rozdělaný úkon u otvoru (pravidla 7, 8, 11): kdo, co (`BarricadeLogic.Work`), jak dlouho, drží E,
+## a co se zavolá po dokončení (`done.call()`). Jeden úkon na otvor (co-op: druhý hráč dostane „nejde“).
+var _worker: Node3D = null
+var _work: int = BarricadeLogic.Work.NONE
+var _work_t: float = 0.0
+var _work_held: bool = false
+var _work_done: Callable
 
 
 func _ready() -> void:
@@ -177,7 +184,73 @@ func refresh_now() -> void:
 	_refresh_furniture()
 
 
+## Začne zatloukat (BOARD) nebo odbíjet (UNBOARD) prkno. `done` se zavolá po dokončení (spotřeba nebo
+## vrácení prkna řeší hráč). Vrací false, když u otvoru už pracuje někdo jiný.
+func start_work(actor: Node3D, kind: int, done: Callable) -> bool:
+	if _worker != null and is_instance_valid(_worker) and _worker != actor:
+		return false
+	_worker = actor
+	_work = kind
+	_work_t = 0.0
+	_work_held = true
+	_work_done = done
+	return true
+
+
+## E držené (každý krok od hráče). Puštění úkon ukončí bez výsledku (pravidlo 7).
+func set_work_held(actor: Node3D, held: bool) -> void:
+	if actor == _worker:
+		_work_held = held
+
+
+func interrupt_work(actor: Node3D) -> void:
+	if actor == _worker:
+		_worker = null
+		_work = BarricadeLogic.Work.NONE
+
+
+func is_working(actor: Node3D) -> bool:
+	return _worker != null and _worker == actor
+
+
+## Postup úkonu 0–1 (ukazatel, F3, boti).
+func work_progress() -> float:
+	var time := _work_time(tune())
+	return clampf(_work_t / time, 0.0, 1.0) if _worker != null and time > 0.0 else 0.0
+
+
+func _work_time(t: Dictionary) -> float:
+	return float(t["board_time"]) if _work == BarricadeLogic.Work.BOARD else float(t["unboard_time"])
+
+
+func _step_work(delta: float) -> void:
+	if _worker == null:
+		return
+	if not is_instance_valid(_worker) or not _work_held:
+		_worker = null
+		_work = BarricadeLogic.Work.NONE
+		return
+	var t := tune()
+	var time := _work_time(t)
+	# Pravidla 8 a 11: každý úder kladiva je hluk hráče (zatloukání i odbíjení).
+	var hits := BarricadeLogic.hammer_hits(_work_t, _work_t + delta, time, int(t["board_hits"]))
+	for i in hits:
+		Events.noise_emitted.emit(global_position, float(t["board_noise"]), _worker)
+		Events.barricade_hammered.emit(_owner_node, _worker)
+	_work_t += delta
+	if _work_t < time:
+		return
+	var kind := _work
+	var done := _work_done
+	_worker = null
+	_work = BarricadeLogic.Work.NONE
+	var ok := add_board() if kind == BarricadeLogic.Work.BOARD else remove_board()
+	if ok and done.is_valid():
+		done.call()
+
+
 func _physics_process(delta: float) -> void:
+	_step_work(delta)
 	_refresh_left -= delta
 	if _refresh_left > 0.0:
 		return
@@ -266,6 +339,8 @@ func _emit_changed() -> void:
 func _build_boards_body() -> void:
 	_boards_body = StaticBody3D.new()
 	_boards_body.name = "Boards"
+	# Prkna blokují zrak (vrstva zdí), hluk ale propouští jako celé okno (pravidlo 10).
+	_boards_body.add_to_group("sound_transparent")
 	_boards_body.collision_layer = 0
 	_boards_body.collision_mask = 0
 	_boards_shape = CollisionShape3D.new()
