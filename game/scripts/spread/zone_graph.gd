@@ -114,6 +114,15 @@ static func source_candidates(graph: Dictionary, start_zone: StringName) -> Arra
 	return result
 
 
+## Vynucený zdroj (scénáře F6 mají `z_0_0` z plochy): když ho graf nemá nebo je zónou startu, nahradí ho
+## první kandidát (`source_candidates`), ať scénář na městě dává pokaždé stejnou situaci. &"" = podle seedu.
+static func fit_source(graph: Dictionary, start_zone: StringName, source: StringName) -> StringName:
+	if source == &"" or ((graph["zones"] as Dictionary).has(source) and source != start_zone):
+		return source
+	var cand := source_candidates(graph, start_zone)
+	return cand[0] if not cand.is_empty() else &""
+
+
 ## Střed sdílené hrany dvou polygonů; bez sdílené hrany střed mezi `center`y.
 static func shared_edge_mid(graph: Dictionary, a: StringName, b: StringName) -> Vector2:
 	var seg := _shared_edge(graph["zones"][a]["polygon"], graph["zones"][b]["polygon"])

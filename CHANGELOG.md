@@ -5,6 +5,14 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Pilot: šíření ve městě (sireni.md kap. 10, mesto.md §6)
+
+- Nová scéna `city_spread.tscn` (F6 v aréně „Město se šířením“): výřez Dobříše CZ-7K3QX, zóny šíření jsou zóny
+  města 2 × 2, domov hráče je ve skupině `safe_home`, zombie vznikají před dveřmi budov a na POI své zóny. F3 ukáže
+  zóny a rozpočet, F6 scénáře šíření (fronta za 60 s, chaos, padlá zóna), F9 jiný seed (šíření začne znovu).
+- Město: chycení respektuje rvačku (dřív vždy konec pokusu). Preset `mesto_sireni.json`.
+- Kouřový test spouští i město se šířením.
+
 ### Sloučení boje jako volby, rvačky a smyslů (2026-12-17)
 
 - Jedna sestava: zásah ukončí švih (103) a v rvačce jde bodat, ochrana výpadu smyslů platí vedle rvačky a boje,

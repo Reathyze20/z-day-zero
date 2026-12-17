@@ -6,6 +6,9 @@ extends Node3D
 ## F4 = nový pokus ve stejném výřezu (hráč na start, zombie na svá místa); změna `tune_car_*` v F1
 ## se projeví při F4 (výřez se postaví znovu). Seed lze dát i z příkazové řádky `-- --seed=CZ-XXXXX`.
 ## Uzel stojí ve scéně za panelem F1, ať stavba proběhne až s načteným presetem.
+## Město se šířením (`spread_mode`, scéna `city_spread.tscn`, sireni.md kap. 10): vlastní zombie nestaví,
+## populaci drží `SpreadDirector`; město mu dá zóny (`spread_zones`, `zone_of_point`), domov ve skupině
+## `safe_home` a místa vzniku u budov ve skupině `zombie_spawn` (`CitySpread`). Po každé stavbě vyšle `built`.
 
 const CityData := preload("res://scripts/city/city_data.gd")
 const CitySeed := preload("res://scripts/city/city_seed.gd")
@@ -14,6 +17,9 @@ const CityBuilder := preload("res://scripts/city/city_builder.gd")
 const CityMetrics := preload("res://scripts/city/city_metrics.gd")
 const SeedReport := preload("res://scripts/city/seed_report.gd")
 const CityOverlay := preload("res://scenes/level/city_overlay.gd")
+const CitySpread := preload("res://scripts/city/city_spread.gd")
+const CityZones := preload("res://scripts/city/city_zones.gd")
+const Player := preload("res://scenes/player/player.gd")
 const TurnScenario := preload("res://scenes/neighbour/turn_scenario.gd")
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
@@ -21,11 +27,16 @@ const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
 ## Výška startu hráče a zombie nad zemí (jako v aréně), m.
 const SPAWN_Y: float = 0.1
 
+## Výřez je postavený (i po F9 / změně parametrů); šíření si podle něj znovu postaví graf zón.
+signal built
+
 @export_file("*.gz", "*.json") var city_file: String = "res://data/cities/dobris.city.json.gz"
 ## Záznam pokusů (značky `mode`, `city` a `city_seed` do řádku `attempt`, heatmapa `analyze_runs.py --heatmap`).
 @export var recorder_path: NodePath
 ## Seed výřezu; prázdný = náhodný (nebo `--seed=` z příkazové řádky).
 @export var seed_code: String = ""
+## Město se šířením: zombie řídí `SpreadDirector` (pravidla 18–25 šíření), `tune_city_zombies` se nepoužije.
+@export var spread_mode: bool = false
 ## Hustota aut u obytných ulic a na parkovištích (pravidlo 20).
 @export_range(0.0, 1.0, 0.05) var tune_car_density: float = 0.5
 ## Nejmenší mezera mezi auty v řadě (průchod pro jednu osobu), m.
@@ -48,6 +59,8 @@ var code: String = ""
 var zombies: Array[Node3D] = []
 var attempt_index: int = 0
 var outcome: Brain.Outcome = Brain.Outcome.RUNNING
+## Nejhorší výsledek rvačky v pokusu (rvacka_pri_chyceni.md pravidlo 27).
+var grapple_worst: Brain.Outcome = Brain.Outcome.RUNNING
 ## Výsledek poslední stavby (dlaždice, trojúhelníky, bake_ms, plan_ms).
 var build_stats: Dictionary = {}
 ## Report seedu (trasa, varianta, úseky bez úkrytu, důvod při FAIL) a kolikátý střed prošel.
@@ -69,6 +82,7 @@ var _seed_field: LineEdit
 func _ready() -> void:
 	add_to_group("tunable")
 	Events.player_grabbed.connect(_on_player_grabbed)
+	Events.grapple_ended.connect(_on_grapple_ended)
 	Events.zombie_killed.connect(_on_zombie_killed)
 	_caught_label = TurnScenario.make_caught_label(self)
 	_build_hud()
@@ -156,6 +170,9 @@ func _rebuild() -> void:
 	else:
 		push_warning("Město %s: žádný střed neprošel (%s), hraje se poslední" % [code, report["reason"]])
 	_overlay.call("set_plan", plan, resolved["ctx"], tune_open_radius)
+	if spread_mode:
+		_add_spread_markers()
+	built.emit()
 
 
 ## Nový pokus ve stejném výřezu. Změněné `tune_car_*` nebo počet zombií postaví výřez znovu.
@@ -165,6 +182,7 @@ func restart() -> void:
 		_rebuild()
 	attempt_index += 1
 	outcome = Brain.Outcome.RUNNING
+	grapple_worst = Brain.Outcome.RUNNING
 	_caught_label.visible = false
 	var start: Vector2 = plan["start"]
 	var offset := 0.0
@@ -176,7 +194,7 @@ func restart() -> void:
 	for i in zombies.size():
 		var zombie := zombies[i]
 		zombie.call("deactivate")
-		if i >= spots.size():
+		if i >= spots.size() or spread_mode:
 			continue
 		var spot: Dictionary = spots[i]
 		var p: Vector2 = spot["pos"]
@@ -190,9 +208,11 @@ func restart() -> void:
 		# Hlavička záznamu se píše dřív, než je seed známý (a F9 ho mění), proto město a seed nese
 		# řádek `attempt`; `city_seed`, ať se nepere se semínkem bota (`seed`), jeho značky zůstanou.
 		var tags: Dictionary = (recorder.get("attempt_tags") as Dictionary).duplicate()
-		tags.merge({"mode": "city", "city": String(city.get("city", "")), "city_seed": code}, true)
+		tags.merge({"mode": "city_spread" if spread_mode else "city", "city": String(city.get("city", "")),
+			"city_seed": code}, true)
 		recorder.set("attempt_tags", tags)
-	print("[město %d] %s, zombie %d" % [attempt_index, code, mini(zombies.size(), spots.size())])
+	print("[město %d] %s, zombie %d%s" % [attempt_index, code, 0 if spread_mode else mini(zombies.size(), spots.size()),
+		", šíření" if spread_mode else ""])
 	Events.attempt_started.emit(attempt_index, false)
 
 
@@ -207,8 +227,9 @@ func _physics_process(_delta: float) -> void:
 
 
 ## Doplní nebo ubere zombie na `tune_city_zombies`. První se jmenuje „Zombie“ (preset F1 jako všude).
+## Se šířením žádné (první zombie a preset F1 má pool `SpreadDirector`).
 func _ensure_zombies() -> void:
-	var count := maxi(tune_city_zombies, 1)
+	var count := 0 if spread_mode else maxi(tune_city_zombies, 1)
 	while zombies.size() > count:
 		var extra: Node3D = zombies.pop_back()
 		remove_child(extra)
@@ -229,16 +250,89 @@ func _ensure_zombies() -> void:
 		zombies.append(zombie)
 
 
+## Chycení: v rvačce (`Player.grab_mode` 1, výchozí) pokus pokračuje a výsledek přijde s `grapple_ended`;
+## v režimu 0 drží do F4 jako dřív (stejně jako hřiště).
 func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
+	if int(player.get("grab_mode")) == Player.GRAB_GRAPPLE:
+		return
 	zombie.call("hold_grab")
 	player.call("hold_grab")
 	_caught_label.visible = true
 	_finish(Brain.Outcome.CAUGHT)
 
 
+func _on_grapple_ended(_player: Node3D, _zombie: Node3D, result: int, _info: Dictionary) -> void:
+	if outcome != Brain.Outcome.RUNNING:
+		return
+	grapple_worst = Brain.worse_grapple(grapple_worst, result as Brain.Outcome)
+	if grapple_worst == Brain.Outcome.DEAD:
+		_finish(Brain.Outcome.DEAD)
+
+
 func _on_zombie_killed(_zombie: Node3D, _attacker: Node3D) -> void:
-	if get_tree().get_nodes_in_group("zombie").is_empty():
-		_finish(Brain.Outcome.KILLED)
+	# Se šířením se populace doplňuje, „všechny zabité“ není konec pokusu.
+	if not spread_mode and get_tree().get_nodes_in_group("zombie").is_empty():
+		_finish(Brain.attempt_outcome(Brain.Outcome.KILLED, grapple_worst))
+
+
+# --- Rozhraní pro šíření (sireni.md kap. 10) ---------------------------------------
+
+## Zóny výřezu ve formátu `mesto.md` §6 pro `ZoneGraph.from_zones`.
+func spread_zones() -> Array:
+	return plan.get("zones", [])
+
+
+## Zóna bodu (x, z) podle `CityZones` (hranice patří nižšímu indexu); mimo výřez &"".
+func zone_of_point(pos: Vector2) -> StringName:
+	if plan.is_empty():
+		return &""
+	return CityZones.zone_of(plan["slice"], pos)
+
+
+func is_built() -> bool:
+	return not plan.is_empty() and _built != null
+
+
+## Start hráče (osa ulice), pro scénáře šíření F6.
+func player_start() -> Vector3:
+	var start: Vector2 = plan.get("start", Vector2.ZERO)
+	return Vector3(start.x, SPAWN_Y, start.y)
+
+
+## Místo u dveří domova (bot B1 se tu schová), Vector3.INF bez domova.
+func home_position() -> Vector3:
+	if not plan.has("home"):
+		return Vector3.INF
+	var home: Vector2 = plan["home"]
+	return Vector3(home.x, SPAWN_Y, home.y)
+
+
+## Domov ve skupině `safe_home` (meta `rect`, `zone_id`) a místa vzniku u budov ve skupině `zombie_spawn`
+## (meta `zone_id`, `building`). Visí pod `Built`, takže je nová stavba výřezu zahodí.
+func _add_spread_markers() -> void:
+	var rect := CitySpread.home_rect(plan)
+	if rect.has_area():
+		var home := Marker3D.new()
+		home.name = "SafeHome"
+		home.position = Vector3(rect.get_center().x, 0.0, rect.get_center().y)
+		home.set_meta("rect", rect)
+		home.set_meta("zone_id", zone_of_point(rect.get_center()))
+		home.add_to_group("safe_home")
+		_built.add_child(home)
+	var holder := Node3D.new()
+	holder.name = "ZombieSpawns"
+	_built.add_child(holder)
+	var i := 0
+	for sp: Dictionary in CitySpread.spawn_points(plan):
+		var at: Vector2 = sp["pos"]
+		var marker := Marker3D.new()
+		marker.name = "Spawn%d" % i
+		marker.position = Vector3(at.x, 0.0, at.y)
+		marker.set_meta("zone_id", sp["zone_id"])
+		marker.set_meta("building", sp["building"])
+		marker.add_to_group("zombie_spawn")
+		holder.add_child(marker)
+		i += 1
 
 
 func _finish(result: Brain.Outcome) -> void:

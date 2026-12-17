@@ -63,6 +63,15 @@ func test_edge_zone_and_source_candidates() -> void:
 	assert_eq(Graph.source_candidates(g3, &"z_0_1").size(), 2, "z_0_0 a z_0_2, střed vypadne")
 
 
+func test_fit_source_keeps_valid_and_replaces_start_or_missing() -> void:
+	var g := Graph.from_zones(grid_zones(2, 2))
+	assert_eq(Graph.fit_source(g, &"z_1_1", &"z_0_0"), &"z_0_0", "platný vynucený zdroj zůstane (plocha)")
+	assert_eq(Graph.fit_source(g, &"z_1_1", &""), &"", "bez vynucení rozhodne seed")
+	var first: StringName = Graph.source_candidates(g, &"z_0_0")[0]
+	assert_eq(Graph.fit_source(g, &"z_0_0", &"z_0_0"), first, "zdroj = start: první kandidát (město)")
+	assert_eq(Graph.fit_source(g, &"z_0_0", &"z_9_9"), first, "zóna, kterou úroveň nemá")
+
+
 func test_shared_edge_mid_and_from_level() -> void:
 	var g := Graph.from_zones(grid_zones(2, 1))
 	assert_eq(Graph.shared_edge_mid(g, &"z_0_0", &"z_1_0"), Vector2(100, 50))

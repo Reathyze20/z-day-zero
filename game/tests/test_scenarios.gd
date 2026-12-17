@@ -74,3 +74,14 @@ func test_movement_playground_scenario_switches_scene() -> void:
 	assert_eq(found.get("scene", ""), Scenarios.MOVEMENT_SCENE)
 	assert_true(ResourceLoader.exists(Scenarios.MOVEMENT_SCENE), "scéna hřiště pohybu existuje")
 	assert_vec_almost_eq(found.get("player", Vector3.INF), Course.START, 0.001, "start z rozložení hřiště")
+
+
+## Pilot: město se šířením je vlastní scéna (sireni.md kap. 10, mesto.md §6), F6 ji otevře.
+func test_city_spread_scenario_switches_scene() -> void:
+	var found: Dictionary = {}
+	for sc: Dictionary in Scenarios.LIST:
+		if sc["id"] == "mesto_sireni":
+			found = sc
+	assert_eq(found.get("mode", -1), Scenarios.Mode.SCENE, "scénář mesto_sireni přepíná scénu")
+	assert_eq(found.get("scene", ""), Scenarios.CITY_SPREAD_SCENE)
+	assert_true(ResourceLoader.exists(Scenarios.CITY_SPREAD_SCENE), "scéna města se šířením existuje")

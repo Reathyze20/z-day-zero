@@ -10,6 +10,8 @@ const Course := preload("res://scripts/level/movement_course.gd")
 const MOVEMENT_SCENE := "res://scenes/level/movement_playground.tscn"
 ## Procedurální město (0.0.4b), vlastní scéna; start hráče si určí seed.
 const CITY_SCENE := "res://scenes/level/city.tscn"
+## Město se šířením nákazy (pilot: 0.0.4b + 0.0.9a, seed CZ-7K3QX), vlastní scéna; F6 tam má scénáře šíření.
+const CITY_SPREAD_SCENE := "res://scenes/level/city_spread.tscn"
 
 ## Jak scénář nastaví souseda: zdravý (běžný pokus), kousač hned vyběhne, nebo skok do fáze.
 ## SCENE = přepnutí na jinou scénu (`scene`), soused a pokus se tam nepoužívají.
@@ -31,6 +33,8 @@ const LIST: Array = [
 		"player": Course.START, "mode": Mode.SCENE, "scene": MOVEMENT_SCENE},
 	{"id": "mesto", "name": "Město: výřez Dobříše podle seedu (F9 jiný seed)",
 		"player": Vector3.ZERO, "mode": Mode.SCENE, "scene": CITY_SCENE},
+	{"id": "mesto_sireni", "name": "Město se šířením nákazy (CZ-7K3QX, F3 zóny, F6 scénáře šíření)",
+		"player": Vector3.ZERO, "mode": Mode.SCENE, "scene": CITY_SPREAD_SCENE},
 ]
 
 

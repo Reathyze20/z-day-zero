@@ -1,5 +1,5 @@
 extends Node
-## Scénáře plochy šíření (F6, jen debug build): skok rovnou do situace bez čekání na celou osu.
+## Scénáře šíření na ploše i ve městě (F6, jen debug build): skok rovnou do situace bez čekání na celou osu.
 ## 1 = od začátku, 2 = fronta za 60 s, 3 = zóna hráče v chaosu, 4 = zóna hráče je padlá.
 ## F4 zopakuje naposledy zvolený scénář. Hra se při otevřeném menu pozastaví.
 
@@ -61,13 +61,15 @@ static func index_for_key(keycode: int) -> int:
 	return index if index < LIST.size() else -1
 
 
-## Nový běh šíření ve scénáři `index`; hráč se vrátí na start plochy.
+## Nový běh šíření ve scénáři `index`; hráč se vrátí na start úrovně (plocha `PLAYER_START`, město
+## `player_start()`). Zdroj `z_0_0` na městě může být zónou startu, ředitel ho pak nahradí (`fit_source`).
 func apply(index: int) -> void:
 	var sc: Dictionary = LIST[index]
 	last_index = index
+	var start: Vector3 = _level.call("player_start") if _level.has_method("player_start") else _level.get("PLAYER_START")
 	for node in get_tree().get_nodes_in_group("player"):
 		if node.has_method("reset_to"):
-			node.call("reset_to", _level.get("PLAYER_START"))
+			node.call("reset_to", start)
 	_director.call("restart", seed_override, sc["source"])
 	match String(sc["id"]):
 		"fronta60":

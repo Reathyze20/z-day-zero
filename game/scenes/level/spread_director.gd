@@ -4,6 +4,9 @@ extends Node3D
 ## (`tune_max_active` uzlů), aktivní oblast kolem hráče určuje, které z čísel zóny jsou uzly.
 ## Hodnoty `tune_*` jsou laditelné v F1 (uzel „SpreadDirector“ ve skupině `tunable`); preset
 ## `game/presets/sireni_plocha.json`. Čistá pravidla jsou v `game/scripts/spread/`.
+## Úroveň dává zóny buď `level_plan()` (plocha, `docs/levels/*.json`), nebo `spread_zones()` (město,
+## `CityZones`, mesto.md §6); město se staví odloženě, ředitel čeká na jeho signál `built` a po každé nové
+## stavbě výřezu (F9, změna parametrů) si graf, plochy F3 a běh šíření postaví znovu.
 
 const ZoneGraph := preload("res://scripts/spread/zone_graph.gd")
 const Model := preload("res://scripts/spread/spread_model.gd")
@@ -37,7 +40,7 @@ const STATE_NAMES: Array = ["klid", "nervozita", "chaos", "padlá"]
 ## Stavy, ve kterých je zombie „lovící“: nevrací se do čísel (pravidlo 24).
 const HUNTING_STATES: Array = [Brain.State.CHASE, Brain.State.INVESTIGATE, Brain.State.SEARCH, Brain.State.ATTACK]
 
-## Uzel úrovně s metodou `level_plan()` (zóny jako v plánu JSON).
+## Uzel úrovně s metodou `level_plan()` (zóny jako v plánu JSON) nebo `spread_zones()` (město).
 @export var level_path: NodePath
 ## Seed šíření (0 = náhodný při každém startu). Zdroj vypuknutí i pořadí zón se řídí jím.
 @export var tune_seed: int = 0
@@ -147,6 +150,7 @@ var _clock: float = 0.0
 var _layer: CanvasLayer
 var _label: Label
 var _zone_planes: Dictionary = {}
+var _planes_root: Node3D
 var _overlay_on: bool = false
 var _source_override: StringName = &""
 ## Fronta (kap. 3.4): členů celkem (virtuálních i uzlů), zda už vyrazila, zombie navíc v zónách (po průchodu).
@@ -175,12 +179,45 @@ var pulled_total: int = 0
 func _ready() -> void:
 	add_to_group("tunable")
 	_level = get_node_or_null(level_path)
-	graph = ZoneGraph.from_level(_level.call("level_plan"))
 	_build_overlay()
 	_load_broadcast()
 	Events.zombie_killed.connect(_on_zombie_killed)
 	Events.noise_emitted.connect(_on_noise)
+	# Pool hned, ať první zombie („Zombie“, F1) dostane preset panelu (ten se použije odloženě).
+	_ensure_pool()
+	if _level != null and _level.has_signal("built"):
+		_level.connect("built", _on_level_built)
+		if bool(_level.call("is_built")):
+			_on_level_built()
+		return
+	_set_graph(ZoneGraph.from_level(_level.call("level_plan")))
 	restart(tune_seed)
+
+
+## Město postavilo (nový) výřez: nový graf zón a nový běh šíření. Vlastní pokus města začne hned po
+## signálu (`restart` města), takže start hráče se tu ještě nezná; zóna startu se bere ze startu plánu.
+func _on_level_built() -> void:
+	_set_graph(ZoneGraph.from_zones(_level.call("spread_zones")))
+	restart(tune_seed)
+
+
+func _set_graph(new_graph: Dictionary) -> void:
+	graph = new_graph
+	_build_zone_planes()
+
+
+## Má úroveň zónu `id`?
+func has_zone(id: StringName) -> bool:
+	return not graph.is_empty() and (graph["zones"] as Dictionary).has(id)
+
+
+## Zóna bodu: na městě podle `CityZones` (hranice jako město, mimo výřez &""), jinak podle grafu.
+func _zone_of(pos: Vector2) -> StringName:
+	if _level != null and _level.has_method("zone_of_point"):
+		var id: StringName = _level.call("zone_of_point", pos)
+		if id != &"":
+			return id
+	return ZoneGraph.zone_of(graph, pos)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -194,9 +231,18 @@ func restart(seed_arg: int = 0, source: StringName = &"") -> void:
 	_rng.seed = seed_value
 	_source_override = source
 	_refresh_params()
+	if graph.is_empty():
+		return
 	var player := _primary_player()
-	start_zone = ZoneGraph.zone_of(graph, Vector2(player.global_position.x, player.global_position.z)) \
-		if player != null else (ZoneGraph.ids(graph)[0] as StringName)
+	var start_pos := Vector3.INF
+	if _level != null and _level.has_method("player_start"):
+		start_pos = _level.call("player_start")
+	elif player != null:
+		start_pos = player.global_position
+	start_zone = _zone_of(Vector2(start_pos.x, start_pos.z)) if start_pos != Vector3.INF \
+		else (ZoneGraph.ids(graph)[0] as StringName)
+	source = ZoneGraph.fit_source(graph, start_zone, source)
+	_source_override = source
 	model = Model.new_model(graph, seed_value, start_zone, _p, source)
 	killed.clear()
 	bonus.clear()
@@ -279,6 +325,8 @@ func _ff_until_state(zone: StringName, state: int) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if model.is_empty():
+		return
 	_clock += delta
 	if _caption_left > 0.0:
 		_caption_left -= delta
@@ -612,7 +660,7 @@ func _spawn_member(idx: int, at: Vector3, head: Vector2, dir: Vector2, width: fl
 	if z == null:
 		return
 	_sync_tune(z)
-	z.set("zone_id", String(ZoneGraph.zone_of(graph, Vector2(at.x, at.z))))
+	z.set("zone_id", String(_zone_of(Vector2(at.x, at.z))))
 	z.set("slow_speed", float(_p["tune_slow_chase_speed"]) if Budget.is_slow(_rng.randf(), _p) else 0.0)
 	z.call("activate", at + Vector3(0.0, 0.1, 0.0), atan2(-dir.x, -dir.y), 0.0)
 	z.set_meta("front_index", idx)
@@ -623,7 +671,7 @@ func _spawn_member(idx: int, at: Vector3, head: Vector2, dir: Vector2, width: fl
 ## Člen se stane rezidentem zóny, kde stojí (odpadl nebo ho fronta nechala).
 func _make_resident(z: Node3D) -> void:
 	z.call("clear_front")
-	z.set("zone_id", String(ZoneGraph.zone_of(graph, Vector2(z.global_position.x, z.global_position.z))))
+	z.set("zone_id", String(_zone_of(Vector2(z.global_position.x, z.global_position.z))))
 	z.set_meta("lost", false)
 	front_n = maxi(0, front_n - 1)
 	var zid := StringName(String(z.get("zone_id")))
@@ -712,7 +760,7 @@ func _player_zone() -> StringName:
 	var player := _primary_player()
 	if player == null:
 		return &""
-	return ZoneGraph.zone_of(graph, Vector2(player.global_position.x, player.global_position.z))
+	return _zone_of(Vector2(player.global_position.x, player.global_position.z))
 
 
 func _load_broadcast() -> void:
@@ -825,7 +873,7 @@ func _find_spawn(zone: StringName, ppos: Vector3) -> Variant:
 	for i in 12:
 		var ang: float = a0 + float(i) * TAU / 12.0
 		var ring := ppos + Vector3(cos(ang), 0.0, sin(ang)) * radius * 0.9
-		if ZoneGraph.zone_of(graph, Vector2(ring.x, ring.z)) != zone:
+		if _zone_of(Vector2(ring.x, ring.z)) != zone:
 			continue
 		var snapped := NavigationServer3D.map_get_closest_point(map, ring)
 		if flat_distance(snapped, ring) <= NAV_SNAP:
@@ -890,7 +938,15 @@ func _on_zombie_killed(zombie: Node3D, _attacker: Node3D) -> void:
 
 # --- F3: zóny a rozpočet -----------------------------------------------------
 
-func _build_overlay() -> void:
+## Plochy zón pro F3 (po každém novém grafu; staré se zahodí).
+func _build_zone_planes() -> void:
+	if _planes_root != null:
+		remove_child(_planes_root)
+		_planes_root.queue_free()
+	_planes_root = Node3D.new()
+	_planes_root.name = "ZonePlanes"
+	add_child(_planes_root)
+	_zone_planes.clear()
 	for id: StringName in ZoneGraph.ids(graph):
 		var poly: PackedVector2Array = graph["zones"][id]["polygon"]
 		var rect := Rect2(poly[0], Vector2.ZERO)
@@ -907,10 +963,13 @@ func _build_overlay() -> void:
 		mi.mesh = mesh
 		mi.material_override = mat
 		mi.position = Vector3(rect.get_center().x, 0.06, rect.get_center().y)
-		mi.visible = false
+		mi.visible = _overlay_on
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
+		_planes_root.add_child(mi)
 		_zone_planes[id] = mi
+
+
+func _build_overlay() -> void:
 	_head_marker = MeshInstance3D.new()
 	_head_marker.name = "FrontHead"
 	var box := BoxMesh.new()
@@ -960,6 +1019,8 @@ func _set_overlay(on: bool) -> void:
 
 
 func _update_overlay() -> void:
+	if model.is_empty():
+		return
 	for id: StringName in _zone_planes:
 		var mat := ((_zone_planes[id] as MeshInstance3D).material_override as StandardMaterial3D)
 		mat.albedo_color = STATE_COLORS[int(model["state"][id])]
