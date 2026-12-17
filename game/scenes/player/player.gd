@@ -231,6 +231,10 @@ func _ready() -> void:
 	var scape := SoundScape.new()
 	scape.name = "SoundScape"
 	add_child(scape)
+	# Obloučky slyšených, neviděných zvuků (smysly, pravidla 42–49).
+	var cues := SoundCues.new()
+	cues.name = "SoundCues"
+	add_child(cues)
 	_build_run_mark()
 	# Rvačka při chycení (0.0.3e+): tune_* rvačky jsou v F1 pod `Grapple`.
 	grapple = PlayerGrapple.new()
