@@ -5,6 +5,14 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Podle kapitol B (pravidla 92–95, 97, 99, 2026-12-17)
+- Kop z nápřahu (pravidlo 92, tabulka 67): RMB během drženého nápřahu nápřah zruší a hned kopne (dřív gesto „nejde“). Bot „heavy“ kope i z nápřahu. O1z po 20: 10 C / 10 K (cíl 40–60 % K), V1z 20 C.
+- Ohlášení výpadu aspoň 0,3 s (pravidlo 95): `tune_burst_telegraph` výchozí 0,4, rozsah F1 0,3–0,6; nižší hodnotu z presetu nebo `--tune` zombie zvedne na 0,3.
+- Buffer přeskoku (pravidlo 94): `Player.tune_vault_buffer` 0,3 s (F1 0–0,5) jen pro mezerník, ostatní akce dál `tune_input_buffer`.
+- Minutý roh cesty je splněný (pravidlo 93): bod cesty se odškrtne v okruhu `tune_waypoint_reach` (0,35 m, F1 0,2–1,0) nebo když je roh za zombií; zombie dál než `tune_path_max_distance` (1,0 m, F1 0,5–3) od úseku cestu přepočítá. F3 kreslí cestu, aktuální bod a odškrtnuté rohy. Nová metrika „návrat k odškrtnutému rohu“ (`Events.zombie_waypoint_returned`, záznam `wp_return`, tabulka „Cesta“ v `analyze_runs`) a bot H7 `house_corner` (roh domu, obrat 90°). H1 po 20: 18/20 chycen, medián 6,3 s, návraty 0, kmitání 0.
+- A/B naslepo (pravidlo 97): presety `feel_p1.json` / `feel_p2.json`, klíč v `docs/playtests/ab_klic.md`.
+- `co_zkusit.md` (pravidlo 99): otázky „Chápal jsi, co zombie ví?“ a „Chovalo se něco jinak, než bys čekal?“.
+
 ### Zombie podle knih (0.0.3e, pravidla 79–85, 87, 88, 2026-12-17)
 - Bot „heavy“ (O1z, V1z) už nekope z drženého nápřahu (hra takový kop od pravidel 66 a 67 zahodí s gestem „nejde“), o kopu rozhodne před nápřahem.
 - Upřesnění pravidel 80 a 83 (H1 sloup): zombie zblízka zatáčí ostře i když hráče vidí, pokud cesta k němu vede kolem rohu překážky; v honičce s hráčem do `tune_close_range` kroužení neobrací. Bot H1 (chůze kolem sloupu): 0/20 → 18/20 chycen.
