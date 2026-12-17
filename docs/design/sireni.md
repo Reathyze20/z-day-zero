@@ -514,3 +514,12 @@ Po pravidlu 35a (domov bez dveří), B1 skrytém v rohu domova od začátku (ne 
 | Zvuk → průchod (jen B1, B2; B3 běží frontě naproti, nepočítá se) | ≤180 s | 60–97 s |
 | B2 odláká ≥3 členy | 3 | maximum 5 (seed 5), po seedech 0, 2, 1, 0, 5: splněno jen v 1 z 5 seedů, málo členů je uzlem (2–17 uzlů) |
 | FPS 1% low a AI ms při 30 zombiích | 50 FPS, 3 ms | **neměřeno, odloženo** (režisér hraje souběžně, výsledek by byl zkreslený) |
+
+### Výkon G5 (okenní běh, 2026-12-17)
+
+`game/tests/spread_perf.gd` (okno, 30 zombií z poolu rozmístěných kolem hráče, ředitel vypnut, 60 s po 5 s zahřátí, výhradní Godot):
+
+| Měření | Cíl | Výsledek |
+|---|---|---|
+| 1% low FPS | ≥ 50 | **53,4** (průměr 59,9, strop vsync 60) |
+| Čas AI | ≤ 3 ms | **není izolován**; celý fyzikální krok (fyzika + AI 30 zombií) průměr 4,65 ms, p99 81 ms (špičky, nejspíš hledání cest). Cíl 3 ms pro samotnou AI tak není prokázán ani vyvrácen, potřeba profiler. |

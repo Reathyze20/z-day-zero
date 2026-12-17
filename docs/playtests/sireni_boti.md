@@ -31,3 +31,7 @@ Rychlost šíření 2,0, seedy 1, 2, 3, 4, 5
 - Zvuk→průchod (B1, B2) nejvýš 97.0 s (cíl nejvýš 180 s): ok.
 - B2 odlákáno po seedech [0, 2, 1, 0, 5] (cíl aspoň 3): ok.
 - B3 nejvíc uzlů 17, 99. percentil fyzikálního snímku None ms (headless, bez vykreslení; FPS se headless změřit nedá).
+
+## Výkon (okenní běh `spread_perf.gd`, 30 zombií, 60 s)
+- 1% low FPS 53,4 (cíl ≥ 50), průměr 59,9 FPS (vsync).
+- Fyzikální krok průměr 4,65 ms, p99 81 ms; čas samotné AI není izolován (cíl ≤ 3 ms neprokázán).
