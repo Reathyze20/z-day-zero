@@ -77,6 +77,10 @@ func _ready() -> void:
 	Events.item_broken.connect(_on_item_broken)
 	Events.zombie_state_changed.connect(_on_zombie_state_changed)
 	Events.zombie_track_started.connect(_on_zombie_track_started)
+	Events.zombie_burst_started.connect(_on_zombie_burst_started)
+	Events.zombie_burst_ended.connect(_on_zombie_burst_ended)
+	Events.zombie_climbed.connect(_on_zombie_climbed)
+	Events.player_vaulted.connect(_on_player_vaulted)
 	_build_caught_label()
 	_begin_attempt()
 	Events.attempt_started.emit(attempt_index, false)
@@ -112,11 +116,15 @@ func _physics_process(delta: float) -> void:
 		return
 	_track_feeding()
 	var all_calm := true
+	var chasing := false
 	for z in _zombies():
 		if z.state == ZombieBrain.State.CHASE:
 			_was_chase = true
+			chasing = true
 		if z.state != ZombieBrain.State.WANDER or z.scripted:
 			all_calm = false
+	if chasing:
+		current["chase_time"] = float(current["chase_time"]) + delta
 	if _turned:
 		_since_turn += delta
 	# Před proměnou a během vstávání končí pokus jen chycením; ESCAPED a UNNOTICED se hodnotí
@@ -234,7 +242,8 @@ func summary_text() -> String:
 
 func _begin_attempt() -> void:
 	current = {"fought": false, "swings": 0, "hits": 0, "interrupted": 0, "items": [], "broken": 0,
-		"max_hit_noise": 0.0, "searches": 0, "found_in_search": 0, "tracks": 0, "caught_tracked": 0}
+		"max_hit_noise": 0.0, "searches": 0, "found_in_search": 0, "tracks": 0, "caught_tracked": 0,
+		"chase_time": 0.0, "bursts": 0, "bursts_missed": 0, "vaults": 0, "climbs": 0, "climb_falls": 0}
 	outcome = Brain.Outcome.RUNNING
 	_bitten = false
 	_turned = false
@@ -332,6 +341,32 @@ func _on_zombie_state_changed(zombie: Node3D, old_state: int, new_state: int) ->
 func _on_zombie_track_started(zombie: Node3D, _player: Node3D) -> void:
 	if outcome == Brain.Outcome.RUNNING and _is_scenario_zombie(zombie):
 		current["tracks"] = int(current["tracks"]) + 1
+
+
+## 0.0.3e pravidlo 56: výpady, minuté výpady (skončily bez chycení), přelezení a pády zombie scénáře.
+func _on_zombie_burst_started(zombie: Node3D) -> void:
+	_count_for(zombie, "bursts")
+
+
+func _on_zombie_burst_ended(zombie: Node3D, missed: bool) -> void:
+	if missed:
+		_count_for(zombie, "bursts_missed")
+
+
+func _on_zombie_climbed(zombie: Node3D, fell: bool) -> void:
+	_count_for(zombie, "climbs")
+	if fell:
+		_count_for(zombie, "climb_falls")
+
+
+func _on_player_vaulted(_player: Node3D, _tired: bool) -> void:
+	if outcome == Brain.Outcome.RUNNING:
+		current["vaults"] = int(current["vaults"]) + 1
+
+
+func _count_for(zombie: Node3D, key: String) -> void:
+	if outcome == Brain.Outcome.RUNNING and _is_scenario_zombie(zombie):
+		current[key] = int(current[key]) + 1
 
 
 func _on_zombie_risen(_zombie: Node3D) -> void:

@@ -316,10 +316,10 @@ func test_machine_line_for_playtest_notes() -> void:
 		"swings": 4, "hits": 2, "interrupted": 1, "items": ["crowbar", "pan"], "broken": 1,
 		"max_hit_noise": 10.74, "searches": 2, "found_in_search": 1, "tracks": 3, "caught_tracked": 0}
 	assert_eq(Brain.machine_line(3, record),
-		"[auto] pokus 3: ESCAPED za 12.3 s | bojoval ano, údery 4, zásahy 2 (50 %), přerušeno 1, předměty crowbar+pan, rozbito 1, max hluk 10.7 m, úder a útěk ano, hledání 2, nalezen při hledání 1, stop 3, chycení ve stopě 0, zóny H0 T0 N0, podraž. 0, sraž. 0, dorazení 0, kulhá 1,00, útěk po kulhání ne")
+		"[auto] pokus 3: ESCAPED za 12.3 s | bojoval ano, údery 4, zásahy 2 (50 %), přerušeno 1, předměty crowbar+pan, rozbito 1, max hluk 10.7 m, úder a útěk ano, hledání 2, nalezen při hledání 1, stop 3, chycení ve stopě 0, zóny H0 T0 N0, podraž. 0, sraž. 0, dorazení 0, kulhá 1,00, útěk po kulhání ne, honička 0.0 s, výpady 0, minuté 0, přeskoky 0, přelezení 0, pády 0")
 	var quiet := {"outcome": Brain.Outcome.UNNOTICED, "time_to_outcome": 30.0}
 	assert_eq(Brain.machine_line(1, quiet),
-		"[auto] pokus 1: UNNOTICED za 30.0 s | bojoval ne, údery 0, zásahy 0 (-), přerušeno 0, předměty -, rozbito 0, max hluk 0.0 m, úder a útěk ne, hledání 0, nalezen při hledání 0, stop 0, chycení ve stopě 0, zóny H0 T0 N0, podraž. 0, sraž. 0, dorazení 0, kulhá 1,00, útěk po kulhání ne")
+		"[auto] pokus 1: UNNOTICED za 30.0 s | bojoval ne, údery 0, zásahy 0 (-), přerušeno 0, předměty -, rozbito 0, max hluk 0.0 m, úder a útěk ne, hledání 0, nalezen při hledání 0, stop 0, chycení ve stopě 0, zóny H0 T0 N0, podraž. 0, sraž. 0, dorazení 0, kulhá 1,00, útěk po kulhání ne, honička 0.0 s, výpady 0, minuté 0, přeskoky 0, přelezení 0, pády 0")
 
 
 ## Obrana kolo 2B (pravidlo 73): zásahy podle zón, podražení / sražení, dorazení ležící zombie,
@@ -329,11 +329,23 @@ func test_machine_line_zones() -> void:
 		"swings": 9, "hits": 5, "zone_hits": [1, 2, 2], "trips": 1, "knockdowns": 0, "finishers": 1,
 		"limp_min": 0.74}
 	var line := Brain.machine_line(4, record)
-	assert_true(line.ends_with(", zóny H2 T2 N1, podraž. 1, sraž. 0, dorazení 1, kulhá 0,74, útěk po kulhání ano"),
+	assert_true(line.contains(", zóny H2 T2 N1, podraž. 1, sraž. 0, dorazení 1, kulhá 0,74, útěk po kulhání ano,"),
 		line)
 	var quiet := {"outcome": Brain.Outcome.CAUGHT, "time_to_outcome": 3.0}
+	assert_true(Brain.machine_line(1, quiet).contains(
+		", zóny H0 T0 N0, podraž. 0, sraž. 0, dorazení 0, kulhá 1,00, útěk po kulhání ne,"), Brain.machine_line(1, quiet))
+
+
+## 0.0.3e pravidlo 56: délka honičky, výpady a minuté výpady, přeskoky, přelezení a pády na konci
+## strojového řádku.
+func test_machine_line_body() -> void:
+	var record := {"outcome": Brain.Outcome.ESCAPED, "time_to_outcome": 30.0, "chase_time": 24.46,
+		"bursts": 3, "bursts_missed": 2, "vaults": 1, "climbs": 2, "climb_falls": 1}
+	var line := Brain.machine_line(2, record)
+	assert_true(line.ends_with(", honička 24.5 s, výpady 3, minuté 2, přeskoky 1, přelezení 2, pády 1"), line)
+	var quiet := {"outcome": Brain.Outcome.CAUGHT, "time_to_outcome": 3.0}
 	assert_true(Brain.machine_line(1, quiet).ends_with(
-		", zóny H0 T0 N0, podraž. 0, sraž. 0, dorazení 0, kulhá 1,00, útěk po kulhání ne"), Brain.machine_line(1, quiet))
+		", honička 0.0 s, výpady 0, minuté 0, přeskoky 0, přelezení 0, pády 0"), Brain.machine_line(1, quiet))
 
 
 ## Pravidlo 73: zásah zombie se započte do zón, podražení (nohy) a sražení (hlava) se liší,

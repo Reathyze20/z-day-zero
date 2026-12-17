@@ -307,7 +307,7 @@ static func machine_line(index: int, record: Dictionary) -> String:
 		"+".join(PackedStringArray(items)) if not items.is_empty() else "-", int(record.get("broken", 0)),
 		float(record.get("max_hit_noise", 0.0)), "ano" if result == Outcome.ESCAPED and hits > 0 else "ne",
 		int(record.get("searches", 0)), int(record.get("found_in_search", 0)), int(record.get("tracks", 0)),
-		int(record.get("caught_tracked", 0))] + zone_text(record)
+		int(record.get("caught_tracked", 0))] + zone_text(record) + body_text(record)
 
 
 ## Obrana kolo 2B (pravidlo 73): započte zásah zombie do záznamu pokusu `record`. `zone` podle
@@ -336,6 +336,16 @@ static func zone_text(record: Dictionary) -> String:
 		int(zones[2]), int(zones[1]), int(zones[0]), int(record.get("trips", 0)),
 		int(record.get("knockdowns", 0)), int(record.get("finishers", 0)),
 		("%.2f" % limp).replace(".", ","), "ano" if escaped_limping else "ne"]
+
+
+## Tělo a útěk 0.0.3e (pravidlo 56): konec strojového řádku. `chase_time` = sekundy, kdy byla
+## některá zombie scénáře v CHASE; `bursts` výpady, `bursts_missed` výpady, které skončily bez
+## chycení (přestřelení); `vaults` přeskoky hráče, `climbs` přelezení zombie, `climb_falls` pády z nich.
+static func body_text(record: Dictionary) -> String:
+	return ", honička %.1f s, výpady %d, minuté %d, přeskoky %d, přelezení %d, pády %d" % [
+		float(record.get("chase_time", 0.0)), int(record.get("bursts", 0)),
+		int(record.get("bursts_missed", 0)), int(record.get("vaults", 0)), int(record.get("climbs", 0)),
+		int(record.get("climb_falls", 0))]
 
 
 ## Rychlý reset do boje (Shift+F4): kde se objeví proměněná zombie. `distance` m od startu hráče
