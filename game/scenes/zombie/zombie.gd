@@ -12,6 +12,7 @@ const Wander := preload("res://scripts/zombie/wander_logic.gd")
 const Turn := preload("res://scripts/neighbour/neighbour_brain.gd")
 const Melee := preload("res://scripts/player/melee_logic.gd")
 const Hunt := preload("res://scripts/zombie/hunt_logic.gd")
+const NoiseStop := preload("res://scripts/zombie/noise_stop_logic.gd")
 const Feel := preload("res://scripts/player/hit_feel_logic.gd")
 const Peripheral := preload("res://scripts/zombie/peripheral_logic.gd")
 const Voice := preload("res://scenes/zombie/zombie_voice.gd")
@@ -130,6 +131,8 @@ const SEARCH_DIR_MIN: float = 0.5
 ## Délka jednoho rozhlédnutí po posledním bodu hledání (pravidlo 18), s.
 const SEARCH_LOOK_ROUND: float = 1.5
 ## Předpověď z kroků (zombie_honicka 10): kroky s odstupem nad 1 s se nepárují, rychlost nejvýš 7 m/s.
+## Pokusy o dosažitelný bod zastavení u hluku (pravidlo 8).
+const NOISE_STOP_TRIES: int = 3
 const NOISE_VEL_GAP: float = 1.0
 const NOISE_VEL_CAP: float = 7.0
 ## Strojový řádek (zombie_honicka 28): chycení „ve stopě“ = během stopy nebo do 2 s po jejím konci.
@@ -278,6 +281,12 @@ func _on_light(light_pos: Vector3, radius: float, _source: Node = null) -> void:
 ## Hluk jiné zombie (Tělo a útěk, pravidlo 87): poloměr × tato hodnota; nikdy nevede k CHASE.
 @export_range(0.0, 1.0, 0.05) var tune_zombie_noise_factor: float = 1.0
 @export_range(0.0, 0.5, 0.01) var tune_hearing_error: float = 0.15
+# Hledání v okruhu kolem hluku (docs/design/zivost_z_knih.md, bod 3): zombie nedojde přesně k hluku.
+@export_range(0.0, 5.0, 0.1) var tune_noise_stop_radius: float = 3.0
+@export_range(0.0, 2.0, 0.1) var tune_noise_stop_min: float = 0.6
+@export_range(4.0, 20.0, 0.5) var tune_noise_stop_ref: float = 8.0
+@export_range(0.3, 1.0, 0.05) var tune_noise_shrink: float = 0.65
+@export_range(4.0, 30.0, 1.0) var tune_noise_repeat_window: float = 12.0
 ## První bod hledání ve směru útěku (zombie_honicka: 4 m, dřív 3).
 @export_range(0.0, 8.0, 0.5) var tune_search_extrapolate: float = 4.0
 @export_range(2.0, 15.0, 0.5) var tune_turn_speed: float = 6.0
@@ -619,6 +628,10 @@ var _state_time: float = 0.0
 ## Předpověď z kroků (P2): poslední slyšený hluk a odhad rychlosti k čekajícímu hluku.
 var _heard_prev_pos: Vector3 = Vector3.ZERO
 var _heard_prev_t: float = -INF
+## Historie slyšených hluků pro opakování (noise_stop_logic) a poslední bod zastavení (F3, záznam pokusů).
+var _noise_history: Array[Dictionary] = []
+var last_noise_stop: Vector3 = Vector3.ZERO
+var last_noise_stop_dist: float = -1.0
 var _pending_noise_vel: Vector3 = Vector3.ZERO
 ## Stopa pro strojový řádek: ohlášená v této ztrátě, s od posledního sledování.
 var _track_reported: bool = false
@@ -1384,18 +1397,47 @@ func _hear_noise(noise_pos: Vector3, radius: float, source: Node = null) -> void
 	last_noise_age = 0.0
 	_note_lure(BarricadeLogic.stimulus_of_noise(kind))
 	var perceived := Brain.noisy_target(noise_pos, global_position, tune_hearing_error, _rng)
+	var step := _is_close_step(kind, source, noise_pos)
+	if not step:
+		perceived = _noise_stop_point(noise_pos, perceived, radius)
 	# Pravidlo 10 (P2): rychlost ze dvou posledních slyšených kroků.
 	var vel := Hunt.noise_velocity(_heard_prev_pos, _heard_prev_t, noise_pos, _clock, NOISE_VEL_GAP, NOISE_VEL_CAP)
 	_heard_prev_pos = noise_pos
 	_heard_prev_t = _clock
 	# Z více hluků v jednom kroku platí ten nejbližší.
-	var step := _is_close_step(kind, source, noise_pos)
 	if not _pending_noise_valid or _flat_distance(global_position, perceived) < _flat_distance(global_position, _pending_noise):
 		_pending_noise = perceived
 		_pending_noise_vel = vel
 		_pending_step = step
 		_pending_lure = Brain.Lure.NOISE
 	_pending_noise_valid = true
+
+
+## Bod zastavení u hluku (zivost_z_knih, pravidla 6-9): bod v okruhu kolem vnímaného cíle, přichycený na
+## navmesh a dosažitelný (3 pokusy, pak vnímaný cíl). Nezávisí na poloze hráče. Opakovaný a silný hluk
+## okruh zmenšuje; celková odchylka od hluku nejvýš 4 m.
+func _noise_stop_point(noise_pos: Vector3, perceived: Vector3, noise_radius: float) -> Vector3:
+	var repeats := NoiseStop.repeats(_noise_history, noise_pos, _clock, tune_noise_repeat_window)
+	NoiseStop.remember(_noise_history, noise_pos, _clock)
+	var r := NoiseStop.radius(tune_noise_stop_radius, noise_radius, tune_noise_stop_ref, repeats,
+		tune_noise_shrink, tune_noise_stop_min)
+	r = NoiseStop.fit_radius(r, noise_pos, perceived)
+	var result := perceived
+	if r > 0.0:
+		var map := get_world_3d().navigation_map
+		var ready := NavigationServer3D.map_get_iteration_id(map) > 0
+		for attempt in NOISE_STOP_TRIES:
+			var p := NoiseStop.pick(perceived, r, _rng.randf(), _rng.randf())
+			if not ready:
+				result = p
+				break
+			var snapped := NavigationServer3D.map_get_closest_point(map, p)
+			if _flat_distance(snapped, p) <= r and _path_length_to(snapped) != INF:
+				result = snapped
+				break
+	last_noise_stop = result
+	last_noise_stop_dist = _flat_distance(result, noise_pos)
+	return result
 
 
 ## Kroužení (pravidlo 83): v CHASE a SEARCH hlídá vlastní otáčení; když se zombie točí v kruhu, míří
@@ -2496,6 +2538,7 @@ func _reset_hunt() -> void:
 	_listen_looks.clear()
 	_linger_left = 0.0
 	_heard_prev_t = -INF
+	_noise_history.clear()
 	_pending_noise_vel = Vector3.ZERO
 	_track_reported = false
 	_since_track = INF
