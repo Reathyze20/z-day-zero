@@ -43,6 +43,12 @@ static func can_track(time_since_lost: float, path_distance: float, track_time: 
 	return path_distance <= track_radius
 
 
+## Domov (rozhodnutí režiséra 2026-12-18): zombie u otvoru (bouchá nebo čeká na slot), která hráče nevidí,
+## ho nesleduje stopou po navmesh; řídí ji zvuk. Vrací, jestli smí stopa běžet.
+static func track_allowed_at_barrier(at_barrier: bool, sees: bool) -> bool:
+	return sees or not at_barrier
+
+
 ## Směr hledání (pravidlo 13): směr útěku `last_dir`; když chybí, od zombie ke středu; když zombie
 ## stojí ve středu (blíž než `at_center`, třeba po chycení), nulový vektor = směr není.
 static func search_dir(last_dir: Vector3, zombie_pos: Vector3, center: Vector3, at_center: float) -> Vector3:

@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/building/barricade_tuning.gd" id="1_rules"]
+
+[node name="Barricade" type="Node"]
+script = ExtResource("1_rules")

@@ -3,7 +3,8 @@ extends RefCounted
 ## tichého zavření a páčení, blokování zabouchnutí zombií a výběr dveří (nebo okna) k bouchání.
 ## Uzel `Door` jen drží stav, volá tyhle funkce a hraje tělo dveří a hluk.
 
-enum State { OPEN, CLOSED, LOCKED }
+## BROKEN (0.0.7 Domov, pravidlo 5): povolené dveře, průchozí, už nejdou zavřít.
+enum State { OPEN, CLOSED, LOCKED, BROKEN }
 
 ## Rozdělaná akce hráče u dveří.
 enum Action { NONE, OPENING, SLAMMING, QUIET, PRYING }

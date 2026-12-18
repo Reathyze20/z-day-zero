@@ -521,3 +521,18 @@ func test_level_distance_ignores_other_floor() -> void:
 	assert_almost_eq(Brain.level_distance(Vector3(0, 0, 0), Vector3(0, 1.4, 1)), 1.0, 0.0001, "na rampě")
 	assert_eq(Brain.level_distance(Vector3(0, 0, 0), Vector3(0, 3.0, 0.5)), INF, "patro výš")
 	assert_eq(Brain.level_distance(Vector3(0, 3, 0), Vector3(0, 0.0, 0.5)), INF, "patro níž")
+
+
+func test_opening_zombie_grabs_only_at_short_reach() -> void:
+	assert_almost_eq(Brain.grab_reach(false, 1.0, 0.6), 1.0, 0.0001, "venku beze změny")
+	assert_almost_eq(Brain.grab_reach(true, 1.0, 0.6), 0.6, 0.0001, "v otvoru krátký dosah")
+	assert_almost_eq(Brain.grab_reach(true, 0.5, 0.6), 0.5, 0.0001, "nikdy víc než běžný dosah")
+	assert_almost_eq(Brain.grab_bonus(false, 0.3), 0.3, 0.0001, "venku výpad dosahuje dál")
+	assert_almost_eq(Brain.grab_bonus(true, 0.3), 0.0, 0.0001, "v otvoru bez přídavku")
+	var dt := 1.0 / 60.0
+	var out := Brain.lunge_step(0.0, true, 0.9, Brain.grab_reach(false, 1.0, 0.6), Brain.grab_bonus(false, 0.3), 0.4, false, dt)
+	assert_true(float(out["lunge_left"]) > 0.0, "venku výpad začne na 0,9 m")
+	var inside := Brain.lunge_step(0.0, true, 0.9, Brain.grab_reach(true, 1.0, 0.6), Brain.grab_bonus(true, 0.3), 0.4, false, dt)
+	assert_true(float(inside["lunge_left"]) <= 0.0 and not bool(inside["grab"]), "v otvoru na 0,9 m nevyrazí")
+	var close := Brain.lunge_step(0.0, true, 0.5, Brain.grab_reach(true, 1.0, 0.6), Brain.grab_bonus(true, 0.3), 0.4, false, dt)
+	assert_true(float(close["lunge_left"]) > 0.0, "nalepený hráč v otvoru je chycen")
