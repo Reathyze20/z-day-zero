@@ -14,6 +14,9 @@ const KINDS: Dictionary = {
 	&"sputter": [0.45, 300.0, 0.15, 0.9, 32],
 	&"drip": [0.09, 900.0, 0.4, 0.15, 33],
 	&"power_off": [0.18, 140.0, 0.1, 0.4, 34],
+	&"curtain": [0.3, 500.0, 0.35, 0.95, 35],
+	&"dark_bump": [0.22, 95.0, 0.12, 0.55, 36],
+	&"dark_rattle": [0.3, 420.0, 0.5, 0.7, 37],
 }
 
 var _streams: Dictionary = {}
@@ -21,6 +24,24 @@ var _streams: Dictionary = {}
 
 func _ready() -> void:
 	Events.utility_cue.connect(_on_cue)
+	Events.curtain_changed.connect(_on_curtain)
+	Events.dark_bumped.connect(_on_dark_bumped)
+
+
+## Šustění závěsu u hráče (jen pro hráče, hluk pro zombie se nemění).
+func _on_curtain(_opening_id: String, _covered: bool) -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player != null:
+		_on_cue(&"curtain", player.global_position)
+
+
+## Náraz ve tmě: dutý klapot a o chvilku později drnčení věci.
+func _on_dark_bumped(_player: Node3D, prop: Node3D, _angle: float) -> void:
+	if prop == null or not is_instance_valid(prop):
+		return
+	var pos: Vector3 = prop.global_position
+	_on_cue(&"dark_bump", pos)
+	get_tree().create_timer(0.08).timeout.connect(_on_cue.bind(&"dark_rattle", pos))
 
 
 func _on_cue(kind: StringName, pos: Vector3) -> void:

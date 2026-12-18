@@ -6,6 +6,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ## [Unreleased]
 
 ### Added
+- Zvuky proudu v bytě (procedurální, `Synth`): šustění závěsu, dutý náraz a drnčení ve tmě. Slyší je jen hráč, hluk pro zombie se nemění.
 - Scénář F6 „Proud padá“ (klávesa 0, desátý): testovací byt v noci, hráč uvnitř, síť zhasne za 60 s (posledních 8 s bliká), závěs v oknech, agregát, skříně k nárazu ve tmě, venku dvě zombie. F4 ho načte znovu. Scéna `building/proud_byt.tscn`, `UtilityDirector.schedule_blackout`, `UtilityState.forced_phase` + test, smoke ho projíždí.
 - Záznam pokusů: události `curtain` (zatažení/odhrnutí) a `dark_bump` (náraz ve tmě); souhrn `analyze_runs.py` je počítá.
 - Náraz ve tmě (0.0.9b, pravidla 42–45): v interiéru v noci mimo světlo hráč při běhu, nebo při chůzi do věci mimo pohled, narazí do nábytku (hluk 14 m, bez pádu). `tune_dark_*` na hráči, `DarkBump` + testy.
