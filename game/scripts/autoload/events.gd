@@ -327,3 +327,20 @@ signal water_changed(zone_id: StringName, floor_index: int, on: bool)
 ## &"power_off" (zhasnutí a konec hučení). `position` je místo zdroje. Zvuk přehrává `UtilityCue`.
 @warning_ignore("unused_signal")
 signal utility_cue(kind: StringName, position: Vector3)
+
+## Barikáda otvoru (0.0.7 Domov) se změnila: poškození, prkna, sklo okna. `opening_id` = id dveří nebo okna
+## (stejné jako v `BuildingDiff`). Zapisuje se do rozdílu budov (pravidlo 4).
+@warning_ignore("unused_signal")
+signal barricade_changed(opening: Node3D, opening_id: String, damage: float, boards: int, glass: bool)
+## Otvor povolil (pravidlo 5): dveře BROKEN nebo rozbité okno, prkna odpadla, nábytek odsunutý.
+@warning_ignore("unused_signal")
+signal opening_broken(opening: Node3D)
+## Úder kladiva při zatloukání nebo odbíjení prkna (0.0.7, pravidla 8 a 11): zvuk, boti.
+@warning_ignore("unused_signal")
+signal barricade_hammered(opening: Node3D, actor: Node3D)
+## Nábytek se posunul (tlačení, povolení otvoru; pravidlo 20). Zapisuje se do rozdílu budov.
+@warning_ignore("unused_signal")
+signal furniture_moved(furniture: Node3D, furniture_id: String, pos: Vector3, yaw: float)
+## Zombie dolezla rozbitým oknem dovnitř (`inside`), nebo ji zásah vyhodil ven (Domov 28).
+@warning_ignore("unused_signal")
+signal window_climb_ended(zombie: Node3D, window: Node3D, inside: bool)

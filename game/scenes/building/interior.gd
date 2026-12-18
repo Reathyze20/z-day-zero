@@ -208,6 +208,8 @@ func _glass(node: Node3D, f: int, a: Vector2, dir: Vector2, o: Dictionary) -> vo
 	pane.name = "Window%d" % wi
 	pane.window_id = Plan.window_id(plan, f, wi)
 	pane.sill_offset = -h * 0.5
+	pane.width = s1 - s0
+	pane.height = h
 	pane.transform = Transform3D(Basis(Vector3.UP.cross(z), Vector3.UP, z),
 		Vector3(c.x, (float(o["bottom"]) + float(o["top"])) * 0.5, c.y))
 	pane.collision_layer = WORLD_LAYER
@@ -226,6 +228,8 @@ func _glass(node: Node3D, f: int, a: Vector2, dir: Vector2, o: Dictionary) -> vo
 	shape.shape = box
 	pane.add_child(shape)
 	node.add_child(pane)
+	_restore_barricade(pane.barricade, pane.window_id)
+	pane.barricade_refresh()
 
 
 func _add_door(f: int, di: int, node: Node3D) -> void:
@@ -272,8 +276,17 @@ func _add_door(f: int, di: int, node: Node3D) -> void:
 		var region := _nav_region(node, "DoorNav%d" % di, Build.quad(Build.door_strip(d), 0.0))
 		door.nav_nodes.append(region)
 	node.add_child(door)
+	_restore_barricade(door.barricade, did)
+	door.barricade_refresh()
 	doors[did] = door
 	door.tree_exiting.connect(func() -> void: doors.erase(did))
+
+
+## Barikáda otvoru z rozdílu proti seedu (Domov, pravidlo 4); bez záznamu zůstane výchozí (bez prken).
+func _restore_barricade(b: Node, opening_id: String) -> void:
+	if b != null and diff != null and diff.has_method("has_opening") and diff.call("has_opening", opening_id):
+		var o: Dictionary = diff.call("opening", opening_id)
+		b.call("restore", float(o["damage"]), int(o["boards"]), bool(o["glass"]))
 
 
 ## Počáteční stav dveří: rozdíl proti seedu, jinak seed (pravidla 15, 46).

@@ -135,13 +135,9 @@ func _interior() -> Node3D:
 	return (_street.get("interiors") as Dictionary)[String(_cfg["building"])]
 
 
+## Vstupní dveře k ulici (dum1 má od 0.0.7 i zadní dveře do dvora, Domov 38).
 func _entry_door() -> Node3D:
-	var interior := _interior()
-	for did: String in interior.get("doors"):
-		var d: Node3D = (interior.get("doors") as Dictionary)[did]
-		if bool(d.get("is_entry")):
-			return d
-	return null
+	return _street.call("main_entry", String(_cfg["building"]))
 
 
 func _start_rep() -> void:
@@ -150,6 +146,11 @@ func _start_rep() -> void:
 	for did: String in interior.get("doors"):
 		(interior.get("doors") as Dictionary)[did].call("restore", DoorLogic.State.OPEN, false, 0.0)
 	var door := _entry_door()
+	# Zadní dveře (Domov 38) zamčené: scénáře 0.0.5a počítají s jediným vstupem, jako dřív zeď.
+	for did: String in interior.get("doors"):
+		var other: Node3D = (interior.get("doors") as Dictionary)[did]
+		if bool(other.get("is_entry")) and other != door:
+			other.call("restore", DoorLogic.State.LOCKED, false, 0.0)
 	if _name == "I3z":
 		door.call("restore", DoorLogic.State.CLOSED, false, 0.0)
 	elif _name.begins_with("I4"):

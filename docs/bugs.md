@@ -316,3 +316,15 @@
 - Očekávání: log bez varování.
 - Skutečnost: `WARNING: Property agent_radius is ceiled to cell_size voxel units and loses precision.` (nav_mesh_generator_3d.cpp:373, backtrace `interior_street.gd:70 build`). Kouřový test projde, protože hlídá jen ERROR. Poloměr se zaokrouhlí nahoru na násobek `cell_size`, takže navmesh je trochu užší, než se čeká (vliv na průchod dveřmi nezjištěn, boti I1–I4 prošli).
 - Závažnost: kosmetika
+
+### BUG-39 – Domov D4: kritérium „≥ 3 zabité po jedné“ neprojde [opraveno 2026-12-18, D4 5/5]
+- Kroky: `domov_bots.gd --scenario=D4 --repeat=5` (záznam `reg_D4.log`: zabité po jedné 0/1/1/1/0).
+- Skutečnost: ostatní kontroly procházejí; v každém běhu se bot s latí nechá chytit 2–3× a zemře, takže stihne 0–1 zabití (lať 4 zásahy ≈ 2,6 s na zombii). Chycení z výpadu (dosah 1,0 + 0,3 m) vítězí nad dosahem laťi (log 2026-12-17, O1l 20/20).
+- Opravy 2026-12-18 (neověřeno, bez Godotu): (a) čekající zombie u barikády nesleduje stopu, (d) hláška „Blokováno“ u zaseklých dveří.
+- Přeměřeno 2026-12-18: po opravě dosahu chycení v otvoru (0,6 m) chycení 0, ale stále 1 zabití ve všech 5 bězích. Příčina: lať se zlomí po 7 zásazích (1. zombie 4, 2. zombie jen 3), bot pak holýma rukama (poškození 0) odstrkuje držitele tokenu 85 s; fronta za ním čeká ve slotu (hypotéza „ztratí zájem“ vyvrácena tracem). Oprava v botu: 3 náhradní latě za hráčem, sebrání přes E. Výsledek D4 5/5 (4 zabité po jedné v každém běhu, chycení 0, smrtí 0, max uvnitř 1); D1 5/5, D2 5/5 (povolení 35,7–58,4 s), D3 2/2, D5/DZ/DP 1/1.
+
+## BUG-40: Bot D3 občas selže na stejném seedu (nedeterminismus startu)  [otevřený]
+- **Kroky:** `domov_bots.gd -- --scenario=D3 --seed=1000` headless `--fixed-fps 60`, opakovaně (po sloučení exp/domov do exp/pilot).
+- **Očekávání:** 0 úderů do domova (hráč potichu uvnitř, žádné zombie neopustí WANDER), stejný výsledek při stejném seedu.
+- **Skutečnost:** 1 z 8 běhů: 4 údery od jedné přilákané zombie (každý s platným podnětem „ano“, hluků 0); dalších 7 běhů 0 úderů. Na exp/domov 2/2.
+- **Hypotéza (neověřeno):** časování navigace nebo fyziky při startu; světlo ani sjednocení `lure_source` to být nemůže (ulice interiérů nemá DayNight).

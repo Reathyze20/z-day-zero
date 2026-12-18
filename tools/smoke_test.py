@@ -30,6 +30,9 @@ SPREAD_SCENE = "res://scenes/level/sireni_plocha.tscn"
 CITY_SPREAD_SCENE = "res://scenes/level/city_spread.tscn"
 # Testovací ulice interiérů (0.0.5a): budovy z plánu, dveře, průhled a obrysy.
 INTERIOR_SCENE = "res://scenes/building/interior_street.tscn"
+# Tlačení nábytku (0.0.7 Domov, pravidlo 16): skříň nikdy neprojde zdí ani nepostrčí zombii.
+PUSH_SMOKE = "res://tests/push_smoke.gd"
+PUSH_MARKER = "[push] OK"
 # Kolik snímků běží hlavní scéna (hřiště), než se hra sama ukončí (`--quit-after`).
 MAIN_FRAMES = 600
 # Řádky, které znamenají chybu (Godot píše chyby jako „ERROR:“ a „SCRIPT ERROR:“).
@@ -87,9 +90,10 @@ def run() -> int:
     code = code or _check("plocha šíření", _godot([SPREAD_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
     code = code or _check("město se šířením", _godot([CITY_SPREAD_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
     code = code or _check("ulice interiérů", _godot([INTERIOR_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
+    code = code or _check("tlačení nábytku", _godot(["--fixed-fps", "60", "-s", PUSH_SMOKE]), PUSH_MARKER)
     if code == 0:
         print("[zdz-smoke] ok: scénáře v aréně, hlavní scéna, hřiště pohybu, město, plocha šíření, město se šířením"
-              ", ulice interiérů"
+              ", ulice interiérů, tlačení nábytku"
               " proběhly bez chyby")
     return code
 

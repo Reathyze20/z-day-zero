@@ -299,6 +299,17 @@ static func lunge_step(lunge_left: float, in_chase: bool, distance: float, attac
 	return result
 
 
+## Domov (úzké místo): zombie v otvoru (drží token dveří, nebo leze oknem) je neohrabaná, nevrhne se výpadem.
+## Dosah chycení (vzdálenost, na kterou výpad začne) je pak nejvýš `opening_reach`; venku platí `attack_distance`.
+static func grab_reach(in_opening: bool, attack_distance: float, opening_reach: float) -> float:
+	return minf(attack_distance, opening_reach) if in_opening else attack_distance
+
+
+## Přídavek dosahu na konci výpadu: v otvoru žádný (tělo se nevrhne), venku `reach_bonus`.
+static func grab_bonus(in_opening: bool, reach_bonus: float) -> float:
+	return 0.0 if in_opening else reach_bonus
+
+
 ## Pustí zombie chyceného hráče? Obrana 12.5: `hold` (arénový scénář) drží až do resetu,
 ## jinak pustí po vypršení `GRAB_DURATION_LEGACY` (0.0.3, pravidlo 99); rvačka (0.0.3e+) drží přes `hold`.
 static func grab_released(time_left: float, hold: bool) -> bool:
