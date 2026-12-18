@@ -5,6 +5,10 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### 0.0.10 Start a finále
+
+- Čistá logika finále `game/scripts/finale/finale_logic.gd` + `test_finale.gd` (6 testů): stav evakuace (svítání, `front_done`, pojistka), odjezd, výběr zóny a budovy výdejny, okno výdejny.
+
 ### Pilot: šíření ve městě (sireni.md kap. 15, BUG-36)
 
 - Počet zombií podle plochy, ne podle zóny: v kruhu 50 m kolem hráče je v nervozitě 1, v chaosu 3 a v padlé zóně 5

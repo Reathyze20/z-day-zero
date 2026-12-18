@@ -1,0 +1,51 @@
+extends "res://tests/test_case.gd"
+## Start a finále (0.0.10, start_a_finale.md).
+
+const Fl := preload("res://scripts/finale/finale_logic.gd")
+
+
+func test_evac_opens_at_dawn_after_front_done() -> void:
+	assert_eq(Fl.evac_state(100.0, false, false, 1080.0), Fl.EvacState.ANNOUNCED, "před svítáním čeká")
+	assert_eq(Fl.evac_state(100.0, true, false, 1080.0), Fl.EvacState.ANNOUNCED, "svítá, ale fronta ještě není")
+	assert_eq(Fl.evac_state(100.0, true, true, 1080.0), Fl.EvacState.OPEN, "svítá a fronta skončila")
+
+
+func test_evac_opens_by_failsafe() -> void:
+	assert_eq(Fl.evac_state(1079.0, false, false, 1080.0), Fl.EvacState.ANNOUNCED)
+	assert_eq(Fl.evac_state(1080.0, false, false, 1080.0), Fl.EvacState.OPEN, "pojistka otevře i bez svítání")
+
+
+func test_departed_after_wait() -> void:
+	assert_true(not Fl.is_departed(500.0, -1.0, 150.0), "neotevřeno = neodjelo")
+	assert_true(not Fl.is_departed(1100.0, 1000.0, 150.0))
+	assert_true(Fl.is_departed(1150.0, 1000.0, 150.0))
+
+
+func test_pick_zone_closest_to_target_excluding_start_and_home() -> void:
+	var t := {&"a": 100.0, &"b": 560.0, &"c": 600.0, &"d": 900.0}
+	assert_eq(Fl.pick_dispensary_zone(t, [], 570.0), &"b")
+	assert_eq(Fl.pick_dispensary_zone(t, [&"b"], 570.0), &"c", "vyloučená se přeskočí")
+	assert_eq(Fl.pick_dispensary_zone({&"x": 570.0, &"y": 570.0}, [], 570.0), &"x", "remíza abecedně")
+	assert_eq(Fl.pick_dispensary_zone({}, [], 570.0), &"", "nic k výběru")
+
+
+func test_pick_building_nearest_within_range_else_fallback() -> void:
+	var bs: Array = [
+		{"id": &"b1", "zone": &"z1", "dist": 200.0},
+		{"id": &"b2", "zone": &"z1", "dist": 120.0},
+		{"id": &"b3", "zone": &"z2", "dist": 90.0},
+		{"id": &"b4", "zone": &"z1", "dist": 400.0},
+	]
+	var r: Dictionary = Fl.pick_dispensary_building(bs, &"z1", [&"home"], 250.0)
+	assert_eq(r["id"], &"b2")
+	assert_true(not r["fallback"])
+	var f: Dictionary = Fl.pick_dispensary_building(bs, &"z1", [&"z2"], 100.0)
+	assert_eq(f["id"], &"b2", "mimo dosah: nejbližší v povolené zóně")
+	assert_true(f["fallback"])
+	assert_true(Fl.pick_dispensary_building([], &"z1", [], 250.0).is_empty())
+
+
+func test_dispensary_window() -> void:
+	assert_true(not Fl.dispensary_open(false, 0, 3), "před hlášením zavřeno")
+	assert_true(Fl.dispensary_open(true, 2, 3), "v chaosu ještě otevřeno")
+	assert_true(not Fl.dispensary_open(true, 3, 3), "pád zavře")
