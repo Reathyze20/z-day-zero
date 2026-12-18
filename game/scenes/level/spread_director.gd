@@ -9,6 +9,7 @@ extends Node3D
 ## `CityZones`, mesto.md §6); město se staví odloženě, ředitel čeká na jeho signál `built` a po každé nové
 ## stavbě výřezu (F9, změna parametrů) si graf, plochy F3 a běh šíření postaví znovu.
 
+const SafeAreas := preload("res://scripts/level/safe_areas.gd")
 const ZoneGraph := preload("res://scripts/spread/zone_graph.gd")
 const Model := preload("res://scripts/spread/spread_model.gd")
 const Sim := preload("res://scripts/spread/spread_sim.gd")
@@ -577,12 +578,9 @@ func _seen(pos: Vector3) -> bool:
 	return pl == null or _has_los(pl.global_position, pos)
 
 
+## Domov a ve stavu OPEN okruh evakuace (start_a_finale.md 28): tam nikdo nevznikne.
 func _in_home(pos: Vector3) -> bool:
-	for n in get_tree().get_nodes_in_group("safe_home"):
-		var rect: Rect2 = n.get_meta("rect", Rect2())
-		if rect.has_point(Vector2(pos.x, pos.z)):
-			return true
-	return false
+	return SafeAreas.contains(get_tree(), pos)
 
 
 func _is_active_node(z: Zombie) -> bool:
