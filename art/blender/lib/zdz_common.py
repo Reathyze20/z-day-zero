@@ -372,8 +372,10 @@ def export_glb(path: Path, animated: bool = False):
         export_yup=True,
     )
     if animated:
+        # extras: vlastnosti kostry (`zdz_clips`, `zdz_len_*`, `zdz_cycles_*`, `zdz_step_phase`)
+        # jdou do glb, hra z nich čte fázi kroku (pravidlo 47).
         opts.update(export_animations=True, export_animation_mode="NLA_TRACKS",
-                    export_skins=True, export_def_bones=False)
+                    export_skins=True, export_def_bones=False, export_extras=True)
     else:
         opts.update(export_animations=False)
     bpy.ops.export_scene.gltf(**opts)

@@ -20,6 +20,8 @@ Typické použití v generátoru:
 from __future__ import annotations
 
 import math
+import random
+import zlib
 
 import bpy
 from mathutils import Euler, Matrix, Quaternion, Vector
@@ -91,6 +93,8 @@ def make_armature(name: str = "Armature", positions: dict | None = None) -> bpy.
     bpy.ops.object.mode_set(mode="OBJECT")
     arm.select_set(False)
     arm["zdz_clips"] = []
+    # Konvence fáze kroku (pravidlo 47): v dvojkroku dopadá levá v 0, pravá v 0,5.
+    arm["zdz_step_phase"] = {"left": LEFT_STRIKE, "right": RIGHT_STRIKE}
     for pb in arm.pose.bones:
         pb.rotation_mode = "QUATERNION"
     bpy.context.scene.render.fps = FPS
@@ -227,17 +231,29 @@ def _smoothstep(t: float) -> float:
 
 
 # --- chůze / běh ---------------------------------------------------------------------------
+#
+# Fáze kroku (pravidlo 47, docs/design/animace.md): v každém pohybovém klipu dopadá LEVÁ noha
+# ve fázi 0 dvojkroku a PRAVÁ v polovině (0,5). Dlouhý klip má `cycles` dvojkroků, takže levá
+# dopadá v u = i / cycles a pravá v u = (i + 0,5) / cycles (u = poměrný čas klipu 0..1).
+# Počet dvojkroků je u kostry v `zdz_cycles_<klip>` a jde do glb (extras armatury).
+
+LEFT_STRIKE = 0.0
+RIGHT_STRIKE = 0.5
+
 
 class GaitSpec:
     """Parametry smyčky chůze/běhu.
 
     speed   referenční rychlost (m/s), podle ní se z periody dopočte rozsah kroku
-    period  přibližná doba cyklu (levá + pravá noha) v s; přesně se zaokrouhlí na snímky
-    duty    podíl cyklu, kdy je noha na zemi (chůze ~0,55-0,7, sprint ~0,35)
+    period  přibližná doba dvojkroku (levá + pravá noha) v s; přesně se zaokrouhlí na snímky
+    duty    podíl dvojkroku, kdy je noha na zemi (chůze ~0,55-0,7, sprint ~0,35)
+    duty_r  jiná opora pravé nohy (kulhání: na bolavé noze stojí kratší dobu). Rozsah kroku se
+            dopočte pro každou nohu zvlášť, takže ani kulhající noha po zemi neklouže.
     """
 
     def __init__(self, speed, period, duty, **kw):
         self.speed, self.period, self.duty = speed, period, duty
+        self.duty_r = kw.pop("duty_r", None)
         self.drop = kw.pop("drop", 0.04)           # o kolik je pánev níž než ve stoje
         self.bob = kw.pop("bob", 0.03)             # svislé houpání pánve (+ = nahoře uprostřed opory)
         self.lift = kw.pop("lift", 0.10)           # zdvih nohy v přenosu
@@ -255,6 +271,8 @@ class GaitSpec:
         self.reach_slack = kw.pop("reach_slack", 0.05)
         self.arm_swing_l = kw.pop("arm_swing_l", None)
         self.arm_fwd_l = kw.pop("arm_fwd_l", None)  # jiná trvalá poloha levé paže (jedna visí)
+        self.hip_hike = kw.pop("hip_hike", 0.0)    # zvednutí pravého boku v přenosu (tuhá noha), rad
+        self.limp_dip = kw.pop("limp_dip", 0.0)    # propad pánve na pravé (bolavé) noze, m
         if kw:
             raise TypeError(f"Neznámé parametry GaitSpec: {sorted(kw)}")
         self.frames = clip_frames(period)
@@ -263,81 +281,253 @@ class GaitSpec:
         # tedy ±amp. Přesně to znamená, že nohy po zemi neklouzou.
         self.amp = speed * duty * self.cycle / 2
 
+    def duty_of(self, side: str) -> float:
+        return self.duty_r if (side == "r" and self.duty_r is not None) else self.duty
 
-def _leg_track(spec: GaitSpec, phase: float, side_lift: float):
-    """(x chodidla před kyčlí, zdvih, v opoře?, fáze opory 0..1) pro fázi nohy 0..1."""
-    if phase < spec.duty:
-        s = phase / spec.duty
-        return spec.amp * (1 - 2 * s), 0.0, True, s
-    s = (phase - spec.duty) / (1 - spec.duty)
+    def amp_of(self, side: str) -> float:
+        return self.speed * self.duty_of(side) * self.cycle / 2
+
+    def lift_of(self, side: str) -> float:
+        return self.lift_l if (side == "l" and self.lift_l is not None) else self.lift
+
+
+SIDE_OFFSET = (("l", LEFT_STRIKE), ("r", RIGHT_STRIKE))
+
+
+def _leg_track(spec: GaitSpec, phase: float, side_lift: float, side: str = "l", warp: float = 0.0):
+    """(x chodidla před kyčlí, zdvih, v opoře?, fáze opory 0..1) pro fázi nohy 0..1 (0 = dopad).
+    `warp` (−0,6..0,6) mění jen časování přenosu: kladný = noha vyrazí rychle a dobrzdí,
+    záporný = váhavý odraz a rychlý doskok. Polohy na zemi ani začátek a konec přenosu ne."""
+    duty, amp = spec.duty_of(side), spec.amp_of(side)
+    if phase < duty:
+        s = phase / duty
+        return amp * (1 - 2 * s), 0.0, True, s
+    s = (phase - duty) / (1 - duty)
+    s += warp * s * (1 - s)          # hladké přečasování, rychlost v krajích konečná (bez cuku)
     eased = (1 - math.cos(math.pi * s)) / 2
-    return -spec.amp + 2 * spec.amp * eased, side_lift * math.sin(math.pi * s), False, 0.0
+    return -amp + 2 * amp * eased, side_lift * math.sin(math.pi * s), False, 0.0
+
+
+def _hips(spec: GaitSpec, cycles: int = 1, bob_mult=None) -> list[float]:
+    """Výška kyčlí (m nad zemí) pro každý snímek smyčky o `cycles` dvojkrocích: žádaná výška
+    (houpání, propad na bolavé noze), snížená tam, kde by opěrná noha nedosáhla; nakonec
+    zjemněná klouzavým průměrem (cyklicky, takže smyčka nemá šev)."""
+    n = spec.frames * cycles
+    heights, limits = [], []
+    for f in range(n):
+        big_u = f / spec.frames
+        bob = spec.bob * (bob_mult(big_u) if bob_mult else 1.0)
+        wanted = HIP_Z - spec.drop + bob * math.cos(4 * math.pi * (big_u - spec.duty / 2))
+        reach = 9.0
+        for side, offset in SIDE_OFFSET:
+            phase = (big_u + offset) % 1.0
+            x, _lift, stance, s = _leg_track(spec, phase, 0.0, side)
+            if stance:
+                limit = ANKLE_Z + math.sqrt(max((LEG * 0.995) ** 2 - x * x, 1e-3)) + spec.reach_slack
+                reach = min(reach, limit)
+                wanted = min(wanted, limit)
+                if side == "r" and spec.limp_dip:
+                    wanted -= spec.limp_dip * math.sin(math.pi * s)
+        heights.append(wanted)
+        limits.append(reach)
+    k = max(1, round(spec.frames / 14))
+    # Průměr zvedá pánev v dopadu (tam je dosah nejmenší) a noha by visela nad zemí, proto
+    # se výsledek znovu omezí dosahem opěrné nohy.
+    return [min(limits[f], sum(heights[(f + i) % n] for i in range(-k, k + 1)) / (2 * k + 1))
+            for f in range(n)]
 
 
 def gait_hip_heights(spec: GaitSpec) -> list[float]:
-    """Výška kyčlí (m nad zemí) pro každý snímek cyklu: žádaná výška, snížená tam, kde
-    by opěrná noha nedosáhla; nakonec zjemněná klouzavým průměrem."""
-    n = spec.frames
-    heights = []
-    for f in range(n):
-        u = f / n
-        wanted = HIP_Z - spec.drop + spec.bob * math.cos(4 * math.pi * (u - spec.duty / 2))
-        for phase in (u % 1.0, (u + 0.5) % 1.0):
-            x, _lift, stance, _s = _leg_track(spec, phase, 0.0)
-            if stance:
-                limit = ANKLE_Z + math.sqrt(max((LEG * 0.995) ** 2 - x * x, 1e-3)) + spec.reach_slack
-                wanted = min(wanted, limit)
-        heights.append(wanted)
-    k = max(1, round(n / 14))
-    out = []
-    for f in range(n):
-        out.append(sum(heights[(f + i) % n] for i in range(-k, k + 1)) / (2 * k + 1))
-    return out
+    """Výšky kyčlí jednoho dvojkroku (klipy hráče)."""
+    return _hips(spec)
 
 
-def gait_pose(u: float, spec: GaitSpec, hips: list[float] | None = None) -> Pose:
+def _gait_core(big_u: float, spec: GaitSpec, hip_z: float, m: dict | None = None) -> Pose:
+    """Póza chůze v čase `big_u` (počet dvojkroků od začátku, levá dopadá v celých číslech).
+    `m` = odchylky dlouhého cyklu (viz `gait_variation`), bez nich základní krok."""
+    m = m or {}
+    get = m.get
     pose = Pose()
-    hips = hips if hips is not None else gait_hip_heights(spec)
-    n = spec.frames
-    f = int(round(u * n)) % n
-    hip_z = hips[f]
-    pose.pelvis_loc = [spec.sway * math.sin(2 * math.pi * u), 0.0, hip_z - HIP_Z]
+    w = 2 * math.pi * big_u
+    # Pánev jde nad opěrnou nohu: po dopadu levé doleva (-X).
+    pose.pelvis_loc = [-spec.sway * get("sway", 1.0) * math.sin(w), 0.0, hip_z - HIP_Z]
 
     xn = {}
-    for side, offset in (("r", 0.0), ("l", 0.5)):
-        lift_h = spec.lift_l if (side == "l" and spec.lift_l is not None) else spec.lift
-        x, lift, stance, s = _leg_track(spec, (u + offset) % 1.0, lift_h)
-        xn[side] = x / spec.amp if spec.amp else 0.0
+    hike = 0.0
+    for side, offset in SIDE_OFFSET:
+        phase = (big_u + offset) % 1.0
+        duty = spec.duty_of(side)
+        drag = get(f"drag_{side}", 0.0)
+        lift_h = spec.lift_of(side) * get(f"lift_{side}", 1.0) * (1 - 0.7 * drag)
+        x, lift, stance, s = _leg_track(spec, phase, lift_h, side, get(f"warp_{side}", 0.0))
+        amp = spec.amp_of(side)
+        xn[side] = x / amp if amp else 0.0
         thigh, shin = leg_ik(x, hip_z - ANKLE_Z - lift)
         pose.add(f"thigh_{side}", rx=thigh)
         pose.add(f"shin_{side}", rx=shin)
-        # Chodidlo: v opoře naplocho, na konci opory se odvalí přes špičku, v přenosu špičkou nahoru.
+        # Chodidlo: v opoře naplocho, na konci opory se odvalí přes špičku, v přenosu špičkou
+        # nahoru; táhnutá noha (`drag`) jde špičkou skoro po zemi.
         if stance:
             foot_world = -0.45 * _smoothstep((s - 0.7) / 0.3)
         else:
-            foot_world = 0.15 * math.sin(math.pi * ((u + offset) % 1.0 - spec.duty) / (1 - spec.duty))
+            sw = (phase - duty) / (1 - duty)
+            foot_world = 0.15 * (1 - drag) * math.sin(math.pi * sw)
+            if side == "r" and spec.hip_hike:
+                hike = spec.hip_hike * math.sin(math.pi * sw)
         pose.add(f"foot_{side}", rx=foot_world - (thigh + shin))
 
-    twist = -spec.twist * (xn["r"] - xn["l"]) / 2
+    if hike:
+        # Tuhá pravá noha: bok se v přenosu zvedne (pánev se nakloní), nohy zůstanou svislé
+        # a trup se srovná zpátky, ať se kymácí jen boky.
+        pose.add("pelvis", ry=-hike)
+        for side in ("r", "l"):
+            pose.add(f"thigh_{side}", ry=hike)
+        pose.add("spine", ry=0.7 * hike)
+
+    twist = -spec.twist * get("twist", 1.0) * (xn["r"] - xn["l"]) / 2
     pose.add("chest", rz=twist)
     pose.add("pelvis", rz=-twist * 0.6)
     pose.add("head", rz=-twist * 0.4)
-    _upper_body(pose, spec.lean, spec.head_down)
+    _upper_body(pose, spec.lean + get("lean", 0.0), spec.head_down)
     for side, sx in (("r", 1), ("l", -1)):
         swing = spec.arm_swing_l if (side == "l" and spec.arm_swing_l is not None) else spec.arm_swing
+        swing *= get(f"arm_{side}", 1.0)
         forward = -xn[side]          # paže jde opačně než noha téže strany
         fwd = spec.arm_fwd_l if (side == "l" and spec.arm_fwd_l is not None) else spec.arm_fwd
-        pose.add(f"upper_arm_{side}", rx=fwd + swing * forward, ry=sx * spec.arm_in)
-        pose.add(f"forearm_{side}", rx=spec.elbow + spec.elbow_swing * (1 + forward) / 2)
+        pose.add(f"upper_arm_{side}", rx=fwd + swing * forward + get(f"arm_add_{side}", 0.0),
+                 ry=sx * (spec.arm_in + get(f"arm_out_{side}", 0.0)))
+        pose.add(f"forearm_{side}", rx=spec.elbow + spec.elbow_swing * (1 + forward) / 2
+                 + get(f"elbow_add_{side}", 0.0))
     if spec.head_roll:
-        pose.add("head", ry=spec.head_roll * math.sin(2 * math.pi * u))
+        pose.add("head", ry=-spec.head_roll * math.sin(w))
+    for bone in ("spine", "chest", "head"):
+        if bone in m:
+            pose.add(bone, *m[bone])
     return pose
+
+
+def gait_pose(u: float, spec: GaitSpec, hips: list[float] | None = None) -> Pose:
+    """Póza jednoho dvojkroku ve fázi u ∈ [0, 1) (klipy hráče). Levá dopadá v 0, pravá v 0,5."""
+    hips = hips if hips is not None else gait_hip_heights(spec)
+    return _gait_core(u, spec, hips[int(round(u * spec.frames)) % spec.frames])
 
 
 def _upper_body(pose: Pose, lean: float, head_down: float) -> None:
     pose.add("spine", rx=-0.45 * lean)
     pose.add("chest", rx=-0.55 * lean)
     pose.add("head", rx=0.55 * lean - head_down)
+
+
+# --- dlouhé cykly bez opakování (pravidla 39 a 40) ---------------------------------------------
+
+def _rng(name: str) -> random.Random:
+    """Deterministický generátor z jména klipu (stejný build = stejné klipy, co-op vidí totéž)."""
+    return random.Random(zlib.crc32(name.encode("utf-8")))
+
+
+def _cos_knots(values: list[float], x: float) -> float:
+    """Periodická kosinová interpolace hodnot v celých číslech (hodnota 0 je i v x = len)."""
+    n = len(values)
+    i = int(math.floor(x)) % n
+    t = x - math.floor(x)
+    w = (1 - math.cos(math.pi * t)) / 2
+    return values[i] * (1 - w) + values[(i + 1) % n] * w
+
+
+def _bump(t: float, attack: float = 0.18) -> float:
+    """Událost: rychlý náběh (cuknutí), pomalé doznění, 0 mimo [0, 1]."""
+    if t <= 0.0 or t >= 1.0:
+        return 0.0
+    if t < attack:
+        return 1 - (1 - t / attack) ** 3
+    return 1 - _smoothstep((t - attack) / (1 - attack))
+
+
+class Style:
+    """Povaha pohybu typu zombie (pravidlo 38) pro dlouhé cykly: jak moc se dvojkroky liší
+    (`amount`), kolik je událostí (cuknutí hlavy, máchnutí rukou) na dvojkrok a jak často
+    noha táhne po zemi (`drag` = pravděpodobnost na přenos, `drag_side` = která)."""
+
+    def __init__(self, amount=1.0, events=0.5, drag=0.25, drag_side="l", twitch=0.32, flail=0.55,
+                 idle_look=0.22, idle_events=3):
+        self.amount, self.events, self.drag, self.drag_side = amount, events, drag, drag_side
+        self.twitch, self.flail = twitch, flail
+        self.idle_look, self.idle_events = idle_look, idle_events
+
+
+def gait_variation(name: str, cycles: int, style: Style):
+    """Odchylky dlouhého cyklu `name` o `cycles` dvojkrocích → (m(U), násobek houpání(U)).
+
+    Každý dvojkrok má jiný švih paží, natočení trupu, předklon a náklon hlavy (plynule
+    navazují), každý přenos nohy jiný zdvih a časování a některý táhne nohu po zemi. Navíc
+    pár událostí: cuknutí hlavou, máchnutí rukou. Délka kroku a doba opory se NEMĚNÍ (nohy
+    neklouzou a rychlost klipu je stejná). Dvojkrok 0 a jeho začátek jsou základní krok, takže
+    všechny varianty klipu mají v u = 0 stejnou pózu (navazování, pravidla 40 a 49)."""
+    r = _rng(name)
+    a = style.amount
+
+    def knots(lo, hi, base=0.0):
+        return [base] + [base + a * r.uniform(lo, hi) for _ in range(cycles - 1)]
+
+    k = {
+        "arm_r": knots(-0.4, 0.5, 1.0), "arm_l": knots(-0.4, 0.5, 1.0),
+        "twist": knots(-0.35, 0.35, 1.0), "sway": knots(-0.3, 0.45, 1.0), "bob": knots(-0.4, 0.6, 1.0),
+        "lean": knots(-0.05, 0.07),
+        "chest": [knots(-0.03, 0.03), knots(-0.06, 0.06), knots(-0.05, 0.05)],
+        "head": [knots(-0.10, 0.08), knots(-0.08, 0.08), knots(-0.12, 0.12)],
+    }
+    swings = {}
+    for side in ("l", "r"):
+        lifts = [1.0] + [1 + a * r.uniform(-0.4, 0.35) for _ in range(cycles - 1)]
+        warps = [0.0] + [max(-0.6, min(0.6, a * r.uniform(-0.45, 0.45))) for _ in range(cycles - 1)]
+        p_drag = style.drag if side == style.drag_side else style.drag * 0.3
+        drags = [0.0] + [(r.uniform(0.6, 1.0) if r.random() < p_drag else 0.0) for _ in range(cycles - 1)]
+        swings[side] = (lifts, warps, drags)
+    # Události: dvojkrok, začátek a délka okna (celé uvnitř dvojkroku, takže u = 0 je čisté).
+    events = []
+    n_events = max(1, round(style.events * cycles))
+    slots = list(range(1, cycles)) if cycles > 1 else [0]
+    r.shuffle(slots)
+    for j in range(n_events):
+        stride = slots[j % len(slots)]
+        start = r.uniform(0.1, 0.4)
+        kind = r.choice(("twitch", "flail_r", "flail_l", "twitch"))
+        sign = r.choice((-1.0, 1.0))
+        events.append((stride + start, r.uniform(0.35, 0.5), kind, sign))
+
+    def m(big_u: float) -> dict:
+        out = {key: _cos_knots(k[key], big_u) for key in ("arm_r", "arm_l", "twist", "sway", "lean")}
+        out["chest"] = [_cos_knots(v, big_u) for v in k["chest"]]
+        out["head"] = [_cos_knots(v, big_u) for v in k["head"]]
+        for side, offset in SIDE_OFFSET:
+            idx = int(math.floor(big_u + offset)) % cycles
+            lifts, warps, drags = swings[side]
+            out[f"lift_{side}"], out[f"warp_{side}"], out[f"drag_{side}"] = lifts[idx], warps[idx], drags[idx]
+        for start, length, kind, sign in events:
+            e = _bump((big_u - start) / length)
+            if not e:
+                continue
+            if kind == "twitch":
+                out["head"][2] += sign * style.twitch * e
+                out["head"][0] += 0.45 * style.twitch * e
+            else:
+                side = kind[-1]
+                out[f"arm_add_{side}"] = out.get(f"arm_add_{side}", 0.0) + style.flail * e
+                out[f"arm_out_{side}"] = out.get(f"arm_out_{side}", 0.0) + 0.35 * style.flail * e
+                out[f"elbow_add_{side}"] = out.get(f"elbow_add_{side}", 0.0) - 0.5 * style.flail * e
+                out["chest"][2] += (0.12 if side == "l" else -0.12) * style.flail * e
+        return out
+
+    return m, (lambda big_u: _cos_knots(k["bob"], big_u))
+
+
+def add_long_gait(arm, name: str, spec: GaitSpec, cycles: int, style: Style) -> None:
+    """Smyčka `name` z `cycles` různých dvojkroků (pravidlo 39), bez švu."""
+    m, bob = gait_variation(name, cycles, style)
+    hips = _hips(spec, cycles, bob)
+    n = spec.frames * cycles
+    add_clip(arm, name, n, lambda u: _gait_core(u * cycles, spec, hips[int(round(u * n)) % n], m(u * cycles)))
+    arm[f"zdz_cycles_{name}"] = cycles
 
 
 # --- idle ------------------------------------------------------------------------------------
@@ -368,41 +558,165 @@ def idle_pose(u: float, lean=0.0, head_down=0.0, arm_fwd=0.0, arm_in=0.04, elbow
     return pose
 
 
+def idle_variation(name: str, style: Style):
+    """Vrstvy dlouhého postávání (pravidlo 39): rozhlížení, kymácení trupu a paží ze tří
+    harmonických (2., 3. a 5. násobek smyčky, fáze z jména) a pár událostí (cuknutí hlavou,
+    škubnutí rukou, podlomení kolen, pokrčení ramen). Všechno je v u = 0 nulové, takže
+    `idle` i `idle_b` začínají stejnou pózou, na kterou končí vstávání (pravidlo 49)."""
+    r = _rng(name)
+    a = style.amount
+
+    def layer(amp):
+        terms = [(h, a * amp * r.uniform(0.4, 1.0) / h ** 0.5, r.uniform(0, 2 * math.pi)) for h in (2, 3, 5)]
+        return lambda u: sum(c * (math.sin(2 * math.pi * h * u + ph) - math.sin(ph)) for h, c, ph in terms)
+
+    look = style.idle_look
+    layers = {
+        ("head", 2): layer(look), ("head", 0): layer(0.06), ("head", 1): layer(0.05),
+        ("chest", 2): layer(0.05), ("chest", 1): layer(0.04), ("spine", 0): layer(0.03),
+        ("upper_arm_r", 0): layer(0.08), ("upper_arm_l", 0): layer(0.08),
+        ("forearm_r", 0): layer(0.10), ("forearm_l", 0): layer(0.10),
+    }
+    events = []
+    span = 0.9 / style.idle_events
+    for i in range(style.idle_events):
+        start = 0.05 + i * span + r.uniform(0.0, span * 0.4)
+        events.append((start, span * r.uniform(0.45, 0.6),
+                       r.choice(("twitch", "arm_r", "arm_l", "sag", "shrug")), r.choice((-1.0, 1.0))))
+
+    def apply(pose: Pose, u: float) -> Pose:
+        for (bone, axis), fn in layers.items():
+            pose.rot[bone][axis] += fn(u)
+        for start, length, kind, sign in events:
+            e = _bump((u - start) / length)
+            if not e:
+                continue
+            if kind == "twitch":
+                pose.add("head", rx=0.18 * e, rz=sign * style.twitch * e)
+            elif kind in ("arm_r", "arm_l"):
+                side = kind[-1]
+                pose.add(f"upper_arm_{side}", rx=0.35 * e, ry=(0.2 if side == "r" else -0.2) * e)
+                pose.add(f"forearm_{side}", rx=-0.3 * e)
+            elif kind == "sag":
+                # Podlomení kolen: kotníky zůstanou pod kyčlí, pánev klesne.
+                kn = 0.16 * e
+                for side in ("r", "l"):
+                    pose.add(f"thigh_{side}", rx=kn)
+                    pose.add(f"shin_{side}", rx=-2 * kn)
+                    pose.add(f"foot_{side}", rx=kn)
+                pose.pelvis_loc[2] -= LEG * (math.cos(pose.rot["thigh_r"][0] - kn) - math.cos(pose.rot["thigh_r"][0]))
+                pose.add("head", rx=-0.12 * e)
+            else:
+                pose.add("chest", rx=0.12 * e, rz=sign * 0.08 * e)
+                pose.add("upper_arm_r", ry=-0.12 * e)
+                pose.add("upper_arm_l", ry=0.12 * e)
+        return pose
+
+    return apply
+
+
+def add_long_idle(arm, name: str, seconds: float, beats: int, idle_kw: dict, style: Style) -> None:
+    """Postávání `name` (aspoň 6 s, pravidlo 39): základ `idle_pose` hraje `beats`× za smyčku,
+    přes něj vrstvy a události z `idle_variation`."""
+    apply = idle_variation(name, style)
+    add_clip(arm, name, clip_frames(seconds), lambda u: apply(idle_pose((u * beats) % 1.0, **idle_kw), u))
+    arm[f"zdz_cycles_{name}"] = 0
+
+
+def idle_start(idle_kw: dict) -> Pose:
+    """Póza `idle` (i `idle_b`) v u = 0: na ni končí vstávání a z ní začíná pád."""
+    return idle_pose(0.0, **idle_kw)
+
+
 # --- sada klipů zombie ----------------------------------------------------------------------
 
 # Referenční rychlosti musí souhlasit s game/scripts/anim/locomotion_anim.gd.
-REF_SHAMBLE, REF_RUN = 2.2, 6.0
+REF_SHAMBLE, REF_RUN, REF_WALK = 2.2, 6.0, 1.0
 
 # Shrbení zombie (předklon trupu, svěšená hlava) v idle a shamble.
 HUNCH = dict(lean=0.50, head_down=0.18)
 
+# Délky smyček (pravidlo 39): klip → (počet dvojkroků varianty a, varianty b). Idle v sekundách
+# a počtu nádechů základu. Minimum: idle 6 s, shamble a walk 3 s, run 2 s.
+CYCLES = {"shamble": (5, 6), "walk": (4, 5), "run": (5, 4)}
+IDLE_LEN = {"idle": (6.8, 2), "idle_b": (7.4, 2)}
+LOCO_MIN_S = {"idle": 6.0, "shamble": 3.0, "walk": 3.0, "run": 2.0}
+
+# Povaha základní zombie: volná, rozklimbaná, táhne levou nohu, hodně škube.
+STYLE_LOOSE = Style(amount=1.0, events=0.5, drag=0.3, drag_side="l")
+
 
 def add_zombie_clips(arm, hunch: dict | None = None, idle: dict | None = None,
-                     shamble: dict | None = None) -> None:
-    """Klipy zombie `idle`, `shamble`, `run` (ZombieVisual je vybírá podle rychlosti).
-    `hunch` přepíše shrbení (model, který je shrbený už v klidu, potřebuje méně),
-    `idle` a `shamble` přepíšou libovolné parametry daného klipu (paže, lokty…)."""
+                     shamble: dict | None = None, walk: dict | None = None, run: dict | None = None,
+                     style: Style | None = None) -> None:
+    """Pohybové klipy zombie `idle`, `walk`, `shamble`, `run` a jejich varianty `*_b`
+    (dlouhé cykly, pravidla 39 a 40) a nesmyčkové klipy (`add_zombie_oneshots`).
+    `hunch` přepíše shrbení, `idle` / `shamble` / `walk` / `run` libovolné parametry klipu,
+    `style` povahu variací (pravidlo 38)."""
     hunch = HUNCH if hunch is None else hunch
+    style = style or STYLE_LOOSE
     idle_kw = dict(arm_fwd=0.6, arm_in=0.1, elbow=0.8, knee=0.08, head_yaw=0.38, arm_wave=0.08,
                    arm_asym=0.06, **hunch)
     idle_kw.update(idle or {})
-    add_clip(arm, "idle", clip_frames(3.4), lambda u: idle_pose(u, **idle_kw))
+    for name, (seconds, beats) in IDLE_LEN.items():
+        add_long_idle(arm, name, seconds, beats, idle_kw, style)
     shamble_kw = dict(drop=0.07, bob=0.015, lift=0.07, lift_l=0.02, twist=0.12, arm_swing=0.18,
                       arm_swing_l=0.10, arm_fwd=0.6, arm_in=0.1, elbow=0.8, elbow_swing=0.15,
                       sway=0.03, head_roll=0.10, **hunch)
     shamble_kw.update(shamble or {})
+    shamble_period = shamble_kw.pop("period", 0.62)
+    walk_kw = dict(drop=0.05, bob=0.012, lift=0.06, lift_l=0.025, twist=0.10, arm_swing=0.12,
+                   arm_swing_l=0.07, arm_fwd=0.55, arm_in=0.1, elbow=0.8, elbow_swing=0.12,
+                   sway=0.035, head_roll=0.12, **hunch)
+    walk_kw.update(walk or {})
+    walk_period = walk_kw.pop("period", 0.95)
+    run_kw = dict(drop=0.12, bob=-0.03, lift=0.20, lean=0.62, head_down=0.10, twist=0.30, arm_swing=0.35,
+                  arm_fwd=1.0, arm_in=0.08, elbow=0.35, elbow_swing=0.20, sway=0.015, head_roll=0.10)
+    run_kw.update(run or {})
+    run_period = run_kw.pop("period", 0.50)
+    shamble_duty = shamble_kw.pop("duty", 0.70)
+    walk_duty = walk_kw.pop("duty", 0.70)
+    run_duty = run_kw.pop("duty", 0.34)
     specs = {
-        "shamble": GaitSpec(REF_SHAMBLE, 0.62, 0.70, **shamble_kw),
-        "run": GaitSpec(REF_RUN, 0.50, 0.34, drop=0.12, bob=-0.03, lift=0.20, lean=0.62,
-                        head_down=0.10, twist=0.30, arm_swing=0.35, arm_fwd=1.0, arm_in=0.08,
-                        elbow=0.35, elbow_swing=0.20, sway=0.015, head_roll=0.10),
+        "shamble": GaitSpec(REF_SHAMBLE, shamble_period, shamble_duty, **shamble_kw),
+        "walk": GaitSpec(REF_WALK, walk_period, walk_duty, **walk_kw),
+        "run": GaitSpec(REF_RUN, run_period, run_duty, **run_kw),
     }
     for name, spec in specs.items():
-        hips = gait_hip_heights(spec)
-        add_clip(arm, name, spec.frames, lambda u, s=spec, h=hips: gait_pose(u, s, h))
+        for clip, cycles in zip((name, f"{name}_b"), loop_cycles(name, spec.cycle)):
+            add_long_gait(arm, clip, spec, cycles, style)
+    _check_loco(arm, specs)
     shamble_spec = specs["shamble"]
-    add_zombie_oneshots(arm, idle_pose(0.0, **idle_kw),
-                        gait_pose(LEFT_STRIKE_SHAMBLE, shamble_spec, gait_hip_heights(shamble_spec)))
+    add_zombie_oneshots(arm, idle_start(idle_kw), _gait_core(LEFT_STRIKE, shamble_spec, _hips(shamble_spec)[0]))
+
+
+def loop_cycles(name: str, period: float) -> tuple[int, int]:
+    """Počet dvojkroků variant a, b: podle `CYCLES`, ale aspoň na minimální délku smyčky
+    (rychlejší krok = víc dvojkroků) a varianta b vždy jiná délka než a (smyčky se nesejdou)."""
+    need = math.ceil(LOCO_MIN_S[name] / period - 1e-9)
+    a, b = (max(c, need) for c in CYCLES[name])
+    return a, (b + 1 if b == a else b)
+
+
+def _check_loco(arm, specs: dict) -> None:
+    """Pravidla 39 a 47 při buildu: délky smyček a levá noha na zemi vpředu v u = 0."""
+    rest = rest_joints(arm)
+    notes = []
+    for clip in arm["zdz_clips"]:
+        base = clip.removesuffix("_b")
+        if base not in LOCO_MIN_S:
+            continue
+        length = float(arm[f"zdz_len_{clip}"])
+        if length < LOCO_MIN_S[base] - 1e-6:
+            raise ValueError(f"{clip}: smyčka {length:.2f} s, pravidlo 39 chce aspoň {LOCO_MIN_S[base]} s")
+        notes.append(f"{clip} {length:.2f} s")
+    for name, spec in specs.items():
+        j = fk(rest, _gait_core(LEFT_STRIKE, spec, _hips(spec)[0]))
+        left, right = j["shin_l"][1], j["shin_r"][1]
+        if not (left.z < ANKLE_Z + 0.06 and left.y > right.y + 0.1):
+            raise ValueError(f"{name}: v u = 0 nedopadá levá noha (pravidlo 47): L z {left.z:.3f} y {left.y:.3f}, P y {right.y:.3f}")
+        notes.append(f"{name} krok {spec.speed * spec.cycle:.2f} m / {spec.cycle:.2f} s")
+    print("[zdz] pohyb: " + "; ".join(notes))
 
 
 # --- dopředná kinematika (bez Blenderu: z klidových kloubů a pózy) ---------------------------
@@ -713,8 +1027,8 @@ GETUP_FRAMES = 54           # 0,9 s
 GETUP_RISE = 2 / 3          # konec přípravy na zemi, odsud zvednutí (`tune_get_up_time`)
 STAGGER_FRAMES = 42         # 0,7 s
 
-# Fáze shamble (P1a), kdy dopadá levá noha: začátek a konec zapotácení (pravidlo 49).
-LEFT_STRIKE_SHAMBLE = 0.5
+# Fáze shamble, kdy dopadá levá noha: začátek a konec zapotácení (pravidla 47 a 49).
+LEFT_STRIKE_SHAMBLE = LEFT_STRIKE
 
 
 def fall_back_keys(rest: dict, idle0: Pose) -> list[Key]:

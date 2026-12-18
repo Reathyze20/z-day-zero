@@ -16,20 +16,27 @@ import traceback
 from pathlib import Path
 
 MODELS = Path(__file__).resolve().parents[3] / "game" / "assets" / "models"
+# Pohybové smyčky zombie a jejich varianty b (pravidla 39 a 40).
+ZOMBIE_LOOPS = {"idle", "walk", "shamble", "run"}
+VARIANTS = {f"{c}_b" for c in ZOMBIE_LOOPS}
 CLIPS = {
     "postava_hrac": {"idle", "sneak", "walk", "run"},
-    "zombie_zakladni": {"idle", "shamble", "run"},
-    "stavbar_zombie": {"idle", "shamble", "run"},
+    "zombie_zakladni": ZOMBIE_LOOPS | VARIANTS,
+    "stavbar_zombie": ZOMBIE_LOOPS | VARIANTS,
 }
 # Nesmyčkové klipy zombie (P1a, docs/design/animace.md).
 ONESHOTS = {"fall_back", "fall_fwd", "getup_back", "getup_belly", "stagger_back", "stagger_fwd"}
 for _name in ("zombie_zakladni", "stavbar_zombie"):
     CLIPS[_name] = CLIPS[_name] | ONESHOTS
-LOOPS = {"idle", "sneak", "walk", "run", "shamble"}
+LOOPS = {"idle", "sneak", "walk", "run", "shamble"} | VARIANTS
+# Minimální délka smyčky zombie v sekundách (pravidlo 39), platí i pro variantu b.
+LOOP_MIN_S = {"idle": 6.0, "shamble": 3.0, "walk": 3.0, "run": 2.0}
 SEAM_ROT_TOL = 0.05   # rad na kost (pravidlo 49)
 SEAM_LOC_TOL = 0.02   # m, posun pánve
-# Fáze shamble, kdy dopadá levá noha = začátek a konec zapotácení (zdz_rig.LEFT_STRIKE_SHAMBLE).
-LEFT_STRIKE_SHAMBLE = 0.5
+# Fáze kroku (pravidlo 47): levá noha dopadá v 0, pravá v 0,5 (zdz_rig.LEFT_STRIKE, RIGHT_STRIKE).
+# V dopadu levé (u = 0 smyčky shamble) začíná i končí zapotácení.
+LEFT_STRIKE_SHAMBLE = 0.0
+STEP_PHASE = {"left": 0.0, "right": 0.5}
 MAX_TRIS = 4000  # art-style.md, rozhodnutí režiséra 2026-12-18
 EXPECTED_BONES = 16
 
@@ -198,16 +205,85 @@ def check_contact_poses_match():
     for name, gltf in load_models().items():
         if not _animated(name, gltf):
             continue
-        tr = {c: clip_tracks(gltf, c) for c in ONESHOTS | {"idle", "shamble"}}
+        tr = {c: clip_tracks(gltf, c) for c in ONESHOTS | {"idle", "idle_b", "shamble", "shamble_b"}}
         for fall, getup in (("fall_back", "getup_back"), ("fall_fwd", "getup_belly")):
             _seam(name, f"{fall} konec → {getup} začátek", sample(tr[fall], 1.0), sample(tr[getup], 0.0))
             _seam(name, f"idle 0 → {fall} začátek", sample(tr["idle"], 0.0), sample(tr[fall], 0.0))
         for getup in ("getup_back", "getup_belly"):
-            _seam(name, f"{getup} konec → idle 0", sample(tr[getup], 1.0), sample(tr["idle"], 0.0))
-        contact = sample(tr["shamble"], LEFT_STRIKE_SHAMBLE)
-        for st in ("stagger_back", "stagger_fwd"):
-            _seam(name, f"shamble kontakt → {st} začátek", contact, sample(tr[st], 0.0))
-            _seam(name, f"{st} konec → shamble kontakt", sample(tr[st], 1.0), contact)
+            for idle in ("idle", "idle_b"):
+                _seam(name, f"{getup} konec → {idle} 0", sample(tr[getup], 1.0), sample(tr[idle], 0.0))
+        for shamble in ("shamble", "shamble_b"):
+            contact = sample(tr[shamble], LEFT_STRIKE_SHAMBLE)
+            for st in ("stagger_back", "stagger_fwd"):
+                _seam(name, f"{shamble} kontakt → {st} začátek", contact, sample(tr[st], 0.0))
+                _seam(name, f"{st} konec → {shamble} kontakt", sample(tr[st], 1.0), contact)
+
+
+def _clip_seconds(tracks: dict) -> float:
+    return max(times[-1] for times, _v in tracks.values()) - min(times[0] for times, _v in tracks.values())
+
+
+def check_zombie_loops_are_long():
+    """Dlouhé cykly (pravidlo 39): idle aspoň 6 s, walk a shamble 3 s, run 2 s (i varianty b)."""
+    for name, gltf in load_models().items():
+        if not _animated(name, gltf):
+            continue
+        for clip in sorted(ZOMBIE_LOOPS | VARIANTS):
+            seconds = _clip_seconds(clip_tracks(gltf, clip))
+            need = LOOP_MIN_S[clip.removesuffix("_b")]
+            assert seconds >= need - 1e-3, f"{name}: {clip} trvá {seconds:.2f} s, minimum {need} s"
+
+
+def check_variants_share_start_pose():
+    """Varianty a/b mají v u = 0 stejnou pózu (pravidla 40 a 49), přepnutí varianty na hranici
+    smyčky nesekne."""
+    for name, gltf in load_models().items():
+        if not _animated(name, gltf):
+            continue
+        for clip in sorted(ZOMBIE_LOOPS):
+            _seam(name, f"{clip} 0 ↔ {clip}_b 0", sample(clip_tracks(gltf, clip), 0.0),
+                  sample(clip_tracks(gltf, f"{clip}_b"), 0.0))
+
+
+def _armature_extras(gltf: dict) -> dict:
+    joints = set(gltf["skins"][0]["joints"])
+    for node in gltf["nodes"]:
+        extras = node.get("extras", {})
+        if "zdz_clips" in extras:
+            return extras
+    raise AssertionError(f"chybí extras kostry (zdz_clips), uzly kostí {len(joints)}")
+
+
+def check_step_metadata():
+    """Pravidlo 47 v glb: fáze dopadu nohou a počet dvojkroků každé pohybové smyčky."""
+    for name, gltf in load_models().items():
+        if not _animated(name, gltf):
+            continue
+        extras = _armature_extras(gltf)
+        assert extras.get("zdz_step_phase") == STEP_PHASE, f"{name}: zdz_step_phase {extras.get('zdz_step_phase')}"
+        for clip in sorted((ZOMBIE_LOOPS - {"idle"}) | (VARIANTS - {"idle_b"})):
+            cycles = extras.get(f"zdz_cycles_{clip}")
+            assert isinstance(cycles, int) and 4 <= cycles <= 8, f"{name}: zdz_cycles_{clip} = {cycles}"
+            seconds = _clip_seconds(clip_tracks(gltf, clip))
+            assert abs(extras[f"zdz_len_{clip}"] - seconds) < 0.02, f"{name}: zdz_len_{clip} nesouhlasí"
+
+
+def check_strides_differ():
+    """Dlouhý cyklus není jeden krok dokola (pravidlo 39): stejná fáze v různých dvojkrocích
+    má jinou pózu aspoň u jednoho dvojkroku."""
+    for name, gltf in load_models().items():
+        if not _animated(name, gltf):
+            continue
+        extras = _armature_extras(gltf)
+        for clip in sorted((ZOMBIE_LOOPS - {"idle"}) | (VARIANTS - {"idle_b"})):
+            cycles = extras[f"zdz_cycles_{clip}"]
+            tr = clip_tracks(gltf, clip)
+            worst = 0.0
+            for k in range(1, cycles):
+                for phase in (0.25, 0.5, 0.75):
+                    rot, _b, _l = pose_diff(sample(tr, phase / cycles), sample(tr, (k + phase) / cycles))
+                    worst = max(worst, rot)
+            assert worst > 0.1, f"{name}: {clip} má dvojkroky skoro stejné (max {worst:.3f} rad)"
 
 
 def main() -> int:

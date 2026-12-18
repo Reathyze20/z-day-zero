@@ -569,8 +569,24 @@ def _joints() -> dict:
 HUNCH = dict(lean=0.40, head_down=0.12)
 # Paže natažené dopředu, ne ohnuté do „gardy“ (s pěstmi to četlo jako rváč), a levá visí:
 # jedna natažená ruka je shora nejčitelnější znak zombie.
-IDLE = dict(arm_fwd=0.85, elbow=0.35, arm_asym=-0.55)
-SHAMBLE = dict(arm_fwd=0.95, arm_fwd_l=0.30, elbow=0.35)
+IDLE = dict(arm_fwd=0.85, elbow=0.35, arm_asym=-0.55, head_yaw=0.20, sway=0.05, knee=0.12)
+# Povaha stavbaře (pravidlo 38, jinak než základní zombie): těžký a tuhý, kulhá na pravou nohu
+# (kratší opora `duty_r`, propad pánve na ní, tuhé koleno = malý zdvih a zvednutý bok v přenosu,
+# špička táhne po zemi), kratší a rychlejší kroky, trup se skoro netočí, paže skoro nehoupou.
+SHAMBLE = dict(arm_fwd=0.95, arm_fwd_l=0.30, elbow=0.35, period=0.56, duty_r=0.60, lift=0.035, lift_l=0.08,
+               hip_hike=0.08, limp_dip=0.035, twist=0.05, arm_swing=0.06, arm_swing_l=0.14,
+               elbow_swing=0.06, sway=0.045, head_roll=0.04, bob=0.02)
+WALK = dict(arm_fwd=0.85, arm_fwd_l=0.25, elbow=0.35, period=0.86, duty_r=0.62, lift=0.03, lift_l=0.07,
+            hip_hike=0.09, limp_dip=0.04, twist=0.04, arm_swing=0.05, arm_swing_l=0.12,
+            elbow_swing=0.05, sway=0.05, head_roll=0.03)
+# Běh: těžký, nižší a s kratším krokem, pravá ruka natažená po kořisti, levá pumpuje, pravá
+# noha pořád kratší.
+RUN = dict(period=0.44, duty=0.36, duty_r=0.30, lean=0.50, head_down=0.06, drop=0.14, bob=-0.04,
+           lift=0.13, lift_l=0.20, hip_hike=0.05, limp_dip=0.03, twist=0.16, arm_fwd=1.15,
+           arm_fwd_l=0.45, arm_swing=0.12, arm_swing_l=0.55, elbow=0.25, elbow_swing=0.35,
+           sway=0.03, head_roll=0.04)
+STYLE = rig.Style(amount=0.65, events=0.3, drag=0.45, drag_side="r", twitch=0.22, flail=0.35,
+                  idle_look=0.12, idle_events=2)
 
 
 def build(p, b: Builder):
@@ -606,7 +622,7 @@ def build(p, b: Builder):
         else:
             b._face([vmap[v] for v in f.verts], p[key])
     bm.free()
-    rig.add_zombie_clips(arm, HUNCH, idle=IDLE, shamble=SHAMBLE)
+    rig.add_zombie_clips(arm, HUNCH, idle=IDLE, shamble=SHAMBLE, walk=WALK, run=RUN, style=STYLE)
     b.before_preview = lambda: rig.preview_pose(arm, "shamble", 6)
 
 
