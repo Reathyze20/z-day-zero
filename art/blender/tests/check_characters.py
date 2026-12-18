@@ -16,7 +16,7 @@ CLIPS = {
     "postava_hrac": {"idle", "sneak", "walk", "run"},
     "zombie_zakladni": {"idle", "shamble", "run"},
 }
-MAX_TRIS = 2000
+MAX_TRIS = 4000  # art-style.md, rozhodnutí režiséra 2026-12-18
 EXPECTED_BONES = 16
 
 

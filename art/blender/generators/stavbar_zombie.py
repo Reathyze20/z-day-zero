@@ -1,26 +1,30 @@
-"""Generátor zombie stavbaře: tvar z Tripa, barvy z našeho konceptu (ADR 0002, změna 2026-12-18).
+"""Generátor zombie stavbaře z Tripa (ADR 0002, změna 2026-12-18).
 
-Zdroj tvaru je `art/source/tripo/stavbar_zombie_base.npz` (přední figura z Tripa, převedená
-do os hry a zjednodušená na 40 000 trojúhelníků skriptem `art/blender/setup/prep_tripo.py`).
-Tripo nedal barvy ani UV, proto generátor:
+Tvar je první model z Tripa (`art/source/tripo/stavbar_zombie_base.npz`, 40k trojúhelníků v osách
+hry): je čitelný (klopy, kapsy, vousy, pásek, boty). Barvy jsou z textury modelu z Multiview
+(`stavbar_zombie_mv.npz`, barvy textury v 7 bodech na plochu); oba soubory vyrábí
+`art/blender/setup/prep_tripo.py`. Tvary se liší mediánem o ~1 cm, každý bod part_1 vezme barvu
+nejbližšího vzorku na MV. Textura je jen předloha, finální barva je jedna z palety na fasetu:
 
-1. obarví JEMNÝ zdroj (40k): těžiště každé plochy promítne do konceptu
-   `docs/references/stavbar_infikovany_turnaround_01.png` (plochy otočené dopředu do přední
-   figury, dozadu do zadní; zakryté plochy zkusí druhou stranu), okolí pixelu zařadí podle
-   nejbližšího vzoru barvy v ZÓNĚ těla (hlava, ruce, trup, pás, nohy, boty). Zóna řeší, že kůže,
-   reflexní pruhy a kalhoty mají v konceptu skoro stejnou šedozelenou. Plochy v boku koncept
-   nevidí: bok trupu je vesta, zbytek doplní sousedi; pak několik kol vyhlazení většinou sousedů,
-2. zjednoduší tvar na rozpočet `tris` (Decimate collapse, flat shading; cíl se doladí, ať
-   výsledek i po řezu pruhů skončí těsně pod `tris`),
-3. barvu hrubé fasety určí většina z několika bodů v ploše, nejbližších k jemné síti
-   (krev vyhraje už při menším podílu, ať skvrny nezmizí),
-4. reflexní pruhy vesty dořízne geometricky (bisect jen oranžových faset), ať jsou rovné
-   a ostré i při nízkém rozpočtu.
+1. každý bod textury se zařadí k nejbližšímu vzoru látky (`MATERIALS`) a látka se podle ZÓNY
+   těla převede na klíč barvy (`ZONES`): šedá je na hlavě vlasy, na nohách kalhoty atd.,
+2. hlasy se rozlijí po síti (`diffuse` kol, `diffuse()`), takže z bodového šumu textury vzniknou
+   souvislé oblasti oblečení; krev jen tam, kde má podíl aspoň `blood_share`; `refine` opraví
+   podle polohy, co textura plete, a ostrůvky menší než `island` ploch převezmou barvu okolí,
+3. zjednoduší tvar na rozpočet `tris` (Decimate collapse, flat shading, barva jede v
+   `material_index`; cíl se doladí, ať výsledek i po řezu pruhů skončí těsně pod `tris`),
+4. reflexní pruhy vesty dořízne geometricky (bisect jen oranžových faset), ať jsou rovné,
+5. přidá zeleně svítící oči (`Builder.glowing`, materiál `ZDZ_Glow`).
+
+Chrániče kolen, lokte a popruhy jsou podle polohy (`gear_key`), ne z textury: hlasy textury
+jsou tam slabé a rozlití je smazalo. Ruční přemalba z `stavbar_zombie_paint.npz`
+(`python tools/paint_asset.py stavbar_zombie`) má přednost před automatikou.
 
 Shody se rozhodují přes `sorted`, ať build nezávisí na hash seedu (deterministický výstup).
 
 Zatím bez kostry (rig přijde po verdiktu ke vzhledu).
 """
+import math
 import sys
 from pathlib import Path
 
@@ -34,11 +38,21 @@ from mathutils.bvhtree import BVHTree  # noqa: E402
 
 from zdz_common import ART_DIR, Builder, run_generator  # noqa: E402
 
-SOURCE = ART_DIR / "source" / "tripo" / "stavbar_zombie_base.npz"
-CONCEPT = ART_DIR.parent / "docs" / "references" / "stavbar_infikovany_turnaround_01.png"
+SOURCE = ART_DIR / "source" / "tripo" / "stavbar_zombie_base.npz"   # tvar: první model z Tripa
+COLORS = ART_DIR / "source" / "tripo" / "stavbar_zombie_mv.npz"     # barvy: textura z Multiview
+PAINT = ART_DIR / "source" / "tripo" / "stavbar_zombie_paint.npz"   # ruční přemalba (volitelná)
 
+# Parametry, které nejsou barvy: rozpočet, ochrana hranic barev při decimaci, vyhlazení látky,
+# slučování skoro rovinných faset (viz `decimate`), čištění barev (viz `color_fine`).
+SHAPE = ("tris", "border", "smooth", "planar", "island", "diffuse", "blood_share")
 DEFAULTS = {
-    "tris": 2000,
+    "tris": 4000,
+    "border": 0.0,
+    "smooth": 0,
+    "planar": 0.0,
+    "island": 60,
+    "diffuse": 25,
+    "blood_share": 0.15,
     "skin": "kuze_stavbar",
     "skin_dark": "kuze_stavbar_tmava",
     "hair": "sokl_tmavy",
@@ -51,73 +65,79 @@ DEFAULTS = {
     "boots": "boty_hnede",
     "dark": "cerna",
     "blood": "krev",
+    "eyes": "oci_zare",
 }
 
-# Postavy v konceptu (pixely obrázku 1456×816): levý a pravý okraj, temeno, chodidla.
-FRONT = {"x0": 30, "x1": 495, "top": 34, "bottom": 783}
-BACK = {"x0": 957, "x1": 1424, "top": 47, "bottom": 788}
-HEIGHT = 1.8
-
-# Hranice zón v metrech (model hledí do +Y, chodidla z = 0, výška 1,8 m).
+# Hranice zón v metrech (model hledí do +Y, chodidla z = 0, výška 1,8 m), změřené na tvaru part_1.
 HEAD_Z = 1.50       # nad tím (a blízko osy) hlava
 HEAD_X = 0.20
-ARM_X = 0.35        # dál od osy a pod ARM_Z jsou ruce (předloktí, dlaně)
+ARM_X = 0.35        # dál od osy a pod ARM_Z jsou ruce
 ARM_Z = 1.30
 HEM_Z = 0.80        # spodní lem bundy
 BELT_Z = 0.93       # pásek: mezi lemem a páskem jsou vidět kalhoty mezi cípy bundy
 BOOT_Z = 0.22
 SHIRT_X = 0.13      # tričko jen vpředu v pruhu mezi klopami
-HAND_Z = 0.85       # v zóně rukou pod touto výškou jsou dlaně (stínovaná kůže je v konceptu modrošedá)
-HAIR_Z = (1.62, 1.76)  # krátké šedé vlasy: věnec na zátylku a po stranách, temeno je holé
-HAIR_NY = 0.2       # vlasy jen na plochách natočených do boku nebo dozadu (obličej ne)
+HAND_Z = 0.85       # v zóně rukou pod touto výškou jsou dlaně
 SOLE_Z = 0.05       # černá je na botách jen podrážka
 VEST_X_MAX = 0.30   # vesta obepíná jen trup; dál od osy je rukáv bundy
 
-# Reflexní pruhy vesty podle konceptu. Vodorovné pruhy jsou vzadu o 8 cm výš než vpředu
-# (shrbená záda vytáhnou vestu), proto střed pruhu z = STRIPE_Z + STRIPE_TILT * y.
-# Síť se podél okrajů pruhů rozřízne, aby měly rovné hrany i při malém rozpočtu.
-STRIPE_Z = (1.05, 1.24)        # střed pruhu na ose y = 0
+# Reflexní pruhy vesty (změřené na tvaru part_1, souhlasí s texturou Multiview). Vzadu jsou o pár cm výš než vpředu (shrbená záda
+# vytáhnou vestu), proto střed pruhu z = STRIPE_Z + STRIPE_TILT * y.
+STRIPE_Z = (1.05, 1.24)       # střed pruhu na ose y = 0
 STRIPE_TILT = -0.2             # vpředu (y > 0) níž, vzadu výš
 STRIPE_HALF = 0.024            # polovina šířky pruhu
 STRIPE_X = (0.195, 0.24)       # svislé pruhy (vpředu celé, vzadu nad horním)
-VEST_Z = (0.84, 1.56)
 
-# Vzory barev z konceptu (shluky k-means z obou figur) podle tónu: světlý šedozelený, tmavý…
-SKIN_L = ("#b8c7b2", "#9ea897", "#dee3d8")
-GREY = ("#878a7e", "#727267")
-BLUE_GREY = ("#566168",)
-NAVY = ("#303840", "#414b56", "#24282d")
-DARK = ("#120e0e", "#231c19", "#332f28")
-DARK_WARM = ("#444239", "#5a574d")
-ORANGE = ("#f5913e", "#e0762c", "#f3c269", "#99531e", "#623817")
-OCHRE = ("#a2824e",)
+# Chrániče kolen (okrové, jen čelo nohy) a jejich popruhy (tmavé, kolem celé nohy), změřené na
+# part_1, souhlasí s texturou Multiview. Nohy nejsou souměrné (pravá +X je víc vpředu), proto se
+# čelo nohy pozná podle normály plochy, ne podle pevného y.
+KNEE_Z = (0.37, 0.49)
+KNEE_X = (0.11, 0.28)          # |x| čela obou nohou
+KNEE_NY = 0.35                 # plocha míří dopředu
+STRAP_Z = (0.44, 0.51)         # pod chráničem (vpředu ho překryje) a nad ním
+STRAP_HALF = 0.015
+STRAP_X = 0.30
+# Chránič lokte jen na levé ruce postavy (−X), zadní strana (koncept zezadu).
+ELBOW_X = -0.31
+ELBOW_Y = -0.14
+ELBOW_Z = (1.00, 1.24)
+ELBOW_NY = -0.3
 
-# Zóna → {klíč barvy z DEFAULTS: vzory}. Každý vzor patří v zóně právě jedné barvě.
-# „light“ je pomocný klíč: na trupu vpředu uprostřed tričko, jinde vesta (pruhy řeší geometrie).
-# „hole“ jsou díry a hluboké stíny na trupu: v malém rozpočtu by byly jen šum, barvu dostanou
-# od sousedů.
-# Záměrně málo barev na zónu: stínované odstíny jedné látky se nesmí rozpadnout na víc barev.
-ZONES = {
-    "head": {"skin": SKIN_L + GREY, "skin_dark": BLUE_GREY + DARK_WARM, "dark": DARK,
-             "jacket": NAVY, "vest": ORANGE + OCHRE},
-    "arm": {"skin": SKIN_L + GREY, "jacket": NAVY + BLUE_GREY + DARK + DARK_WARM + ORANGE + OCHRE},
-    "torso": {"vest": ORANGE, "light": SKIN_L + GREY, "pads": OCHRE,
-              "jacket": NAVY + BLUE_GREY, "hole": DARK + DARK_WARM},
-    "waist": {"vest": ORANGE, "pants": GREY + SKIN_L + DARK_WARM + OCHRE,
-              "jacket": NAVY + BLUE_GREY + DARK},
-    "legs": {"pants": SKIN_L + GREY + BLUE_GREY + DARK_WARM + DARK + NAVY,
-             "pads": ORANGE + OCHRE},
-    "boots": {"boots": GREY + BLUE_GREY + DARK_WARM + ORANGE + OCHRE + SKIN_L, "dark": DARK + NAVY},
+# Oči: středy důlků vedle nosu (změřeno na part_1), hlava je natočená o EYE_YAW kolem Z.
+EYES = ((-0.072, 0.176, 1.678), (0.006, 0.191, 1.678))
+EYE_SIZE = (0.03, 0.018, 0.02)  # šířka, hloubka (polovina vystupuje z důlku), výška
+EYE_YAW = 0.19
+EYE_TRIS = 20                   # 2 kvádry bez zadní stěny; odečítá se z rozpočtu těla
+
+# Vzory látek podle odstínů textury (shluky k-means přes celou texturu).
+MATERIALS = {
+    "navy": ("#323a45",),
+    "skin": ("#82a28b", "#88a893", "#83938b"),
+    "dark": ("#474944",),
+    "grey": ("#74776b", "#5d615b", "#7c827b"),
+    "light": ("#a9ac93",),
+    "orange": ("#e2790e", "#bd681d", "#803c17"),
+    "brown": ("#665844",),
+    "pad": ("#aa8748",),
+    "blood": ("#491313", "#502d28"),
 }
-FALLBACK = {"head": "skin", "arm": "skin", "torso": "jacket", "waist": "pants",
+
+# Zóna → {látka: klíč barvy z DEFAULTS}. „light“ je pomocný klíč: na trupu vpředu uprostřed
+# tričko, jinde vesta (pruhy řeší geometrie). Chybějící látka = FALLBACK zóny.
+ZONES = {
+    "head": {"skin": "skin", "light": "skin", "pad": "skin", "dark": "skin_dark",
+             "brown": "skin_dark", "grey": "hair", "navy": "jacket", "orange": "vest"},
+    "arm": {"skin": "skin", "light": "skin"},
+    "torso": {"orange": "vest", "grey": "light", "light": "light", "pad": "vest",
+              "skin": "skin"},
+    "waist": {"orange": "vest", "navy": "jacket", "dark": "jacket", "skin": "skin"},
+    "legs": {"brown": "boots"},  # chrániče a popruhy dodá gear_key
+    "boots": {"dark": "dark", "navy": "dark"},
+}
+FALLBACK = {"head": "skin", "arm": "jacket", "torso": "jacket", "waist": "pants",
             "legs": "pants", "boots": "boots"}
 
-GRAZING = 0.3       # plochy natočené víc do boku (|normal.y| menší) se z konceptu nečtou,
-                    # průmět je tam nespolehlivý; barvu dostanou od sousedů
-SIDE_X = (0.20, 0.28)   # bok trupu (pod paží): vesta obepíná trup, takže boční plochy jsou vesta
-BLOOD_SHARE = 0.3   # hrubá faseta je krvavá, když krev pokrývá aspoň tuto část jejích vzorků
-
-# Body v trojúhelníku (barycentrické souřadnice) pro přenos barvy na hrubou fasetu.
+# Body v trojúhelníku (barycentrické souřadnice), ve kterých prep_tripo.py vzorkuje texturu.
 SAMPLES = ((1 / 3, 1 / 3, 1 / 3), (0.6, 0.2, 0.2), (0.2, 0.6, 0.2), (0.2, 0.2, 0.6),
            (0.45, 0.45, 0.1), (0.45, 0.1, 0.45), (0.1, 0.45, 0.45))
 
@@ -142,19 +162,13 @@ def zone_of(x: float, z: float) -> str:
     return "boots"
 
 
-def is_blood(rgb) -> bool:
-    """Krev v konceptu: tmavě červená (oranžová ve stínu má modrou o hodně nižší než zelenou)."""
-    r, g, b = rgb
-    return r < 200 and r - g > 40 and g - b < 25
-
-
 def resolve_light(x: float, front: bool) -> str:
     """Světlá látka na trupu: tričko mezi klopami vpředu, jinde vesta (pruhy dodá stripe_key)."""
     return "shirt" if front and abs(x) < SHIRT_X else "vest"
 
 
 def refine(key: str, x: float, z: float) -> str:
-    """Oprava barvy plochy podle polohy, kde je koncept ve stínu nejednoznačný (čistá logika)."""
+    """Oprava barvy plochy podle polohy, kde textura plete látky (čistá logika)."""
     zone = zone_of(x, z)
     if key == "blood":
         return key
@@ -167,11 +181,6 @@ def refine(key: str, x: float, z: float) -> str:
     return key
 
 
-def is_hair(x: float, z: float, normal_y: float) -> bool:
-    """Věnec vlasů podle konceptu: hlava, pás výšek, plochy do boku nebo dozadu (čistá logika)."""
-    return zone_of(x, z) == "head" and HAIR_Z[0] <= z <= HAIR_Z[1] and normal_y < HAIR_NY
-
-
 def stripe_key(x: float, y: float, z: float, front: bool) -> str:
     """Faseta vesty: reflexní pruh, nebo oranžová (čistá logika podle polohy těžiště)."""
     centers = [c + STRIPE_TILT * y for c in STRIPE_Z]
@@ -182,36 +191,131 @@ def stripe_key(x: float, y: float, z: float, front: bool) -> str:
     return "vest"
 
 
-def load_concept() -> np.ndarray:
-    img = bpy.data.images.load(str(CONCEPT), check_existing=True)
-    w, h = img.size
-    px = np.empty(w * h * 4, dtype=np.float32)
-    img.pixels.foreach_get(px)
-    # Blender ukládá řádky odspodu; u 8bit PNG jsou `pixels` přímo hodnoty souboru (sRGB) / 255.
-    return (np.flipud(px.reshape(h, w, 4)[:, :, :3]) * 255.0).astype(np.float32)
+def gear_key(x: float, y: float, z: float, ny: float) -> str | None:
+    """Ochranné prvky podle polohy těžiště a normály plochy (čistá logika): chrániče kolen
+    (obě nohy, jen čelo), popruhy kolem nohou, chránič lokte (jen −X, zezadu). Jinak None."""
+    ax = abs(x)
+    if KNEE_Z[0] <= z <= KNEE_Z[1] and KNEE_X[0] <= ax <= KNEE_X[1] and y > 0 \
+            and ny >= KNEE_NY:
+        return "pads"
+    if ax <= STRAP_X and any(abs(z - c) <= STRAP_HALF for c in STRAP_Z):
+        return "dark"
+    if x <= ELBOW_X and y <= ELBOW_Y and ELBOW_Z[0] <= z <= ELBOW_Z[1] and ny <= ELBOW_NY:
+        return "pads"
+    return None
 
 
-def project(fig: dict, p: Vector, front: bool) -> tuple[int, int]:
-    """Bod modelu → pixel v dané figuře konceptu (pravoúhlý průmět zepředu / zezadu)."""
-    scale = (fig["bottom"] - fig["top"]) / HEIGHT
-    cx = (fig["x0"] + fig["x1"]) / 2
-    u = cx - p.x * scale if front else cx + p.x * scale
-    v = fig["bottom"] - p.z * scale
-    return int(round(u)), int(round(v))
+def load_paint(path: Path, n_faces: int) -> dict[int, str]:
+    """Ruční přemalba: {index plochy zdroje: klíč barvy}. Chybí-li soubor, prázdná."""
+    if not path.exists():
+        return {}
+    data = np.load(path, allow_pickle=False)
+    if int(data["n_faces"]) != n_faces:
+        raise ValueError(f"{path.name}: přemalba je pro {int(data['n_faces'])} ploch, zdroj má "
+                         f"{n_faces} (změnil se zdroj, přemaluj znovu)")
+    unknown = sorted(set(data["keys"].tolist()) - set(PAINT_KEYS))
+    if unknown:
+        raise ValueError(f"{path.name}: neznámé klíče barev {unknown}")
+    return dict(zip(data["faces"].tolist(), data["keys"].tolist()))
 
 
-def load_source() -> tuple[list, list]:
+def apply_paint(keys: list[str], paint: dict[int, str]) -> list[str]:
+    """Přemalované plochy dostanou ruční barvu, ostatní zůstanou (čistá logika)."""
+    return [paint.get(fi, k) for fi, k in enumerate(keys)]
+
+
+def load_source() -> tuple[list, list, np.ndarray]:
+    """Tvar z part_1 a ke každé jeho ploše barvy textury v bodech SAMPLES, převzaté z nejbližšího
+    vzorku na modelu z Multiview (oba jsou v osách hry, liší se mediánem o ~1 cm)."""
     data = np.load(SOURCE, allow_pickle=False)
-    return [Vector(v) for v in data["verts"].tolist()], data["faces"].tolist()
+    verts = [Vector(v) for v in data["verts"].tolist()]
+    faces = data["faces"].tolist()
+    col = np.load(COLORS, allow_pickle=False)
+    cv = [Vector(v) for v in col["verts"].tolist()]
+    cf = col["faces"].tolist()
+    crgb = col["rgb"]
+    bvh = BVHTree.FromPolygons(cv, cf)
+    tri = [[cv[i] for i in f] for f in cf]
+    rgb = np.zeros((len(faces), len(SAMPLES), 3), np.uint8)
+    for fi, f in enumerate(faces):
+        a, b, c = (verts[i] for i in f)
+        for si, (wa, wb, wc) in enumerate(SAMPLES):
+            hit = bvh.find_nearest(a * wa + b * wb + c * wc)
+            if hit[2] is None:
+                continue
+            ta, tb, tc = tri[hit[2]]
+            pts = [ta * u + tb * v + tc * w for u, v, w in SAMPLES]
+            k = min(range(len(pts)), key=lambda n: (pts[n] - hit[0]).length_squared)
+            rgb[fi, si] = crgb[hit[2], k]
+    return verts, faces, rgb
 
 
-def decimate(verts: list, faces: list, tris: int) -> bmesh.types.BMesh:
+def material_of(rgb: np.ndarray) -> np.ndarray:
+    """Index látky (pořadí MATERIALS) pro každý bod textury: nejbližší vzor odstínu."""
+    names, protos = [], []
+    for name, cs in MATERIALS.items():
+        for c in cs:
+            names.append(list(MATERIALS).index(name))
+            protos.append(_hex(c))
+    d = ((rgb[..., None, :].astype(np.float32) - np.array(protos, np.float32)) ** 2).sum(-1)
+    return np.array(names)[d.argmin(-1)]
+
+
+def key_of(material: str, x: float, y: float, z: float) -> str:
+    """Klíč barvy pro látku v daném místě těla (čistá logika)."""
+    zone = zone_of(x, z)
+    if material == "blood":
+        return "blood"
+    key = ZONES[zone].get(material, FALLBACK[zone])
+    if key == "light":
+        key = resolve_light(x, y > 0)
+    return refine(key, x, z)
+
+
+def decimate(verts: list, faces: list, keys: list[int], tris: int, border: float,
+             smooth: int, planar: float) -> bmesh.types.BMesh:
+    """Zjednoduší síť tak, aby hranice barev vedly po hranách (ne přes fasety).
+
+    Index barvy nese `material_index`. Vrcholy na hranici barev mají váhu 1 ve skupině, kterou
+    Decimate (collapse) chrání (`border` = síla ochrany). Volitelně předtím vyhladí hrboly
+    látky (`smooth` kol) a potom sloučí skoro rovinné sousední plochy stejné
+    barvy do velkých faset (`planar` = úhel ve stupních, 0 = vypnuto)."""
     mesh = bpy.data.meshes.new("stavbar_src")
     mesh.from_pydata([tuple(v) for v in verts], [], faces)
+    for k in range(len(KEYS)):
+        mesh.materials.append(bpy.data.materials.new(f"k{k}"))
+    mesh.polygons.foreach_set("material_index", keys)
+    if smooth:
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        for _ in range(smooth):
+            bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=0.5,
+                                  use_axis_x=True, use_axis_y=True, use_axis_z=True)
+        bm.to_mesh(mesh)
+        bm.free()
     obj = bpy.data.objects.new("stavbar_src", mesh)
     bpy.context.scene.collection.objects.link(obj)
+    on_border = set()
+    by_vert: dict[int, set] = {}
+    for poly in mesh.polygons:
+        for vi in poly.vertices:
+            by_vert.setdefault(vi, set()).add(poly.material_index)
+    on_border = [vi for vi, ks in by_vert.items() if len(ks) > 1]
+    group = obj.vertex_groups.new(name="border")
+    group.add(on_border, 1.0, "REPLACE")
     mod = obj.modifiers.new("dec", "DECIMATE")
     mod.ratio = min(1.0, tris / len(mesh.polygons))
+    if border > 0:
+        # Váha 0 = beze změny, proto obrácená skupina: hranice se zjednodušují méně.
+        mod.vertex_group = "border"
+        mod.invert_vertex_group = True
+        mod.vertex_group_factor = border
+    if planar > 0:
+        pl = obj.modifiers.new("planar", "DECIMATE")
+        pl.decimate_type = "DISSOLVE"
+        pl.angle_limit = math.radians(planar)
+        pl.delimit = {"MATERIAL"}
+        obj.modifiers.new("tri", "TRIANGULATE")
     dg = bpy.context.evaluated_depsgraph_get()
     out = bpy.data.meshes.new_from_object(obj.evaluated_get(dg))
     bm = bmesh.new()
@@ -244,117 +348,104 @@ def cut_stripes(bm: bmesh.types.BMesh, layer, vest_index: int) -> None:
     bmesh.ops.triangulate(bm, faces=bm.faces[:])
 
 
-def _neighbours(faces: list) -> list[list[int]]:
-    by_vert: dict[int, list[int]] = {}
+def clean_islands(faces: list, keys: list[str], min_size: int) -> list[str]:
+    """Souvislé ostrůvky jedné barvy menší než `min_size` ploch převezmou barvu okolí.
+
+    Sousedství přes hranu; krev se nechává (záměrný detail), pokud má aspoň 2 plochy."""
+    by_edge: dict[tuple, list[int]] = {}
     for fi, f in enumerate(faces):
-        for vi in f:
-            by_vert.setdefault(vi, []).append(fi)
-    out = []
-    for fi, f in enumerate(faces):
-        ns = {n for vi in f for n in by_vert[vi]}
-        ns.discard(fi)
-        out.append(list(ns))
-    return out
-
-
-def color_fine(verts: list, faces: list) -> list[str]:
-    """Barva každé jemné plochy zdroje (40k) podle konceptu; šum vyhladí většina sousedů."""
-    img = load_concept()
-    h, w, _ = img.shape
-    bvh = BVHTree.FromPolygons(verts, faces)
-    protos = {zone: [(key, np.array(_hex(c), dtype=np.float32)) for key, cs in table.items() for c in cs]
-              for zone, table in ZONES.items()}
-
-    keys: list[str | None] = []
-    for f in faces:
-        a, b, c = (verts[i] for i in f)
-        normal = (b - a).cross(c - a).normalized()
-        pt = (a + b + c) / 3
-        key = None
-        if abs(normal.y) < GRAZING:
-            side = (zone_of(pt.x, pt.z) == "torso" and SIDE_X[0] < abs(pt.x) < SIDE_X[1]
-                    and VEST_Z[0] <= pt.z <= VEST_Z[1])
-            keys.append("vest" if side else None)
-            continue
-        for front in ((True, False) if normal.y >= 0 else (False, True)):
-            direction = Vector((0, 1 if front else -1, 0))
-            if bvh.ray_cast(pt + normal * 1e-3 + direction * 1e-3, direction)[0] is not None:
-                continue  # zakryté z této strany
-            u, v = project(FRONT if front else BACK, pt, front)
-            if 0 <= u < w and 0 <= v < h:
-                rgb = img[max(v - 1, 0):v + 2, max(u - 1, 0):u + 2].reshape(-1, 3).mean(0)
-                if rgb.min() < 235:  # mimo postavu (bílé pozadí) nehlasuje
-                    zone = zone_of(pt.x, pt.z)
-                    if is_blood(rgb):
-                        key = "blood"
-                    else:
-                        key = min(protos[zone], key=lambda kc: float(((kc[1] - rgb) ** 2).sum()))[0]
-                        if key == "light":
-                            key = resolve_light(pt.x, front)
-                        elif key == "hole":
-                            key = None
-                        if key is not None:
-                            key = refine(key, pt.x, pt.z)
-            break
-        keys.append(key)
-
-    neighbours = _neighbours(faces)
-    # Neviditelné plochy: většina známých sousedů, opakovaně; zbytek záloha podle zóny.
-    for _ in range(60):
-        missing = [fi for fi, k in enumerate(keys) if k is None]
-        if not missing:
-            break
-        for fi in missing:
-            known = [keys[n] for n in neighbours[fi] if keys[n] is not None]
-            if known:
-                keys[fi] = max(sorted(set(known)), key=known.count)
-    for fi, k in enumerate(keys):
-        if k is None:
-            a = verts[faces[fi][0]]
-            keys[fi] = FALLBACK[zone_of(a.x, a.z)]
-
-    # Vyhlazení: plocha převezme barvu, kterou má aspoň polovina okolí (krev zůstává, je to detail).
-    for _ in range(6):
-        new = list(keys)
-        for fi, ns in enumerate(neighbours):
-            if keys[fi] == "blood" or not ns:
+        for a, b in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0])):
+            by_edge.setdefault((min(a, b), max(a, b)), []).append(fi)
+    adj: list[list[int]] = [[] for _ in faces]
+    for fs in by_edge.values():
+        for a in fs:
+            adj[a].extend(n for n in fs if n != a)
+    keys = list(keys)
+    for _ in range(3):
+        seen = [False] * len(faces)
+        changed = False
+        for start in range(len(faces)):
+            if seen[start]:
                 continue
-            around = [keys[n] for n in ns]
-            best = max(sorted(set(around)), key=around.count)
-            if best != keys[fi] and best != "blood" and around.count(best) >= 0.5 * len(around):
-                new[fi] = best
-        keys = new
-    # Doplnění sousedy mohlo vestu roztáhnout na rukáv nebo černou na boty: znovu podle polohy.
-    for fi, f in enumerate(faces):
-        pt = sum((verts[i] for i in f), Vector()) / 3
-        keys[fi] = refine(keys[fi], pt.x, pt.z)
-        a, b, c = (verts[i] for i in f)
-        if keys[fi] != "blood" and is_hair(pt.x, pt.z, (b - a).cross(c - a).normalized().y):
-            keys[fi] = "hair"
+            island, stack = [], [start]
+            seen[start] = True
+            while stack:
+                fi = stack.pop()
+                island.append(fi)
+                for n in adj[fi]:
+                    if not seen[n] and keys[n] == keys[start]:
+                        seen[n] = True
+                        stack.append(n)
+            limit = 2 if keys[start] == "blood" else min_size
+            if len(island) >= limit:
+                continue
+            members = set(island)
+            around = [keys[n] for fi in island for n in adj[fi] if n not in members]
+            if around:
+                keys_new = max(sorted(set(around)), key=around.count)
+                for fi in island:
+                    keys[fi] = keys_new
+                changed = True
+        if not changed:
+            break
     return keys
 
 
-def transfer(bm: bmesh.types.BMesh, fine_bvh: BVHTree, fine_keys: list[str]) -> list[str]:
-    """Barva hrubé fasety = většina jemných ploch pod jejími vzorkovými body; pak pruhy vesty."""
-    out = []
-    for f in bm.faces:
-        a, b, c = (v.co for v in f.verts)
-        votes: dict[str, int] = {}
-        for wa, wb, wc in SAMPLES:
-            hit = fine_bvh.find_nearest(a * wa + b * wb + c * wc)
-            if hit[2] is not None:
-                k = fine_keys[hit[2]]
-                votes[k] = votes.get(k, 0) + 1
-        if votes.get("blood", 0) >= BLOOD_SHARE * len(SAMPLES):
-            key = "blood"
-        else:
-            votes.pop("blood", None)
-            key = max(votes, key=votes.get) if votes else "jacket"
-        out.append(key)
-    return out
+def edge_pairs(faces: list) -> np.ndarray:
+    """Dvojice ploch sdílejících hranu (obousměrně), pro difuzi po síti."""
+    by_edge: dict[tuple, list[int]] = {}
+    for fi, f in enumerate(faces):
+        for a, b in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0])):
+            by_edge.setdefault((min(a, b), max(a, b)), []).append(fi)
+    pairs = [(a, b) for fs in by_edge.values() for a in fs for b in fs if a != b]
+    return np.array(sorted(pairs), np.int64).reshape(-1, 2)
 
 
-KEYS = tuple(k for k in DEFAULTS if k != "tris")
+def diffuse(prob: np.ndarray, pairs: np.ndarray, passes: int) -> np.ndarray:
+    """Rozlije pravděpodobnosti barev do okolí: plocha = průměr sebe a sousedů přes hranu.
+
+    Na zdroji 40k je hrana ~1,3 cm, `passes` kol dosáhne zhruba na 1,3·√passes cm; malé
+    skvrny šumu zmizí, velké oblasti oblečení zůstanou (čistá logika, testovatelná bez bpy)."""
+    deg = np.bincount(pairs[:, 0], minlength=len(prob)).astype(np.float32)[:, None] + 1
+    for _ in range(passes):
+        acc = prob.copy()
+        np.add.at(acc, pairs[:, 0], prob[pairs[:, 1]])
+        prob = acc / deg
+    return prob
+
+
+def color_fine(verts: list, faces: list, rgb: np.ndarray, island: int,
+               passes: int, blood_share: float) -> list[str]:
+    """Barva každé plochy zdroje po oblastech: hlasy bodů textury (klíč podle látky a zóny) se
+    rozlijí po síti (`diffuse`) a vyhraje nejsilnější barva; krev jen tam, kde je jí hodně.
+    Chrániče a popruhy pak dodá `gear_key` podle polohy. Bez ruční přemalby (`apply_paint`)."""
+    mats = material_of(rgb)  # plochy × body
+    names = list(MATERIALS)
+    vs = np.array([tuple(v) for v in verts], np.float64)
+    fs = np.array(faces, np.int64)
+    ctr = vs[fs].mean(1)
+    nrm = np.cross(vs[fs[:, 1]] - vs[fs[:, 0]], vs[fs[:, 2]] - vs[fs[:, 0]])
+    nrm /= np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-12
+    prob = np.zeros((len(faces), len(KEYS)), np.float32)
+    for fi, row in enumerate(mats):
+        x, y, z = ctr[fi]
+        for m in row:
+            prob[fi, KEYS.index(key_of(names[m], x, y, z))] += 1.0 / len(row)
+    prob = diffuse(prob, edge_pairs(faces), passes)
+    blood = KEYS.index("blood")
+    is_blood = prob[:, blood] >= blood_share
+    prob[:, blood] = -1
+    best = prob.argmax(1)
+    keys = ["blood" if is_blood[fi] else KEYS[best[fi]] for fi in range(len(faces))]
+    # Rozlití mohlo vestu roztáhnout na rukáv nebo černou na boty: znovu podle polohy.
+    for fi in range(len(faces)):
+        x, y, z = ctr[fi]
+        keys[fi] = gear_key(x, y, z, nrm[fi, 1]) or refine(keys[fi], x, z)
+    return clean_islands(faces, keys, island)
+
+
+KEYS = tuple(k for k in DEFAULTS if k not in SHAPE)
+PAINT_KEYS = tuple(k for k in KEYS if k != "eyes")   # oči jsou zvlášť, nemalují se
 
 
 def smooth_coarse(bm: bmesh.types.BMesh, layer, passes: int = 2) -> None:
@@ -378,13 +469,13 @@ def smooth_coarse(bm: bmesh.types.BMesh, layer, passes: int = 2) -> None:
             f[layer] = k
 
 
-def coarse_mesh(verts: list, faces: list, fine_keys: list[str], target: int):
+def coarse_mesh(verts: list, faces: list, fine_keys: list[str], target: int, p):
     """Zjednodušená síť s barvou na fasetu (vrstva `key`) a rozříznutými pruhy vesty."""
-    bm = decimate(verts, faces, target)
+    bm = decimate(verts, faces, [KEYS.index(k) for k in fine_keys], target,
+                  float(p["border"]), int(p["smooth"]), float(p["planar"]))
     layer = bm.faces.layers.int.new("key")
-    fine_bvh = BVHTree.FromPolygons(verts, faces)
-    for f, key in zip(bm.faces, transfer(bm, fine_bvh, fine_keys)):
-        f[layer] = KEYS.index(key)
+    for f in bm.faces:
+        f[layer] = f.material_index
     smooth_coarse(bm, layer)  # před řezem pruhů, ten tvoří úzké fasety záměrně
     cut_stripes(bm, layer, KEYS.index("vest"))
     bm.normal_update()
@@ -392,21 +483,23 @@ def coarse_mesh(verts: list, faces: list, fine_keys: list[str], target: int):
 
 
 def build(p, b: Builder):
-    verts, faces = load_source()
-    fine_keys = color_fine(verts, faces)
-    # Řezy pruhů přidají trojúhelníky a rozpočet `tris` platí pro výsledek: cíl zjednodušení
-    # se párkrát doladí, ať výsledek skončí těsně pod rozpočtem.
-    budget = int(p["tris"])
+    verts, faces, rgb = load_source()
+    fine_keys = color_fine(verts, faces, rgb, int(p["island"]), int(p["diffuse"]),
+                           float(p["blood_share"]))
+    fine_keys = apply_paint(fine_keys, load_paint(PAINT, len(faces)))
+    # Řezy pruhů přidají trojúhelníky a rozpočet `tris` platí pro výsledek (i s očima): cíl
+    # zjednodušení se párkrát doladí, ať výsledek skončí těsně pod rozpočtem.
+    budget = int(p["tris"]) - EYE_TRIS
     target = budget
     for _ in range(4):
-        bm, layer = coarse_mesh(verts, faces, fine_keys, target)
+        bm, layer = coarse_mesh(verts, faces, fine_keys, target, p)
         over = len(bm.faces) - budget
         if -0.03 * budget <= over <= 0:
             break
         bm.free()
         target -= over
     else:
-        bm, layer = coarse_mesh(verts, faces, fine_keys, target)
+        bm, layer = coarse_mesh(verts, faces, fine_keys, target, p)
     vmap = {v: b.bm.verts.new(v.co) for v in bm.verts}
     for f in bm.faces:
         key = KEYS[f[layer]]
@@ -415,6 +508,11 @@ def build(p, b: Builder):
             key = stripe_key(ctr.x, ctr.y, ctr.z, f.normal.y >= 0)
         b._face([vmap[v] for v in f.verts], p[key])
     bm.free()
+    with b.glowing():
+        for center in EYES:
+            with b.rotated(center, "Z", EYE_YAW):
+                b.box(center, EYE_SIZE, p["eyes"], skip={"-y"})
 
 
-run_generator("stavbar_zombie", build, DEFAULTS)
+if __name__ == "__main__":  # import z paint_tripo.py a kontrol nespouští build
+    run_generator("stavbar_zombie", build, DEFAULTS)

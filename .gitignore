@@ -31,3 +31,6 @@ docs/devlog/media/_frames/
 # Surové záznamy pokusů (tools/export_runs.py); do gitu jdou jen souhrny .md z analyze_runs.py
 docs/playtests/runs/*.jsonl
 docs/playtests/runs/*.html
+
+# Pracovní .blend nástroje na přemalbu (zdrojem pravdy je *_paint.npz)
+art/source/tripo/*_paint.blend

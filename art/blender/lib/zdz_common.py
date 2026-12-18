@@ -10,7 +10,9 @@ Generátor typicky dělá:
     run_generator("muj_asset", build, defaults={...})
 
 Všechno se skládá do JEDNOHO meshe s jedním materiálem (paleta),
-barva plochy = UV do středu políčka v palette.png.
+barva plochy = UV do středu políčka v palette.png. Výjimka: plochy postavené uvnitř
+`with b.glowing():` (oči zombie, později lampy) dostanou druhý materiál `ZDZ_Glow`, který
+svítí barvou z téže palety (emise `GLOW_STRENGTH`, v Godotu ji zvýrazní glow prostředí).
 """
 from __future__ import annotations
 
@@ -32,6 +34,11 @@ PALETTE_PNG = ART_DIR / "palette" / "palette.png"
 
 # Strany kvádru pro parametr `skip` (např. skip={"-y"} = nevytvářet zadní stěnu).
 FACES = ("+x", "-x", "+y", "-y", "+z", "-z")
+
+# Síla emise svítících ploch. Přes glTF jde jako KHR_materials_emissive_strength; glow v Godotu
+# (look-dev: práh 1,3) chytí jen to, co je jasnější než práh, proto víc než 1.
+GLOW_STRENGTH = 4.0
+GLOW_INDEX = 1  # material_index svítících ploch (0 = paleta)
 
 
 class Palette:
@@ -62,6 +69,7 @@ class Builder:
         self.skeleton = None
         # Volitelný háček: nastaví pózu před renderem náhledu.
         self.before_preview = None
+        self._glow = False
 
     def _ensure_part(self, name: str):
         if name not in self._parts:
@@ -87,6 +95,16 @@ class Builder:
             yield self
         finally:
             self._current = previous
+
+    @contextlib.contextmanager
+    def glowing(self):
+        """Plochy vytvořené uvnitř `with` svítí (materiál `ZDZ_Glow`, barva z palety)."""
+        previous = self._glow
+        self._glow = True
+        try:
+            yield self
+        finally:
+            self._glow = previous
 
     @contextlib.contextmanager
     def rotated(self, pivot, axis: str, angle: float):
@@ -155,6 +173,8 @@ class Builder:
 
     def _face(self, verts, color: str):
         face = self.bm.faces.new(verts)
+        if self._glow:
+            face.material_index = GLOW_INDEX
         u, v = self.palette.uv(color)
         for loop in face.loops:
             loop[self.uv_layer].uv = (u, v)
@@ -200,6 +220,7 @@ class Builder:
 
     def _mesh_object(self, name: str, bm) -> bpy.types.Object:
         mesh = bpy.data.meshes.new(name)
+        glows = any(f.material_index == GLOW_INDEX for f in bm.faces)
         bm.to_mesh(mesh)
         bm.free()
         for poly in mesh.polygons:
@@ -207,6 +228,8 @@ class Builder:
         obj = bpy.data.objects.new(name, mesh)
         bpy.context.scene.collection.objects.link(obj)
         mesh.materials.append(palette_material())
+        if glows:  # druhý materiál jen tam, kde se svítí; ostatní assety beze změny
+            mesh.materials.append(glow_material())
         return obj
 
 
@@ -223,6 +246,21 @@ def palette_material() -> bpy.types.Material:
     tex.image = bpy.data.images.load(str(PALETTE_PNG), check_existing=True)
     tex.interpolation = "Closest"
     links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    return mat
+
+
+def glow_material() -> bpy.types.Material:
+    """Svítící varianta palety: barva i emise z palette.png, síla GLOW_STRENGTH."""
+    mat = bpy.data.materials.get("ZDZ_Glow")
+    if mat:
+        return mat
+    mat = palette_material().copy()
+    mat.name = "ZDZ_Glow"
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    bsdf = nodes.get("Principled BSDF")
+    tex = next(n for n in nodes if n.type == "TEX_IMAGE")
+    links.new(tex.outputs["Color"], bsdf.inputs["Emission Color"])
+    bsdf.inputs["Emission Strength"].default_value = GLOW_STRENGTH
     return mat
 
 

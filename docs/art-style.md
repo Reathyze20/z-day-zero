@@ -37,7 +37,7 @@ slunce s dlouhými měkkými stíny, chladnější stíny, jemný bloom.
 | Drobná rekvizita (konzerva, láhev) | < 100 |
 | Nábytek, popelnice | < 500 |
 | Auto | < 1 500 |
-| Postava | < 2 000 |
+| Postava, zombie | < 4 000 (2026-12-18, ve hře rozhoduje silueta a čisté barevné plochy) |
 | Budova | < 5 000 |
 
 ## Pojmenování

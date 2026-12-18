@@ -142,6 +142,24 @@ def check_leg_ik_reaches_target():
         assert abs(ax - x) < 1e-6 and abs(az - dz) < 1e-6, (x, dz, ax, az)
 
 
+def check_glow_material_only_where_faces_glow():
+    reset_scene()
+    b = Builder()
+    b.box((0, 0, 0.5), (1, 1, 1), "beton")
+    plain = b.to_object("bez_oci")
+    assert [m.name for m in plain.data.materials] == ["ZDZ_Palette"], plain.data.materials[:]
+    reset_scene()
+    b = Builder()
+    b.box((0, 0, 0.5), (1, 1, 1), "beton")
+    with b.glowing():
+        b.box((0, 0, 1.2), (0.1, 0.1, 0.1), "oci_zare")
+    lit = b.to_object("s_ocima")
+    names = [m.name for m in lit.data.materials]
+    assert names == ["ZDZ_Palette", "ZDZ_Glow"], names
+    glowing = sum(1 for f in lit.data.polygons if f.material_index == 1)
+    assert glowing == 6, glowing  # jen 6 stěn kostky očí
+
+
 def main():
     failed = 0
     checks = [(n, f) for n, f in globals().items() if n.startswith("check_") and callable(f)]

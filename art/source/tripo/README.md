@@ -13,5 +13,17 @@ a napojí na `zdz_rig`. Výsledek jde do hry jen přes pipeline.
 
 | Soubor | Koncept | Datum | Poznámka |
 |---|---|---|---|
-| `stavbar_zombie_mv.glb` | Multiview z `vstupy/stavbar_infikovany_{front,back,side}.png` | 2026-12-18 | Web Tripa, Smart Mesh, 5 279 tri, 1 mesh, textura JPEG 2k. Silueta sedí; vada textury: chránič kolena otištěný na zadní straně pravého lokte. Hlavní základ pro stavbaře. |
+| `stavbar_zombie_mv.glb` | Multiview z `vstupy/stavbar_infikovany_{front,back,side}.png` | 2026-12-18 | Web Tripa, Smart Mesh, 5 279 tri, 1 mesh, textura JPEG 2k. Silueta sedí; vada textury: chránič kolena otištěný na zadní straně pravého lokte. Tvar (Smart Mesh) je hrbolatý a na 2–4k nečitelný, proto se z něj berou jen barvy: `stavbar_zombie_mv.npz` (barvy textury v 7 bodech na plochu). Tvar stavbaře je z `part_1`. |
 | `stavbar_zombie.glb` (mimo git, 120 MB) | `docs/references/stavbar_infikovany_turnaround_01.png` | 2026-12-18 | 3 figury bez barev a UV, použita přední (`part_1`); zdroj do gitu `stavbar_zombie_base.npz` přes `art/blender/setup/prep_tripo.py` |
+
+## Ruční přemalba barev
+
+Když automatika obarví něco špatně (flek, chybějící detail), přemaluje se ručně. Maluje se klíč barvy na plochách zdroje, ne bitmapa, a generátor ho při každém buildu použije místo automatiky.
+
+1. `python tools/paint_asset.py stavbar_zombie`: poprvé připraví `stavbar_zombie_paint.blend` (mimo git) a otevře ho v Blenderu.
+2. Vertex Paint (Ctrl+Tab), maska ploch, výběr ploch (klik, B, C, L), barva z palety v panelu Tool, Shift+K vyplní výběr.
+   Tah štětcem jde taky, mezibarvy se při uložení přichytí k nejbližší barvě postavy.
+3. Ctrl+S v Blenderu, pak `python tools/paint_asset.py stavbar_zombie --save`, výsledek je `stavbar_zombie_paint.npz` (do gitu).
+4. `python tools/build_assets.py stavbar_zombie --preview`.
+
+Plocha natřená zpátky barvou automatiky se z přemalby vyřadí. `--reset` připraví .blend znovu z aktuálních barev. Když se změní zdroj tvaru (`*_base.npz`), stará přemalba nesedí a build ohlásí chybu.
