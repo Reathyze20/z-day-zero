@@ -566,7 +566,11 @@ def _joints() -> dict:
 
 
 # Tvar z Tripa je shrbený už v klidu (hlava před hrudníkem), klipům stačí menší předklon.
-HUNCH = dict(lean=0.25, head_down=0.08)
+HUNCH = dict(lean=0.40, head_down=0.12)
+# Paže natažené dopředu, ne ohnuté do „gardy“ (s pěstmi to četlo jako rváč), a levá visí:
+# jedna natažená ruka je shora nejčitelnější znak zombie.
+IDLE = dict(arm_fwd=0.85, elbow=0.35, arm_asym=-0.55)
+SHAMBLE = dict(arm_fwd=0.95, arm_fwd_l=0.30, elbow=0.35)
 
 
 def build(p, b: Builder):
@@ -602,7 +606,7 @@ def build(p, b: Builder):
         else:
             b._face([vmap[v] for v in f.verts], p[key])
     bm.free()
-    rig.add_zombie_clips(arm, HUNCH)
+    rig.add_zombie_clips(arm, HUNCH, idle=IDLE, shamble=SHAMBLE)
     b.before_preview = lambda: rig.preview_pose(arm, "shamble", 6)
 
 

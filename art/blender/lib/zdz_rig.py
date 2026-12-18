@@ -228,6 +228,7 @@ class GaitSpec:
         self.head_roll = kw.pop("head_roll", 0.0)  # kolébání hlavy do stran (rad)
         self.reach_slack = kw.pop("reach_slack", 0.05)
         self.arm_swing_l = kw.pop("arm_swing_l", None)
+        self.arm_fwd_l = kw.pop("arm_fwd_l", None)  # jiná trvalá poloha levé paže (jedna visí)
         if kw:
             raise TypeError(f"Neznámé parametry GaitSpec: {sorted(kw)}")
         self.frames = clip_frames(period)
@@ -299,7 +300,8 @@ def gait_pose(u: float, spec: GaitSpec, hips: list[float] | None = None) -> Pose
     for side, sx in (("r", 1), ("l", -1)):
         swing = spec.arm_swing_l if (side == "l" and spec.arm_swing_l is not None) else spec.arm_swing
         forward = -xn[side]          # paže jde opačně než noha téže strany
-        pose.add(f"upper_arm_{side}", rx=spec.arm_fwd + swing * forward, ry=sx * spec.arm_in)
+        fwd = spec.arm_fwd_l if (side == "l" and spec.arm_fwd_l is not None) else spec.arm_fwd
+        pose.add(f"upper_arm_{side}", rx=fwd + swing * forward, ry=sx * spec.arm_in)
         pose.add(f"forearm_{side}", rx=spec.elbow + spec.elbow_swing * (1 + forward) / 2)
     if spec.head_roll:
         pose.add("head", ry=spec.head_roll * math.sin(2 * math.pi * u))
@@ -349,17 +351,22 @@ REF_SHAMBLE, REF_RUN = 2.2, 6.0
 HUNCH = dict(lean=0.50, head_down=0.18)
 
 
-def add_zombie_clips(arm, hunch: dict | None = None) -> None:
+def add_zombie_clips(arm, hunch: dict | None = None, idle: dict | None = None,
+                     shamble: dict | None = None) -> None:
     """Klipy zombie `idle`, `shamble`, `run` (ZombieVisual je vybírá podle rychlosti).
-    `hunch` přepíše shrbení (model, který je shrbený už v klidu, potřebuje méně)."""
+    `hunch` přepíše shrbení (model, který je shrbený už v klidu, potřebuje méně),
+    `idle` a `shamble` přepíšou libovolné parametry daného klipu (paže, lokty…)."""
     hunch = HUNCH if hunch is None else hunch
-    add_clip(arm, "idle", clip_frames(3.4),
-             lambda u: idle_pose(u, arm_fwd=0.6, arm_in=0.1, elbow=0.8, knee=0.08,
-                                 head_yaw=0.38, arm_wave=0.08, arm_asym=0.06, **hunch))
+    idle_kw = dict(arm_fwd=0.6, arm_in=0.1, elbow=0.8, knee=0.08, head_yaw=0.38, arm_wave=0.08,
+                   arm_asym=0.06, **hunch)
+    idle_kw.update(idle or {})
+    add_clip(arm, "idle", clip_frames(3.4), lambda u: idle_pose(u, **idle_kw))
+    shamble_kw = dict(drop=0.07, bob=0.015, lift=0.07, lift_l=0.02, twist=0.12, arm_swing=0.18,
+                      arm_swing_l=0.10, arm_fwd=0.6, arm_in=0.1, elbow=0.8, elbow_swing=0.15,
+                      sway=0.03, head_roll=0.10, **hunch)
+    shamble_kw.update(shamble or {})
     specs = {
-        "shamble": GaitSpec(REF_SHAMBLE, 0.62, 0.70, drop=0.07, bob=0.015, lift=0.07, lift_l=0.02,
-                            twist=0.12, arm_swing=0.18, arm_swing_l=0.10, arm_fwd=0.6, arm_in=0.1,
-                            elbow=0.8, elbow_swing=0.15, sway=0.03, head_roll=0.10, **hunch),
+        "shamble": GaitSpec(REF_SHAMBLE, 0.62, 0.70, **shamble_kw),
         "run": GaitSpec(REF_RUN, 0.50, 0.34, drop=0.12, bob=-0.03, lift=0.20, lean=0.62,
                         head_down=0.10, twist=0.30, arm_swing=0.35, arm_fwd=1.0, arm_in=0.08,
                         elbow=0.35, elbow_swing=0.20, sway=0.015, head_roll=0.10),
