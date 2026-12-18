@@ -64,6 +64,9 @@ Otáčí se kolem místa posledního tahu, zoom míří k peru (nastaveno v pře
 Ulož `.blend` a napiš „socha <postava> hotová“. Tým udělá low-poly verzi, barvy, kostru a import do hry
 a vrátí náhled ze hry.
 
+Nech Blender otevřený: přes Blender MCP (ADR 0007) tým sochu uvidí přímo v tvém okně, vyfotí ji
+z herní kamery a ukáže ti výsledek. Upravuje jen kopii, tvoje socha zůstane, jak jsi ji uložil.
+
 ## Nastavení tabletu
 
 Blender už je nastavený skriptem `art/blender/setup/tablet_prefs.py` (Alt+pero otáčí, Auto Depth,
