@@ -6,6 +6,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ## [Unreleased]
 
 ### Added
+- Záznam pokusů: události `curtain` (zatažení/odhrnutí) a `dark_bump` (náraz ve tmě); souhrn `analyze_runs.py` je počítá.
 - Náraz ve tmě (0.0.9b, pravidla 42–45): v interiéru v noci mimo světlo hráč při běhu, nebo při chůzi do věci mimo pohled, narazí do nábytku (hluk 14 m, bez pádu). `tune_dark_*` na hráči, `DarkBump` + testy.
 
 ### 0.0.9b Proud a voda

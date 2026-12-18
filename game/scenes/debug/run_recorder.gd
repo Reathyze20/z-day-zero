@@ -187,6 +187,15 @@ func _connect_events() -> void:
 	Events.flashlight_toggled.connect(func(player: Node3D, on: bool, charge: float) -> void:
 		_write("light_toggle", {"pid": _player_id(player), "on": on, "charge": RunRecord.r2(charge),
 			"n": RunRecord.r2(DayClock.night(Events.daylight))}))
+	# Závěs a náraz ve tmě (0.0.9b, pravidlo 46).
+	Events.curtain_changed.connect(func(opening_id: String, covered: bool) -> void:
+		_write("curtain", {"id": opening_id, "covered": covered,
+			"n": RunRecord.r2(DayClock.night(Events.daylight))}))
+	Events.dark_bumped.connect(func(player: Node3D, prop: Node3D, angle: float) -> void:
+		var pl := player as Player
+		_write("dark_bump", {"pid": _player_id(player), "prop": String(prop.name),
+			"mode": RunRecord.move_mode(pl.current_mode if pl != null else 0, false),
+			"angle": RunRecord.r2(angle)}))
 	Events.zombie_lured.connect(func(zombie: Node3D, lure: int, distance: float) -> void:
 		_write("lure", {"zid": _zombie_id(zombie), "source": ZombieBrain.lure_name(lure),
 			"dist": RunRecord.r2(distance)}))
