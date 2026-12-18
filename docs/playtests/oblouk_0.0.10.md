@@ -72,3 +72,25 @@ v jiné zóně 6× z 24, bez výdejny 0×.
 `tune_civilians_start`, `tune_siren_s`), oblouk nekazí; první proměna a civilisté závisejí na pohybu hráče,
 který tahle simulace nemá (ověří playtest 0.1.0). Přibyl nástroj `tools/sim_arc.py`, `ArcLogic` a test
 `game/tests/test_arc.gd` (milníky, očekávané OPEN a DEPARTED, tolerance oblouku na mřížce 2 × 2 pro seedy 1 a 2).
+
+## Dodatek 2026-12-18 (producent): oblouk při presetu města, rychlost 2,0
+
+`city_spread.tscn` načítá `mesto_sireni.json` s `tune_spread_speed` 2,0. Měření G bylo při 1,0.
+Po opravě BUG-42 (časy osy = reálný čas × rychlost) vychází ve hře v reálných minutách
+(`sim_arc.py --seeds 1-8 --set spread_speed=2.0`, hodiny dne ve hře jdou s rychlostí):
+
+| milník | reálně při 2,0 |
+|---|---|
+| nervozita / chaos | 0,5 / 1,6 |
+| pád zdroje / vyražení fronty | 4,7 / 6,2 |
+| soumrak / svítání (hodiny ×2) | ~5 / ~8 |
+| fronta v zóně domova | 11,5 (7,9–12,1) |
+| front_done | 13,9 (11,7–15,3) |
+| OPEN (pojistka 1080 s osy) | ~9 |
+| DEPARTED | ~10,3 |
+
+Fronta se pohybuje v reálném čase (`tune_front_speed`), rychlost šíření ji nezrychlí. Při 2,0 proto
+pojistka otevře evakuaci dřív, než fronta dojde k domovu, a běh trvá asi 10 min (cíl 15–20).
+Před opravou (reálné sekundy) by OPEN přišlo s `front_done` ve ~14 min a DEPARTED v ~16,5 min,
+shodou okolností blíž cíli, ale proti specifikaci. Rozhodnutí o rychlosti města je na režisérovi.
+
