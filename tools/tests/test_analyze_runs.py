@@ -216,6 +216,19 @@ class Render(unittest.TestCase):
         self.assertIn("zásah 6.8", md)
         self.assertIn("zombie mě ztratila", md)
 
+    def test_passage_hearing_counts_unreachable_repeats(self) -> None:
+        rows = [HEADER, ev(0, "attempt", quick=False),
+                ev(0.5, "noise_via_passage", zid=1, id="b:0:d1", len=9.0, air=5.0),
+                ev(0.9, "noise_via_passage", zid=2, id="b:0:d1", len=9.0, air=6.0),
+                ev(1.5, "unreach_repeat", zid=1, x=3.0, z=4.0), ev(2.0, "outcome", outcome="ESCAPED")]
+        run = ar.parse(rows)
+        self.assertEqual(ar.hearing_stats(run.attempts[0]), {"via": 2, "unreach": 1})
+        md = ar.render(run, "x")
+        self.assertIn("Sluch po průchodech: slyšeno přes průchod 2×, opakované hledání nedosažitelného cíle 1× "
+                      "(cíl 0).", md)
+        quiet = ar.render(ar.parse([HEADER, ev(0, "attempt", quick=False), ev(1.0, "outcome", outcome="ESCAPED")]), "y")
+        self.assertNotIn("Sluch po průchodech", quiet)
+
     def test_markdown_stays_short_for_long_session(self) -> None:
         rows = [HEADER]
         for k in range(100):

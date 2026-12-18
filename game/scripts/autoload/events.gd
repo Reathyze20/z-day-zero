@@ -147,6 +147,16 @@ signal zombie_climbed(zombie: Node3D, fell: bool)
 @warning_ignore("unused_signal")
 signal zombie_waypoint_returned(zombie: Node3D, at: Vector3)
 
+## Sluch po průchodech (zivy_svet, pravidlo 39): zombie slyšela hluk průchodem `passage_id`, `graph_len` =
+## délka po grafu prostorů, `air` = vzdušná vzdálenost.
+@warning_ignore("unused_signal")
+signal noise_via_passage(zombie: Node3D, passage_id: String, graph_len: float, air: float)
+
+## Pravidlo 37 (metrika, cíl 0): zombie znovu hledala cestu k cíli `at`, ke kterému před chvílí cesta
+## nevedla (stejná síť, do `tune_unreachable_retry_s`).
+@warning_ignore("unused_signal")
+signal zombie_unreachable_repeated(zombie: Node3D, at: Vector3)
+
 ## Ladicí panel (F1) použil preset `preset` (soubor v `game/presets/`); záznam pokusů zapíše jméno a hodnoty.
 @warning_ignore("unused_signal")
 signal tuning_preset_applied(preset: String)

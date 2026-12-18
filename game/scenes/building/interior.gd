@@ -12,6 +12,7 @@ const Build := preload("res://scripts/building/building_build.gd")
 const DoorLogic := preload("res://scripts/building/door_logic.gd")
 const DoorScene := preload("res://scenes/building/door.tscn")
 const View := preload("res://scripts/building/building_view.gd")
+const PassageGraph := preload("res://scripts/zombie/passage_graph.gd")
 
 const WORLD_LAYER: int = 1
 const WALL_LAYER: int = 2
@@ -38,6 +39,10 @@ var seed_value: int = 0
 var diff: BuildingDiff = null
 ## Plné id dveří → `Door`.
 var doors: Dictionary = {}
+## Okna: id → WindowPane.
+var windows: Dictionary = {}
+## Průchody pro sluch zombie (zivy_svet, pravidlo 38), lokálně, předpočítané při stavbě.
+var passages: Array[Dictionary] = []
 var floor_nodes: Array[Node3D] = []
 var roof: Node3D
 ## Průhled (pravidla 33–38): patro hráče, je hráč uvnitř, kryty místností, prořezané zdi.
@@ -94,6 +99,7 @@ func build() -> void:
 		add_child(node)
 		floor_nodes.append(node)
 		_build_floor(f, node)
+	passages = PassageGraph.plan_passages(plan)
 	roof = Node3D.new()
 	roof.name = "Roof"
 	roof.position = Vector3(0.0, float(floors()) * Plan.FLOOR_H, 0.0)
@@ -226,6 +232,7 @@ func _glass(node: Node3D, f: int, a: Vector2, dir: Vector2, o: Dictionary) -> vo
 	shape.shape = box
 	pane.add_child(shape)
 	node.add_child(pane)
+	windows[pane.window_id] = pane
 	_restore_barricade(pane.barricade, pane.window_id)
 	if diff != null:
 		pane.curtain.restore(diff.curtain(pane.window_id))
@@ -396,6 +403,15 @@ func _set_wall_visible(f: int, wi: int, on: bool) -> void:
 		var mi := piece.get_child(0) as MeshInstance3D
 		if mi != null:
 			mi.visible = on
+
+
+## Je průchod `id` zavřený nebo zatlučený (dveře, okno se sklem nebo prkny)? Schodiště nikdy.
+func passage_closed(id: String) -> bool:
+	var d: Door = doors.get(id)
+	if d != null:
+		return d.blocks()
+	var w: WindowPane = windows.get(id)
+	return w != null and w.blocks()
 
 
 ## Zakrývá střecha nebo kryt místnosti bod `world_pos` (pro obrys, pravidlo 39)?

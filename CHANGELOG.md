@@ -7,6 +7,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ### 0.0.11 Živý svět – vnímání
 - Režim viditelnosti `tune_view_mode` na hráči: 0 = zorné pole (výchozí), 1 = normální viditelnost, kdy se postavy mimo zorné pole kreslí jako tmavá silueta (`tune_view_silhouette_luma`, `tune_view_silhouette_alpha`) bez štítku a záblesku. Průhled budov a ztmavení platí dál. Presety `viditelnost_p1.json` / `viditelnost_p2.json` pro srovnání naslepo, v F1 na vlastním řádku.
+- Zombie slyší hluk z jiné místnosti nebo zvenku po průchodech (dveře, okna, schodiště): vzdálenost se měří po cestě přes průchody, zavřený nebo zatlučený průchod (i neporušené okno) zkracuje dosah (`tune_hear_closed_passage_factor`), prostor bez průchodu neslyší. Zombie jde k průchodu a poslouchá u něj. Nedosažitelný průchod znovu nehledá po dobu `tune_unreachable_retry_s` nebo do změny světa. Záznam pokusu má události `noise_via_passage` a `unreach_repeat`, souhrn `export_runs --analyze` ukáže počet opakovaných hledání nedosažitelného cíle (cíl 0).
 
 ### Ladění
 - Srovnání pohybu naslepo: tlačítka P1 / P2 v panelu F1 přepínají mezi současným pohybem a variantou „dva převody“ (chůze, běh, schéma sprintu, cena ohlédnutí, rozjezd). Záznam pokusu nese nové klíče pohybu. Nové schéma sprintu 2 (jen držený Shift = běh, bez sprintu) podle režiséra. Srovnání pravidla 103 skončilo, 103 zůstává zapnuté.

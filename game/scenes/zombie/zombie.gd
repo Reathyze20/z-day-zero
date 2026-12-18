@@ -24,6 +24,7 @@ const Body := preload("res://scripts/zombie/zombie_body.gd")
 const DoorLogic := preload("res://scripts/building/door_logic.gd")
 const BarricadeLogic := preload("res://scripts/building/barricade_logic.gd")
 const ChokeToken := preload("res://scripts/building/choke_token.gd")
+const PassageHearing := preload("res://scripts/zombie/passage_hearing.gd")
 
 ## Podstavy procházení (0.0.3b) uvnitř WANDER; automat `next_state` je nezná.
 ## BACK není samostatný podstav: je to WALK na úseku zpět na předchozí POI.
@@ -282,6 +283,9 @@ func _on_light(light_pos: Vector3, radius: float, _source: Node = null) -> void:
 @export_range(0.0, 1.5, 0.05) var tune_touch_range: float = 1.0
 @export_range(0.5, 2.0, 0.05) var tune_hearing_factor: float = 1.0
 @export_range(0.0, 1.0, 0.05) var tune_wall_muffle: float = 0.5
+## Sluch po průchodech (zivy_svet 35, 37): dosah × tato hodnota za zavřený průchod; blok nedosažitelného, s.
+@export_range(0.0, 1.0, 0.05) var tune_hear_closed_passage_factor: float = 0.6
+@export_range(1.0, 30.0, 0.5) var tune_unreachable_retry_s: float = 8.0
 ## Hluk jiné zombie (Tělo a útěk, pravidlo 87): poloměr × tato hodnota; nikdy nevede k CHASE.
 @export_range(0.0, 1.0, 0.05) var tune_zombie_noise_factor: float = 1.0
 @export_range(0.0, 0.5, 0.01) var tune_hearing_error: float = 0.15
@@ -593,6 +597,7 @@ var _bang_slot: bool = false
 var _path_map_iter: int = -1
 ## Počet dotazů `map_get_path` této zombie (bot D6: čekající u otvoru cestu nepřepočítává, Domov 25).
 var path_queries: int = 0
+var _passages := PassageHearing.new()
 ## Jen pro řidiče bota (P6, sekce 9), ne `tune_*`: `debug_hold` = WANDER bez chůze, pauz, pohledů
 ## a GLANCE (končí odchodem z WANDER), `debug_deaf` = neslyší hluk.
 var debug_hold: bool = false
@@ -1397,12 +1402,14 @@ func _hear_noise(noise_pos: Vector3, radius: float, source: Node = null) -> void
 	if not Brain.noise_in_reach(global_position, noise_pos, radius, factor,
 			tune_distant_noise_factor if glance else 1.0):
 		return
-	var eye := global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
-	var wall := _noise_wall_between(eye, Vector3(noise_pos.x, global_position.y + SENSE_HEIGHT, noise_pos.z))
-	var effective := radius * factor * (tune_wall_muffle if wall else 1.0)
-	if not Brain.can_hear(global_position, noise_pos, radius, factor, wall, tune_wall_muffle):
-		# Pásmo „tuší“ (pravidlo 20) se vyhodnotí před návratem a `_pending_noise` nemění.
-		if Wander.glance_noise(radius, tune_glance_min_radius):
+	# Sluch po průchodech (zivy_svet 35–36): jiný prostor → graf místo paprsku, cíl = průchod.
+	var via := _passages.hear(self, noise_pos, radius * factor, tune_hear_closed_passage_factor, _clock)
+	var wall := via.is_empty() and _noise_wall_between(global_position + Vector3(0.0, SENSE_HEIGHT, 0.0),
+		Vector3(noise_pos.x, global_position.y + SENSE_HEIGHT, noise_pos.z))
+	var effective: float = via.get("reach", radius * factor * (tune_wall_muffle if wall else 1.0))
+	if not bool(via.get("heard", Brain.can_hear(global_position, noise_pos, radius, factor, wall, tune_wall_muffle))):
+		# Pásmo „tuší“ (pravidlo 20) se vyhodnotí před návratem a `_pending_noise` nemění (ne přes průchody).
+		if via.is_empty() and Wander.glance_noise(radius, tune_glance_min_radius):
 			_maybe_glance(noise_pos, effective)
 		return
 	last_noise_pos = noise_pos
@@ -1412,7 +1419,7 @@ func _hear_noise(noise_pos: Vector3, radius: float, source: Node = null) -> void
 	var perceived := Brain.noisy_target(noise_pos, global_position, tune_hearing_error, _rng)
 	var step := _is_close_step(kind, source, noise_pos)
 	if not step:
-		perceived = _noise_stop_point(noise_pos, perceived, radius)
+		perceived = via["target"] if via.has("target") else _noise_stop_point(noise_pos, perceived, radius)
 	# Pravidlo 10 (P2): rychlost ze dvou posledních slyšených kroků.
 	var vel := Hunt.noise_velocity(_heard_prev_pos, _heard_prev_t, noise_pos, _clock, NOISE_VEL_GAP, NOISE_VEL_CAP)
 	_heard_prev_pos = noise_pos
@@ -2714,12 +2721,18 @@ func _ensure_path() -> void:
 	if NavigationServer3D.map_get_iteration_id(map) <= 0:
 		return
 	var t_p := Probe.now()
-	path_queries += 1
-	_path = NavigationServer3D.map_get_path(map, global_position, _target_pos, true)
-	Probe.add(&"zp_ensure_path", t_p)
 	_path_i = 0
 	_path_ready = true
 	_path_map_iter = NavigationServer3D.map_get_iteration_id(map)
+	# Pravidlo 37: k nedosažitelnému průchodu cestu nehledá, stojí a poslouchá (prázdná cesta = došla).
+	if _passages.skip_path(_target_pos, _clock, _path_map_iter):
+		_path = PackedVector3Array()
+		return
+	path_queries += 1
+	_path = NavigationServer3D.map_get_path(map, global_position, _target_pos, true)
+	Probe.add(&"zp_ensure_path", t_p)
+	if not _hunting():
+		_passages.path_result(self, _target_pos, _path, _clock, tune_unreachable_retry_s, _path_map_iter)
 	_detour_to_barrier(map)
 
 

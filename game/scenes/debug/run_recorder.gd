@@ -141,6 +141,12 @@ func _connect_events() -> void:
 	Events.sound_heard_changed.connect(_on_sound_heard_changed)
 	Events.zombie_climbed.connect(_on_zombie_climbed)
 	Events.zombie_waypoint_returned.connect(_on_zombie_waypoint_returned)
+	# Sluch po průchodech (zivy_svet 37, 39): hluk průchodem a opakované hledání nedosažitelného cíle.
+	Events.noise_via_passage.connect(func(z: Node3D, pid: String, graph_len: float, air: float) -> void:
+		_write("noise_via_passage", {"zid": _zombie_id(z), "id": pid, "len": RunRecord.r2(graph_len),
+			"air": RunRecord.r2(air)}))
+	Events.zombie_unreachable_repeated.connect(func(z: Node3D, at: Vector3) -> void:
+		_write("unreach_repeat", {"zid": _zombie_id(z), "x": RunRecord.r2(at.x), "z": RunRecord.r2(at.z)}))
 	Events.player_vaulted.connect(_on_player_vaulted)
 	Events.press_resolved.connect(_on_press_resolved)
 	Events.item_picked.connect(_on_item_picked)
