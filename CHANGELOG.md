@@ -6,6 +6,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ## [Unreleased]
 
 ### Nástroje režiséra a studia
+- Sochání postav v Blenderu: šablony `art/templates/sochani_muz.blend` a `sochani_zena.blend` (Human Base Meshes, CC0) s fasetovým náhledem a herní kamerou, generátor `art/blender/setup/sculpt_template.py`, nastavení tabletu `tablet_prefs.py`, tahák `docs/sochani-tahak.md`.
 - Pravidlo „nejdřív zábava“ (jen greybox do 0.1.0) a milník 0.0.3c Proměna a útěk v roadmapě.
 - `tools/level_plan.py` + `/level`: 2D plán úrovně (JSON → HTML) před 3D greyboxem; vzor `docs/levels/zombie_arena.json`.
 - `tools/review_board.py` (task „ZDZ: Review board“): náhledy, screenshoty a reference vedle sebe, Schválit / Přepracovat + poznámka → `docs/review/verdicts.json`.
