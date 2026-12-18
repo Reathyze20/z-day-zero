@@ -9,8 +9,6 @@ extends Node3D
 
 const Ft := preload("res://scripts/neighbour/first_turn_logic.gd")
 const Model := preload("res://scripts/spread/spread_model.gd")
-const CityLevel := preload("res://scenes/level/city_level.gd")
-const NeighbourScript := preload("res://scenes/neighbour/neighbour.gd")
 const NeighbourScene := preload("res://scenes/neighbour/neighbour.tscn")
 const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
 
@@ -26,7 +24,7 @@ const VIEW_HEIGHT: float = 1.0
 ## Pojistka: nejpozději tolik s (na ose šíření) od nervozity se soused promění mimo dohled.
 @export_range(120.0, 400.0, 10.0) var tune_first_turn_timeout_s: float = 240.0
 
-var neighbour: NeighbourScript = null
+var neighbour: Neighbour = null
 var _zombie: Zombie = null
 var _biter: Zombie = null
 var _level: CityLevel = null
@@ -84,7 +82,7 @@ func _rebuild() -> void:
 	_zombie = _make_zombie("TurnZombie")
 	_biter = _make_zombie("TurnBiter")
 	var at: Vector2 = p["pos"]
-	neighbour = NeighbourScene.instantiate() as NeighbourScript
+	neighbour = NeighbourScene.instantiate() as Neighbour
 	neighbour.name = "Neighbour"
 	neighbour.position = Vector3(at.x, 0.0, at.y)
 	neighbour.zombie_path = NodePath("../TurnZombie")

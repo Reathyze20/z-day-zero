@@ -24,6 +24,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Ladění: scénář F6 č. 8 „Evakuace“ (úsvit, otevřené shromaždiště, hráč 6 m před mezerou). Kouřový test `--smoke-evac` projde celou cestu až ke konečné obrazovce.
 
 ### Změněno (úklid kódu, krok 1: typy místo textových volání)
+- Úklid krok 1b: textová volání (`.call`, `has_method`, `.get/.set`) nahrazena `class_name` + `as` + přímým voláním v budovách, scénářích a úrovních, kořisti, utilitách, kameře, výhledu, zvuku, potřebách a záznamu pokusů. Nová `class_name`: `OpeningBarricade`, `WindowPane`, `WindowCurtain`, `OpeningDebug`, `BarricadeRules`, `DoorRules`, `InteriorsRules`, `BuildingDiff`, `LightWindow`, `DebugOverlay`, `PickupItem`, `Neighbour`, `TurnScenario`, `ScenarioMenu`, `CityLevel`, `CityOverlay`, `Playground`, `MovementPlayground`, `SpreadScenarios`, `StartCivilians`, `Dispensary`, `RunRecorder`, `ZombieArena`, `SireniPlocha`, `UtilityGenerator`, `PlayerBreath`. Dluh `dynamic-call` 176 → 44 (zbývá jen `zombie`, `melee`, `spread_director`), `untyped` a `parent-path` 0. Bez změny chování, bez změny `tune_*`.
 
 - `zombie.gd`, `melee.gd` a `spread_director.gd` mají `class_name` (`Zombie`, `PlayerMelee`, `SpreadDirector`). `PlayerMelee` kvůli konstantě `Melee` (preload `melee_logic.gd`) v jiných skriptech.
 - Volání `.call("…")`, `has_method` a `.get/.set` na těchto třídách a na `Player` jsou přímá, přes `as`. Chování se nemění. Dluh strážce `[zdz-arch]` 369 → 269 (`dynamic-call` 276 → 176), baseline utažena.

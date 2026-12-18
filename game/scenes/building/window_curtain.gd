@@ -1,3 +1,4 @@
+class_name WindowCurtain
 extends Node3D
 ## Závěs na okně (0.0.9b, docs/design/proud_a_voda.md 31–38). Greybox tmavá látka v otvoru okna. Zakryté okno
 ## nepouští světlo ven a blokuje zrak oběma směry jako prkna (těleso ve vrstvě zdí, `sound_transparent`: hluk
@@ -54,14 +55,14 @@ func _ready() -> void:
 
 
 func params() -> Dictionary:
-	var d := get_tree().get_first_node_in_group("utility_director") if is_inside_tree() else null
-	return d.call("curtain_params") if d != null else DEFAULT_PARAMS
+	var d := get_tree().get_first_node_in_group("utility_director") as UtilityDirector if is_inside_tree() else null
+	return d.curtain_params() if d != null else DEFAULT_PARAMS
 
 
 ## Nabízí se závěs (ne na zatlučeném okně, pravidlo 34)?
 func usable() -> bool:
-	var o := get_parent()
-	return o == null or not o.has_method("curtain_offered") or bool(o.call("curtain_offered"))
+	var pane := get_parent() as WindowPane
+	return pane == null or pane.curtain_offered()
 
 
 func is_working(actor: Node3D) -> bool:
@@ -146,9 +147,9 @@ func _set_covered(value: bool) -> void:
 
 
 func _notify_owner() -> void:
-	var o := get_parent()
-	if o != null and o.has_method("curtain_changed"):
-		o.call("curtain_changed", covered)
+	var window := get_parent() as LightWindow
+	if window != null:
+		window.curtain_changed(covered)
 
 
 ## Látka se roztahuje podle postupu, těleso pro zrak stojí jen u zakrytého okna.

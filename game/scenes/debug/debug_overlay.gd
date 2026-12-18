@@ -1,3 +1,4 @@
+class_name DebugOverlay
 extends Node
 ## Ladicí overlay, přepíná se F3 (akce `debug_overlay`): prstenec hluku při
 ## každém kroku a pruh staminy. Ve vydané hře je vypnutý.
@@ -48,9 +49,9 @@ func _process(_delta: float) -> void:
 	if player.needs != null:
 		_label.text += "\n" + player.needs.debug_text()
 	# Den / noc (0.0.8, pravidlo 31): čas, fáze, daylight a skrytost hráče.
-	var day_night := get_tree().get_first_node_in_group("day_night")
+	var day_night := get_tree().get_first_node_in_group("day_night") as DayNight
 	if day_night != null:
-		_label.text += "\n" + String(day_night.call("debug_text", player))
+		_label.text += "\n" + day_night.debug_text(player)
 
 
 ## Je F3 zapnuté? Čte ho zorné pole (duchové skrytých postav).

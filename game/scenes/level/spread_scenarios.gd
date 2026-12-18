@@ -1,3 +1,4 @@
+class_name SpreadScenarios
 extends Node
 ## Scénáře šíření na ploše i ve městě (F6, jen debug build): skok rovnou do situace bez čekání na celou osu.
 ## 1 = od začátku, 2 = fronta za 60 s, 3 = zóna hráče v chaosu, 4 = zóna hráče je padlá.
@@ -85,15 +86,15 @@ static func index_for_key(keycode: int) -> int:
 func apply(index: int) -> void:
 	var sc: Dictionary = LIST[index]
 	last_index = index
-	var start: Vector3 = _level.call("player_start") if _level.has_method("player_start") else _level.get("PLAYER_START")
+	var city := _level as CityLevel
+	var start: Vector3 = city.player_start() if city != null else _level.get("PLAYER_START")
 	# Fronta za 60 s: hráč doma, fronta jde kolem domova po ulici (sireni.md pravidla 54–55).
-	if String(sc["id"]) == "fronta60" and _level.has_method("home_position"):
-		var home: Vector3 = _level.call("home_position")
+	if String(sc["id"]) == "fronta60" and city != null:
+		var home: Vector3 = city.home_position()
 		if home != Vector3.INF:
 			start = home
 	for node in Actors.players(get_tree()):
-		if node.has_method("reset_to"):
-			node.call("reset_to", start)
+		(node as Player).reset_to(start)
 	_director.restart(seed_override, sc["source"])
 	match String(sc["id"]):
 		"fronta60":
@@ -102,18 +103,18 @@ func apply(index: int) -> void:
 			_director.fast_forward_until_state(_director.start_zone, Model.ZoneState.CHAOS)
 		"padla":
 			_director.fast_forward_until_state(_director.start_zone, Model.ZoneState.FALLEN)
-	var day_night := get_tree().get_first_node_in_group("day_night")
+	var day_night := get_tree().get_first_node_in_group("day_night") as DayNight
 	if day_night != null:
 		if sc.has("daytime"):
 			# Šíření se posune na stejný čas jako hodiny (model běží v reálných sekundách, hodiny × rychlost).
 			var speed := float(_director.tune_spread_speed)
 			var target := DayClock.phase_start(int(sc["daytime"]), DayClock.default_params())
-			if day_night.get("tune_clock_follows_spread") == 0:
+			if day_night.tune_clock_follows_spread == 0:
 				speed = 1.0
 			_director.fast_forward(maxf(target / maxf(speed, 0.01) - float(_director.model.get("t", 0.0)), 0.0))
-			day_night.call("jump_to", int(sc["daytime"]))
+			day_night.jump_to(int(sc["daytime"]))
 		else:
-			day_night.call("reset_clock")
+			day_night.reset_clock()
 	if String(sc["id"]) == "evakuace" and not _open_evacuation(EVAC_APPROACH):
 		push_warning("Scénář evakuace: výřez nemá průchod")
 	print("[scénář %d] %s" % [index + 1, sc["name"]])

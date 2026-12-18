@@ -1,3 +1,4 @@
+class_name WindowPane
 extends StaticBody3D
 ## Okno (Interiéry 24–27): sklo jen ve vrstvě 1 (zrak a hluk projdou, pohyb ne). Stav `WindowState`.
 ## Zombie, která hráče vidí oknem a nemá k němu cestu, do okna bouchá (skupina `bang_barrier`, stejné
@@ -8,8 +9,6 @@ extends StaticBody3D
 enum WindowState { INTACT, BROKEN, BOARDED }
 
 const BarricadeLogic := preload("res://scripts/building/barricade_logic.gd")
-const OpeningBarricade := preload("res://scenes/building/opening_barricade.gd")
-const WindowCurtain := preload("res://scenes/building/window_curtain.gd")
 
 const SHAKE_TIME: float = 0.2
 const WORLD_LAYER: int = 1

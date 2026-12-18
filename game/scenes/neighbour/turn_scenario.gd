@@ -1,3 +1,4 @@
+class_name TurnScenario
 extends Node
 ## Pokusy proměny (0.0.3c, pravidla 16–20 v docs/design/promena_a_utek.md). Jedno spuštění
 ## scény = série pokusů. Pokus začíná startem nebo resetem (F4, jen debug build) a končí
@@ -18,9 +19,7 @@ extends Node
 
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieBrain := preload("res://scripts/zombie/zombie_brain.gd")
-const NeighbourScript := preload("res://scenes/neighbour/neighbour.gd")
 const ZombieScript := preload("res://scenes/zombie/zombie.gd")
-const ScenarioMenu := preload("res://scenes/debug/scenario_menu.gd")
 const PlaytestNotes := preload("res://scripts/debug/playtest_notes.gd")
 const MoveMetrics := preload("res://scripts/player/move_metrics.gd")
 
@@ -48,7 +47,7 @@ var attempt_index: int = 1
 var current: Dictionary = {}
 var outcome: Brain.Outcome = Brain.Outcome.RUNNING
 
-var _neighbour: NeighbourScript
+var _neighbour: Neighbour
 var _bitten: bool = false
 var _turned: bool = false
 ## Zombie ze souseda dovstávala (`risen`); do té doby může pokus skončit jen chycením (BUG-13).
@@ -70,7 +69,7 @@ var _menu: ScenarioMenu
 
 
 func _ready() -> void:
-	_neighbour = get_node_or_null(neighbour_path) as NeighbourScript
+	_neighbour = get_node_or_null(neighbour_path) as Neighbour
 	Events.neighbour_bitten.connect(_on_bitten)
 	Events.neighbour_state_changed.connect(_on_state_changed)
 	Events.neighbour_turned.connect(_on_turned)
@@ -180,24 +179,20 @@ func restart(quick: bool = false) -> void:
 		print("[pokus %d] přerušen resetem, nepočítá se" % attempt_index)
 	if not quick:
 		for node in get_tree().get_nodes_in_group("neighbour"):
-			if node.has_method("reset"):
-				node.call("reset")
+			(node as Neighbour).reset()
 	# Předměty zpět na místa s plnou výdrží (pravidlo 27), i ty v rukou a rozbité.
 	for node in get_tree().get_nodes_in_group("item"):
-		if node.has_method("reset"):
-			node.call("reset")
+		(node as PickupItem).reset()
 	var offset := 0.0
 	for node in Actors.players(get_tree()):
-		if node.has_method("reset_to"):
-			# Víc hráčů (co-op) vedle sebe, ať nestojí v sobě.
-			node.call("reset_to", player_start + Vector3(offset, 0.0, 0.0))
-			offset += 1.0
+		# Víc hráčů (co-op) vedle sebe, ať nestojí v sobě.
+		(node as Player).reset_to(player_start + Vector3(offset, 0.0, 0.0))
+		offset += 1.0
 	_begin_attempt()
 	if quick:
 		# Až po hráčích: zombie se staví k jejich startu a honí nejbližšího.
 		for node in get_tree().get_nodes_in_group("neighbour"):
-			if node.has_method("quick_reset"):
-				node.call("quick_reset", player_start)
+			(node as Neighbour).quick_reset(player_start)
 		current["quick"] = true
 		_turned = true
 		# Zombie stojí hned (bez vstávání), ESCAPED a UNNOTICED se hodnotí od začátku.
@@ -485,9 +480,9 @@ func _save_machine_line() -> void:
 	var position := player.global_position if player != null else Vector3.ZERO
 	var version: String = ProjectSettings.get_setting("application/config/version", "?")
 	var line := Brain.machine_line(attempt_index, current)
-	if player != null and player.has_method("metrics_record"):
+	if player != null:
 		# Pohyb a stisky hráče (pravidlo 89).
-		var rec: Dictionary = player.call("metrics_record")
+		var rec: Dictionary = (player as Player).metrics_record()
 		line += MoveMetrics.auto_text(rec["move"], rec["presses"])
 	var note := PlaytestNotes.make_note(line,
 		Time.get_ticks_msec() / 1000.0, position, version)

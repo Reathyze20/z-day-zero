@@ -44,7 +44,7 @@ const MAX_OUTLINES: int = 16
 const MAX_DOTS: int = 120
 
 var _player: Player
-var _day_night: Node = null
+var _day_night: DayNight = null
 ## id postavy → záznam {node, vis (View.visibility_*), sees, reason, zone, last_seen, hidden_geoms, geoms, fading}.
 var _chars: Dictionary = {}
 var _frame: int = 0
@@ -152,10 +152,10 @@ func _is_lit(pos: Vector3) -> bool:
 	if _player.view_factor >= 1.0:
 		return false
 	if _day_night == null or not is_instance_valid(_day_night):
-		_day_night = get_tree().get_first_node_in_group("day_night")
+		_day_night = get_tree().get_first_node_in_group("day_night") as DayNight
 		if _day_night == null:
 			return false
-	return bool(_day_night.call("is_lit", pos))
+	return _day_night.is_lit(pos)
 
 
 func _evaluate(rec: Dictionary, node: Node3D, eye: Vector3, params: Dictionary, base: Dictionary) -> void:
@@ -234,7 +234,8 @@ func _geometries(rec: Dictionary, node: Node3D) -> Array:
 func _forced(rec: Dictionary, node: Node3D) -> bool:
 	if float(rec["forced_until"]) > _clock:
 		return true
-	return node.has_method("view_forced") and bool(node.call("view_forced"))
+	var zombie := node as Zombie
+	return zombie != null and zombie.view_forced()
 
 
 func _on_zombie_hit(zombie: Node3D, attacker: Node3D, _hit: HitInfo) -> void:
@@ -515,8 +516,8 @@ func seen_ago(node: Node) -> float:
 # --- F3 ---------------------------------------------------------------------
 
 func _ghost_mode() -> bool:
-	var overlay := get_tree().get_first_node_in_group("debug_overlay")
-	return overlay != null and bool(overlay.call("is_enabled"))
+	var overlay := get_tree().get_first_node_in_group("debug_overlay") as DebugOverlay
+	return overlay != null and overlay.is_enabled()
 
 
 func _show_label(rec: Dictionary, node: Node3D, on: bool) -> void:

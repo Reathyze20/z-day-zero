@@ -1,3 +1,4 @@
+class_name UtilityGenerator
 extends Node3D
 ## Pevný agregát v domově (0.0.9b P1, docs/design/proud_a_voda.md 21–29). Greybox kvádr ve skupinách `generator`
 ## a `interactable`. Stav a pravidla jsou v `GeneratorLogic`, tenhle uzel je jen drží: `E` s kanystrem v ruce
@@ -5,7 +6,6 @@ extends Node3D
 ## Hluk jde z pozice agregátu jako hluk hráče (zdroj = obsluhující hráč), takže strhává frontu a nikdy nespustí CHASE.
 
 const Gen := preload("res://scripts/spread/generator_logic.gd")
-const PickupItem := preload("res://scenes/items/pickup_item.gd")
 const USE_RANGE: float = 1.8
 const STILL_SPEED: float = 0.3
 ## Interakce `INTERACT` v `InputBuffer.Action` (gesto „nejde“).
@@ -54,8 +54,8 @@ func _ready() -> void:
 
 
 func _params() -> Dictionary:
-	var d := get_tree().get_first_node_in_group("utility_director") if is_inside_tree() else null
-	return d.call("gen_params") if d != null else Gen.default_params()
+	var d := get_tree().get_first_node_in_group("utility_director") as UtilityDirector if is_inside_tree() else null
+	return d.gen_params() if d != null else Gen.default_params()
 
 
 ## Napájí běžící agregát bod (x, z)? Jen když jede a bod leží v domově.
@@ -123,7 +123,7 @@ func _step_input(near: Node3D, p: Dictionary) -> void:
 	var r := Gen.press(state, p)
 	state = r["state"]
 	if bool(r["deny"]):
-		near.call("deny", ACTION_INTERACT)
+		(near as Player).deny(ACTION_INTERACT)
 	elif String(r["event"]) == Gen.EV_STARTED:
 		_emit_noise(float(p["tune_gen_start_noise"]))
 

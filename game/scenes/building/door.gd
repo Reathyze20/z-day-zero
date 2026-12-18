@@ -9,7 +9,6 @@ extends Node3D
 
 const DoorLogic := preload("res://scripts/building/door_logic.gd")
 const BarricadeLogic := preload("res://scripts/building/barricade_logic.gd")
-const OpeningBarricade := preload("res://scenes/building/opening_barricade.gd")
 
 ## Vrstvy zavřeného křídla (Interiéry 7.3.7): svět + zdi pro zrak; vstupní dveře i akustická zeď.
 const WORLD_LAYER: int = 1
@@ -114,9 +113,9 @@ func _build() -> void:
 
 ## Ladění ze sdíleného uzlu `Door`, jinak výchozí hodnoty specifikace.
 func tune() -> Dictionary:
-	var rules := get_tree().get_first_node_in_group("door_rules") if is_inside_tree() else null
-	if rules != null and rules.has_method("tune"):
-		return rules.call("tune")
+	var rules := get_tree().get_first_node_in_group("door_rules") as DoorRules if is_inside_tree() else null
+	if rules != null:
+		return rules.tune()
 	return DoorLogic.default_tune()
 
 

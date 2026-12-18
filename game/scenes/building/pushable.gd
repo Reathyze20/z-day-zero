@@ -128,10 +128,10 @@ func place(pos: Vector3, yaw: float) -> void:
 
 
 ## Poloha z `BuildingDiff`, když ji má (pravidlo 20). Neukládá znovu.
-func restore_from(diff: RefCounted) -> void:
-	if furniture_id == "" or diff == null or not bool(diff.call("has_furniture", furniture_id)):
+func restore_from(diff: BuildingDiff) -> void:
+	if furniture_id == "" or diff == null or not diff.has_furniture(furniture_id):
 		return
-	var f: Dictionary = diff.call("furniture", furniture_id)
+	var f: Dictionary = diff.furniture(furniture_id)
 	global_position = f["pos"]
 	global_rotation = Vector3(0.0, float(f["yaw"]), 0.0)
 

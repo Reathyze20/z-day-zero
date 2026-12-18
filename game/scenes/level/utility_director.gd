@@ -96,7 +96,8 @@ func blackout_left() -> float:
 ## Napájí bod (x, z) běžící agregát (pravidlo 25: budova domova)?
 func generator_powers(pos: Vector3) -> bool:
 	for n in get_tree().get_nodes_in_group("generator"):
-		if n.has_method("powers_at") and bool(n.call("powers_at", pos)):
+		var gen := n as UtilityGenerator
+		if gen != null and gen.powers_at(pos):
 			return true
 	return false
 

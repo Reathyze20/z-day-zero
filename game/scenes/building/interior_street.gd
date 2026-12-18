@@ -5,7 +5,6 @@ extends Node3D
 ## Změny dveří drží `BuildingDiff` (pravidlo 46); F4 přestaví interiéry ze seedu a z rozdílů.
 
 const Plan := preload("res://scripts/building/building_plan.gd")
-const BuildingDiff := preload("res://scripts/building/building_diff.gd")
 const Build := preload("res://scripts/building/building_build.gd")
 
 const WORLD_LAYER: int = 1
@@ -38,7 +37,7 @@ const HOME_ITEMS: Array = [
 const WALL_MASK: int = 2
 const OBSTACLE_H: float = 40.0
 
-var diff: RefCounted = BuildingDiff.new()
+var diff: BuildingDiff = BuildingDiff.new()
 var interiors: Dictionary = {}
 ## id nábytku → `Pushable` (žije v ulici, F4 ho nepřestaví; poloha je v `diff`).
 var furniture: Dictionary = {}
@@ -124,8 +123,8 @@ func spawn_interiors() -> void:
 			Events.interior_dropped.emit(id)
 	interiors.clear()
 	var specs := building_specs()
-	var rules := get_tree().get_first_node_in_group("interiors_rules")
-	var tune: Dictionary = rules.call("plan_tune") if rules != null else {}
+	var rules := get_tree().get_first_node_in_group("interiors_rules") as InteriorsRules
+	var tune: Dictionary = rules.plan_tune() if rules != null else {}
 	for id: String in specs:
 		var s: Dictionary = specs[id]
 		var plan := Plan.make(s["footprint"], int(s["floors"]), s["slots"], String(s["type"]), SEED, id, tune)
@@ -158,10 +157,10 @@ func _spawn_furniture() -> void:
 ## Stůl, prkna a kladivo v bytě (Domov 38). Leží v ulici jako běžné předměty (F4 interiér přestaví, je nevrací).
 func _spawn_home_items() -> void:
 	for it: Array in HOME_ITEMS:
-		var item := (load(ITEM_SCENE) as PackedScene).instantiate() as Node3D
+		var item := (load(ITEM_SCENE) as PackedScene).instantiate() as PickupItem
 		var id := String(it[0])
 		item.name = "HomeItem_%s_%d" % [id, get_child_count()]
-		item.set("data", load(STUL_DATA if id == "stul" else "res://data/items/%s.tres" % id))
+		item.data = load(STUL_DATA if id == "stul" else "res://data/items/%s.tres" % id) as ItemData
 		item.position = Vector3(float(it[1]), 0.0, float(it[2]))
 		item.rotation.y = float(it[3])
 		add_child(item)
@@ -174,7 +173,7 @@ func _furniture_spots(door: Door, half: Vector2) -> Array[Transform3D]:
 	var t := door.global_transform.basis.x
 	t.y = 0.0
 	t = t.normalized()
-	var width := float((door.call("barricade_frame") as Dictionary)["width"])
+	var width := float(door.barricade_frame()["width"])
 	var yaw := door.global_rotation.y
 	var base := Vector3(door.global_position.x, door.global_position.y, door.global_position.z)
 	var along := basis_yaw(yaw)
@@ -255,28 +254,28 @@ func find_door(door_id: String) -> Door:
 func _on_door_state_changed(_building_id: String, door_id: String, _state: int, _actor: Node3D) -> void:
 	var door := find_door(door_id)
 	if door != null:
-		diff.call("record", door_id, door.state, door.pried, door.pry_progress)
+		diff.record(door_id, door.state, door.pried, door.pry_progress)
 
 
 func _on_door_pry_changed(_player: Node3D, door: Node3D, _started: bool, _progress: float) -> void:
 	var d := door as Door
 	if d != null:
-		diff.call("record", d.door_id, d.state, d.pried, d.pry_progress)
+		diff.record(d.door_id, d.state, d.pried, d.pry_progress)
 
 
 ## Barikáda otvoru do rozdílu budov (Domov, pravidlo 4).
 func _on_barricade_changed(_opening: Node3D, opening_id: String, damage: float, boards: int, glass: bool) -> void:
 	if opening_id != "":
-		diff.call("record_opening", opening_id, damage, boards, glass)
+		diff.record_opening(opening_id, damage, boards, glass)
 
 
 ## Závěs okna do rozdílu budov (0.0.9b, pravidlo 38).
 func _on_curtain_changed(opening_id: String, covered: bool) -> void:
 	if opening_id != "":
-		diff.call("record_curtain", opening_id, covered)
+		diff.record_curtain(opening_id, covered)
 
 
 ## Poloha nábytku do rozdílu budov (Domov, pravidlo 20).
 func _on_furniture_moved(_furniture: Node3D, furniture_id: String, pos: Vector3, yaw: float) -> void:
 	if furniture_id != "":
-		diff.call("record_furniture", furniture_id, pos, yaw)
+		diff.record_furniture(furniture_id, pos, yaw)

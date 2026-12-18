@@ -11,7 +11,6 @@ const SafeAreas := preload("res://scripts/level/safe_areas.gd")
 const Synth := preload("res://scripts/audio/synth.gd")
 const CityLayout := preload("res://scripts/city/city_layout.gd")
 const CityMetrics := preload("res://scripts/city/city_metrics.gd")
-const CityLevel := preload("res://scenes/level/city_level.gd")
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 
 const GROUP: StringName = &"evacuation"

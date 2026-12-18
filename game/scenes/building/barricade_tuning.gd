@@ -1,3 +1,4 @@
+class_name BarricadeRules
 extends Node
 ## Laditelná pravidla barikád (0.0.7 Domov, docs/design/domov.md kap. 4). Jeden uzel na scénu, pojmenovaný
 ## `Barricade` (klíče presetu `Barricade.tune_*`), ve skupině `tunable`. Otvory, nábytek, hráč i zombie čtou
@@ -53,7 +54,7 @@ func tune() -> Dictionary:
 
 ## Ladění ze sdíleného uzlu ve stromu `tree`, jinak výchozí hodnoty specifikace (statické pro otvory a hráče).
 static func current(tree: SceneTree) -> Dictionary:
-	var rules: Node = tree.get_first_node_in_group("barricade_rules") if tree != null else null
-	if rules != null and rules.has_method("tune"):
-		return rules.call("tune")
+	var rules := tree.get_first_node_in_group("barricade_rules") as BarricadeRules if tree != null else null
+	if rules != null:
+		return rules.tune()
 	return BarricadeLogic.default_tune()

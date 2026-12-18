@@ -39,15 +39,16 @@ func _add_home_marker() -> void:
 
 
 func _start_scenario() -> void:
-	var day_night := get_tree().get_first_node_in_group("day_night")
+	var day_night := get_tree().get_first_node_in_group("day_night") as DayNight
 	if day_night != null:
-		day_night.call("jump_to", DayClock.Phase.NIGHT)
-	var utility := get_tree().get_first_node_in_group("utility_director")
+		day_night.jump_to(DayClock.Phase.NIGHT)
+	var utility := get_tree().get_first_node_in_group("utility_director") as UtilityDirector
 	if utility != null:
-		utility.call("schedule_blackout", BLACKOUT_S)
+		utility.schedule_blackout(BLACKOUT_S)
 	for node in Actors.players(get_tree()):
-		if node.has_method("reset_to"):
-			node.call("reset_to", PLAYER_START)
+		var pl := node as Player
+		if pl != null:
+			pl.reset_to(PLAYER_START)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_place_extra_furniture()

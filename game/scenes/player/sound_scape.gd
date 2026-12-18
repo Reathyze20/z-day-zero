@@ -58,8 +58,9 @@ func _physics_process(delta: float) -> void:
 		return
 	# Poslouchač míří jako kamera (hráč je shora, ne z první osoby) a sedí ve výšce hlavy.
 	_listener.global_position = player.global_position + Vector3(0.0, tune_audio_listener_height, 0.0)
-	var cam_yaw = player.get("camera_yaw")
-	if cam_yaw != null:
+	var cam_player := player as Player
+	if cam_player != null:
+		var cam_yaw: float = cam_player.camera_yaw
 		_listener.global_rotation = Vector3(0.0, float(cam_yaw), 0.0)
 	_eval_t += delta
 	if _eval_t >= EVAL_INTERVAL:
@@ -75,7 +76,7 @@ func _params() -> Dictionary:
 
 ## Kolik m je zombie slyšet podle stavu (pravidlo 18).
 func range_of(zombie: Node3D) -> float:
-	return View.hear_range(int(zombie.get("state")), _params())
+	return View.hear_range(int((zombie as Zombie).state), _params())
 
 
 func _ear(player: Node3D) -> Vector3:
@@ -95,7 +96,7 @@ func _hearing_of(player: Node3D, zombie: Node3D, range_m: float) -> int:
 	var d := Vector2(zombie.global_position.x - player.global_position.x,
 		zombie.global_position.z - player.global_position.z).length()
 	var wall := d <= range_m and behind_wall(_ear(player), zombie.global_position)
-	var guaranteed := tune_hear_range_chase * 0.5 if int(zombie.get("state")) == Brain.State.CHASE else 0.0
+	var guaranteed := tune_hear_range_chase * 0.5 if int((zombie as Zombie).state) == Brain.State.CHASE else 0.0
 	return View.hearing(d, range_m, wall, tune_audio_wall_range_factor, guaranteed)
 
 
@@ -157,16 +158,16 @@ func _tick_steps(player: Node3D, delta: float) -> void:
 		var d := Vector2(z.global_position.x - player.global_position.x,
 			z.global_position.z - player.global_position.z).length()
 		var muffled := int(rec["hearing"]) == View.Hearing.MUFFLED
-		if play_at(&"zombie_step", z.global_position, View.step_priority(int(z.get("state"))), d, muffled):
+		if play_at(&"zombie_step", z.global_position, View.step_priority(int((z as Zombie).state)), d, muffled):
 			Events.zombie_sound_heard.emit(player, z, &"step", d, range_of(z), muffled)
 
 
 ## Zachrčení zombie (signál pozornosti): slyšet do jejího `tune_alert_sound_range`, zeď dosah zkrátí (pravidlo 42).
 func _on_zombie_alerted(zombie: Node3D, _source: StringName, _at: Vector3) -> void:
-	var range_value = zombie.get("tune_alert_sound_range") if zombie != null else null
-	if range_value == null or float(range_value) <= 0.0:
+	var zed := zombie as Zombie
+	if zed == null or zed.tune_alert_sound_range <= 0.0:
 		return
-	_emit_voice(zombie, &"growl", float(range_value))
+	_emit_voice(zombie, &"growl", zed.tune_alert_sound_range)
 
 
 ## Řev ohlášení výpadu: slyšet do `tune_hear_range_burst` (pravidla 25 a 42).
@@ -229,8 +230,8 @@ func _stream_for(event: StringName) -> AudioStream:
 	if _step_stream == null:
 		_step_stream = Synth.to_wav(Synth.step_samples(RATE), RATE)
 	var bank := get_node_or_null("/root/SoundBank")
-	if bank != null and bank.has_method("pick"):
-		var picked = bank.call("pick", event, _step_stream)
+	if bank != null and bank.has_method("pick"):  # arch-ok: autoload SoundBank ještě neexistuje (větev exp/zvuky), volání jde přes textový název
+		var picked: Variant = bank.call("pick", event, _step_stream)  # arch-ok: viz výše
 		if picked is AudioStream:
 			return picked
 	return _step_stream

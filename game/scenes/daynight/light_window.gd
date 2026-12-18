@@ -1,3 +1,4 @@
+class_name LightWindow
 extends Node3D
 ## Greybox okno s vypínačem (den_noc.md pravidlo 27). Ve skupině `light_source` (`light_radius` = kaluž za oknem),
 ## příznaky `on` a `covered`. V noci rozsvícené okno láká zombie stejným signálem jako baterka (dokud není zakryté).
@@ -8,7 +9,6 @@ extends Node3D
 const LURE_INTERVAL: float = 0.5
 const SWITCH_RANGE: float = 2.0
 const NIGHT_MIN: float = 0.3
-const Curtain := preload("res://scenes/building/window_curtain.gd")
 const CurtainLogic := preload("res://scripts/building/curtain_logic.gd")
 
 var on: bool = true
@@ -35,7 +35,7 @@ func _ready() -> void:
 	mi.material_override = _mat
 	add_child(mi)
 	# Závěs (0.0.9b, pravidla 31–37): E drženě zakryje, stisk odhrne. Vypínač světla je stropní `UtilityLight`.
-	var curtain := Curtain.new()
+	var curtain := WindowCurtain.new()
 	curtain.name = "Curtain"
 	curtain.width = 1.4
 	curtain.height = 1.0
@@ -69,15 +69,16 @@ func _room_lit() -> bool:
 	if lights.is_empty():
 		return true
 	for l in lights:
-		if bool(l.call("is_steady")):
+		var light := l as UtilityLight
+		if light != null and light.is_steady():
 			return true
 	return false
 
 
 ## Bez proudu v zóně okna se nesvítí (0.0.9b, pravidlo 19). Bez `UtilityDirector` proud je.
 func _has_power() -> bool:
-	var d := get_tree().get_first_node_in_group("utility_director") if is_inside_tree() else null
-	return d == null or bool(d.call("has_power_at", global_position))
+	var d := get_tree().get_first_node_in_group("utility_director") as UtilityDirector if is_inside_tree() else null
+	return d == null or d.has_power_at(global_position)
 
 
 func _physics_process(delta: float) -> void:

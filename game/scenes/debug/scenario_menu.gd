@@ -1,3 +1,4 @@
+class_name ScenarioMenu
 extends Node
 ## Menu scénářů (F6, jen debug build): číslo 1–9 (0 = desátý) nebo klik spustí nový pokus rovnou v dané
 ## situaci (`scripts/debug/scenarios.gd`). F4 pak opakuje naposledy zvolený scénář, „1“ vrací
@@ -5,13 +6,14 @@ extends Node
 ## Uzel vytváří `TurnScenario`; s argumentem `-- --smoke` projede všechny scénáře a hru ukončí
 ## (kouřový test, `tools/smoke_test.py`).
 
+const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const Scenarios := preload("res://scripts/debug/scenarios.gd")
 
 ## Kolik sekund běží každý scénář při kouřovém testu.
 const SMOKE_SECONDS: float = 3.0
 
 ## Uzel s metodou `restart()` a slovníkem `current` (TurnScenario).
-var turn_scenario: Node
+var turn_scenario: TurnScenario
 ## Naposledy zvolený scénář (F4 ho opakuje).
 var last_index: int = 0
 
@@ -57,28 +59,27 @@ func apply(index: int) -> void:
 		print("[scénář %d] %s" % [index + 1, sc["name"]])
 		get_tree().change_scene_to_file(String(sc["scene"]))
 		return
-	turn_scenario.call("restart")
+	turn_scenario.restart()
 	var offset := 0.0
 	for node in Actors.players(get_tree()):
-		if node.has_method("reset_to"):
-			# Víc hráčů (co-op) vedle sebe, stejně jako reset F4.
-			node.call("reset_to", (sc["player"] as Vector3) + Vector3(offset, 0.0, 0.0))
-			offset += 1.0
-	var current: Dictionary = turn_scenario.get("current")
+		# Víc hráčů (co-op) vedle sebe, stejně jako reset F4.
+		(node as Player).reset_to((sc["player"] as Vector3) + Vector3(offset, 0.0, 0.0))
+		offset += 1.0
+	var current: Dictionary = turn_scenario.current
 	current["scenario"] = String(sc["id"])
-	var neighbour := get_tree().get_first_node_in_group("neighbour")
+	var neighbour := get_tree().get_first_node_in_group("neighbour") as Neighbour
 	if neighbour != null:
 		match int(sc["mode"]):
 			Scenarios.Mode.BITER_NOW:
-				neighbour.call("trigger_now")
+				neighbour.trigger_now()
 			Scenarios.Mode.PHASE:
-				neighbour.call("skip_to", int(sc["phase"]), float(sc["time_left"]))
-	var day_night := get_tree().get_first_node_in_group("day_night")
+				neighbour.skip_to(int(sc["phase"]) as Brain.State, float(sc["time_left"]))
+	var day_night := get_tree().get_first_node_in_group("day_night") as DayNight
 	if day_night != null:
 		if sc.has("daytime"):
-			day_night.call("jump_to", int(sc["daytime"]))
+			day_night.jump_to(int(sc["daytime"]))
 		else:
-			day_night.call("reset_clock")
+			day_night.reset_clock()
 	print("[scénář %d] %s" % [index + 1, sc["name"]])
 
 

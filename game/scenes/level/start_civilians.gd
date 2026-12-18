@@ -1,3 +1,4 @@
+class_name StartCivilians
 extends Node3D
 ## Civilisté startovní zóny a siréna (docs/design/start_a_finale.md, pravidla 6–11). Řídí je stav startovní
 ## zóny z `Events.zone_state_changed`, ne časový skript: Klid chodí po chodnících, Nervozita zrychlí a jde
@@ -25,7 +26,7 @@ const COLOR: Color = Color(0.9, 0.62, 0.2)
 @export_range(20.0, 120.0, 5.0) var tune_siren_s: float = 60.0
 
 var phase: Civ.Phase = Civ.Phase.CALM
-var _level: Node = null
+var _level: CityLevel = null
 var _director: SpreadDirector = null
 var _people: Array[Dictionary] = []
 var _points: Array[Vector2] = []
@@ -41,15 +42,15 @@ static var _siren_stream: AudioStreamWAV = null
 
 func _ready() -> void:
 	add_to_group("tunable")
-	_level = get_node_or_null(level_path)
+	_level = get_node_or_null(level_path) as CityLevel
 	_director = get_node_or_null(director_path) as SpreadDirector
 	Events.zone_state_changed.connect(_on_zone_state)
 
 
 func _physics_process(delta: float) -> void:
-	if _director == null or _level == null or not bool(_level.call("is_built")):
+	if _director == null or _level == null or not _level.is_built():
 		return
-	var key: Array = [int(_director.seed_value), _director.start_zone, (_level.get("plan") as Dictionary).get("center")]
+	var key: Array = [int(_director.seed_value), _director.start_zone, (_level.plan as Dictionary).get("center")]
 	if key != _key and _director.start_zone != &"":
 		_key = key
 		_respawn()
@@ -81,9 +82,9 @@ func _respawn() -> void:
 	_siren_left = 0.0
 	if _siren != null:
 		_siren.stop()
-	var plan: Dictionary = _level.get("plan")
-	var start: Vector3 = _level.call("player_start")
-	_points = Civ.street_points(_level.call("spread_streets"), Vector2(start.x, start.z), RING_MIN, RING_MAX)
+	var plan: Dictionary = _level.plan
+	var start: Vector3 = _level.player_start()
+	_points = Civ.street_points(_level.spread_streets(), Vector2(start.x, start.z), RING_MIN, RING_MAX)
 	_home = CitySpread.home_rect(plan).grow(2.0)
 	_doors.clear()
 	for sp: Dictionary in CitySpread.spawn_points(plan):

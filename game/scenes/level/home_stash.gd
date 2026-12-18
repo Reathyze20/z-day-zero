@@ -6,7 +6,6 @@ extends Node3D
 ## Trvalost přes `BuildingDiff` zatím není (jen za běhu scény).
 
 const Stash := preload("res://scripts/home/stash_logic.gd")
-const PickupItem := preload("res://scenes/items/pickup_item.gd")
 ## Rozměr police (šířka, –, hloubka) v metrech.
 const SHELF_DIMS: Vector3 = Vector3(5.0, 0.0, 2.5)
 

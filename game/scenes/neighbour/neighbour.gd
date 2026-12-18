@@ -1,3 +1,4 @@
+class_name Neighbour
 extends StaticBody3D
 ## Soused (milník 0.0.3c Proměna a útěk, docs/design/promena_a_utek.md). Neutrální světle
 ## modrá kapsle na `t_soused`. Když ho hráč vidí z `tune_trigger_radius` (nebo po pojistce),

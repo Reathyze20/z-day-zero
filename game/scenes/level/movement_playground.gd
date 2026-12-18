@@ -1,3 +1,4 @@
+class_name MovementPlayground
 extends Node3D
 ## Hřiště pohybu (Tělo a útěk, pravidlo 76, F6 scénář „pohyb“): žádné zombie, jen hráč a překážky
 ## z `scripts/level/movement_course.gd` (sloupy 1 × 1 a 2 × 2 m, řada aut, nízký plot, slalom,
@@ -76,9 +77,8 @@ func build() -> void:
 func _reset_players() -> void:
 	var offset := 0.0
 	for node in Actors.players(get_tree()):
-		if node.has_method("reset_to"):
-			node.call("reset_to", Course.START + Vector3(0.0, 0.0, offset))
-			offset -= 1.0
+		(node as Player).reset_to(Course.START + Vector3(0.0, 0.0, offset))
+		offset -= 1.0
 
 
 ## Bílé čáry přes pruh rovinky po metru (jen vzhled, bez kolize).

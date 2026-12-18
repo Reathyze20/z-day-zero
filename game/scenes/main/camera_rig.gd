@@ -140,16 +140,14 @@ func _rotate_left() -> float:
 
 
 func _target_frozen_left() -> float:
-	if _target != null and _target.has_method("freeze_left"):
-		return float(_target.call("freeze_left"))
-	return 0.0
+	var player := _target as Player
+	return player.freeze_left() if player != null else 0.0
 
 
 ## Buffer vstupu sledovaného hráče (`Player.tune_input_buffer`), bez hráče výchozí 0,15 s.
 func _buffer_time() -> float:
-	if _target != null and "tune_input_buffer" in _target:
-		return float(_target.get("tune_input_buffer"))
-	return 0.15
+	var player := _target as Player
+	return player.tune_input_buffer if player != null else 0.15
 
 
 func _resolved(outcome: int) -> void:
@@ -160,8 +158,9 @@ func _resolved(outcome: int) -> void:
 func _deny() -> void:
 	if _target == null:
 		return
-	if _target.has_method("deny"):
-		_target.call("deny", Buf.Action.CAMERA)
+	var player := _target as Player
+	if player != null:
+		player.deny(Buf.Action.CAMERA)
 
 
 func _is_rotating() -> bool:
