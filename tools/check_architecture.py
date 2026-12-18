@@ -178,9 +178,15 @@ def is_test_path(path: str) -> bool:
     return path.startswith("tests/")
 
 
+# Jediné místo, které smí hledat hráče a zombie přes skupinu (§6).
+ACTORS_PATH = "scripts/level/actors.gd"
+
+
 def _rule_applies(rule: str, path: str) -> bool:
     if rule == "input-outside-layer":
         return not (path == "scripts/autoload/input_actions.gd" or path.endswith("_input.gd"))
+    if rule == "group-query":
+        return path != ACTORS_PATH
     return True
 
 
@@ -191,7 +197,8 @@ _LINE_RULES: list[tuple[str, re.Pattern[str], bool]] = [
         r"(?:get_node(?:_or_null)?\s*\(\s*[\^&]?|\$)[\"']\.\./|get_parent\(\)\s*\.\s*get_parent\(\)"), False),
     ("input-outside-layer", re.compile(r"(?<![\w.])Input\s*\."), True),
     ("group-query", re.compile(
-        r"(?:get_nodes_in_group|get_first_node_in_group|call_group|call_group_flags)\s*\(\s*[&^]?[\"'](?:zombie|player)[\"']"),
+        r"(?:get_nodes_in_group|get_first_node_in_group|call_group|call_group_flags)\s*\("
+        r"\s*(?:[&^]?[\"'](?:zombie|player)[\"']|Actors\.(?:ZOMBIE|PLAYER)_GROUP\b)"),
      False),
     ("dynamic-call", re.compile(r"\.callv?\s*\(\s*&?[\"']|(?<![\w])has_method\s*\("), False),
 ]
