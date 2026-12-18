@@ -6,7 +6,7 @@
     "_mcp_game_helper"
   ],
   "file_lines": {
-    "scenes/debug/run_recorder.gd": 667,
+    "scenes/debug/run_recorder.gd": 657,
     "scenes/level/spread_director.gd": 1409,
     "scenes/player/melee.gd": 1650,
     "scenes/player/player.gd": 1039,
@@ -61,15 +61,6 @@
       "scenes/utility/utility_light.gd": 4,
       "scenes/zombie/zombie.gd": 16,
       "scripts/finale/pause_menu.gd": 2
-    },
-    "group-query": {
-      "scenes/building/opening_debug.gd": 1,
-      "scenes/debug/debug_overlay.gd": 1,
-      "scenes/debug/playtest_notes_panel.gd": 1,
-      "scenes/debug/run_recorder.gd": 8,
-      "scenes/debug/scenario_menu.gd": 1,
-      "scripts/finale/map_view.gd": 1,
-      "scripts/finale/minimap_view.gd": 1
     },
     "input-outside-layer": {
       "scenes/daynight/flashlight.gd": 1,

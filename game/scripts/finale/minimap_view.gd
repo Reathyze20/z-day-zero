@@ -65,8 +65,7 @@ func _process(_delta: float) -> void:
 		_mask.visible = false
 		return
 	if _player == null or not is_instance_valid(_player):
-		var players := get_tree().get_nodes_in_group("player")
-		_player = players[0] as Node3D if not players.is_empty() else null
+		_player = Actors.first_player(get_tree())  # dočasně místní hráč (co-op), viz Actors.first_player
 	var cam := get_viewport().get_camera_3d()
 	if _player == null or cam == null:
 		_mask.visible = false

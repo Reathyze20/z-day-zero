@@ -94,8 +94,7 @@ func _draw_map() -> void:
 ## Poloha a směr hráče (trojúhelník ve směru pohledu, sever nahoře jako zbytek mapy).
 func _draw_player(f: Dictionary) -> void:
 	if _player == null or not is_instance_valid(_player):
-		var players := get_tree().get_nodes_in_group("player")
-		_player = players[0] as Node3D if not players.is_empty() else null
+		_player = Actors.first_player(get_tree())  # dočasně místní hráč (co-op), viz Actors.first_player
 	if _player == null:
 		return
 	var at := MapLogic.to_screen(Vector2(_player.global_position.x, _player.global_position.z), f)

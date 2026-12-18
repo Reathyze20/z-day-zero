@@ -40,7 +40,7 @@ func _submit(text: String) -> void:
 	text = text.strip_edges()
 	if text.is_empty():
 		return
-	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var player := Actors.first_player(get_tree())  # dočasně místní hráč (co-op), viz Actors.first_player
 	var position := player.global_position if player else Vector3.ZERO
 	var version: String = ProjectSettings.get_setting("application/config/version", "?")
 	var note := PlaytestNotes.make_note(text, Time.get_ticks_msec() / 1000.0, position, version)
