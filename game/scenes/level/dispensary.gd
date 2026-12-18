@@ -1,3 +1,4 @@
+class_name Dispensary
 extends Node3D
 ## Výdejna civilní obrany (0.0.10, docs/design/start_a_finale.md, pravidla 20–24). Zónu a budovu vybere
 ## `FinaleLogic.choose_dispensary` z předpovědi šíření (stejný seed jako živý běh), místo se zapíše do
@@ -28,7 +29,7 @@ var announced: bool = false
 var close_pending: bool = false
 var closed: bool = false
 var _info: Dictionary = {}
-var _level: Node = null
+var _level: CityLevel = null
 var _director: SpreadDirector = null
 var _key: Array = []
 var _counters: Array[LootContainer] = []
@@ -37,7 +38,7 @@ var _rubble: MeshInstance3D = null
 
 func _ready() -> void:
 	add_to_group("tunable")
-	_level = get_node_or_null(level_path)
+	_level = get_node_or_null(level_path) as CityLevel
 	_director = get_node_or_null(director_path) as SpreadDirector
 	Events.zone_state_changed.connect(_on_zone_state)
 	Events.place_announced.connect(_on_place_announced)
@@ -45,9 +46,9 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if _director == null or _level == null or not bool(_level.call("is_built")):
+	if _director == null or _level == null or not _level.is_built():
 		return
-	var key: Array = [int(_director.seed_value), _director.start_zone, (_level.get("plan") as Dictionary).get("center")]
+	var key: Array = [int(_director.seed_value), _director.start_zone, (_level.plan as Dictionary).get("center")]
 	if key != _key and _director.start_zone != &"":
 		_key = key
 		_select()
@@ -67,11 +68,11 @@ func _select() -> void:
 	var run: Dictionary = SpreadSim.run(graph, int(_director.seed_value), _director.start_zone,
 		_director.params(), PREDICT_MIN, (_director.model as Dictionary)["source"], _director.home_zone)
 	var times: Dictionary = Fl.fall_times(run["events"], Model.ZoneState.FALLEN)
-	var cands: Array = _level.call("dispensary_candidates")
+	var cands: Array = _level.dispensary_candidates()
 	var pick: Dictionary = Fl.choose_dispensary(times, cands, _director.start_zone, _director.home_zone,
 		tune_opportunity_close_target_s, tune_opportunity_max_dist)
 	if pick.is_empty():
-		push_warning("Výdejna: pro seed %s se nenašla zóna ani budova" % String(_level.get("code")))
+		push_warning("Výdejna: pro seed %s se nenašla zóna ani budova" % String(_level.code))
 		return
 	if bool(pick["fallback"]):
 		push_warning("Výdejna: v zóně %s není budova do %.0f m, vzata nejbližší jinde" % [pick["zone"], tune_opportunity_max_dist])

@@ -1,3 +1,4 @@
+class_name RunRecorder
 extends Node
 ## Záznam testovacích pokusů (jen debug build, bez klávesy, nahrává pořád). Jeden soubor na
 ## spuštění hry: `user://runs/<YYYY-MM-DD_HH-MM-SS>.jsonl`, řádek = vzorek (`k: "s"`, každých
@@ -9,7 +10,6 @@ const RunRecord := preload("res://scripts/debug/run_record.gd")
 const ZombieBrain := preload("res://scripts/zombie/zombie_brain.gd")
 const NeighbourBrain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieScript := preload("res://scenes/zombie/zombie.gd")
-const NeighbourScript := preload("res://scenes/neighbour/neighbour.gd")
 ## Paprsek „přes zeď“ u události `glimpse`: výška očí a vrstva zdí jako u zraku zombie.
 const GLIMPSE_EYE_HEIGHT: float = ZombieScript.SENSE_HEIGHT
 const GLIMPSE_WALL_MASK: int = ZombieScript.WALL_MASK
@@ -246,7 +246,7 @@ func _write_sample() -> void:
 			z.health, z.sees_target, z.lost_time(), z.search_time_left(), _nearest_distance(z, players)))
 	var nb: Array = []
 	for node in get_tree().get_nodes_in_group("neighbour"):
-		var n := node as NeighbourScript
+		var n := node as Neighbour
 		if n != null:
 			nb.append(NeighbourBrain.State.keys()[n.state])
 	_write("s", {"p": prows, "z": zrows, "nb": nb})
@@ -314,9 +314,7 @@ func _on_attempt_finished(index: int, outcome: int) -> void:
 	_write_loot_summary()
 	# Pohyb a stisky každého hráče za pokus (Tělo a útěk, pravidlo 89).
 	for node in Actors.players(get_tree()):
-		if not node.has_method("metrics_record"):
-			continue
-		var rec: Dictionary = node.call("metrics_record")
+		var rec: Dictionary = (node as Player).metrics_record()
 		var move: Dictionary = rec["move"]
 		_write("move", {"pid": _player_id(node), "t_run90": RunRecord.r2(float(move["t_run90"])),
 			"t_sprint90": RunRecord.r2(float(move["t_sprint90"])),
@@ -403,12 +401,12 @@ func _on_zombie_burst_telegraphed(zombie: Node3D) -> void:
 	var player := _nearest_player(zombie)
 	if player == null:
 		return
-	var field := player.get_node_or_null("ViewField")
-	var scape := player.get_node_or_null("SoundScape")
+	var field := player.get_node_or_null("ViewField") as ViewField
+	var scape := player.get_node_or_null("SoundScape") as SoundScape
 	var d := RunRecord.flat_distance(player.global_position, zombie.global_position)
 	var angle := RunRecord.angle_to_view(player.global_position, float(player.get("view_yaw")), zombie.global_position)
-	var in_view: bool = field != null and bool(field.call("is_shown", zombie))
-	var audible: bool = scape == null or bool(scape.call("burst_audible", zombie))
+	var in_view: bool = field != null and field.is_shown(zombie)
+	var audible: bool = scape == null or scape.burst_audible(zombie)
 	_write("burst_telegraph", {"zid": _zombie_id(zombie), "pid": _player_id(player), "dist": RunRecord.r2(d),
 		"angle": RunRecord.r2(angle), "in_view": int(in_view), "audible": int(audible)})
 	var pid := _player_id(player)
@@ -589,10 +587,10 @@ func _on_item_broken(item: Node3D, at: Vector3) -> void:
 
 func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
 	# Smysly (pravidlo 24): kdy hráč chytající zombii naposledy viděl a slyšel (s, null = nikdy).
-	var field := player.get_node_or_null("ViewField")
-	var scape := player.get_node_or_null("SoundScape")
-	var seen_ago := float(field.call("seen_ago", zombie)) if field != null else INF
-	var heard_ago := float(scape.call("heard_ago", zombie)) if scape != null else INF
+	var field := player.get_node_or_null("ViewField") as ViewField
+	var scape := player.get_node_or_null("SoundScape") as SoundScape
+	var seen_ago := field.seen_ago(zombie) if field != null else INF
+	var heard_ago := scape.heard_ago(zombie) if scape != null else INF
 	_write("grab", {"pid": _player_id(player), "zid": _zombie_id(zombie),
 		"x": RunRecord.r2(player.global_position.x), "z": RunRecord.r2(player.global_position.z),
 		"seen_ago": RunRecord.opt(is_finite(seen_ago), RunRecord.r2(seen_ago)),
@@ -652,8 +650,10 @@ func _level_walls(scene: Node) -> Array:
 	var candidates: Array[Node] = [scene]
 	candidates.append_array(scene.get_children())
 	for node in candidates:
-		if node.has_method("level_walls"):
-			return node.call("level_walls") as Array
+		if node is ZombieArena:
+			return (node as ZombieArena).level_walls()
+		if node is SireniPlocha:
+			return (node as SireniPlocha).level_walls()
 		var script := node.get_script() as Script
 		if script != null and script.get_script_constant_map().has("WALLS"):
 			return script.get_script_constant_map()["WALLS"] as Array

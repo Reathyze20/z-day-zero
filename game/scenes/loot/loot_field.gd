@@ -97,12 +97,12 @@ func _build_tap(parent: Node3D) -> void:
 ## Teče kohoutek právě teď?
 func tap_on() -> bool:
 	var d := _utility()
-	var zone: StringName = d.call("zone_at", _tap_world()) if d != null else &""
-	return WaterSupply.is_on(zone, _player_floor, run_time, d.call("ctx") if d != null else {}, tap_always_on)
+	var zone: StringName = d.zone_at(_tap_world()) if d != null else &""
+	return WaterSupply.is_on(zone, _player_floor, run_time, d.ctx() if d != null else {}, tap_always_on)
 
 
-func _utility() -> Node:
-	return get_tree().get_first_node_in_group("utility_director") if is_inside_tree() else null
+func _utility() -> UtilityDirector:
+	return get_tree().get_first_node_in_group("utility_director") as UtilityDirector if is_inside_tree() else null
 
 
 func _tap_world() -> Vector3:
@@ -119,13 +119,13 @@ func _tap_sounds(delta: float) -> void:
 	var d := _utility()
 	if d == null or _tap == null:
 		return
-	var zone: StringName = d.call("zone_at", _tap_world())
+	var zone: StringName = d.zone_at(_tap_world())
 	_drip_in -= delta
 	if _drip_in > 0.0:
 		return
-	var interval: float = float(d.call("params").get("tune_drip_interval_s", 2.5))
+	var interval: float = float(d.params().get("tune_drip_interval_s", 2.5))
 	_drip_in = interval
-	if bool(d.call("water_warning", zone, _player_floor)):
+	if d.water_warning(zone, _player_floor):
 		Events.utility_cue.emit(&"sputter", _tap_world())
 	elif not tap_on():
 		Events.utility_cue.emit(&"drip", _tap_world())

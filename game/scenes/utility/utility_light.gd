@@ -75,14 +75,14 @@ func _ready() -> void:
 	_refresh()
 
 
-func _director() -> Node:
-	return get_tree().get_first_node_in_group("utility_director")
+func _director() -> UtilityDirector:
+	return get_tree().get_first_node_in_group("utility_director") as UtilityDirector
 
 
 ## Svítí síť, nebo běžící agregát domova (pravidla 18, 25)?
 func has_power() -> bool:
 	var d := _director()
-	return d == null or bool(d.call("has_grid_power", zone)) or bool(d.call("generator_powers", global_position))
+	return d == null or d.has_grid_power(zone) or d.generator_powers(global_position)
 
 
 ## Svítí světlo stabilně (zapnuto + proud), bez ohledu na bliknutí.
@@ -92,12 +92,12 @@ func is_steady() -> bool:
 
 func _physics_process(_delta: float) -> void:
 	var d := _director()
-	var phase: int = int(d.call("phase", zone)) if d != null else Util.Phase.ON
+	var phase: int = d.phase(zone) if d != null else Util.Phase.ON
 	if phase != _phase:
 		if phase == Util.Phase.OFF and not has_power():
 			Events.utility_cue.emit(&"power_off", global_position)
 		_phase = phase
-	var dark: bool = d != null and bool(d.call("blink_dark", zone)) and not bool(d.call("generator_powers", global_position))
+	var dark: bool = d != null and d.blink_dark(zone) and not d.generator_powers(global_position)
 	if dark and not _dark:
 		Events.utility_cue.emit(&"blink", global_position)
 	_dark = dark
@@ -134,5 +134,5 @@ func _step_switch() -> void:
 		if has_power():
 			switch_on = not switch_on
 		else:
-			near.call("deny", ACTION_INTERACT)
+			(near as Player).deny(ACTION_INTERACT)
 			Events.utility_cue.emit(&"blink", _switch.global_position)

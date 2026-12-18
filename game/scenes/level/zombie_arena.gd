@@ -1,3 +1,4 @@
+class_name ZombieArena
 extends Node3D
 ## Testovací aréna pro zombie (0.0.3), ~30 × 30 m z greybox kvádrů: obvodové zdi,
 ## příčka s úzkým průchodem, malá místnost s otvorem (úkryt), dva sloupy a dvě „auta“.

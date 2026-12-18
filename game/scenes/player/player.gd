@@ -12,7 +12,6 @@ const Vault := preload("res://scripts/level/vault_logic.gd")
 const Motion := preload("res://scripts/player/player_motion.gd")
 const StaminaRing := preload("res://scenes/player/stamina_ring.gd")
 const BodyLean := preload("res://scripts/anim/body_lean.gd")
-const PlayerBreath := preload("res://scenes/player/player_breath.gd")
 const PlayerBodySound := preload("res://scenes/player/player_body_sound.gd")
 const Buf := preload("res://scripts/player/input_buffer.gd")
 const MoveMetrics := preload("res://scripts/player/move_metrics.gd")
@@ -221,7 +220,7 @@ var _vault_exit_speed: float = 0.0
 var _lean: Vector2 = Vector2.ZERO
 var _lean_prev_velocity: Vector3 = Vector3.ZERO
 ## Oddychování vyčerpaného hráče (pravidlo 60), vzniká v `_ready`.
-var _breath: AudioStreamPlayer3D = null
+var _breath: PlayerBreath = null
 ## Oblouk výdrže (pravidlo 59), pulzuje při gestu u Shiftu (65).
 var _ring: StaminaRing = null
 ## Měření pohybu a počitadla stisků za pokus (pravidlo 89), nuluje je `Events.attempt_started`.
@@ -439,7 +438,7 @@ func _update_mode(direction: Vector3, delta: float, spend: bool) -> void:
 		if needs != null:
 			# Vyschlý hráč má nižší strop výdrže (pravidlo 25).
 			stamina_state["value"] = minf(float(stamina_state["value"]), needs.stamina_cap())
-		_breath.call("update", Stamina.is_exhausted(stamina_state))
+		_breath.update(Stamina.is_exhausted(stamina_state))
 
 
 ## Náklon vizuálu podle skutečného zrychlení (pravidlo 64). Jen `Visual.rotation.x/z`:

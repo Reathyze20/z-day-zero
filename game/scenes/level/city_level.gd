@@ -1,3 +1,4 @@
+class_name CityLevel
 extends Node3D
 ## Procedurální město (0.0.4b, docs/design/mesto.md): výřez Dobříše podle seedu `CZ-XXXXX`.
 ## Plán spočítá `CityPlan.make` nad středem, který prošel `--city-scan`, start, domov a trasy vybere
@@ -19,11 +20,8 @@ const CityMetrics := preload("res://scripts/city/city_metrics.gd")
 const SeedReport := preload("res://scripts/city/seed_report.gd")
 const EvacGate := preload("res://scripts/finale/evac_gate.gd")
 const EndScreen := preload("res://scripts/finale/end_screen.gd")
-const CityOverlay := preload("res://scenes/level/city_overlay.gd")
 const CitySpread := preload("res://scripts/city/city_spread.gd")
 const CityZones := preload("res://scripts/city/city_zones.gd")
-const Player := preload("res://scenes/player/player.gd")
-const TurnScenario := preload("res://scenes/neighbour/turn_scenario.gd")
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
 
@@ -74,7 +72,7 @@ var report: Dictionary = {}
 var center_attempt: int = 0
 ## Středy, které prošly `--city-scan` (bez skenu všechny).
 var _centers: PackedVector2Array = []
-var _overlay: Node3D
+var _overlay: CityOverlay
 
 var _built: Node3D
 var _built_params: Dictionary = {}
@@ -200,7 +198,7 @@ func _rebuild() -> void:
 			report["length"], report["length2"], float(report["overlap"]) * 100.0, report["longest_gap"], center_attempt + 1])
 	else:
 		push_warning("Město %s: žádný střed neprošel (%s), hraje se poslední" % [code, report["reason"]])
-	_overlay.call("set_plan", plan, resolved["ctx"], tune_open_radius)
+	_overlay.set_plan(plan, resolved["ctx"], tune_open_radius)
 	if spread_mode:
 		_add_spread_markers()
 	built.emit()
@@ -218,9 +216,8 @@ func restart() -> void:
 	var start: Vector2 = plan["start"]
 	var offset := 0.0
 	for node in Actors.players(get_tree()):
-		if node.has_method("reset_to"):
-			node.call("reset_to", Vector3(start.x + offset, SPAWN_Y, start.y))
-			offset += 1.0
+		(node as Player).reset_to(Vector3(start.x + offset, SPAWN_Y, start.y))
+		offset += 1.0
 	var spots: Array = plan["zombies"]
 	for i in zombies.size():
 		var zombie := zombies[i] as Zombie
@@ -234,14 +231,14 @@ func restart() -> void:
 		zombie.home_zone = StringName(spot["zone_id"])
 		zombie.reload_pois()
 		zombie.activate(Vector3(p.x, SPAWN_Y, p.y), float(spot["yaw"]), 0.0)
-	var recorder := get_node_or_null(recorder_path)
-	if recorder != null and "attempt_tags" in recorder:
+	var recorder := get_node_or_null(recorder_path) as RunRecorder
+	if recorder != null:
 		# Hlavička záznamu se píše dřív, než je seed známý (a F9 ho mění), proto město a seed nese
 		# řádek `attempt`; `city_seed`, ať se nepere se semínkem bota (`seed`), jeho značky zůstanou.
-		var tags: Dictionary = (recorder.get("attempt_tags") as Dictionary).duplicate()
+		var tags: Dictionary = recorder.attempt_tags.duplicate()
 		tags.merge({"mode": "city_spread" if spread_mode else "city", "city": String(city.get("city", "")),
 			"city_seed": code}, true)
-		recorder.set("attempt_tags", tags)
+		recorder.attempt_tags = tags
 	print("[město %d] %s, zombie %d%s" % [attempt_index, code, 0 if spread_mode else mini(zombies.size(), spots.size()),
 		", šíření" if spread_mode else ""])
 	if _end_screen != null:

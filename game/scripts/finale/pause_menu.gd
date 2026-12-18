@@ -48,5 +48,6 @@ func set_open(open: bool) -> void:
 
 func _on_quit() -> void:
 	set_open(false)
-	if level != null and level.has_method("abandon_run"):
-		level.call("abandon_run")
+	var city := level as CityLevel
+	if city != null:
+		city.abandon_run()

@@ -1,3 +1,4 @@
+class_name CityOverlay
 extends Node3D
 ## Ladicí vrstva města na F3 (docs/design/mesto.md pravidlo 39): hranice a id zón, POI, trasa
 ## start → domov (a varianta) a buňky těsné/otevřené barevně přes terén. Staví se až při prvním

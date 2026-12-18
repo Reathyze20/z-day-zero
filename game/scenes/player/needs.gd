@@ -236,8 +236,8 @@ func _tap_near() -> Node3D:
 
 
 func _tap_on() -> bool:
-	var field := get_tree().get_first_node_in_group("loot_field")
-	return field != null and bool(field.call("tap_on"))
+	var field := get_tree().get_first_node_in_group("loot_field") as LootField
+	return field != null and field.tap_on()
 
 
 func _update_icon() -> void:

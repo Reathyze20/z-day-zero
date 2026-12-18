@@ -1,3 +1,4 @@
+class_name Playground
 extends Node3D
 ## Hřiště (2026-12-16, režisér): aréna s greybox kryty a `tune_zombie_count` zombiemi, které od startu
 ## bloudí (WANDER z 0.0.3b). Bez souseda a proměny, hráč hned hraje. Každý pokus postaví zombie
@@ -12,7 +13,6 @@ extends Node3D
 
 const Spawn := preload("res://scripts/level/playground_spawn.gd")
 const ArenaScript := preload("res://scenes/level/zombie_arena.gd")
-const TurnScenario := preload("res://scenes/neighbour/turn_scenario.gd")
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
 const Floor := preload("res://scripts/level/floor_pattern.gd")
@@ -43,8 +43,8 @@ var killed_total: int = 0
 ## Nejhorší výsledek rvaček v pokusu (RUNNING = žádná).
 var grapple_worst: Brain.Outcome = Brain.Outcome.RUNNING
 
-var _arena: Node
-var _recorder: Node
+var _arena: ZombieArena
+var _recorder: RunRecorder
 var _rng := RandomNumberGenerator.new()
 var _tune_names: PackedStringArray = []
 var _caught_label: Label
@@ -56,8 +56,8 @@ var _label: Label
 func _ready() -> void:
 	add_to_group("tunable")
 	_rng.randomize()
-	_arena = get_node_or_null(arena_path)
-	_recorder = get_node_or_null(recorder_path)
+	_arena = get_node_or_null(arena_path) as ZombieArena
+	_recorder = get_node_or_null(recorder_path) as RunRecorder
 	Events.player_grabbed.connect(_on_player_grabbed)
 	Events.zombie_killed.connect(_on_zombie_killed)
 	Events.grapple_ended.connect(_on_grapple_ended)
@@ -106,18 +106,16 @@ func restart(same_layout: bool) -> void:
 	grapple_worst = Brain.Outcome.RUNNING
 	_caught_label.visible = false
 	for node in get_tree().get_nodes_in_group("item"):
-		if node.has_method("reset"):
-			node.call("reset")
+		(node as PickupItem).reset()
 	var offset := 0.0
 	for node in Actors.players(get_tree()):
-		if node.has_method("reset_to"):
-			# Víc hráčů (co-op) vedle sebe, ať nestojí v sobě.
-			node.call("reset_to", player_start + Vector3(offset, 0.0, 0.0))
-			offset += 1.0
+		# Víc hráčů (co-op) vedle sebe, ať nestojí v sobě.
+		(node as Player).reset_to(player_start + Vector3(offset, 0.0, 0.0))
+		offset += 1.0
 	_ensure_zombies()
 	_layout()
-	if _recorder != null and "attempt_tags" in _recorder:
-		_recorder.set("attempt_tags", {"mode": "playground", "layout_seed": layout_seed})
+	if _recorder != null:
+		_recorder.attempt_tags = {"mode": "playground", "layout_seed": layout_seed}
 	print("[hřiště %d] rozestavení %d, zombie %d" % [attempt_index, layout_seed, zombies.size()])
 	Events.attempt_started.emit(attempt_index, false)
 
@@ -165,7 +163,7 @@ func _ensure_zombies() -> void:
 
 
 func _layout() -> void:
-	var walls: Array = _arena.call("level_walls") if _arena != null else ArenaScript.WALLS
+	var walls: Array = _arena.level_walls() if _arena != null else ArenaScript.WALLS
 	var points := Spawn.pick_spawn_points(layout_seed, zombies.size(), player_start, tune_spawn_min_distance,
 		MIN_SPACING, walls, ArenaScript.HALF, CLEARANCE)
 	if points.size() < zombies.size():

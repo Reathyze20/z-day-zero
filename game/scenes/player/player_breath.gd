@@ -1,3 +1,4 @@
+class_name PlayerBreath
 extends AudioStreamPlayer3D
 ## Dech vyčerpaného hráče (docs/design/telo_a_utek.md, pravidlo 60), zástupný zvuk ze `synth.gd`.
 ## Oddychuje dech za dechem, dokud vyčerpání nepřejde; poslední dech dohraje. Jen zvuk pro hráče:

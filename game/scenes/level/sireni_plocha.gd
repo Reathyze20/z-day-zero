@@ -1,3 +1,4 @@
+class_name SireniPlocha
 extends Node3D
 ## Greybox plocha pro šíření (0.0.9a, `docs/levels/sireni_plocha.json`): 180 × 120 m, zóny 3 × 2 po 60 m,
 ## ulice 8 m, devět kvádrových domů s dveřmi (domov hráče je `safe_home`). Jen kvádry a plochy.

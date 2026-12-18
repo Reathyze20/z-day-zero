@@ -9,7 +9,7 @@
     "scenes/debug/run_recorder.gd": 660,
     "scenes/level/spread_director.gd": 1412,
     "scenes/player/melee.gd": 1649,
-    "scenes/player/player.gd": 1039,
+    "scenes/player/player.gd": 1038,
     "scenes/zombie/zombie.gd": 3907,
     "scenes/zombie/zombie_debug.gd": 635,
     "scripts/building/building_plan.gd": 1023,
@@ -21,29 +21,9 @@
   "signals_never_emitted": [],
   "violations": {
     "dynamic-call": {
-      "scenes/debug/run_recorder.gd": 8,
-      "scenes/debug/scenario_menu.gd": 7,
-      "scenes/level/city_level.gd": 3,
-      "scenes/level/dispensary.gd": 2,
-      "scenes/level/movement_playground.gd": 2,
-      "scenes/level/playground.gd": 5,
       "scenes/level/spread_director.gd": 9,
-      "scenes/level/spread_scenarios.gd": 7,
-      "scenes/level/start_civilians.gd": 3,
-      "scenes/level/utility_director.gd": 1,
-      "scenes/loot/loot_container.gd": 3,
-      "scenes/loot/loot_field.gd": 5,
-      "scenes/main/camera_rig.gd": 4,
-      "scenes/neighbour/turn_scenario.gd": 10,
       "scenes/player/melee.gd": 19,
-      "scenes/player/needs.gd": 1,
-      "scenes/player/player.gd": 1,
-      "scenes/player/sound_scape.gd": 2,
-      "scenes/player/view_field.gd": 3,
-      "scenes/utility/utility_generator.gd": 2,
-      "scenes/utility/utility_light.gd": 4,
-      "scenes/zombie/zombie.gd": 16,
-      "scripts/finale/pause_menu.gd": 2
+      "scenes/zombie/zombie.gd": 16
     },
     "input-outside-layer": {
       "scenes/daynight/flashlight.gd": 1,
@@ -55,9 +35,6 @@
       "scenes/player/player.gd": 9,
       "scenes/utility/utility_generator.gd": 2,
       "scenes/utility/utility_light.gd": 1
-    },
-    "untyped": {
-      "scenes/player/sound_scape.gd": 3
     }
   }
 }

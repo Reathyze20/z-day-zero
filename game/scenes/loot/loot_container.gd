@@ -18,7 +18,7 @@ var container_id: String = ""
 var kind: StringName = &"popelnice"
 var zone_id: int = 0
 ## Pole s laděním a seedem (`LootField`, uzel „Loot“).
-var field: Node = null
+var field: LootField = null
 
 var progress: float = 0.0
 var searched: bool = false
@@ -39,7 +39,7 @@ var _result_text: String = ""
 
 
 ## Vytvoří kontejner na místě; volá `LootField`.
-func setup(id: String, kind_name: StringName, zone: int, owner_field: Node) -> void:
+func setup(id: String, kind_name: StringName, zone: int, owner_field: LootField) -> void:
 	container_id = id
 	kind = kind_name
 	zone_id = zone
@@ -185,8 +185,8 @@ func _item_nearer(player: Node3D, melee: PlayerMelee, radius: float) -> bool:
 		return false
 	var own := edge_distance(player.global_position)
 	for node in get_tree().get_nodes_in_group("item"):
-		var item := node as Node3D
-		if item == null or not item.has_method("is_available") or not item.call("is_available"):
+		var item := node as PickupItem
+		if item == null or not item.is_available():
 			continue
 		var d := Vector2(player.global_position.x - item.global_position.x,
 			player.global_position.z - item.global_position.z).length()
@@ -220,8 +220,8 @@ func _finish(by: Node3D) -> void:
 	var richness := 1.0
 	var seed_value := 0
 	var fill := 0.45
-	if field != null and field.has_method("richness_at"):
-		richness = float(field.call("richness_at", global_position, zone_id))
+	if field != null:
+		richness = field.richness_at(global_position, zone_id)
 		seed_value = int(field.get("loot_seed_used"))
 		fill = _f("loot_fill", 0.45)
 	var ids: Array[StringName] = fixed_items if not fixed_items.is_empty() \
