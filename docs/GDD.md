@@ -18,7 +18,7 @@ realistickou grafiku (ta zůstává low-poly podle `art-style.md`) ani simulaci 
 - **Nedostatek:** jídlo, léky a materiál docházejí, každý výlet ven je riziko a rozhodnutí.
 - **Uvěřitelný svět:** lidé i zombie se chovají věrohodně, jejich pravidla jsou pevná
   a čitelná. Hráč chápe, proč ho něco chytilo.
-- **Žádné herní berličky:** žádné šipky k cíli, ukazatele zombie přes zdi ani magické
+- **Žádné herní berličky:** žádné šipky k cíli ve světě, ukazatele zombie přes zdi ani magické
   léčení. Hráč ví jen to, co vidí a slyší. (F1–F4 jsou ladicí nástroje, ne hra.)
 - **Když se realismus bije se zábavou, vyhrává zábava.** Zábava ale vzniká z napětí
   a rozhodování, ne z odpouštění chyb.
@@ -148,8 +148,10 @@ Záměr režiséra (2026-12-16, upraveno týž den v diskuzi `/vize` „Proč v�
 - Hra začne **venku za běžného dne**, pár ulic od domova (pilot 200–300 m). Hráč ví,
   kde bydlí, a jediný cíl je **dostat se domů** (v krizi se lidé nejdřív snaží domů).
   Hra ho tam nenutí: může zalézt do nejbližší budovy a opevnit ji.
-- Místo šipky má **papírovou mapu** výřezu: domov zakroužkovaný, později i místo evakuace,
-  žádná značka vlastní polohy. Orientuje se podle ulic a výrazných budov (rozhodnuto 2026-12-16).
+- Místo šipky má **papírovou mapu** výřezu (domov zakroužkovaný, později i místo evakuace) a malou
+  **minimapu** nejbližšího okolí. Obě ukazují vlastní polohu a názvy ulic, protože postava své město
+  zná a hráč ne. Nikdy neukazují zombie, zóny, frontu nákazy ani čas (rozhodnuto 2026-12-16,
+  upraveno 2026-12-18 po playtestu: hráč se bez polohy nezorientoval).
 - Svět během pár minut **eskaluje** (pilíř 1): sirény, lidé utíkají, první proměna.
   Zprávy přicházejí venku (rozhlas, lidé, sirény), ne z televize.
 - Byt (panelák nebo rodinný dům podle seedu) **není vybavený jako ve skutečnosti**, ale má

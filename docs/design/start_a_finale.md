@@ -38,7 +38,7 @@ fronta) → zoufalý spěch a úleva (evakuace). Lidská hodnota: **bezpečí do
    v jiné zóně než domov. Test: umístění startu (vzdálenost po trase, zóna, osa ulice).
 2. Startovní zóna je v čase 0 ve stavu klid a není zdrojem (`sireni.md` pravidla 52–57).
 3. Na začátku se na `tune_intro_caption_s` zobrazí jediný titulek „Jdeš z práce domů.“ a potom na
-   `tune_map_hint_s` nápověda „M – mapa“. Jiná nápověda ani šipka k domovu není.
+   `tune_map_hint_s` nápověda „M – mapa“. Jiná nápověda ani šipka k domovu ve světě není (směr k domovu ukazuje jen okraj minimapy, pravidlo 18a).
 4. Hra hráče domů nenutí. Za zalezení do jiné budovy ani za to, že domov nenajde, není žádný trest ani
    hláška.
 5. Byt v oblouku má vybavení z lootu 0.0.6, tedy „pár věcí, kterými se dá bránit“ (GDD). Testovací
@@ -89,7 +89,12 @@ fronta) → zoufalý spěch a úleva (evakuace). Lidská hodnota: **bezpečí do
     na papírovém pozadí. Sever je nahoře a odpovídá výchozí kameře.
 17. Domov je na mapě zakroužkovaný od začátku. Výdejna a shromaždiště evakuace přibudou jako ručně psaná
     značka s popiskem až po svém prvním hlášení.
-18. Mapa nikdy neukazuje polohu hráče, zóny, zombie, frontu ani čas.
+18. Mapa ukazuje polohu a směr hráče a názvy ulic. Nikdy neukazuje zóny, zombie, frontu ani čas
+    (změna režiséra 2026-12-18 po playtestu, dřív „nikdy polohu hráče“).
+18a. **Minimapa** v rohu obrazovky je vidět stále (mimo otevřenou mapu M): okolí v okruhu
+    `tune_minimap_radius` m, ulice, obrysy budov, poloha a směr hráče, sever podle kamery. Domov a
+    ohlášená místa: uvnitř okruhu značka, mimo něj značka na okraji ve směru k nim. Nikdy zombie,
+    zóny, fronta, čas ani civilisté.
 19. Při otevřené mapě hráč stojí (vstupy pohybu se ignorují) a svět běží dál. Chycení (`player_grabbed`)
     mapu zavře.
 

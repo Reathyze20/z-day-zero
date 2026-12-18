@@ -115,7 +115,7 @@ Test vztahů: `0 < tune_night_view_factor ≤ 1`, `tune_night_min_luma > 0`, `tu
 ## 5. Mimo rozsah
 
 - Spánek, přeskočení noci, vícedenní běh a hlad (GDD „Co NEDĚLÁME“, pilot 1 den).
-- Počasí, měsíc, hvězdy, stíny z baterky a lamp, mlha, vinětace, noční vidění, minimapa (levnost, GDD „žádné berličky“, „žádná mlha“).
+- Počasí, měsíc, hvězdy, stíny z baterky a lamp, mlha, vinětace, noční vidění (levnost, GDD „žádné berličky“, „žádná mlha“).
 - Reálná světla na lampách a oknech (jen emisní plochy), globální osvětlení, bake světla.
 - Stropní světlo domova, proud a vypínače jako systém (0.0.9b). Teď jen greybox okno a vypínač pro pravidlo 27.
 - Barikády a jejich výdrž (0.0.7), 0.0.8 dodává jen pole `lure_source`.

@@ -13,7 +13,7 @@
 		"Z {smer} se blíží skupina. Setrvejte uvnitř a zachovejte ticho."
 	],
 	"cviceni": [
-		"Pozor, pozor. Občanům {mesto}. Civilní obrana vyhlašuje cvičení. Zůstaňte v blízkosti svých domovů."
+		"Pozor, pozor. Občanům města {mesto}. Civilní obrana vyhlašuje cvičení. Zůstaňte v blízkosti svých domovů."
 	],
 	"vydej": [
 		"Výdej prostředků civilní obrany: {vydejna}. Výdej potrvá do odvolání."
