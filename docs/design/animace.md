@@ -341,7 +341,7 @@ v boji zajišťuje přechod z aktuální pózy, ne zdržení.
 
 **Pravidla (číslování navazuje):**
 
-46. **Žádný skok v póze.** Každý přechod, i přerušení vyšší prioritou (pravidlo 6), vychází z póze,
+46. **Žádný skok v póze.** Každý přechod, i přerušení vyšší prioritou (pravidlo 6), vychází z pózy,
     kterou je právě vidět, ne ze začátku nebo konce klipu. Postava nikdy neprobleskne výchozí pózou,
     T-pózou ani začátkem jiného klipu.
 47. **Pohyb navazuje podle kroku.** Všechny pohybové klipy (`idle`, `walk`, `shamble`, `run`, `sneak`
