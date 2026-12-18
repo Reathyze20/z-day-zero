@@ -44,7 +44,7 @@ NAVOD = """Přemalba barev postavy
 Maska: v panelu ZDZ je u každé barvy šipka „označit“, která vybere všechny její plochy
 (Shift = přidat k výběru). Štětec pak maluje jen na označené, Shift+K je vyplní celé.
 C / B = výběr štětcem / obdélníkem, L = souvislý kus pod myší, Alt+A = nic, Ctrl+I = obrátit,
-H = schovat označené, Alt+H = ukázat vše. Masku vypneš v panelu ZDZ.
+H = schovat označené, Alt+H = ukázat vše. Shift+X = nabrat barvu pod myší do štětce. Masku vypneš v panelu ZDZ.
 
 Ctrl+Z vrací tahy. Plochu vrátíš automatice tak, že ji natřeš její původní barvou.
 Z terminálu: python tools/paint_asset.py <asset> --reset (začít znovu z uložených barev).
