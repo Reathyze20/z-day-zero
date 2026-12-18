@@ -5,6 +5,9 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Oblouk běhu (0.0.10, kolo G)
+- `python tools/sim_arc.py` (`game/tools/sim_arc.gd`) měří na městě po seedech milníky oblouku proti tabulce G; `ArcLogic` (milníky, očekávané OPEN a DEPARTED) a `test_arc.gd` hlídají oblouk na mřížce 2 × 2. Výchozí čísla se nemění, nálezy jsou v `docs/playtests/oblouk_0.0.10.md`.
+
 
 ### První proměna ve městě (0.0.10, kolo H)
 - Soused s kousačem stojí na trase start → domov (`tune_first_turn_route_frac`), proměna se spustí při nervozitě startovní zóny a spouštěči 0.0.3c, nejpozději po `tune_first_turn_timeout_s` mimo dohled; soused i kousač se poté počítají do hustoty zóny (`SpreadDirector.adopt/unadopt`). Oprava pádu `ViewField._restore` na uvolněném uzlu.
