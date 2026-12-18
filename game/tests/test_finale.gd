@@ -2,6 +2,8 @@ extends "res://tests/test_case.gd"
 ## Start a finále (0.0.10, start_a_finale.md).
 
 const Fl := preload("res://scripts/finale/finale_logic.gd")
+const Gate := preload("res://scripts/finale/evac_gate.gd")
+const CityPlan := preload("res://scripts/city/city_plan.gd")
 
 
 func test_evac_opens_at_dawn_after_front_done() -> void:
@@ -115,3 +117,20 @@ func test_place_label_and_close_condition() -> void:
 	assert_true(Fl.can_close(false, false), "nikdo uvnitř, mimo záběr")
 	assert_true(not Fl.can_close(true, false), "hráč uvnitř")
 	assert_true(not Fl.can_close(false, true), "pulty v záběru")
+
+
+func test_evac_gate_cut_and_trigger() -> void:
+	# Zátaras na západní hranici výřezu (x = 0), uvnitř je +x.
+	var box := CityPlan.segment_box("barricade", Vector2(0.6, -4.0), Vector2(0.6, 4.0))
+	var slice := Rect2(0.0, -50.0, 100.0, 100.0)
+	var parts := Gate.cut_gap(box, 3.0)
+	assert_eq(parts.size(), 2, "zátaras se rozdělí na dva kusy")
+	assert_almost_eq(float(parts[0]["length"]) + float(parts[1]["length"]), 5.0, 0.001, "mezera 3 m")
+	assert_eq(parts[0]["kind"], &"barricade")
+	var gate := Gate.from_box(box, slice, 3.0)
+	assert_true((gate["inward"] as Vector2).is_equal_approx(Vector2(1.0, 0.0)), "dovnitř výřezu")
+	assert_true(Gate.in_trigger(gate, Vector2(0.4, 1.0)), "v mezeře je spouštěcí plocha")
+	assert_true(not Gate.in_trigger(gate, Vector2(2.0, 0.0)), "před zátarasem ještě ne")
+	assert_true(not Gate.in_trigger(gate, Vector2(0.4, 2.0)), "za krajem mezery ne")
+	assert_eq(Gate.cut_gap(CityPlan.segment_box("barricade", Vector2.ZERO, Vector2(0.0, 3.0)), 3.0).size(), 0,
+		"krátký zátaras zmizí celý")
