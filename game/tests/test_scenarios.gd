@@ -20,7 +20,7 @@ func test_every_scenario_has_id_name_and_player_start() -> void:
 		assert_true(sc["player"] is Vector3, "start hráče")
 		assert_true(not ids.has(String(sc["id"])), "id se neopakuje: %s" % sc["id"])
 		ids.append(String(sc["id"]))
-	assert_true(Scenarios.LIST.size() <= 10, "vejde se na klávesy 1–9 a 0")
+	assert_true(Scenarios.LIST.size() <= 11, "vejde se na klávesy 1–9, 0 a -")
 
 
 func test_player_starts_are_inside_arena_and_outside_walls() -> void:
@@ -46,6 +46,22 @@ func test_index_for_key_maps_digits() -> void:
 	assert_eq(Scenarios.index_for_key(KEY_KP_0), 9)
 	assert_eq(Scenarios.index_for_key(KEY_A), -1)
 	assert_eq(Scenarios.index_for_key(KEY_1 + Scenarios.LIST.size()), -1, "za posledním scénářem nic")
+	assert_eq(Scenarios.index_for_key(KEY_MINUS), 10, "- = jedenáctý scénář")
+	assert_eq(Scenarios.index_for_key(KEY_KP_SUBTRACT), 10)
+	assert_eq(Scenarios.key_label(0), "1")
+	assert_eq(Scenarios.key_label(9), "0")
+	assert_eq(Scenarios.key_label(10), "-")
+
+
+## Živý svět (0.0.11): scénář „Živý roh“ přepne na vlastní scénu, která existuje.
+func test_live_corner_scenario_has_its_scene() -> void:
+	var found := false
+	for sc: Dictionary in Scenarios.LIST:
+		if String(sc["id"]) == "zivy_roh":
+			found = true
+			assert_eq(sc["mode"], Scenarios.Mode.SCENE, "vlastní scéna")
+			assert_true(ResourceLoader.exists(String(sc["scene"])), "scéna existuje")
+	assert_true(found, "scénář zivy_roh je v seznamu")
 
 
 func test_phase_scenarios_point_to_a_phase_after_bite() -> void:
@@ -97,4 +113,4 @@ func test_proud_scenario_switches_scene() -> void:
 	assert_eq(found.get("mode", -1), Scenarios.Mode.SCENE, "scénář proud přepíná scénu")
 	assert_eq(found.get("scene", ""), Scenarios.PROUD_SCENE)
 	assert_true(ResourceLoader.exists(Scenarios.PROUD_SCENE), "scéna bytu s výpadkem proudu existuje")
-	assert_eq(Scenarios.index_for_key(KEY_0), Scenarios.LIST.size() - 1, "klávesa 0 vybere poslední (desátý) scénář")
+	assert_eq(Scenarios.LIST[Scenarios.index_for_key(KEY_0)]["id"], "proud", "klávesa 0 vybere desátý scénář (proud)")

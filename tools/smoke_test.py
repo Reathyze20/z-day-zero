@@ -36,6 +36,8 @@ INTERIOR_SCENE = "res://scenes/building/interior_street.tscn"
 # Proud padá (0.0.9b, F6 klávesa 0): byt v noci, výpadek za 60 s; běží přes výpadek (pevných 60 snímků/s).
 PROUD_SCENE = "res://scenes/building/proud_byt.tscn"
 PROUD_FRAMES = 4500
+# Živý roh (0.0.11, F6 klávesa -): roh budovy, hlouček 6 zombií, plot.
+LIVE_CORNER_SCENE = "res://scenes/level/zivy_roh.tscn"
 # Tlačení nábytku (0.0.7 Domov, pravidlo 16): skříň nikdy neprojde zdí ani nepostrčí zombii.
 PUSH_SMOKE = "res://tests/push_smoke.gd"
 PUSH_MARKER = "[push] OK"
@@ -98,10 +100,11 @@ def run() -> int:
     code = code or _check("evakuace", _godot([CITY_SPREAD_SCENE, "--", EVAC_ARG]), EVAC_MARKER)
     code = code or _check("ulice interiérů", _godot([INTERIOR_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
     code = code or _check("proud padá", _godot([PROUD_SCENE, "--fixed-fps", "60", "--quit-after", str(PROUD_FRAMES)]), None)
+    code = code or _check("živý roh", _godot([LIVE_CORNER_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
     code = code or _check("tlačení nábytku", _godot(["--fixed-fps", "60", "-s", PUSH_SMOKE]), PUSH_MARKER)
     if code == 0:
         print("[zdz-smoke] ok: scénáře v aréně, hlavní scéna, hřiště pohybu, město, plocha šíření, město se šířením"
-              ", evakuace, ulice interiérů, proud padá, tlačení nábytku"
+              ", evakuace, ulice interiérů, proud padá, živý roh, tlačení nábytku"
               " proběhly bez chyby")
     return code
 
