@@ -6,7 +6,6 @@ extends Node3D
 
 const Feel := preload("res://scripts/player/hit_feel_logic.gd")
 const Synth := preload("res://scripts/audio/synth.gd")
-const PickupItem := preload("res://scenes/items/pickup_item.gd")
 
 const RATE: int = 22050
 const POOL: int = 4

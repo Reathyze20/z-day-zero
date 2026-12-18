@@ -12,8 +12,6 @@ const Build := preload("res://scripts/building/building_build.gd")
 const DoorLogic := preload("res://scripts/building/door_logic.gd")
 const DoorScene := preload("res://scenes/building/door.tscn")
 const View := preload("res://scripts/building/building_view.gd")
-const InteriorsRules := preload("res://scenes/building/interiors.gd")
-const WindowPane := preload("res://scenes/building/window_pane.gd")
 
 const WORLD_LAYER: int = 1
 const WALL_LAYER: int = 2
@@ -37,7 +35,7 @@ var plan: Dictionary = {}
 var building_id: String = ""
 var seed_value: int = 0
 ## Úložiště změn proti seedu (`building_diff.gd`), sdílené všemi interiéry; null = jen seed.
-var diff: RefCounted = null
+var diff: BuildingDiff = null
 ## Plné id dveří → `Door`.
 var doors: Dictionary = {}
 var floor_nodes: Array[Node3D] = []
@@ -57,7 +55,7 @@ var _mats: Dictionary = {}
 
 
 ## Nastaví plán a semínko (před přidáním do stromu).
-func setup(p_plan: Dictionary, p_seed: int, p_diff: RefCounted = null) -> void:
+func setup(p_plan: Dictionary, p_seed: int, p_diff: BuildingDiff = null) -> void:
 	plan = p_plan
 	building_id = String(p_plan["id"])
 	seed_value = p_seed
@@ -229,8 +227,8 @@ func _glass(node: Node3D, f: int, a: Vector2, dir: Vector2, o: Dictionary) -> vo
 	pane.add_child(shape)
 	node.add_child(pane)
 	_restore_barricade(pane.barricade, pane.window_id)
-	if diff != null and diff.has_method("curtain"):
-		pane.curtain.restore(bool(diff.call("curtain", pane.window_id)))
+	if diff != null:
+		pane.curtain.restore(diff.curtain(pane.window_id))
 	pane.barricade_refresh()
 
 
@@ -285,16 +283,16 @@ func _add_door(f: int, di: int, node: Node3D) -> void:
 
 
 ## Barikáda otvoru z rozdílu proti seedu (Domov, pravidlo 4); bez záznamu zůstane výchozí (bez prken).
-func _restore_barricade(b: Node, opening_id: String) -> void:
-	if b != null and diff != null and diff.has_method("has_opening") and diff.call("has_opening", opening_id):
-		var o: Dictionary = diff.call("opening", opening_id)
-		b.call("restore", float(o["damage"]), int(o["boards"]), bool(o["glass"]))
+func _restore_barricade(b: OpeningBarricade, opening_id: String) -> void:
+	if b != null and diff != null and diff.has_opening(opening_id):
+		var o: Dictionary = diff.opening(opening_id)
+		b.restore(float(o["damage"]), int(o["boards"]), bool(o["glass"]))
 
 
 ## Počáteční stav dveří: rozdíl proti seedu, jinak seed (pravidla 15, 46).
 func initial_door(did: String, kind: int) -> Dictionary:
-	if diff != null and diff.call("has_door", did):
-		return diff.call("door", did)
+	if diff != null and diff.has_door(did):
+		return diff.door(did)
 	return {"state": Plan.door_state(seed_value, building_id, did, kind, String(plan["type"])), "pried": false,
 		"progress": 0.0}
 
@@ -316,9 +314,9 @@ func _build_nav() -> void:
 
 
 func _view_tune() -> Dictionary:
-	var rules := get_tree().get_first_node_in_group("interiors_rules")
-	if rules != null and rules.has_method("view_tune"):
-		return rules.call("view_tune")
+	var rules := get_tree().get_first_node_in_group("interiors_rules") as InteriorsRules
+	if rules != null:
+		return rules.view_tune()
 	return InteriorsRules.default_view_tune()
 
 
@@ -353,8 +351,8 @@ func _update_covers(t: Dictionary, delta: float) -> void:
 	var open := {}
 	if player_inside:
 		for di in Plan.doors_on_floor(plan, player_floor):
-			var d: Node = doors.get(Plan.door_id(plan, player_floor, di))
-			if d != null and not bool(d.call("is_closed")):
+			var d := doors.get(Plan.door_id(plan, player_floor, di)) as Door
+			if d != null and not d.is_closed():
 				open[di] = true
 	_views = View.visible_rooms(plan, player_room, open, bool(t["peek"]))
 	var fade := float(t["fade"])

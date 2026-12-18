@@ -6,7 +6,6 @@ extends Node
 
 const Carry := preload("res://scripts/items/carry.gd")
 const InvLogic := preload("res://scripts/loot/inventory_logic.gd")
-const PickupItem := preload("res://scenes/items/pickup_item.gd")
 
 const MAX_SLOTS: int = 8
 const HUD_SLOT_SIZE: float = 54.0

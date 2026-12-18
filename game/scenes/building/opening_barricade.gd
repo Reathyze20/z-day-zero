@@ -1,3 +1,4 @@
+class_name OpeningBarricade
 extends Node3D
 ## Barikáda jednoho otvoru (0.0.7 Domov, docs/design/domov.md 3.1–3.3): výdrž jako součet dílů (základ
 ## dveří nebo skla od vlastníka, přibitá prkna, nábytek, který otvor blokuje), nasčítané poškození od úderů,
@@ -7,11 +8,9 @@ extends Node3D
 
 const BarricadeLogic := preload("res://scripts/building/barricade_logic.gd")
 const BarricadeValue := preload("res://scripts/building/barricade_value.gd")
-const Tuning := preload("res://scenes/building/barricade_tuning.gd")
 const ChokeToken := preload("res://scripts/building/choke_token.gd")
 const Synth := preload("res://scripts/audio/synth.gd")
 const Item := preload("res://scripts/items/item_data.gd")
-const OpeningDebug := preload("res://scenes/building/opening_debug.gd")
 
 const WORLD_LAYER: int = 1
 const WALL_LAYER: int = 2
@@ -52,6 +51,9 @@ var boards: int = 0
 var glass: bool = true
 
 var _owner_node: Node3D
+## Vlastník otvoru je buď `Door`, nebo `WindowPane` (společné rozhraní `barricade_*`, jen jedno z nich je vyplněné).
+var _door: Door
+var _pane: WindowPane
 ## [{node, value}] věcí, které otvor teď blokují (nejvýš `block_items_max` se počítá).
 var _furniture: Array = []
 var _refresh_left: float = 0.0
@@ -78,6 +80,8 @@ var _bang_player: AudioStreamPlayer3D
 
 func _ready() -> void:
 	_owner_node = get_parent() as Node3D
+	_door = _owner_node as Door
+	_pane = _owner_node as WindowPane
 	add_to_group("opening_barricade")
 	_build_boards_body()
 	_refresh_furniture()
@@ -89,7 +93,7 @@ func _ready() -> void:
 
 
 func tune() -> Dictionary:
-	return Tuning.current(get_tree() if is_inside_tree() else null)
+	return BarricadeRules.current(get_tree() if is_inside_tree() else null)
 
 
 ## Součet dílů (pravidlo 2).
@@ -104,7 +108,7 @@ func hp() -> float:
 
 
 func base_hp(t: Dictionary) -> float:
-	return float(_owner_node.call("barricade_base_hp", t)) if _owner_node != null else 0.0
+	return _host_base_hp(t)
 
 
 ## Brání otvor v průchodu (zavřené křídlo, sklo, prkna nebo nábytek)?
@@ -137,8 +141,9 @@ func hit(zombie: Node3D) -> bool:
 		hp_at_bang_start = maxf(p - damage, 0.0)
 	_last_hit_clock = now
 	var mult := 1.0
-	if zombie != null and zombie.get("bang_seed") != null:
-		mult = BarricadeLogic.bang_multiplier(int(zombie.get("bang_seed")), float(t["bang_spread"]))
+	var banger := zombie as Zombie
+	if banger != null:
+		mult = BarricadeLogic.bang_multiplier(banger.bang_seed, float(t["bang_spread"]))
 	var r := BarricadeLogic.apply_hit(damage, mult, p, t)
 	var material := bang_material()
 	damage = float(r["damage"])
@@ -185,7 +190,7 @@ func debug_text() -> String:
 	var h := choke.holder() as Node
 	var reason := ""
 	for z in bangers():
-		reason = String(BarricadeLogic.Stimulus.keys()[int(z.get("bang_reason"))])
+		reason = String(BarricadeLogic.Stimulus.keys()[(z as Zombie).bang_reason])
 		break
 	return BarricadeLogic.debug_text(hp(), stage(), slots_used(), slots(), String(h.name) if h != null else "", reason)
 
@@ -194,7 +199,7 @@ func debug_text() -> String:
 func debug_anchor() -> Vector3:
 	var top := 2.0
 	if _owner_node != null:
-		top = float((_owner_node.call("barricade_frame") as Dictionary)["top"])
+		top = float(_host_frame()["top"])
 	return to_global(Vector3(0.0, top + DEBUG_HEIGHT, 0.0))
 
 
@@ -226,8 +231,9 @@ func _prune_bangers() -> void:
 	var keep: Array = []
 	for id: int in _bangers:
 		var z := instance_from_id(id) as Node3D
-		if is_instance_valid(z) and z.is_inside_tree() and bool(z.get("active")) and not bool(z.get("dead")) \
-				and z.has_method("bang_target") and z.call("bang_target") == _owner_node:
+		var zom := z as Zombie
+		if is_instance_valid(zom) and zom.is_inside_tree() and zom.active and not zom.dead \
+				and zom.bang_target() == _owner_node:
 			keep.append(id)
 	_bangers = keep
 
@@ -352,7 +358,7 @@ func _refresh_furniture() -> void:
 	var was := blocks() if not _furniture.is_empty() else false
 	var had := _furniture.size()
 	_furniture.clear()
-	var frame: Dictionary = _owner_node.call("barricade_frame")
+	var frame: Dictionary = _host_frame()
 	var width := float(frame["width"])
 	var c3 := global_position
 	var c := Vector2(c3.x, c3.z)
@@ -367,10 +373,16 @@ func _refresh_furniture() -> void:
 			var p := Vector2(n3.global_position.x, n3.global_position.z)
 			if p.distance_to(c) > reach:
 				continue
-			var data: ItemData = n3.get("data")
+			var data: ItemData = null
+			if group == "item":
+				var pickup := n3 as PickupItem
+				if pickup == null or pickup.holder != null or pickup.broken:
+					continue
+				data = pickup.data
+			else:
+				var pushable := n3 as Pushable
+				data = pushable.data if pushable != null else null
 			if data == null:
-				continue
-			if group == "item" and (n3.get("holder") != null or bool(n3.get("broken"))):
 				continue
 			var v := BarricadeValue.of(data, float(t["hp_per_kg"]), float(t["min_block_mass"]))
 			if v <= 0.0:
@@ -380,8 +392,7 @@ func _refresh_furniture() -> void:
 					float(t["block_cover"]), float(t["block_depth"])):
 				_furniture.append({"node": n3, "value": v, "material": int(data.material)})
 	if _furniture.size() != had or was != blocks():
-		if _owner_node.has_method("barricade_refresh"):
-			_owner_node.call("barricade_refresh")
+		_host_refresh()
 		_update_stage()
 
 
@@ -406,13 +417,13 @@ func _break(t: Dictionary) -> void:
 		var side_n := signf(rel.dot(n)) if absf(rel.dot(n)) > 0.01 else -1.0
 		var side_t := signf(rel.dot(tx)) if absf(rel.dot(tx)) > 0.01 else 1.0
 		var offset := (n * side_n + tx * side_t) * shove
-		if node.has_method("shove"):
-			node.call("shove", offset)
+		var pushable := node as Pushable
+		if pushable != null:
+			pushable.shove(offset)
 		else:
 			node.global_position += offset
 	_furniture.clear()
-	if _owner_node != null:
-		_owner_node.call("barricade_broken")
+	_host_broken()
 	_apply_boards()
 	_drop_fallen(fallen)
 	Events.noise_emitted.emit(global_position + Vector3(0.0, 1.0, 0.0), float(t["break_noise"]), _owner_node)
@@ -432,8 +443,7 @@ func _update_stage() -> void:
 		return
 	_stage = s
 	_place_boards()
-	if _owner_node != null and _owner_node.has_method("barricade_stage"):
-		_owner_node.call("barricade_stage", s)
+	_host_stage(s)
 
 
 ## Cuknutí prken a blokujícího nábytku při úderu (pravidlo 33, stupeň „praská“ a horší).
@@ -441,8 +451,9 @@ func _twitch() -> void:
 	_twitch_left = TWITCH_TIME
 	_place_boards()
 	for node in blocking_items():
-		if node.has_method("twitch"):
-			node.call("twitch")
+		var pushable := node as Pushable
+		if pushable != null:
+			pushable.twitch()
 
 
 ## Zástupný zvuk úderu ze syntézy (pravidlo 34): dřevo nebo kov, praskání se šumem navíc.
@@ -483,7 +494,7 @@ func _build_boards_body() -> void:
 func _apply_boards() -> void:
 	if _owner_node == null or _boards_body == null:
 		return
-	var frame: Dictionary = _owner_node.call("barricade_frame")
+	var frame: Dictionary = _host_frame()
 	var width := float(frame["width"])
 	var bottom := float(frame["bottom"])
 	var top := float(frame["top"])
@@ -503,15 +514,14 @@ func _apply_boards() -> void:
 		add_child(mi)
 		_board_meshes.append(mi)
 	_place_boards()
-	if _owner_node.has_method("barricade_refresh"):
-		_owner_node.call("barricade_refresh")
+	_host_refresh()
 
 
 ## Poloha, natočení a barva prken podle stupně (pravidlo 33) a cuknutí po úderu.
 func _place_boards() -> void:
 	if _owner_node == null or _board_meshes.is_empty():
 		return
-	var frame: Dictionary = _owner_node.call("barricade_frame")
+	var frame: Dictionary = _host_frame()
 	var bottom := float(frame["bottom"])
 	var top := float(frame["top"])
 	var z := float(frame.get("board_z", 0.08))
@@ -532,10 +542,10 @@ func _place_boards() -> void:
 
 ## Odpadlá prkna (pravidlo 5): nepoužitelné kvádry na zemi uvnitř (jen vzhled, greybox).
 func _drop_fallen(count: int) -> void:
-	var parent := get_parent().get_parent() as Node3D
+	var parent := _owner_node.get_parent() as Node3D if _owner_node != null else null
 	if parent == null or count <= 0:
 		return
-	var frame: Dictionary = _owner_node.call("barricade_frame")
+	var frame: Dictionary = _host_frame()
 	var width := float(frame["width"])
 	for i in count:
 		var mi := MeshInstance3D.new()
@@ -549,3 +559,36 @@ func _drop_fallen(count: int) -> void:
 		mi.global_position = global_position - global_transform.basis.z * (0.5 + 0.25 * float(i))
 		mi.global_position.y = parent.global_position.y + 0.03 + BOARD_T * float(i)
 		mi.global_rotation = Vector3(0.0, global_rotation.y + 0.3 * float(i), 0.0)
+
+
+## Rozhraní vlastníka otvoru (`Door` nebo `WindowPane`): základ výdrže, rozměry, povolení, obnova, stupeň.
+func _host_base_hp(t: Dictionary) -> float:
+	if _door != null:
+		return _door.barricade_base_hp(t)
+	return _pane.barricade_base_hp(t) if _pane != null else 0.0
+
+
+func _host_frame() -> Dictionary:
+	if _door != null:
+		return _door.barricade_frame()
+	return _pane.barricade_frame()
+
+
+func _host_broken() -> void:
+	if _door != null:
+		_door.barricade_broken()
+	elif _pane != null:
+		_pane.barricade_broken()
+
+
+func _host_refresh() -> void:
+	if _door != null:
+		_door.barricade_refresh()
+	elif _pane != null:
+		_pane.barricade_refresh()
+
+
+## Stupeň čitelnosti umí přijmout jen dveře (okno ho nepotřebuje).
+func _host_stage(stage: int) -> void:
+	if _door != null:
+		_door.barricade_stage(stage)

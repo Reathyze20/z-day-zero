@@ -1,3 +1,4 @@
+class_name DoorRules
 extends Node
 ## Laditelná pravidla všech dveří (Tělo a útěk 32–40, Interiéry 18–22). Jeden uzel na scénu,
 ## pojmenovaný `Door` (klíče presetu `Door.tune_*`), ve skupině `tunable`. Jednotlivé dveře (`Door`)

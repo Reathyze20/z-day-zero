@@ -10,7 +10,6 @@ const ZombieBrain := preload("res://scripts/zombie/zombie_brain.gd")
 const NeighbourBrain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieScript := preload("res://scenes/zombie/zombie.gd")
 const NeighbourScript := preload("res://scenes/neighbour/neighbour.gd")
-const PickupItem := preload("res://scenes/items/pickup_item.gd")
 ## Paprsek „přes zeď“ u události `glimpse`: výška očí a vrstva zdí jako u zraku zombie.
 const GLIMPSE_EYE_HEIGHT: float = ZombieScript.SENSE_HEIGHT
 const GLIMPSE_WALL_MASK: int = ZombieScript.WALL_MASK

@@ -1,3 +1,4 @@
+class_name InteriorsRules
 extends Node3D
 ## Laditelná pravidla interiérů (docs/design/interiery.md kap. 4) a obrysy postav (pravidlo 39). Jeden uzel
 ## na scénu, pojmenovaný `Interiors` (klíče presetu `Interiors.tune_*`), ve skupině `tunable`.
@@ -76,17 +77,18 @@ static func default_view_tune() -> Dictionary:
 
 func _process(_delta: float) -> void:
 	var player := Actors.first_player(get_tree())  # dočasně místní hráč (co-op), viz Actors.first_player
-	var field: Node = player.get_node_or_null("ViewField") if player != null else null
+	var field := player.get_node_or_null("ViewField") as ViewField if player != null else null
 	var alive := {}
 	for node in get_tree().get_nodes_in_group("viewable"):
 		var ch := node as Node3D
 		if ch == null or ch == player:
 			continue
-		var shown := field != null and bool(field.call("is_shown", ch))
+		var shown := field != null and field.is_shown(ch)
 		var covered := false
 		if shown:
-			for interior in get_tree().get_nodes_in_group("interior"):
-				if interior.has_method("covers") and bool(interior.call("covers", ch.global_position)):
+			for inode in get_tree().get_nodes_in_group("interior"):
+				var interior := inode as Interior
+				if interior != null and interior.covers(ch.global_position):
 					covered = true
 					break
 		if View.silhouette(shown, covered):

@@ -21,18 +21,6 @@
   "signals_never_emitted": [],
   "violations": {
     "dynamic-call": {
-      "scenes/building/barricade_tuning.gd": 2,
-      "scenes/building/door.gd": 2,
-      "scenes/building/interior.gd": 10,
-      "scenes/building/interior_street.gd": 7,
-      "scenes/building/interiors.gd": 2,
-      "scenes/building/opening_barricade.gd": 18,
-      "scenes/building/opening_debug.gd": 3,
-      "scenes/building/proud_byt.gd": 4,
-      "scenes/building/pushable.gd": 2,
-      "scenes/building/window_curtain.gd": 4,
-      "scenes/daynight/light_window.gd": 2,
-      "scenes/debug/debug_overlay.gd": 1,
       "scenes/debug/run_recorder.gd": 8,
       "scenes/debug/scenario_menu.gd": 7,
       "scenes/level/city_level.gd": 3,
@@ -67,9 +55,6 @@
       "scenes/player/player.gd": 9,
       "scenes/utility/utility_generator.gd": 2,
       "scenes/utility/utility_light.gd": 1
-    },
-    "parent-path": {
-      "scenes/building/opening_barricade.gd": 1
     },
     "untyped": {
       "scenes/player/sound_scape.gd": 3

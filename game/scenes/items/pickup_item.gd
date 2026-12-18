@@ -1,3 +1,4 @@
+class_name PickupItem
 extends Node3D
 ## Předmět na zemi nebo v ruce (0.0.3d Obrana, docs/design/obrana.md, pravidla 4–8, 25–27).
 ## Greybox: kvádr (válec u skla a plastu) v rozměrech `data.size`, barva podle materiálu.

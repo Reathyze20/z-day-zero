@@ -11,7 +11,6 @@ const Logic := preload("res://scripts/player/grapple_logic.gd")
 const NB := preload("res://scripts/neighbour/neighbour_brain.gd")
 const Buf := preload("res://scripts/player/input_buffer.gd")
 const StaminaRing := preload("res://scenes/player/stamina_ring.gd")
-const PickupItem := preload("res://scenes/items/pickup_item.gd")
 
 ## Pravidla 3 a 4: odpočet kousnutí, náklon a přiblížení zombie během něj.
 @export_range(1.0, 2.0, 0.05) var tune_bite_time: float = 1.4

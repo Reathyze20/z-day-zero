@@ -1,3 +1,4 @@
+class_name BuildingDiff
 extends RefCounted
 ## Změny budov proti seedu (Interiéry, pravidlo 46): stav dveří a postup páčení podle plného id dveří.
 ## Drží se mimo interiér, takže po zániku a novém vzniku jsou dveře stejné. Od 0.0.7 (Domov, pravidla 4

@@ -5,7 +5,6 @@ extends Node3D
 ## Hluk jde z pozice agregátu jako hluk hráče (zdroj = obsluhující hráč), takže strhává frontu a nikdy nespustí CHASE.
 
 const Gen := preload("res://scripts/spread/generator_logic.gd")
-const PickupItem := preload("res://scenes/items/pickup_item.gd")
 const USE_RANGE: float = 1.8
 const STILL_SPEED: float = 0.3
 ## Interakce `INTERACT` v `InputBuffer.Action` (gesto „nejde“).
