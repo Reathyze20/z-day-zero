@@ -112,3 +112,18 @@ func test_switching_scheme_applies_immediately() -> void:
 	assert_eq(s["mode"], Stamina.Mode.RUN)
 	s = _run(s, 1, SprintInput.SCHEME_A, true, UP)
 	assert_eq(s["mode"], Stamina.Mode.SPRINT)
+
+
+func test_scheme_hold_shift_runs_without_toggle_or_sprint() -> void:
+	# Režisér 2026-12-18: jen dva stupně, držený Shift = běh, bez Shiftu chůze.
+	var s := _run(SprintInput.initial(), 30, SprintInput.SCHEME_HOLD, true, UP)
+	assert_eq(s["mode"], Stamina.Mode.RUN, "držený Shift = běh")
+	s = _run(s, 1, SprintInput.SCHEME_HOLD, false, UP)
+	assert_eq(s["mode"], Stamina.Mode.WALK, "puštěný Shift = chůze")
+	s = _run(s, 6, SprintInput.SCHEME_HOLD, true, UP)  # 0,1 s ťuk
+	s = _run(s, 30, SprintInput.SCHEME_HOLD, false, UP)
+	assert_eq(s["mode"], Stamina.Mode.WALK, "ťuk běh nepřepne")
+	s = _run(s, 1, SprintInput.SCHEME_HOLD, true, UP)
+	s = _run(s, 3, SprintInput.SCHEME_HOLD, true, 0)
+	s = _run(s, 3, SprintInput.SCHEME_HOLD, true, UP)  # dvojí ťuk směru se Shiftem
+	assert_eq(s["mode"], Stamina.Mode.RUN, "dvojí ťuk směru sprint nezapne")

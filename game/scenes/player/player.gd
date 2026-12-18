@@ -22,7 +22,7 @@ const BREATH_HEIGHT: float = 1.5
 
 @export var tune_walk_speed: float = 3.5
 ## Běh (Tělo a útěk, pravidlo 1): stejně rychle jako zombie v CHASE, honičku rozhoduje prostředí.
-@export_range(4.0, 5.0, 0.05) var tune_run_speed: float = 4.5
+@export_range(4.0, 6.0, 0.05) var tune_run_speed: float = 4.5
 @export var tune_sprint_speed: float = 6.5
 @export var tune_sneak_speed: float = 1.6
 ## Poloměr hluku kroku plížení (m), výchozí 2 m z GDD. BUG-25: ladí riziko útoku zezadu; bot O7
@@ -53,8 +53,8 @@ const BREATH_HEIGHT: float = 1.5
 @export_range(-30.0, 0.0, 0.5) var tune_step_volume_db: float = -12.0
 @export_range(-30.0, 0.0, 0.5) var tune_land_volume_db: float = -8.0
 ## Ovládání sprintu (pravidla 8–12): 0 = A (ťuk Shiftu = běh, držení = sprint), 1 = B (Shift = běh,
-## dvojité ťuknutí směru = sprint). Platí hned.
-@export_range(0, 1, 1) var tune_sprint_scheme: int = 0
+## dvojité ťuknutí směru = sprint), 2 = HOLD (jen držený Shift = běh, bez sprintu). Platí hned.
+@export_range(0, 2, 1) var tune_sprint_scheme: int = 0
 @export_range(0.15, 0.3, 0.01) var tune_sprint_tap_time: float = 0.2
 @export_range(0.2, 0.4, 0.01) var tune_sprint_double_tap: float = 0.3
 ## Rychlost natáčení ke kurzoru (kolo 2 obrany, pravidlo 39: 12 → 25).

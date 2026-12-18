@@ -16,7 +16,7 @@ Ostatní hodnoty jsou v obou stejné (výchozí). Platí souběžně se srovnán
 | Preset | Soubor | Obsah |
 |---|---|---|
 | P1 | `game/presets/feel_p1.json` | **současný pohyb** (výchozí): chůze 3,5, běh 4,5, sprint schéma A (stisk Shiftu = sprint, ťuk přepne běh), cena ohlédnutí 0,7, `tune_accel` 20 |
-| P2 | `game/presets/feel_p2.json` | **dva převody**: `tune_walk_speed` 3,8, `tune_run_speed` 4,8, `tune_sprint_scheme` 1 (držený Shift = běh, dvojí ťuk směru se Shiftem = sprint), `tune_look_back_factor` 0,85, `tune_accel` 30 |
+| P2 | `game/presets/feel_p2.json` | **dva převody**: `tune_walk_speed` 3,8, `tune_run_speed` 5,2, `tune_sprint_scheme` 2 (jen držený Shift = běh, bez sprintu; do 2026-12-18 14:10 schéma 1 s dvojím ťukem a běh 4,8, režisér: „moc komplexní ovládání“), `tune_look_back_factor` 0,85, `tune_accel` 30 |
 
 Ostatní hodnoty jsou v obou stejné a výchozí (pravidla 102 a 103 zapnutá). Podklad: záznam
 `runs/2026-12-18_13-09-05.jsonl` (běh 0 % času, couvání ~20 % času na 0,72–0,79 rychlosti,

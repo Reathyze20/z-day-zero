@@ -51,7 +51,7 @@ func test_parse_preset_ignores_garbage() -> void:
 ## klíče, boj, rvačka a svět mají v obou výchozí hodnoty. Právě jeden preset je celý výchozí, druhý se liší
 ## jen pohybem `MOVE_AB`. Který je který, test nerozlišuje jménem (klíč je v docs/playtests/ab_klic.md).
 ## Srovnání 103 skončilo bez verdiktu, 103 zůstává zapnuté ve výchozích hodnotách.
-const MOVE_AB := {"Player.tune_walk_speed": 3.8, "Player.tune_run_speed": 4.8, "Player.tune_sprint_scheme": 1.0,
+const MOVE_AB := {"Player.tune_walk_speed": 3.8, "Player.tune_run_speed": 5.2, "Player.tune_sprint_scheme": 2.0,
 	"Player.tune_look_back_factor": 0.85, "Player.tune_accel": 30.0}
 
 

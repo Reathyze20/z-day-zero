@@ -7,11 +7,13 @@ extends RefCounted
 ##     Přepínač se sám vypne po `TOGGLE_IDLE_OFF` s bez pohybového vstupu.
 ##  B: držený Shift = běh, dvojité ťuknutí stejného směru (< `double_tap`) při Shiftu = sprint,
 ##     dokud hráč drží ten směr a Shift.
+##  HOLD (režisér 2026-12-18): jen dva stupně, držený Shift = běh, bez Shiftu chůze; bez ťuku a sprintu.
 
 const Stamina := preload("res://scripts/player/stamina.gd")
 
 const SCHEME_A: int = 0
 const SCHEME_B: int = 1
+const SCHEME_HOLD: int = 2
 ## Bity držených směrů (akce `move_*`).
 const DIR_FORWARD: int = 1
 const DIR_BACK: int = 2
@@ -55,6 +57,8 @@ static func requested_mode(scheme: int, shift_down: bool, run_toggle: bool, dir_
 		return Stamina.Mode.IDLE
 	if sneak:
 		return Stamina.Mode.SNEAK
+	if scheme == SCHEME_HOLD:
+		return Stamina.Mode.RUN if shift_down else Stamina.Mode.WALK
 	if scheme == SCHEME_B:
 		if not shift_down:
 			return Stamina.Mode.WALK
