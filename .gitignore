@@ -34,3 +34,4 @@ docs/playtests/runs/*.html
 
 # Pracovní .blend nástroje na přemalbu (zdrojem pravdy je *_paint.npz)
 art/source/tripo/*_paint.blend
+art/source/tripo/*_paint.blend1

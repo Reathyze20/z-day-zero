@@ -10,6 +10,9 @@ ploch. Přemalba se ukládá na zdroj, ne na herní model, takže přežije změ
     save <asset>              běží nad uloženým .blend: barvu každé plochy přichytí k nejbližšímu
                               klíči a plochy, kde se liší od automatiky, zapíše do
                               `art/source/tripo/<asset>_paint.npz` (generátor je upřednostní)
+    session <asset> <python>  v otevřeném GUI: panel ZDZ (barvy podle jména, Uložit do hry);
+                              každé Ctrl+S udělá `save` a na pozadí build s náhledem,
+                              náhled se ukáže dole v Image Editoru
 
 Generátor musí mít `load_source`, `color_fine`, `apply_paint`, `load_paint`, `DEFAULTS`, `KEYS`,
 `PAINT_KEYS` a `PAINT` a build spouštět jen pod `if __name__ == "__main__"`.
@@ -29,18 +32,26 @@ OBJ = "malovani"
 ATTR = "barva"
 AUTO = "auto_klic"
 
-NAVOD = """Přemalba barev postavy (Vertex Paint)
+NAVOD = """Přemalba barev postavy
 
-1. Režim Vertex Paint (Ctrl+Tab), v hlavičce zapni masku ploch (ikona krychle s plochou).
-2. Vyber plochy: klik, Shift+klik, B obdélník, C štětec výběru, L souvislá oblast.
-3. V panelu Tool > Palette klikni na barvu (jsou tam jen barvy této postavy).
-4. Shift+K vyplní vybrané plochy barvou štětce. Malovat jde i tahem, mezibarvy se
-   při uložení přichytí k nejbližší barvě z palety.
-5. Ctrl+S, pak v terminálu: python tools/paint_asset.py <asset> --save
-6. python tools/build_assets.py <asset> --preview
+1. Vpravo v panelu ZDZ (klávesa N, záložka ZDZ) klikni na barvu podle jména.
+2. Maluj levým tlačítkem myši. F = velikost štětce, kolečko = zoom,
+   prostřední tlačítko = otáčení. Na přesnosti tahu nezáleží: každá plocha
+   se při uložení přichytí k nejbližší barvě z palety.
+3. Ctrl+S (nebo tlačítko Uložit do hry). Přemalba se zapíše, model pro hru se
+   postaví znovu a dole se ukáže nový náhled. Nic dalšího není potřeba.
 
-Chceš-li plochu vrátit automatice, natři ji zpátky její původní barvou.
+Ctrl+Z vrací tahy. Plochu vrátíš automatice tak, že ji natřeš její původní barvou.
+Z terminálu: python tools/paint_asset.py <asset> --reset (začít znovu z uložených barev).
 """
+
+# Názvy klíčů v panelu (klíče jsou společné postavám z Tripa; neznámý klíč ukáže jméno z palety)
+LABELS = {
+    "skin": "Kůže", "skin_dark": "Kůže tmavá", "hair": "Vlasy, vousy", "vest": "Vesta",
+    "reflective": "Reflexní pruhy", "jacket": "Bunda", "shirt": "Tričko", "pants": "Kalhoty",
+    "pads": "Chrániče", "boots": "Boty", "dark": "Černá (popruhy)", "blood": "Krev",
+    "eyes": "Oči (září)",
+}
 
 
 def load_generator(asset: str):
@@ -69,6 +80,28 @@ def key_colors(gen) -> dict[str, np.ndarray]:
     return {k: srgb_of(hexes[gen.DEFAULTS[k]]) for k in gen.PAINT_KEYS}
 
 
+def frame_views(verts: np.ndarray) -> None:
+    """Natočí 3D pohledy na postavu zepředu (model hledí do +Y), ať se po otevření nemusí hledat."""
+    from mathutils import Euler, Vector
+    pts = np.asarray(verts, dtype=float)
+    lo, hi = pts.min(axis=0), pts.max(axis=0)
+    center = Vector(((lo + hi) / 2).tolist())
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            if area.type != "VIEW_3D":
+                continue
+            space = area.spaces.active
+            space.shading.type = "SOLID"
+            space.shading.color_type = "VERTEX"
+            space.overlay.show_floor = False
+            r3d = space.region_3d
+            r3d.view_perspective = "PERSP"
+            r3d.view_location = center
+            r3d.view_distance = float(hi[2] - lo[2]) * 1.6
+            # pohled z +Y na -Y = zepředu
+            r3d.view_rotation = Euler((1.5708, 0.0, 3.1416)).to_quaternion()
+
+
 def prepare(asset: str, out: Path) -> None:
     gen = load_generator(asset)
     p = gen.DEFAULTS
@@ -92,10 +125,14 @@ def prepare(asset: str, out: Path) -> None:
     mesh.color_attributes.render_color_index = mesh.color_attributes.find(ATTR)
     auto_attr = mesh.attributes.new(AUTO, "INT", "FACE")
     auto_attr.data.foreach_set("value", [gen.KEYS.index(k) for k in auto])
-    mesh.use_paint_mask = True
+    mesh.use_paint_mask = False   # maluje se rovnou štětcem, výběr ploch není potřeba
 
+    # Výchozí scéna Blenderu má kostku, kameru a světlo; k malování nepatří
+    for extra in list(bpy.data.objects):
+        bpy.data.objects.remove(extra, do_unlink=True)
     obj = bpy.data.objects.new(OBJ, mesh)
     bpy.context.scene.collection.objects.link(obj)
+    frame_views(verts)
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
 
@@ -117,9 +154,8 @@ def prepare(asset: str, out: Path) -> None:
     print(f"[paint] {out.name}: {len(faces)} ploch, z toho {painted} ručně přemalovaných")
 
 
-def save(asset: str) -> None:
-    gen = load_generator(asset)
-    mesh = bpy.data.objects[OBJ].data
+def paint_from_mesh(gen, mesh) -> tuple[np.ndarray, list[str], int]:
+    """Barvu každé plochy přichytí k nejbližšímu klíči; vrátí plochy odlišné od automatiky."""
     n = len(mesh.polygons)
     colors = key_colors(gen)
     names = list(colors)
@@ -137,10 +173,196 @@ def save(asset: str) -> None:
     mesh.attributes[AUTO].data.foreach_get("value", auto)
     keys = [names[i] for i in face_key]
     changed = [fi for fi in range(n) if keys[fi] != gen.KEYS[auto[fi]]]
-    np.savez_compressed(gen.PAINT, faces=np.array(changed, np.int32),
-                        keys=np.array([keys[fi] for fi in changed], dtype="<U16"),
+    return np.array(changed, np.int32), [keys[fi] for fi in changed], n
+
+
+def write_paint(gen, mesh) -> int:
+    faces, keys, n = paint_from_mesh(gen, mesh)
+    np.savez_compressed(gen.PAINT, faces=faces, keys=np.array(keys, dtype="<U16"),
                         n_faces=np.int64(n))
-    print(f"[paint] {gen.PAINT.name}: {len(changed)} přemalovaných ploch z {n}")
+    print(f"[paint] {gen.PAINT.name}: {len(faces)} přemalovaných ploch z {n}")
+    return len(faces)
+
+
+def save(asset: str) -> None:
+    write_paint(load_generator(asset), bpy.data.objects[OBJ].data)
+
+
+# --- GUI session: panel ZDZ, Ctrl+S = uložit + postavit + ukázat náhled ---------------------
+
+STATE: dict = {}
+
+
+def _status(text: str) -> None:
+    STATE["status"] = text
+    print(f"[paint] {text}")
+    for win in bpy.context.window_manager.windows:
+        for area in win.screen.areas:
+            area.tag_redraw()
+
+
+def _show_preview():
+    """Načte (znovu) náhled a ukáže ho v dolní ploše, kterou přepne na Image Editor."""
+    png = STATE["preview"]
+    if not png.exists():
+        return None
+    img = bpy.data.images.get(png.name)
+    if img is None:
+        img = bpy.data.images.load(str(png), check_existing=True)
+    else:
+        img.reload()
+    img.use_fake_user = False
+    for win in bpy.context.window_manager.windows:
+        areas = [a for a in win.screen.areas if a.type in ("IMAGE_EDITOR", "DOPESHEET_EDITOR")]
+        for area in areas[:1]:
+            if area.type != "IMAGE_EDITOR":
+                # nový editor vznikne až při překreslení, obrázek se do něj dá v dalším kole
+                area.type = "IMAGE_EDITOR"
+                area.tag_redraw()
+                bpy.app.timers.register(_show_preview, first_interval=0.3)
+                return None
+            area.spaces.active.image = img
+            area.tag_redraw()
+    return None
+
+
+def _poll_build():
+    proc = STATE.get("proc")
+    if proc is None:
+        return None
+    if proc.poll() is None:
+        return 0.5
+    STATE["proc"] = None
+    out = (proc.stdout.read() or b"").decode("utf-8", "replace") if proc.stdout else ""
+    tri = [ln for ln in out.splitlines() if "trojúhelník" in ln]
+    if proc.returncode == 0:
+        _status("Hotovo, ve hře je nová verze. " + (tri[-1].strip() if tri else ""))
+        _show_preview()
+    else:
+        _status("Build selhal, podrobnosti v konzoli (Window > Toggle System Console).")
+        print(out[-3000:])
+    return None
+
+
+def _on_save(filepath="", *_args) -> None:
+    if not str(filepath).endswith("_paint.blend"):   # např. autosave nebo Uložit jako jinam
+        return
+    if STATE.get("proc") is not None:
+        _status("Ještě běží předchozí build, uložím znovu po jeho konci (Ctrl+S).")
+        return
+    import subprocess
+    gen = STATE["gen"]
+    count = write_paint(gen, bpy.data.objects[OBJ].data)
+    _status(f"Uloženo {count} přemalovaných ploch, stavím model a náhled…")
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    STATE["proc"] = subprocess.Popen(
+        [STATE["python"], str(STATE["root"] / "tools" / "build_assets.py"), STATE["asset"],
+         "--preview"],
+        cwd=str(STATE["root"]), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"}, creationflags=flags)
+    bpy.app.timers.register(_poll_build, first_interval=0.5)
+
+
+class ZDZ_OT_pick_color(bpy.types.Operator):
+    """Nastaví štětci barvu z palety postavy"""
+    bl_idname = "zdz.pick_color"
+    bl_label = "Barva"
+    key: bpy.props.StringProperty()
+
+    def execute(self, context):
+        vp = context.scene.tool_settings.vertex_paint
+        vp.unified_paint_settings.use_unified_color = True
+        vp.unified_paint_settings.color = tuple(STATE["colors"][self.key])
+        if context.mode != "PAINT_VERTEX":
+            bpy.ops.object.mode_set(mode="VERTEX_PAINT")
+        STATE["picked"] = self.key
+        return {"FINISHED"}
+
+
+class ZDZ_OT_save_to_game(bpy.types.Operator):
+    """Uloží .blend, zapíše přemalbu a postaví model pro hru s náhledem"""
+    bl_idname = "zdz.save_to_game"
+    bl_label = "Uložit do hry"
+
+    def execute(self, context):
+        bpy.ops.wm.save_mainfile()   # handler save_post udělá zbytek
+        return {"FINISHED"}
+
+
+class ZDZ_OT_open_preview(bpy.types.Operator):
+    """Otevře náhled 2×2 velký v prohlížeči obrázků"""
+    bl_idname = "zdz.open_preview"
+    bl_label = "Náhled velký"
+
+    def execute(self, context):
+        import os
+        if STATE["preview"].exists():
+            os.startfile(str(STATE["preview"]))
+        return {"FINISHED"}
+
+
+class ZDZ_PT_paint(bpy.types.Panel):
+    """Boční panel 3D pohledu (N), záložka ZDZ."""
+    bl_label = "Přemalba postavy"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "ZDZ"
+
+    def draw(self, context):
+        lay = self.layout
+        lay.label(text=STATE["asset"])
+        col = lay.column(align=True)
+        for key, rgb in STATE["colors"].items():
+            row = col.row(align=True)
+            sw = row.row(align=True)
+            sw.ui_units_x = 1.5
+            sw.prop(STATE["swatches"], f'["zdz_{key}"]', text="")
+            row.operator("zdz.pick_color", text=STATE["labels"][key],
+                         depress=STATE.get("picked") == key).key = key
+        lay.separator()
+        lay.operator("zdz.save_to_game", icon="FILE_TICK")
+        lay.operator("zdz.open_preview", icon="IMAGE_DATA")
+        lay.label(text=STATE.get("status", "Maluj, pak Ctrl+S."))
+
+
+class ZDZ_PT_paint_props(bpy.types.Panel):
+    """Totéž v záložce Tool (Properties vpravo i N panel), nahoře nad štětcem."""
+    bl_label = "Přemalba postavy"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "Tool"
+    bl_context = ".paint_common"   # tečka schválně: tak ho Properties > Tool ukáže v malování
+    bl_order = -100
+    draw = ZDZ_PT_paint.draw
+
+
+def session(asset: str, python: str) -> None:
+    gen = load_generator(asset)
+    colors = key_colors(gen)
+    STATE.update(
+        asset=asset, gen=gen, python=python, root=ART.parent, colors=colors,
+        preview=ART / "previews" / f"{asset}.png",
+        labels={k: LABELS.get(k, gen.DEFAULTS[k]) for k in colors},
+        status="Vyber barvu, maluj, pak Ctrl+S.")
+    # Barevné vzorky v panelu: vlastnosti na scéně (jen k zobrazení, uloží se s .blend)
+    sc = bpy.context.scene
+    for key, rgb in colors.items():
+        sc[f"zdz_{key}"] = to_linear(rgb).tolist()
+        sc.id_properties_ui(f"zdz_{key}").update(subtype="COLOR", min=0.0, max=1.0)
+    STATE["swatches"] = sc
+    for cls in (ZDZ_OT_pick_color, ZDZ_OT_save_to_game, ZDZ_OT_open_preview, ZDZ_PT_paint,
+                ZDZ_PT_paint_props):
+        bpy.utils.register_class(cls)
+    bpy.app.handlers.save_post.append(_on_save)
+
+    def _layout():
+        for win in bpy.context.window_manager.windows:
+            for area in win.screen.areas:
+                if area.type == "PROPERTIES":
+                    area.spaces.active.context = "TOOL"
+        _show_preview()
+        return None
+    bpy.app.timers.register(_layout, first_interval=0.3)
 
 
 def main() -> None:
@@ -149,8 +371,11 @@ def main() -> None:
         prepare(argv[1], Path(argv[2]))
     elif len(argv) >= 2 and argv[0] == "save":
         save(argv[1])
+    elif len(argv) >= 3 and argv[0] == "session":
+        session(argv[1], argv[2])
     else:
-        raise SystemExit("použití: -- prepare <asset> <blend> | -- save <asset>")
+        raise SystemExit("použití: -- prepare <asset> <blend> | -- save <asset> | "
+                         "-- session <asset> <python>")
 
 
 main()

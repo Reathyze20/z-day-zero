@@ -14,7 +14,8 @@ nejbližšího vzorku na MV. Textura je jen předloha, finální barva je jedna 
 3. zjednoduší tvar na rozpočet `tris` (Decimate collapse, flat shading, barva jede v
    `material_index`; cíl se doladí, ať výsledek i po řezu pruhů skončí těsně pod `tris`),
 4. reflexní pruhy vesty dořízne geometricky (bisect jen oranžových faset), ať jsou rovné,
-5. přidá zeleně svítící oči (`Builder.glowing`, materiál `ZDZ_Glow`).
+5. rozsvítí plochy v očních důlcích (klíč `eyes`, `Builder.glowing`, materiál `ZDZ_Glow`):
+   oko má tvar podle modelu, ne přidané těleso; tvar jde upravit ruční přemalbou.
 
 Chrániče kolen, lokte a popruhy jsou podle polohy (`gear_key`), ne z textury: hlasy textury
 jsou tam slabé a rozlití je smazalo. Ruční přemalba z `stavbar_zombie_paint.npz`
@@ -95,7 +96,7 @@ KNEE_Z = (0.37, 0.49)
 KNEE_X = (0.11, 0.28)          # |x| čela obou nohou
 KNEE_NY = 0.35                 # plocha míří dopředu
 STRAP_Z = (0.44, 0.51)         # pod chráničem (vpředu ho překryje) a nad ním
-STRAP_HALF = 0.015
+STRAP_HALF = 0.02               # pás 4 cm, užší se po decimaci rozpadne na fleky
 STRAP_X = 0.30
 # Chránič lokte jen na levé ruce postavy (−X), zadní strana (koncept zezadu).
 ELBOW_X = -0.31
@@ -104,10 +105,11 @@ ELBOW_Z = (1.00, 1.24)
 ELBOW_NY = -0.3
 
 # Oči: středy důlků vedle nosu (změřeno na part_1), hlava je natočená o EYE_YAW kolem Z.
+# Svítí plochy důlku uvnitř elipsoidu EYE_R (poloosy v natočené hlavě: šířka, hloubka, výška).
 EYES = ((-0.072, 0.176, 1.678), (0.006, 0.191, 1.678))
-EYE_SIZE = (0.03, 0.018, 0.02)  # šířka, hloubka (polovina vystupuje z důlku), výška
+EYE_R = (0.02, 0.03, 0.011)
 EYE_YAW = 0.19
-EYE_TRIS = 20                   # 2 kvádry bez zadní stěny; odečítá se z rozpočtu těla
+EYE_NY = 0.2                    # jen plochy mířící dopředu (ne víčko shora, ne bok nosu)
 
 # Vzory látek podle odstínů textury (shluky k-means přes celou texturu).
 MATERIALS = {
@@ -193,13 +195,12 @@ def stripe_key(x: float, y: float, z: float, front: bool) -> str:
 
 def gear_key(x: float, y: float, z: float, ny: float) -> str | None:
     """Ochranné prvky podle polohy těžiště a normály plochy (čistá logika): chrániče kolen
-    (obě nohy, jen čelo), popruhy kolem nohou, chránič lokte (jen −X, zezadu). Jinak None."""
+    (obě nohy, jen čelo) a chránič lokte (jen −X, zezadu). Jinak None. Popruhy kolen se
+    neřeší tady na jemné síti (po decimaci by z nich zbyly fleky), ale řezem v `cut_straps`."""
     ax = abs(x)
     if KNEE_Z[0] <= z <= KNEE_Z[1] and KNEE_X[0] <= ax <= KNEE_X[1] and y > 0 \
             and ny >= KNEE_NY:
         return "pads"
-    if ax <= STRAP_X and any(abs(z - c) <= STRAP_HALF for c in STRAP_Z):
-        return "dark"
     if x <= ELBOW_X and y <= ELBOW_Y and ELBOW_Z[0] <= z <= ELBOW_Z[1] and ny <= ELBOW_NY:
         return "pads"
     return None
@@ -348,6 +349,53 @@ def cut_stripes(bm: bmesh.types.BMesh, layer, vest_index: int) -> None:
     bmesh.ops.triangulate(bm, faces=bm.faces[:])
 
 
+def is_eye(x: float, y: float, z: float, ny: float, grow: float = 1.0) -> bool:
+    """Plocha leží v očním důlku (čistá logika). `grow` zvětší elipsoid (hrubá síť má větší
+    fasety, jejich těžiště jsou dál od středu)."""
+    if ny < EYE_NY:
+        return False
+    c, s = math.cos(-EYE_YAW), math.sin(-EYE_YAW)
+    for ex, ey, ez in EYES:
+        dx, dy = x - ex, y - ey
+        lx, ly = c * dx - s * dy, s * dx + c * dy
+        rx, ry, rz = (r * grow for r in EYE_R)
+        if (lx / rx) ** 2 + (ly / ry) ** 2 + ((z - ez) / rz) ** 2 <= 1.0:
+            return True
+    return False
+
+
+def strap_key(key: str, x: float, y: float, z: float, ny: float) -> str:
+    """Barva fasety nohy po řezu popruhů (čistá logika): v pásu popruhu tmavá, kromě čela
+    chrániče kolena; krev a jiné látky zůstávají."""
+    if abs(x) > STRAP_X or key not in ("pants", "pads", "dark"):
+        return key
+    if not any(abs(z - c) <= STRAP_HALF for c in STRAP_Z):
+        return key
+    return key if gear_key(x, y, z, ny) == "pads" else "dark"
+
+
+def cut_straps(bm: bmesh.types.BMesh, layer) -> None:
+    """Rozřízne fasety nohou podél okrajů popruhů kolen a pás obarví tmavě (`strap_key`),
+    ať popruhy zůstanou rovné pásy jako reflexní pruhy vesty."""
+    def leg_faces():
+        return [f for f in bm.faces
+                if BOOT_Z < f.calc_center_median().z < HEM_Z
+                and abs(f.calc_center_median().x) <= STRAP_X]
+
+    for c in STRAP_Z:
+        for z in (c - STRAP_HALF, c + STRAP_HALF):
+            faces = leg_faces()
+            geom = faces + list({e for f in faces for e in f.edges}) \
+                + list({v for f in faces for v in f.verts})
+            bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-4, plane_co=(0, 0, z),
+                                   plane_no=(0, 0, 1))
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bm.normal_update()
+    for f in leg_faces():
+        ctr = f.calc_center_median()
+        f[layer] = KEYS.index(strap_key(KEYS[f[layer]], ctr.x, ctr.y, ctr.z, f.normal.y))
+
+
 def clean_islands(faces: list, keys: list[str], min_size: int) -> list[str]:
     """Souvislé ostrůvky jedné barvy menší než `min_size` ploch převezmou barvu okolí.
 
@@ -441,11 +489,13 @@ def color_fine(verts: list, faces: list, rgb: np.ndarray, island: int,
     for fi in range(len(faces)):
         x, y, z = ctr[fi]
         keys[fi] = gear_key(x, y, z, nrm[fi, 1]) or refine(keys[fi], x, z)
-    return clean_islands(faces, keys, island)
+    keys = clean_islands(faces, keys, island)
+    # Oči až po úklidu ostrůvků (jsou to malé oblasti, úklid by je smazal).
+    return ["eyes" if is_eye(*ctr[fi], nrm[fi, 1]) else k for fi, k in enumerate(keys)]
 
 
 KEYS = tuple(k for k in DEFAULTS if k not in SHAPE)
-PAINT_KEYS = tuple(k for k in KEYS if k != "eyes")   # oči jsou zvlášť, nemalují se
+PAINT_KEYS = KEYS               # malovat jde i tvar očí
 
 
 def smooth_coarse(bm: bmesh.types.BMesh, layer, passes: int = 2) -> None:
@@ -470,7 +520,7 @@ def smooth_coarse(bm: bmesh.types.BMesh, layer, passes: int = 2) -> None:
 
 
 def coarse_mesh(verts: list, faces: list, fine_keys: list[str], target: int, p):
-    """Zjednodušená síť s barvou na fasetu (vrstva `key`) a rozříznutými pruhy vesty."""
+    """Zjednodušená síť s barvou na fasetu (vrstva `key`) a rozříznutými pruhy vesty a popruhy kolen."""
     bm = decimate(verts, faces, [KEYS.index(k) for k in fine_keys], target,
                   float(p["border"]), int(p["smooth"]), float(p["planar"]))
     layer = bm.faces.layers.int.new("key")
@@ -478,7 +528,14 @@ def coarse_mesh(verts: list, faces: list, fine_keys: list[str], target: int, p):
         f[layer] = f.material_index
     smooth_coarse(bm, layer)  # před řezem pruhů, ten tvoří úzké fasety záměrně
     cut_stripes(bm, layer, KEYS.index("vest"))
+    cut_straps(bm, layer)
     bm.normal_update()
+    # Decimace malé oči může „přehlasovat“: plochy hrubé sítě v důlku je znovu rozsvítí.
+    eyes = KEYS.index("eyes")
+    for f in bm.faces:
+        ctr = f.calc_center_median()
+        if is_eye(ctr.x, ctr.y, ctr.z, f.normal.y, grow=1.3):
+            f[layer] = eyes
     return bm, layer
 
 
@@ -489,7 +546,7 @@ def build(p, b: Builder):
     fine_keys = apply_paint(fine_keys, load_paint(PAINT, len(faces)))
     # Řezy pruhů přidají trojúhelníky a rozpočet `tris` platí pro výsledek (i s očima): cíl
     # zjednodušení se párkrát doladí, ať výsledek skončí těsně pod rozpočtem.
-    budget = int(p["tris"]) - EYE_TRIS
+    budget = int(p["tris"])
     target = budget
     for _ in range(4):
         bm, layer = coarse_mesh(verts, faces, fine_keys, target, p)
@@ -506,12 +563,12 @@ def build(p, b: Builder):
         if key == "vest":
             ctr = f.calc_center_median()
             key = stripe_key(ctr.x, ctr.y, ctr.z, f.normal.y >= 0)
-        b._face([vmap[v] for v in f.verts], p[key])
+        if key == "eyes":
+            with b.glowing():
+                b._face([vmap[v] for v in f.verts], p[key])
+        else:
+            b._face([vmap[v] for v in f.verts], p[key])
     bm.free()
-    with b.glowing():
-        for center in EYES:
-            with b.rotated(center, "Z", EYE_YAW):
-                b.box(center, EYE_SIZE, p["eyes"], skip={"-y"})
 
 
 if __name__ == "__main__":  # import z paint_tripo.py a kontrol nespouští build

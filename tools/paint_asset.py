@@ -1,12 +1,13 @@
 """Ruční přemalba barev postavy z Tripa ve Vertex Paint (viz art/source/tripo/README.md).
 
     python tools/paint_asset.py stavbar_zombie           # připraví (poprvé) a otevře .blend
-    python tools/paint_asset.py stavbar_zombie --save    # uloží přemalbu do <asset>_paint.npz
-    python tools/paint_asset.py stavbar_zombie --reset   # .blend znovu z aktuálních barev
+    python tools/paint_asset.py stavbar_zombie --reset   # .blend znovu z uložených barev
+    python tools/paint_asset.py stavbar_zombie --save    # přemalbu do .npz bez GUI (skripty)
 
-Pracovní .blend (`art/source/tripo/<asset>_paint.blend`) do gitu nejde, zdrojem pravdy je
-malý `<asset>_paint.npz` (které plochy zdroje mají jakou barvu). Po uložení přemalby spusť
-`python tools/build_assets.py <asset> --preview`.
+V Blenderu je panel ZDZ (barvy podle jména). Ctrl+S zapíše přemalbu, na pozadí postaví model
+pro hru a dole ukáže nový náhled, terminál už není potřeba. Pracovní .blend
+(`art/source/tripo/<asset>_paint.blend`) do gitu nejde, zdrojem pravdy je malý
+`<asset>_paint.npz` (které plochy zdroje mají jakou barvu).
 """
 from __future__ import annotations
 
@@ -38,8 +39,10 @@ def main() -> None:
         subprocess.run([bl, "-b", "--factory-startup", "--python-exit-code", "1",
                         "--python", str(SCRIPT), "--", "prepare", args.asset, str(blend)],
                        check=True)
-    subprocess.Popen([bl, str(blend)])  # GUI, neblokuje terminál
-    print(f"Otevírám {blend.name}. Návod je v Blenderu v textu NAVOD (Text Editor).")
+    # GUI, neblokuje terminál; session přidá panel ZDZ a uložení rovnou do hry
+    subprocess.Popen([bl, str(blend), "--python", str(SCRIPT), "--", "session", args.asset,
+                      sys.executable])
+    print(f"Otevírám {blend.name}: vpravo panel ZDZ, maluj a Ctrl+S.")
 
 
 if __name__ == "__main__":
