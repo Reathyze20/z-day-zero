@@ -1,6 +1,7 @@
 # Šíření: proud a voda (milník 0.0.9b)
 
 Stav: **schváleno režisérem 2026-12-18 v rozsahu minima P1** (otázky v kap. 8 podle doporučení). Greybox, zvuky `tmp_*`, žádná nová grafika ani modely.
+Doplněk **kap. 9 „Okno, světlo a tma v domě“** (pravidla 31–46): záměr režiséra 2026-12-18, specifikace **čeká na schválení**.
 
 Navazuje na:
 - `sireni.md` (stavy zón, `p`, pád zóny, fronta, hluk hráče a bariér strhává frontu: pravidla 33–35);
@@ -72,6 +73,7 @@ nesvítí a nelíká. Agregát je volba, ne povinnost.
     světlem a proudem je „osvětlená oblast“ podle `den_noc.md` 15: hráč v ní vidí postavy na plný denní dosah a zombie ho vidí také (`c = 0`).
 19. **Světlo láká jen oknem:** rozsvícené okno láká podle `den_noc.md` 27 (`lure_source = LIGHT`) jen v noci, jen když je světlo zapnuté, okno není
     zakryté ani zatlučené (0.0.7) a je proud. Bez proudu dům nesvítí a nelíká. **Zatlučená okna proto nahrazují zhasnutí**, což je volba vedle vypínače.
+    Zakrytí oknem bez prken (závěs) a co z něj plyne pro zrak a tmu: kap. 9.
 20. Proud neovlivňuje dveře, zámky ani zombie přímo. Proud mění jen světlo, zvuk ticha a to, zda lze zapnout agregát s užitkem.
 
 ### D. Agregát
@@ -186,6 +188,8 @@ P1 níže**, ne škrt celého milníku. Pro rozhodnutí G6 3 („dvě rizika“)
 | P3 | Rádio (zvuk), pouliční lampy zhasínají | 0,5 d |
 | škrt 1 | Rozdíl pater (vše vyschne naráz po `power_off_at`; zůstane jeden kohoutek) | −0,3 d |
 
+Zařazení kap. 9 (závěs a tma) do tohoto pořadí: kap. 9, oddíl „Kompromisy“ a otázka 9.5/1.
+
 **Nejlevnější greybox a test.**
 1. **Den 1: HTML simulace.** `sim_spread.py` rozšířený o `power_off_at` a `water_off_at(f)` pro patra 0–4. Když proud nevychází do osy 10–12 min, nic se nestaví.
 2. **Den 2: scénář F6 „proud padá za 60 s“.** Jedna místnost se žárovkou, kohoutkem a vypínačem, čas urychlený. Nic víc. Otázka: „Poznal jsi, že se něco děje, ještě než zhasla?“
@@ -222,3 +226,196 @@ se signály, pevný agregát s kanystrem; ~3,5 d). P2 (plnění nádob) jen kdy�
 rozdíl pater se škrtá první, když se nestíhá. (1) Noc potmě bez agregátu je plně hratelná. (2) Agregát vrací
 jen světlo, ne vodu. (3) Hluk agregátu strhává frontu jako hluk hráče (nikdy CHASE). (4) Napuštění vody do
 láhve ano, jako P2. (5) Výpadek je ohlášený: blikání ~2 min, syčení trubek ~15 s.
+
+## 9. Doplněk: Okno, světlo a tma v domě
+
+Stav: **návrh, čeká na schválení režisérem.** Greybox, zvuky `tmp_*`. Navazuje na kap. 3 C (pravidla 18–19), `den_noc.md` 10, 15, 26–27,
+`interiery.md` 24, 26 a 33–39 (sklo propouští zrak, místnost hráče je FULL), `domov.md` 7 a 22 (zatloukání, tabulka bouchání)
+a GDD „Fantazie hráče“ (rozhodnuto 2026-12-18 ve větvi exp/pilot: smrt musí jít vysvětlit, zombie se čtou, nekosí).
+
+### 9.1 Záměr
+
+„Okno zakryju dekou bez prken, a když chci v noci vykouknout, nejdřív zhasnu. Potmě zase riskuju, že do něčeho vrazím a ten zvuk zombie
+přiláká. Na tom chci stavět: realismus, kreativita a trochu důvtipu, jak přežít.“ (režisér 2026-12-18, inspirace *Já legenda* a *28 týdnů poté*)
+
+### 9.2 Cíl pro hráče
+
+Večer doma hráč dělá to, co by udělal člověk: zatáhne závěsy, rozsvítí, a když chce vědět, co se děje venku, **nejdřív zhasne a pak
+odhrne deku**. Tma ho schová, ale za tmu platí: když se v ní žene nebo jde bokem a nedívá se, kam šlape, shodí židli a celý dům to slyší.
+Hráč si to umí vysvětlit („běžel jsem potmě“, „díval jsem se z okna a couval“) a příště to udělá chytřeji: rozsvítí jen za zakrytými okny,
+uklidí si cestu, pohne se pomalu.
+
+Emoce: napětí u okna (princip 2, očekávání) a malé vítězství z vlastní chytrosti (princip 13). Lidská hodnota: **bezpečí proti informaci**
+(vidět ven znamená riskovat, že uvidí oni tebe) a **bezpečí proti pohodlí** (světlo pomáhá pohybu, ale prozrazuje).
+
+**Co hra dovolí a co neodpustí** (hráč to musí vědět dřív, než na to doplatí):
+
+| Dovolí | Neodpustí |
+|---|---|
+| Rozsvítit za zakrytými okny. | Odhrnout deku v rozsvícené místnosti, když se venku dívá zombie. |
+| Chodit potmě, když se dívá, kam jde. | Běžet potmě do nábytku. |
+| Plížit se potmě kamkoli. | Jít potmě bokem nebo pozpátku do věci, na kterou se nedívá. |
+| Stát u odkrytého okna potmě a dívat se ven. | Nechat rozsvícené okno nezakryté (láká na 10 m, den_noc 27). |
+
+### 9.3 Teď (0.0.9b)
+
+Pravidla navazují číslováním na kap. 3. U každého je řádek **Hráč pozná**: jak se o riziku dozví a jak ví, že ho právě podstupuje. Žádné skryté pravidlo.
+
+#### F. Závěs (deka) na okně
+
+31. **Každé okno budovy, do které jde vejít, má závěs.** Nepotřebuje materiál ani předmět v ruce. Patří ke všem oknům ve skupině `window`
+    (`window_pane`, i rozbité) a k `light_window`.
+    *Hráč pozná:* u okna do 2 m se objeví popisek akce „zakrýt“ nebo „odhrnout“ (pravidlo 32 z `loot.md`), zakryté okno má zevnitř i zvenku
+    tmavou látkovou plochu (greybox, barva z palety).
+32. **Zakrytí = držet E `tune_curtain_cover_s`.** Hráč při tom stojí. Puštění E nebo pohyb zakrývání zruší a okno zůstane odkryté (princip 24,
+    žádná ztráta kontroly). Šustění vyšle hluk `tune_curtain_noise`.
+    *Hráč pozná:* pruh postupu u okna, látka se v okně roztahuje a slyší `tmp_curtain_rustle`.
+33. **Odhrnutí = stisk E, hotovo za `tune_curtain_uncover_s`.** Vykouknout je rychlé a chyba „nezhasl jsem“ přijde hned, bez varování navíc.
+    *Hráč pozná:* varováním je sama místnost: rozsvícená místnost je teplá a jasná, tmavá je šedomodrá (`den_noc.md` 10). Hráč vidí, že svítí, dřív než odhrne.
+34. **S prkny v rukou E na okně zatlouká** (`domov.md` 7), jinak ovládá závěs. Na zatlučeném okně se závěs nenabízí. Ve větvi exp/proud, kde 0.0.7
+    ještě není, platí jen část „jinak závěs“.
+    *Hráč pozná:* popisek akce se mění podle toho, co drží („zatlouct“ s prkny, „zakrýt“ bez nich).
+35. **Zakryté okno nepouští světlo ven.** `light_window.covered = true`: okno zvenku nesvítí a nevysílá `Events.light_emitted` (pravidlo 19,
+    `den_noc.md` 27). Rozsvícená místnost za zakrytými okny tedy **neláká**.
+    *Hráč pozná:* zvenku je zakryté okno tmavé, odkryté rozsvícené svítí. Hráč to vidí pokaždé, když se vrací domů v noci.
+36. **Zakryté okno blokuje zrak oběma směry** stejně jako zatlučené (`domov.md` 10): hráč přes něj nevidí ven, zombie nevidí dovnitř.
+    Protože lákání baterkou vyžaduje volný výhled (`den_noc.md` 26), **baterka za zakrytým oknem neláká**. Nic dalšího se kvůli tomu nestaví.
+    *Hráč pozná:* zorné pole (`ViewField`, stín mimo výhled) se o zakryté okno zastaví stejně jako o zeď. Postavy za ním se neukážou.
+37. **Závěs nemění nic jiného.** Hluk propouští (bouchání a kroky venku jsou slyšet dál, `interiery.md` 24), pohybu nebrání a před vniknutím nechrání.
+    Zombie, která okno rozbije (`window_pane.bang`), závěs nechá na místě.
+    *Hráč pozná:* zakryté okno se chová jako okno se zataženou látkou: zombie jím dál bouchá a rozbíjí ho, jen přes něj není vidět.
+38. **Stav závěsu vydrží**, dokud ho hráč nezmění (po sloučení s 0.0.7 se ukládá do `BuildingDiff` jako stav okna). Zakrývat každou noc znovu se nemusí.
+
+#### G. Pohled z okna a rozsvícené okno
+
+39. **Ven se dívá oknem, které už teď funguje.** Hráč v místnosti (FULL) vidí ven přes odkryté sklo v rámci svého zorného kuželu a dosahu
+    (`interiery.md` 24, `ViewField`). Vykouknout tedy znamená: dojít k oknu, odhrnout deku, natočit pohled ven. Samostatný pohled z okna
+    (přiblížení, výřez) se teď nestaví, viz 9.4.
+    *Hráč pozná:* zorné pole se oknem „protáhne“ ven a postavy venku se v něm objeví.
+40. **„Může upozornit, ale nemusí“ řeší jen zrak zombie, žádná kostka.** Zombie si hráče v rozsvícené místnosti (`c = 0`, pravidlo 18) všimne, jen když je
+    v dosahu svého zraku, dívá se k oknu a má přes odkryté sklo volný výhled (`den_noc.md` 15). Zombie zády k oknu nebo za rohem hráče nevidí.
+    Která si ho všimne a nemá cestu dovnitř, bouchá do okna (`interiery.md` 26).
+    *Hráč pozná:* zombie venku vidí ve svém zorném poli i se směrem chůze, takže umí odhadnout, kam se dívá. Rozsvícené odkryté okno navíc samo
+    přitahuje zombie z 10 m (pravidlo 19), a ty se pak k oknu obracejí. Proto je zhasnutí před vykouknutím chytré.
+41. **Ve tmě u okna hráče chrání tma** (`den_noc.md` 15: koeficient `c`, víc když stojí nebo se plíží). Zhasnutá místnost s odkrytým oknem neláká.
+    *Hráč pozná:* tmavá místnost je šedomodrá a zombie, která se dívá přímo k oknu, si ho všimne až blíž než ve světle.
+
+#### H. Náraz ve tmě
+
+42. **Tma** pro účely nárazu = hráč je v interiéru, `n ≥ tune_dark_min_n` (`n = 1 − daylight`, `den_noc.md`) a **není** v osvětlené oblasti
+    (rozsvícený strop s proudem nebo agregátem, kužel zapnuté baterky). Venku, ve dne a ve světle se nenaráží.
+    *Hráč pozná:* tma je vidět (šedomodrá místnost, žádný teplý strop). Rozsvícená místnost nebo kužel baterky znamená bezpečný pohyb.
+43. **Narazit jde jen do „věcí“:** skupina `bump_prop` = kontejnery (`container`) a po sloučení s 0.0.7 i tlačitelný nábytek. Zdi, dveře a okna
+    ne (tam by náraz působil jako trest za ovládání).
+    *Hráč pozná:* věci, do kterých jde narazit, jsou ty samé, které otevírá a tlačí. Stůl a skříň, ne zeď.
+44. **Náraz nastane**, když se hráč ve tmě dotkne `bump_prop` rychlostí ve směru do věci ≥ `tune_dark_bump_speed` **a zároveň** (a) běží
+    (RUN, SPRINT, TIRED_RUN), **nebo** (b) věc leží mimo kužel `tune_dark_feel_angle` kolem směru pohledu (`view_yaw`). Plížení (1,6 m/s) pod
+    práh nikdy nedosáhne, chůze (3,5 m/s) ano, ale jen do věci, na kterou se hráč nedívá. Rozhoduje čistá funkce
+    `DarkBump.should_bump(is_dark, mode, normal_speed, angle_to_view)` s testem. Na jednu věc platí odstup `tune_dark_bump_cooldown_s`.
+    *Hráč pozná:* jedno pravidlo, které se dá říct větou: **„Potmě vrazíš, když běžíš, nebo když jdeš, kam se nedíváš.“** Věc mimo pohled leží
+    ve stínu zorného pole, takže hráč vidí, že se na ni nedívá. Pravidlo zazní v prvním nočním návratu jednou větou postavy („Potmě opatrně.“,
+    `tmp_` hlas nebo titulek), ne jako tutoriál.
+45. **Náraz je hluk, ne pád.** Vyšle `Events.noise_emitted(pos věci, tune_dark_bump_noise, hráč)`, zdroj se klasifikuje jako hluk hráče
+    (strhává, `lure_source = NOISE`, bouchání podle `domov.md` 22). Hráč neztratí kontrolu ani rychlost, nezakopne, nespadne.
+    *Hráč pozná (do 100 ms, princip 4):* hlasité zarachocení `tmp_bump_clatter`, věc se cukne (jako `window_pane` při bouchnutí), krátké
+    zatřesení obrazu. V F3 se ukáže prstenec dosahu hluku.
+46. **Záznam pokusu** (`RunRecorder`) zapisuje `curtain` (zakrytí, odhrnutí, místnost svítí ano/ne) a `dark_bump` (režim, úhel k pohledu, věc),
+    ať jde při `/verdikt` ověřit, jestli nárazy hráč způsobil sám.
+
+#### Laditelná čísla (kap. 9)
+
+`tune_curtain_*` na uzlu `UtilityDirector` (jeden na scénu, okna je čtou), `tune_dark_*` na uzlu `Player`. Oba ve skupině `tunable`.
+
+| Název | Výchozí | Jednotka | Rozmezí | Když zvětším |
+|---|---|---|---|---|
+| `tune_curtain_cover_s` | 1,5 | s | 0,5–4 | Zakrývání je zranitelnější a otravnější, hráč zakrývá jen důležitá okna. |
+| `tune_curtain_uncover_s` | 0,2 | s | 0–1 | Vykouknutí je pomalejší, chyba „nezhasl jsem“ se dá stihnout vzít zpět. |
+| `tune_curtain_noise` | 1 | m | 0–4 | Zakrývání je slyšet dál, u okna se zombií pod ním se nevyplatí. |
+| `tune_dark_min_n` | 0,5 | n | 0,3–0,8 | Tma platí jen hlouběji v noci, za soumraku se nenaráží. |
+| `tune_dark_bump_speed` | 3,0 | m/s | 2,0–4,0 | Náraz chce větší rychlost, nad 3,5 při chůzi zmizí úplně (zůstane jen běh). |
+| `tune_dark_feel_angle` | 50 | ° (polovina kuželu) | 30–90 | Hráč „cítí“ víc věcí kolem sebe, chůze potmě je bezpečnější. |
+| `tune_dark_bump_noise` | 14 | m | 8–20 | Náraz láká z větší dálky. Pod 8 m je slabší než krok chůze a nic neznamená. |
+| `tune_dark_bump_cooldown_s` | 1,5 | s | 0,5–4 | Opřít se o tutéž věc nebo o ni zavadit znovu se odpustí na delší dobu. |
+
+Související existující hodnoty beze změny: `tune_light_lure_radius_window` (10 m), `tune_light_lure_radius` (14 m), `tune_view_*` hráče,
+`tune_night_view_factor` (0,6), hluk kroků (plížení 2 m, chůze 8 m, běh 12 m, sprint 18 m), `tune_board_noise` (14 m).
+
+#### Jak poznáme, že je to zábavné (kap. 9)
+
+Otázka pilotu: je zábavné utíkat, schovávat se a vracet se s lootem. Tady: **je noc doma rozhodování, nebo čekání?** Hodnotí se na 5 nočních bězích
+(režisér, čerstvé seedy, očekávání zapsané předem, princip 22).
+
+1. **Zhasne, než vykoukne.** V ≥ 2 z 5 běhů záznam ukáže `curtain` odhrnutí v tmavé místnosti, kterému do 10 s předcházelo vlastní zhasnutí
+   (`light_toggle` off). Režisér umí říct proč.
+2. **Závěs je volba, ne rutina.** V 5 bězích se objeví obě cesty: aspoň jednou „zakrýt a rozsvítit“ a aspoň jednou „nechat odkryté a sedět potmě“.
+   Když hráč vždy jen zakryje všechno, závěs nic nestojí (`tune_curtain_cover_s` nahoru nebo méně závěsů). Kritérium 2 z kap. 6 tím dostane třetí cestu.
+3. **Náraz je vzácný a vysvětlitelný.** Přes 5 běhů aspoň 1 náraz celkem, v jednom běhu nejvýš 4. Po každém nárazu (poznámka F2) hráč řekne důvod
+   („běžel jsem“, „koukal jsem jinam“). Jediné „nevím proč“ = chyba čitelnosti, ne ladění čísel.
+4. **Tma mění pohyb.** V tmavém interiéru je podíl plížení nebo chůze s pohledem dopředu vyšší než ve dne (záznam režimů podle `is_dark`),
+   a režisér aspoň jednou rozsvítí nebo si posvítí baterkou kvůli pohybu, ne kvůli zombie.
+
+**Boti (automaticky, `interior_bots.gd`, noc, jedna místnost s oknem a kontejnerem):**
+- B1 rozsvícené odkryté okno, zombie 8 m venku: do 2 s INVESTIGATE s `lure_source = LIGHT`. Totéž zakryté: 0 lákání za 30 s.
+- B2 hráč s baterkou za zakrytým oknem: 0 lákání. Za odkrytým: lákání.
+- B3 zombie 6 m venku čelem k oknu, hráč v rozsvícené místnosti: odkryté = zombie hráče uvidí, zakryté = neuvidí. Zombie zády k oknu: neuvidí ani u odkrytého.
+- B4 náraz do kontejneru: chůze s pohledem na něj 0, chůze s pohledem 90° stranou 1, běh 1, plížení 0, totéž ve dne 0, v rozsvícené místnosti 0.
+- B5 opakovaný dotek téže věci do `tune_dark_bump_cooldown_s`: jen 1 náraz.
+
+#### Kompromisy a nejlevnější test (kap. 9)
+
+**Co to stojí.** ~1,5 dne: závěs (0,5 d, stav `covered` už existuje, chybí akce E, blokování zraku a vizuál), náraz (0,75 d: `DarkBump` + test, detekce
+kontaktu, zvuk a cuknutí), boti a záznam (0,25 d). Celý 0.0.9b tím vyjde na ~5 dní, pod týdenním limitem. Hráč se neučí žádný nový ovladač (jen E), učí se
+jedno pravidlo větou („potmě vrazíš, když běžíš nebo se nedíváš“). Vazby: `light_window`, `window_pane`, `ViewField` (vrstva, která blokuje zrak),
+`Player` (kontakt), 0.0.7 (zatloukání, tlačitelný nábytek, `BuildingDiff`).
+
+**Emoce a hodnota.** Závěs dává hráči **druhý ovladač k vypínači** (pravidlo 19: světlo, nebo skrýš), takže rozsvítit přestane být jen chyba. Vykouknutí
+je chvíle očekávání (princip 2): zhasnu, odhrnu, a co tam venku je? Náraz dává tmě **cenu** a tím i hodnotu světlu a agregátu. Bez něj by tma byla jen výhoda.
+Kreativita: hráč si může uklidit cestu (po 0.0.7 tlačením nábytku), rozsvítit jen za zakrytými okny, posvítit si baterkou dovnitř místnosti.
+
+**Rizika (zábava proti otravě).**
+- **Náraz působí náhodně.** Hráč nevěděl, že se nedívá. Proti tomu: jedno pravidlo větou, stín zorného pole, kritérium 3. Když nepomůže, škrtá se
+  podmínka (b) a zůstane jen běh.
+- **Plížení všude.** Plížení ubírá výdrž a neobnovuje ji, takže plížit se po celém bytě je drahé. Když se z toho stane povinnost, zvedá se
+  `tune_dark_feel_angle` (chůze bezpečnější), ne snižuje hluk.
+- **Mikromanagement závěsů.** Zakrývat 8 oken po 1,5 s každou noc je práce, ne rozhodnutí. Stav proto vydrží (pravidlo 38) a v domově je oken málo.
+- **Vykouknutí je slabé.** Pohled shora oknem ven dává málo informace a hráč nevidí smysl. Pak přijde na řadu „škvíra“ z 9.4, ne dřív.
+- **Odhrnutí bez varování je nefér.** Hráč si nevšimne, že svítí. Kritérium 1 a otázka 9.5/3.
+
+**Pořadí řezu (když se nestíhá):** 1. podmínka (b) u nárazu (zůstane jen běh), 2. celý náraz se odloží, závěs zůstává (je levnější a nese scénu
+„zhasni, než vykoukneš“), 3. vizuál závěsu zvenku (zůstane jen tmavé okno).
+
+**Nejlevnější test.** Scénář F6 „noc v bytě“: jedna místnost s vypínačem, dvěma okny, stolem a kontejnerem, venku dvě zombie, jedna se dívá
+k oknu, druhá jinam. Úkol: „Zjisti, co je venku, a nepřilákej je.“ Otázky po běhu: „Proč tě uviděla?“ a „Proč jsi vrazil?“ Když hráč neumí odpovědět,
+pravidla nejsou čitelná a dál se nestaví.
+
+**Technická rozhodnutí týmu (zapsat do `docs/decisions/log.md` při schválení).**
+- Závěs je stav okna (`covered`) na `window_pane` i `light_window`, žádný nový uzel. Zakryté okno se přidá do kolizní vrstvy, kterou čte `ViewField`
+  a zrak zombie, stejně jako `BOARDED`.
+- Náraz: `DarkBump` je `static func` (`game/scripts/player/dark_bump.gd`), kontakt z `move_and_slide` kolizí hráče, skupina `bump_prop`.
+- Hluk nárazu jde přes `Events.noise_emitted` se zdrojem hráč, žádný nový enum.
+
+### 9.4 Později (po 0.1.0 nebo další milník)
+
+Zapsáno i v `docs/napady.md` (2026-12-18). Nic z toho se v 0.0.9b nestaví.
+
+- **Vykouknutí škvírou:** částečné odhrnutí, užší výhled ven, menší únik světla. Navazuje na pravidlo 33.
+- **Samostatný pohled z okna:** přiblížení nebo výřez pohledu z okna, když pohled shora dává málo informace.
+- **Oslnění:** hráč v rozsvícené místnosti vidí ven hůř než potmě.
+- **Silueta za závěsem:** rozsvícená místnost se závěsem prosvítá slabě a pohyb uvnitř vrhá stín, který jde zvenku zahlédnout.
+- **Zombie strhne závěs,** když leze rozbitým oknem.
+- **Drobnosti na zemi** (lahve, plechovky): ve tmě do nich jde kopnout, a dají se nastražit jako poplach.
+- **Hluk nárazu podle hmotnosti a materiálu** (židle, plechová skříň, sklo).
+- **Svíčka** jako slabé světlo: osvětlí kousek místnosti, pohyb bezpečnější, láká méně než strop.
+- **Tma v zakrytých nebo bezokenních místnostech i ve dne** (sklep, chodba paneláku).
+- **Nárazy venku** (auta, popelnice, ploty) v noci.
+
+### 9.5 Otevřené otázky pro režiséra
+
+Jen záměr, priorita a pocit. Technika je rozhodnutá výše.
+
+1. **Priorita v 0.0.9b.** Závěs (0,5 d) doporučuji jako P1 hned po agregátu. Náraz ve tmě (0,75 d) doporučuji **před** plněním nádob (P2),
+   protože nese tvou větu „byla to moje chyba, běžel jsem potmě“. Souhlasíš, nebo má náraz počkat na další milník?
+2. **Má být riziková i chůze, nebo jen běh?** Doporučuji **i chůzi, ale jen do věci, na kterou se hráč nedívá.** Jen běh by nic nepřineslo (běh je slyšet
+   na 12 m i bez nárazu). Chůze bez podmínky by zase dělala z bytu minové pole a hráč by se plížil všude.
+3. **Má odhrnutí deky být okamžité?** Doporučuji **ano**: varováním je to, že místnost viditelně svítí, a chyba „nezhasl jsem“ má přijít hned jako
+   ve scéně z *Já legendy*. Pomalejší odhrnutí by chybu změkčilo, ale vykouknutí by ztratilo napětí.
