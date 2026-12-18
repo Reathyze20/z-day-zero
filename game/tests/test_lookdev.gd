@@ -49,3 +49,36 @@ func test_shot_args_defaults_when_missing() -> void:
 	assert_eq(a["frames"], LookdevRig.SHOT_DEFAULT_FRAMES)
 	assert_eq((a["set"] as Dictionary).size(), 0)
 	assert_eq(a["fps"], 0.0)
+
+
+func test_grade_with_neutral_params_is_identity() -> void:
+	for c: Color in [Color(0.0, 0.0, 0.0), Color(0.2, 0.5, 0.8), Color(1.0, 1.0, 1.0)]:
+		var g := LookdevRig.grade_color(c, 0.0, 0.0, 0.0)
+		assert_vec_almost_eq(Vector3(g.r, g.g, g.b), Vector3(c.r, c.g, c.b), 0.0001)
+
+
+func test_grade_cools_shadows_and_warms_highlights() -> void:
+	var dark := LookdevRig.grade_color(Color(0.1, 0.1, 0.1), 0.0, 1.0, 1.0)
+	var bright := LookdevRig.grade_color(Color(0.9, 0.9, 0.9), 0.0, 1.0, 1.0)
+	assert_true(dark.b > dark.r, "stín má být chladnější")
+	assert_true(bright.r > bright.b, "světlo má být teplejší")
+	# Posun odstínu nemění jas tmavého tónu výrazně.
+	assert_almost_eq(dark.get_luminance(), Color(0.1, 0.1, 0.1).get_luminance(), 0.03)
+
+
+func test_grade_lift_raises_black() -> void:
+	var g := LookdevRig.grade_color(Color(0.0, 0.0, 0.0), 0.05, 0.0, 0.0)
+	assert_almost_eq(g.r, 0.05, 0.0001)
+	assert_almost_eq(LookdevRig.grade_color(Color(1.0, 1.0, 1.0), 0.05, 0.0, 0.0).r, 1.0, 0.0001)
+
+
+func test_lut_layers_map_corners_through_grade() -> void:
+	var layers := LookdevRig.lut_images(4, 0.05, 0.3, 0.3)
+	assert_eq(layers.size(), 4)
+	assert_eq(layers[0].get_width(), 4)
+	# Vrstva = modrý kanál, x = červený, y = zelený; rohy odpovídají grade_color(0) a grade_color(1).
+	var black := LookdevRig.grade_color(Color(0, 0, 0), 0.05, 0.3, 0.3)
+	var white := LookdevRig.grade_color(Color(1, 1, 1), 0.05, 0.3, 0.3)
+	assert_almost_eq(layers[0].get_pixel(0, 0).b, black.b, 0.01)
+	assert_almost_eq(layers[3].get_pixel(3, 3).r, white.r, 0.01)
+	assert_almost_eq(layers[3].get_pixel(0, 0).b, LookdevRig.grade_color(Color(0, 0, 1), 0.05, 0.3, 0.3).b, 0.01)

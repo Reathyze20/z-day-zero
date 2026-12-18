@@ -17,24 +17,41 @@ extends Node
 @export var rig_path: NodePath
 
 @export_group("Slunce")
-@export_range(5.0, 60.0, 0.5) var tune_sun_elevation: float = 17.0
-@export_range(0.0, 360.0, 1.0) var tune_sun_azimuth: float = 150.0
-@export_range(0.0, 4.0, 0.05) var tune_sun_energy: float = 1.6
+@export_range(5.0, 60.0, 0.5) var tune_sun_elevation: float = 22.0
+@export_range(0.0, 360.0, 1.0) var tune_sun_azimuth: float = 210.0
+@export_range(0.0, 4.0, 0.05) var tune_sun_energy: float = 1.9
 ## 0 = neutrální bílá, 1 = syté oranžové západní slunce.
-@export_range(0.0, 1.0, 0.01) var tune_sun_warmth: float = 0.75
-@export_range(0.0, 3.0, 0.05) var tune_shadow_blur: float = 1.6
-@export_range(0.0, 1.0, 0.01) var tune_shadow_opacity: float = 0.9
+@export_range(0.0, 1.0, 0.01) var tune_sun_warmth: float = 0.8
+## Úhlová velikost slunce (°): měkký stín PCSS, u paty ostrý, dál rozmazaný (Forward+).
+@export_range(0.0, 5.0, 0.1) var tune_sun_angular_size: float = 1.5
+@export_range(0.0, 3.0, 0.05) var tune_shadow_blur: float = 1.0
+@export_range(0.0, 1.0, 0.01) var tune_shadow_opacity: float = 0.85
 
 @export_group("Prostředí")
 @export_range(0.0, 2.0, 0.05) var tune_ambient_energy: float = 0.7
-@export_range(0.0, 1.0, 0.01) var tune_ambient_warmth: float = 0.25
+@export_range(0.0, 1.0, 0.01) var tune_ambient_warmth: float = 0.3
 @export_range(0.0, 8.0, 0.1) var tune_ssao_intensity: float = 2.5
-@export_range(0.0, 1.0, 0.01) var tune_glow_intensity: float = 0.2
-@export_range(0.0, 2.0, 0.05) var tune_glow_threshold: float = 1.3
-@export_range(0.0, 0.03, 0.0005) var tune_fog_density: float = 0.004
-@export_range(0.5, 2.0, 0.01) var tune_saturation: float = 1.05
-@export_range(0.5, 2.0, 0.01) var tune_contrast: float = 1.1
-@export_range(0.5, 2.0, 0.01) var tune_exposure: float = 0.85
+@export_range(0.2, 4.0, 0.1) var tune_ssao_radius: float = 1.5
+## Kolik AO je vidět i na přímém slunci (0 = jen ve stínu).
+@export_range(0.0, 1.0, 0.01) var tune_ssao_light_affect: float = 0.25
+## Odražené světlo v obrazovce (SSIL), 0 = vypnuto.
+@export_range(0.0, 2.0, 0.05) var tune_ssil_intensity: float = 0.6
+@export_range(0.0, 1.0, 0.01) var tune_glow_intensity: float = 0.3
+@export_range(0.0, 2.0, 0.05) var tune_glow_threshold: float = 0.9
+@export_range(0.0, 0.03, 0.0005) var tune_fog_density: float = 0.002
+## 0 = šedý opar, 1 = teplý opar barvy slunce.
+@export_range(0.0, 1.0, 0.01) var tune_fog_warmth: float = 0.6
+@export_range(0.0, 1.0, 0.01) var tune_fog_sun_scatter: float = 0.1
+## Tonemapper: 2 Filmic, 3 ACES, 4 AgX.
+@export_range(0, 4, 1) var tune_tonemapper: int = 2
+@export_range(0.5, 2.0, 0.01) var tune_saturation: float = 1.15
+@export_range(0.5, 2.0, 0.01) var tune_contrast: float = 1.05
+@export_range(0.5, 2.0, 0.01) var tune_exposure: float = 1.0
+
+@export_group("Barevné doladění (LUT)")
+@export_range(0.0, 0.15, 0.005) var tune_grade_lift: float = 0.03
+@export_range(0.0, 1.0, 0.01) var tune_grade_shadow_cool: float = 0.35
+@export_range(0.0, 1.0, 0.01) var tune_grade_highlight_warm: float = 0.3
 
 @export_group("Tilt-shift (DOF)")
 @export_range(0.0, 3.0, 0.05) var tune_dof_amount: float = 0.45
@@ -43,6 +60,9 @@ extends Node
 @export_range(1.0, 40.0, 0.5) var tune_dof_transition: float = 16.0
 
 const Tuning := preload("res://scripts/debug/tuning.gd")
+const LUT_SIZE := 32
+const GREY_FOG := Color(0.62, 0.64, 0.66)
+
 const SHOT_DEFAULT_FRAMES := 60
 ## Bližší kamera na postavy (`--lookdev-cam=near`): [vzdálenost, sklon].
 const NEAR_CAMERA := Vector2(9.0, 32.0)
@@ -52,11 +72,17 @@ const NEUTRAL_SUN := Color(1.0, 0.97, 0.92)
 const COOL_AMBIENT := Color(0.55, 0.65, 0.80)
 const WARM_AMBIENT := Color(0.85, 0.70, 0.60)
 
+## Odstíny pro rozdělené tónování (split toning) v LUT: stíny do modra, světla do oranžova.
+const GRADE_SHADOW_TINT := Color(0.35, 0.50, 0.75)
+const GRADE_HIGHLIGHT_TINT := Color(1.0, 0.72, 0.42)
+
 var _sun: DirectionalLight3D
 var _env: Environment
 var _attrs: CameraAttributesPractical
 var _camera: Camera3D
 var _rig: CameraRig
+var _lut: ImageTexture3D
+var _lut_key: Vector3 = Vector3(-1.0, -1.0, -1.0)
 var _shot: Dictionary = {}
 var _shot_frame: int = 0
 var _shot_time: float = 0.0
@@ -79,6 +105,40 @@ static func sun_direction(elevation_deg: float, azimuth_deg: float) -> Vector3:
 	# Vektor ke slunci; světlo svítí opačně.
 	var to_sun := Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
 	return -to_sun
+
+
+## Barevné doladění jednoho tónu v sRGB 0–1 (z toho se staví 3D LUT):
+## `lift` zvedne černou (stíny nejsou úplně černé), `shadow_cool` posune tmavé tóny do modra,
+## `highlight_warm` světlé do oranžova. Posun odstínu skoro nemění jas.
+static func grade_color(c: Color, lift: float, shadow_cool: float, highlight_warm: float) -> Color:
+	var v := Vector3(c.r, c.g, c.b)
+	var l := v.dot(Vector3(0.2126, 0.7152, 0.0722))
+	var shadow_w := (1.0 - l) * (1.0 - l)
+	var highlight_w := l * l
+	v += _tint_offset(GRADE_SHADOW_TINT) * shadow_w * shadow_cool
+	v += _tint_offset(GRADE_HIGHLIGHT_TINT) * highlight_w * highlight_warm
+	v = Vector3.ONE * lift + v * (1.0 - lift)
+	v = v.clamp(Vector3.ZERO, Vector3.ONE)
+	return Color(v.x, v.y, v.z)
+
+
+## Vrstvy 3D LUT (index vrstvy = modrý kanál, x = červený, y = zelený), hodnoty přes `grade_color`.
+static func lut_images(size: int, lift: float, shadow_cool: float, highlight_warm: float) -> Array[Image]:
+	var layers: Array[Image] = []
+	var n := float(maxi(2, size) - 1)
+	for bi in size:
+		var img := Image.create_empty(size, size, false, Image.FORMAT_RGB8)
+		for gi in size:
+			for ri in size:
+				img.set_pixel(ri, gi, grade_color(Color(ri / n, gi / n, bi / n), lift, shadow_cool, highlight_warm))
+		layers.append(img)
+	return layers
+
+
+## Odstín bez jasu: barva minus její šedá se stejnou svítivostí.
+static func _tint_offset(tint: Color) -> Vector3:
+	var t := Vector3(tint.r, tint.g, tint.b)
+	return t - Vector3.ONE * t.dot(Vector3(0.2126, 0.7152, 0.0722))
 
 
 ## Argumenty příkazové řádky za `--` pro snímek a měření (viz hlavička souboru).
@@ -115,6 +175,8 @@ func _ready() -> void:
 	_rig = get_node_or_null(rig_path) as CameraRig
 	if we:
 		_env = we.environment
+	# Kvalita měkkých stínů je globální; look-dev je samostatná scéna, ve městě se nic nemění.
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 	if _camera:
 		_attrs = CameraAttributesPractical.new()
 		_attrs.dof_blur_far_enabled = true
@@ -129,6 +191,21 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_step_shot(delta)
 	_apply()
+
+
+## LUT se přestaví jen při změně parametrů (32³ pixelů je na každý snímek moc).
+func _update_lut() -> void:
+	var key := Vector3(tune_grade_lift, tune_grade_shadow_cool, tune_grade_highlight_warm)
+	if key == _lut_key:
+		return
+	_lut_key = key
+	var layers := lut_images(LUT_SIZE, key.x, key.y, key.z)
+	if _lut == null:
+		_lut = ImageTexture3D.new()
+		_lut.create(Image.FORMAT_RGB8, LUT_SIZE, LUT_SIZE, LUT_SIZE, false, layers)
+	else:
+		_lut.update(layers)
+	_env.adjustment_color_correction = _lut
 
 
 ## Snímek / měření z příkazové řádky. Preset a přepisy až po pár snímcích,
@@ -192,6 +269,7 @@ func _apply() -> void:
 		_sun.rotation = Basis.looking_at(sun_direction(tune_sun_elevation, tune_sun_azimuth)).get_euler()
 		_sun.light_color = sun_color(tune_sun_warmth)
 		_sun.light_energy = tune_sun_energy
+		_sun.light_angular_distance = tune_sun_angular_size
 		_sun.shadow_enabled = true
 		_sun.shadow_blur = tune_shadow_blur
 		_sun.shadow_opacity = tune_shadow_opacity
@@ -199,16 +277,25 @@ func _apply() -> void:
 		_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		_env.ambient_light_color = ambient_color(tune_ambient_warmth)
 		_env.ambient_light_energy = tune_ambient_energy
-		_env.ssao_enabled = true
+		_env.ssao_enabled = tune_ssao_intensity > 0.0
 		_env.ssao_intensity = tune_ssao_intensity
-		_env.glow_enabled = true
+		_env.ssao_radius = tune_ssao_radius
+		_env.ssao_light_affect = tune_ssao_light_affect
+		_env.ssil_enabled = tune_ssil_intensity > 0.0
+		_env.ssil_intensity = tune_ssil_intensity
+		_env.glow_enabled = tune_glow_intensity > 0.0
 		_env.glow_intensity = tune_glow_intensity
 		_env.glow_hdr_threshold = tune_glow_threshold
+		_env.fog_enabled = tune_fog_density > 0.0
 		_env.fog_density = tune_fog_density
+		_env.fog_light_color = GREY_FOG.lerp(sun_color(1.0), tune_fog_warmth * 0.6)
+		_env.fog_sun_scatter = tune_fog_sun_scatter
+		_env.tonemap_mode = clampi(tune_tonemapper, 0, 4) as Environment.ToneMapper
 		_env.tonemap_exposure = tune_exposure
 		_env.adjustment_enabled = true
 		_env.adjustment_saturation = tune_saturation
 		_env.adjustment_contrast = tune_contrast
+		_update_lut()
 	if _attrs:
 		var focus := _rig.tune_camera_distance if _rig else 18.0
 		var bounds := dof_bounds(focus, tune_focus_range)
