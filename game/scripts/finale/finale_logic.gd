@@ -29,6 +29,23 @@ static func evac_next(state: int, axis_t: float, dawn: bool, front_done: bool, o
 	return EvacState.DEPARTED
 
 
+## Pravidlo 25: průchod v zátarasu `min_d` až `max_d` po trase od domova. `cands`: [{id, dist}].
+## V rozsahu bere nejbližší ke středu rozsahu, jinak nejbližší k rozsahu (fallback = true); remíza podle id.
+static func pick_evac_gate(cands: Array, min_d: float, max_d: float) -> Dictionary:
+	var mid: float = (min_d + max_d) * 0.5
+	var best: Dictionary = {}
+	var best_key: float = INF
+	for c: Dictionary in cands:
+		var d: float = float(c["dist"])
+		var inside: bool = d >= min_d and d <= max_d
+		# Kandidáti v rozsahu mají vždy přednost (klíč pod 0), ostatní podle vzdálenosti k rozsahu.
+		var key: float = absf(d - mid) - 1.0e6 if inside else maxf(min_d - d, d - max_d)
+		if key < best_key or (is_equal_approx(key, best_key) and int(c["id"]) < int(best["id"])):
+			best_key = key
+			best = {"id": c["id"], "fallback": not inside}
+	return best
+
+
 ## Pravidlo 20: čas prvního pádu každé zóny z událostí předpovědi (`SpreadSim.run`), zóna -> s.
 static func fall_times(events: Array, fallen_state: int) -> Dictionary:
 	var out: Dictionary = {}

@@ -35,6 +35,15 @@ func test_evac_next_is_one_way() -> void:
 	assert_eq(Fl.evac_next(O, 0.0, false, false, 0.0, 1080.0, 150.0), O, "otevřeno se nevrací zpět")
 
 
+func test_pick_evac_gate_in_range_else_nearest_to_range() -> void:
+	var c := [{"id": 0, "dist": 90.0}, {"id": 1, "dist": 160.0}, {"id": 2, "dist": 230.0}, {"id": 3, "dist": 420.0}]
+	assert_eq(Fl.pick_evac_gate(c, 150.0, 300.0), {"id": 2, "fallback": false}, "v rozsahu nejblíž jeho středu")
+	assert_eq(Fl.pick_evac_gate([c[0], c[3]], 150.0, 300.0), {"id": 0, "fallback": true}, "mimo rozsah nejblíž k němu")
+	assert_eq(Fl.pick_evac_gate([{"id": 5, "dist": 200.0}, {"id": 4, "dist": 250.0}], 150.0, 300.0)["id"], 4,
+		"remíza podle id")
+	assert_eq(Fl.pick_evac_gate([], 150.0, 300.0), {}, "bez kandidátů nic")
+
+
 func test_pick_zone_closest_to_target_excluding_start_and_home() -> void:
 	var t := {&"a": 100.0, &"b": 560.0, &"c": 600.0, &"d": 900.0}
 	assert_eq(Fl.pick_dispensary_zone(t, [], 570.0), &"b")
