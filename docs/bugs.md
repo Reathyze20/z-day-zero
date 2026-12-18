@@ -363,7 +363,7 @@
 - Soubor `VERSION` v pilotu obsahuje 0.0.2 (nesedí s 0.0.10), ověřit, zda je to záměr.
 - Průchod evakuace: 175–291 m od domova na 42 ze 43 měřených seedů, CZ-00007 fallback 109 m.
 
-## BUG-45: Po opětovném načtení scény (F4, přepnutí scénáře) sypou záznamník a strhnutí SCRIPT ERROR  [otevřený]
+## BUG-45: Po opětovném načtení scény (F4, přepnutí scénáře) sypou záznamník a strhnutí SCRIPT ERROR  [upraveno, čeká na ověření: de25117 (exp/zivy-okoli), `LiveWorldRecord.link` odpojí lambdy při `tree_exiting` záznamníku, test `test_live_world_listener_disconnects_when_recorder_leaves_tree`. Lambdy v `run_recorder.gd` vznikají v instanci, vlastní je záznamník a Godot je odpojí sám.]
 - Verze / milník: 0.0.11 (integrace `exp/zivy-svet`, 5707e81)
 - Kroky: 1. Načíst `zivy_roh.tscn` (nebo kteroukoli scénu s `RunRecorder`). 2. Znovu ji načíst (F4 = `reload_current_scene`, přepnutí scénáře klávesou). 3. Rozhonit zombie, aby došlo ke strhnutí (`Events.zombie_pulled`).
 - Očekávání: Spojení signálů starého záznamníku zaniknou s jeho scénou, nová scéna běží bez chyb.
