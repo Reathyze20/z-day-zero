@@ -5,6 +5,11 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### 0.0.11 Živý svět – podráždění
+- Podráždění zombie (zivy_svet.md B, pravidla 9–17): úroveň 0–2 vedle `lure_source`. První hluk nebo světlo = dnešní zaražení, druhý v okně `tune_irritation_window` (v zóně NERVOUS/CHAOS × `tune_irritation_zone_factor`) = podrážděné INVESTIGATE bez zaražení (STARTLE, důvod `IRRITATED`, `tune_irritated_speed`, `tune_irritated_turn_speed`) na `tune_irritation_hold`. Podrážděnou rozhoní krok hráče do `tune_irritated_step_chase_range`; hluk zombie ani světlo CHASE nespustí. Úroveň je v F3, nuluje se ve WANDER.
+- Strhnutí nejbližší sousedky (C, pravidla 18, 19, 22): běžící zombie v CHASE (`tune_pull_min_speed`) jednou za honičku strhne nejbližší klidnou zombii do `tune_pull_radius` s volným výhledem; ta po `tune_pull_delay_min`–`_max` jde podrážděná (důvod `PULLED`) tam, kam běžící míří, a sama nestrhává (jen 1 skok).
+- Měření (F): signály `Events.zombie_irritated` a `zombie_pulled`, události `irritated` a `pulled` v záznamu, souhrn `export_runs --analyze` ukáže podráždění na úroveň 2, podráždění až do honu (CHASE do 15 s), strhnutí a nejdelší řetěz.
+
 ### Ladění
 - Srovnání pohybu naslepo: tlačítka P1 / P2 v panelu F1 přepínají mezi současným pohybem a variantou „dva převody“ (chůze, běh, schéma sprintu, cena ohlédnutí, rozjezd). Záznam pokusu nese nové klíče pohybu. Nové schéma sprintu 2 (jen držený Shift = běh, bez sprintu) podle režiséra. Srovnání pravidla 103 skončilo, 103 zůstává zapnuté.
 
