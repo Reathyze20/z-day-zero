@@ -132,6 +132,8 @@ const SEARCH_DIR_MIN: float = 0.5
 const SEARCH_LOOK_ROUND: float = 1.5
 ## Předpověď z kroků (zombie_honicka 10): kroky s odstupem nad 1 s se nepárují, rychlost nejvýš 7 m/s.
 ## Pokusy o dosažitelný bod zastavení u hluku (pravidlo 8).
+## Čas hledání, který vidí mozek během vzdání (jen kladný, aby SEARCH_EXPIRED počkal).
+const GIVEUP_HOLD: float = 0.001
 const NOISE_STOP_TRIES: int = 3
 const NOISE_VEL_GAP: float = 1.0
 const NOISE_VEL_CAP: float = 7.0
@@ -281,6 +283,9 @@ func _on_light(light_pos: Vector3, radius: float, _source: Node = null) -> void:
 ## Hluk jiné zombie (Tělo a útěk, pravidlo 87): poloměr × tato hodnota; nikdy nevede k CHASE.
 @export_range(0.0, 1.0, 0.05) var tune_zombie_noise_factor: float = 1.0
 @export_range(0.0, 0.5, 0.01) var tune_hearing_error: float = 0.15
+# Viditelné vzdání hledání (zivost_z_knih, bod 1): zombie chvíli stojí, otočí hlavu a vzdychne.
+@export_range(0.0, 2.5, 0.1) var tune_giveup_time: float = 1.2
+@export_range(0.0, 90.0, 1.0) var tune_giveup_head_sweep: float = 60.0
 # Hledání v okruhu kolem hluku (docs/design/zivost_z_knih.md, bod 3): zombie nedojde přesně k hluku.
 @export_range(0.0, 5.0, 0.1) var tune_noise_stop_radius: float = 3.0
 @export_range(0.0, 2.0, 0.1) var tune_noise_stop_min: float = 0.6
@@ -620,6 +625,11 @@ var _sp_lengths: Array[float] = []
 var _sp_waited: float = 0.0
 var _search_i: int = 0
 var _listen_left: float = 0.0
+## Podstav vzdání uvnitř SEARCH (zbývá s), celková doba, strana otočky hlavy (±1) a „už se hrálo“.
+var _giveup_left: float = 0.0
+var _giveup_total: float = 0.0
+var _giveup_side: float = 1.0
+var _giveup_done: bool = false
 var _listen_total: float = 0.0
 var _listen_looks: Array[float] = []
 var _linger_left: float = 0.0
@@ -874,6 +884,7 @@ func _physics_process(frame_delta: float) -> void:
 	_lunge_left = lunge["lunge_left"]
 	# Hystereze SEARCH ↔ INVESTIGATE: hluk zblízka ji nepřepíná každý snímek (nález z playtestu).
 	var settled := Hunt.settle_inputs(state, _state_time, tune_state_min_time, heard, _arrived())
+	var search_left := _tick_giveup(delta)
 	var inputs := {
 		"sees_target": sees,
 		"touched": touched,
@@ -883,7 +894,7 @@ func _physics_process(frame_delta: float) -> void:
 		"notice_time": tune_notice_time,
 		"lost_time": _lost_time,
 		"lose_sight_time": tune_lose_sight_time,
-		"search_time_left": _search_time_left if _search_looking else tune_search_time,
+		"search_time_left": search_left,
 		"arrived": settled["arrived"],
 		# Zapotácená zombie nechytá (pravidla 13 a 19 obrany); chytá jen konec výpadu (BUG-17).
 		"distance_to_target": 0.0 if lunge["grab"] else INF,
@@ -1413,6 +1424,33 @@ func _hear_noise(noise_pos: Vector3, radius: float, source: Node = null) -> void
 	_pending_noise_valid = true
 
 
+## Vzdání (zivost_z_knih, bod 1): po vypršení hledání zombie `tune_giveup_time` s stojí (vnímá dál, mozek
+## ji může vrátit do INVESTIGATE / CHASE), otočí hlavu a vzdychne. Vrací čas hledání pro mozek:
+## dokud vzdání běží, je kladný, takže SEARCH_EXPIRED přijde až po něm.
+func _tick_giveup(delta: float) -> float:
+	var left := _search_time_left if _search_looking else tune_search_time
+	if state != Brain.State.SEARCH or not _search_looking or left > 0.0:
+		return left
+	if not _giveup_done and tune_giveup_time > 0.0:
+		_giveup_done = true
+		_giveup_total = tune_giveup_time
+		_giveup_left = tune_giveup_time
+		_giveup_side = -1.0 if _rng.randf() < 0.5 else 1.0
+		if _voice != null:
+			_voice.growl(tune_alert_sound_range)
+		Events.zombie_gave_up.emit(self)
+	if _giveup_left > 0.0:
+		_giveup_left = Hunt.giveup_step(_giveup_left, delta)
+		if _giveup_left > 0.0:
+			return GIVEUP_HOLD
+	return 0.0
+
+
+## Vzdává zombie právě hledání (F3, záznam pokusů)?
+func is_giving_up() -> bool:
+	return state == Brain.State.SEARCH and _giveup_left > 0.0
+
+
 ## Bod zastavení u hluku (zivost_z_knih, pravidla 6-9): bod v okruhu kolem vnímaného cíle, přichycený na
 ## navmesh a dosažitelný (3 pokusy, pak vnímaný cíl). Nezávisí na poloze hráče. Opakovaný a silný hluk
 ## okruh zmenšuje; celková odchylka od hluku nejvýš 4 m.
@@ -1759,6 +1797,9 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, aler
 		_glance_requested = false
 		_bias_left = 0.0
 		debug_hold = false
+	if next != Brain.State.SEARCH:
+		_giveup_left = 0.0
+		_giveup_done = false
 	if next != Brain.State.INVESTIGATE:
 		_look_back = false
 	if next == Brain.State.CHASE or next == Brain.State.ATTACK:
@@ -1804,6 +1845,8 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, aler
 		Brain.State.SEARCH:
 			# Pravidlo 13: střed = `last_known`, směr útěku `last_dir`, jinak od zombie ke středu.
 			_search_looking = false
+			_giveup_left = 0.0
+			_giveup_done = false
 			_sp_pending = false
 			_search_time_left = tune_search_time
 			if has_last_known:
@@ -1989,7 +2032,10 @@ func view_yaw() -> float:
 func _update_head(delta: float) -> void:
 	var head_max := _head_max()
 	var wanted := 0.0
-	if (state == Brain.State.WANDER or state == Brain.State.SEARCH or _look_back) and _look_on:
+	if is_giving_up():
+		wanted = clampf(Hunt.giveup_head_yaw(_giveup_left, _giveup_total,
+			deg_to_rad(tune_giveup_head_sweep) * _giveup_side), -head_max, head_max)
+	elif (state == Brain.State.WANDER or state == Brain.State.SEARCH or _look_back) and _look_on:
 		wanted = Wander.head_target(facing_yaw, _look_yaw, head_max)
 	head_yaw = clampf(move_toward(head_yaw, wanted, HEAD_TURN_SPEED * delta), -head_max, head_max)
 	if _char_visual != null:
@@ -2535,6 +2581,8 @@ func _reset_hunt() -> void:
 	_search_points.clear()
 	_search_i = 0
 	_listen_left = 0.0
+	_giveup_left = 0.0
+	_giveup_done = false
 	_listen_looks.clear()
 	_linger_left = 0.0
 	_heard_prev_t = -INF
@@ -2819,6 +2867,7 @@ func debug_hunt() -> Dictionary:
 		"points": _search_points,
 		"point_i": _search_i,
 		"listen_left": maxf(_listen_left, 0.0),
+		"giveup_left": _giveup_left if is_giving_up() else 0.0,
 		"listen_mult": tune_listen_hearing,
 		"linger_left": _linger_left,
 		"linger_radius": tune_linger_radius,

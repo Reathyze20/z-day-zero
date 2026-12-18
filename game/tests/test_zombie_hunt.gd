@@ -656,3 +656,25 @@ func test_chase_repath_due_after_move_or_age() -> void:
 	assert_true(not Hunt.chase_repath_due(true, 0.5, 0.03, 1.0, 0.1), "malý posun a čerstvá cesta")
 	assert_true(Hunt.chase_repath_due(true, 1.2, 0.0, 1.0, 0.1), "posun přes 1 m")
 	assert_true(Hunt.chase_repath_due(true, 0.2, 0.1, 1.0, 0.1), "cesta stará 0,1 s")
+
+
+func test_giveup_step_counts_down_and_stops_at_zero() -> void:
+	assert_almost_eq(Hunt.giveup_step(1.2, 0.5), 0.7, 0.0001, "odpočet")
+	assert_almost_eq(Hunt.giveup_step(0.2, 0.5), 0.0, 0.0001, "nejníž nula")
+
+
+func test_giveup_head_yaw_sweeps_out_and_back_smoothly() -> void:
+	var sweep := deg_to_rad(60.0)
+	assert_almost_eq(Hunt.giveup_head_yaw(1.2, 1.2, sweep), 0.0, 0.0001, "začátek: hlava rovně")
+	assert_almost_eq(Hunt.giveup_head_yaw(0.6, 1.2, sweep), sweep, 0.0001, "střed: plná otočka")
+	assert_almost_eq(Hunt.giveup_head_yaw(0.0, 1.2, sweep), 0.0, 0.0001, "konec: zpět")
+	var quarter := Hunt.giveup_head_yaw(0.9, 1.2, sweep)
+	assert_true(quarter > 0.0 and quarter < sweep, "mezi tím hladce")
+	assert_almost_eq(Hunt.giveup_head_yaw(0.0, 0.0, sweep), 0.0, 0.0001, "nulový čas nedělí nulou")
+
+
+func test_giveup_allowed_only_for_search_expired() -> void:
+	assert_true(Hunt.giveup_allowed(Brain.Reason.SEARCH_EXPIRED), "vypršelo hledání")
+	assert_true(not Hunt.giveup_allowed(Brain.Reason.SAW), "zrak")
+	assert_true(not Hunt.giveup_allowed(Brain.Reason.HEARD_NOISE), "hluk")
+	assert_true(not Hunt.giveup_allowed(Brain.Reason.GRAB), "chycení")

@@ -446,3 +446,21 @@ static func search_paths_now(pending: int, waited: float, max_wait: float, step:
 		return pending
 	var frames_left: int = int(floorf((max_wait - waited) / step + 0.0001)) + 1
 	return mini(ceili(float(pending) / float(frames_left)), pending)
+
+
+## Vzdání hledání (zivost_z_knih, bod 1): odpočet podstavu `_giveup_left`, nejníž 0.
+static func giveup_step(left: float, dt: float) -> float:
+	return maxf(left - dt, 0.0)
+
+
+## Natočení hlavy při vzdání (0 → `sweep_rad` → 0, hladce, sinus přes celou dobu).
+static func giveup_head_yaw(left: float, total: float, sweep_rad: float) -> float:
+	if total <= 0.0:
+		return 0.0
+	var p := clampf((total - left) / total, 0.0, 1.0)
+	return sweep_rad * sin(PI * p)
+
+
+## Vzdání se hraje jen při vypršení hledání (zrak, hluk, chycení ho nespouští).
+static func giveup_allowed(reason: int) -> bool:
+	return reason == Brain.Reason.SEARCH_EXPIRED

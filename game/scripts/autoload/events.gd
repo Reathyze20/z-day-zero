@@ -52,6 +52,10 @@ signal attempt_started(index: int, quick: bool)
 @warning_ignore("unused_signal")
 signal zombie_state_changed(zombie: Node3D, old_state: int, new_state: int, reason: int)
 
+## Zombie vzdává hledání (stojí, otáčí hlavu, vzdychne; zivost_z_knih, bod 1). Háček pro zvuk a záznam.
+@warning_ignore("unused_signal")
+signal zombie_gave_up(zombie: Node3D)
+
 ## Zombie začala sledovat ztraceného hráče krátkou stopou (zombie_honicka 4, strojový řádek 28).
 @warning_ignore("unused_signal")
 signal zombie_track_started(zombie: Node3D, player: Node3D)
