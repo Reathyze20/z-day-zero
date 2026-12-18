@@ -17,6 +17,7 @@
 [ext_resource type="Script" path="res://scenes/level/start_civilians.gd" id="31_civ"]
 [ext_resource type="Script" path="res://scenes/level/dispensary.gd" id="32_disp"]
 [ext_resource type="Script" path="res://scenes/level/first_turn.gd" id="33_turn"]
+[ext_resource type="Script" path="res://scenes/level/evacuation.gd" id="34_evac"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.45, 0.55, 0.68, 1)
@@ -116,5 +117,10 @@ director_path = NodePath("../SpreadDirector")
 
 [node name="FirstTurn" type="Node3D" parent="."]
 script = ExtResource("33_turn")
+level_path = NodePath("../City")
+director_path = NodePath("../SpreadDirector")
+
+[node name="Evacuation" type="Node3D" parent="."]
+script = ExtResource("34_evac")
 level_path = NodePath("../City")
 director_path = NodePath("../SpreadDirector")

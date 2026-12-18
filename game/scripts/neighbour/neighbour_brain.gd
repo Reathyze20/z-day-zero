@@ -10,7 +10,8 @@ enum State { HEALTHY, BITTEN, DOWN, CONVULSING, COLLAPSED, TURNED }
 ## ESCAPED_GRAB, WOUNDED, DEAD: rvačka při chycení (docs/design/rvacka_pri_chyceni.md, pravidlo 27),
 ## přidané na konec, čísla stávajících se nemění.
 ## STAYED (0.0.10): hráč sám ukončil běh z pauzy („Zůstal ve městě“), není to smrt ani chycení.
-enum Outcome { RUNNING, CAUGHT, ESCAPED, UNNOTICED, KILLED, ESCAPED_GRAB, WOUNDED, DEAD, STAYED }
+## EVACUATED (0.0.10): hráč vešel do průchodu evakuace ve stavu OPEN (start_a_finale.md 29), na konci.
+enum Outcome { RUNNING, CAUGHT, ESCAPED, UNNOTICED, KILLED, ESCAPED_GRAB, WOUNDED, DEAD, STAYED, EVACUATED }
 
 ## Výsledek pokusu ukončeného z pauzy (start_a_finale.md pravidlo 32).
 static func abandon_outcome() -> Outcome:

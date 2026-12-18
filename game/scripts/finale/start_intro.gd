@@ -25,21 +25,11 @@ func _ready() -> void:
 	_label.visible = false
 	add_child(_label)
 	Events.attempt_started.connect(_on_attempt_started)
-	Events.finale_caption.connect(_on_caption)
 
 
 func _on_attempt_started(_index: int, _quick: bool) -> void:
 	_t = 0.0
 	_apply()
-
-
-func _on_caption(text: String, seconds: float) -> void:
-	_label.text = text
-	_label.visible = true
-	_t = -1.0
-	get_tree().create_timer(seconds).timeout.connect(func() -> void:
-		if _t < 0.0 and is_instance_valid(_label):
-			_label.visible = false)
 
 
 func _process(delta: float) -> void:

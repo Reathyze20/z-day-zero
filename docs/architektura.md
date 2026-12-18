@@ -65,8 +65,8 @@ mu, co potřebuje; `zombie.gd` hlásí `risen` vlastním signálem.
 ### §4 Vzdálené systémy jen přes `Events`, každý signál má emitenta — hlídá: ano (`signal-not-emitted`)
 Signál deklarovaný v `events.gd`, který nikdo nevysílá, je mrtvý kód nebo zapomenutý bug. *Proč:* posluchač
 čeká na něco, co nikdy nepřijde, a nic nespadne. *Zdroj:* CLAUDE.md, Nystrom „Observer“. *Příklad:*
-`Events.noise_emitted.emit(...)` v `scenes/building/door.gd`. **Známý dluh:** `finale_caption` poslouchá
-`start_intro.gd`, ale nikdo ho nevysílá (prověřit, zda nejde o chybu).
+`Events.noise_emitted.emit(...)` v `scenes/building/door.gd`. Dřívější `finale_caption` (posluchač bez
+emitenta) byl v 0.0.10 zrušen: titulky finále nese rozhlas a konec konečná obrazovka.
 
 ### §5 Vstup jen ve vstupní vrstvě — hlídá: ano (`input-outside-layer`)
 `Input.*` se čte jen v `scripts/autoload/input_actions.gd` a v souborech `*_input.gd`. Ostatní dostávají

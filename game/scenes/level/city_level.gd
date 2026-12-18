@@ -17,6 +17,8 @@ const CityPlan := preload("res://scripts/city/city_plan.gd")
 const CityBuilder := preload("res://scripts/city/city_builder.gd")
 const CityMetrics := preload("res://scripts/city/city_metrics.gd")
 const SeedReport := preload("res://scripts/city/seed_report.gd")
+const EvacGate := preload("res://scripts/finale/evac_gate.gd")
+const EndScreen := preload("res://scripts/finale/end_screen.gd")
 const CityOverlay := preload("res://scenes/level/city_overlay.gd")
 const CitySpread := preload("res://scripts/city/city_spread.gd")
 const CityZones := preload("res://scripts/city/city_zones.gd")
@@ -53,6 +55,9 @@ signal built
 ## Délka trasy start → domov, m po trase (pravidlo 35). Platí od F4.
 @export_range(150.0, 400.0, 10.0) var tune_home_min: float = 200.0
 @export_range(150.0, 400.0, 10.0) var tune_home_max: float = 300.0
+## Průchod evakuace leží `tune_evac_min_dist` až `tune_evac_max_dist` m po trase od domova (start_a_finale.md 25).
+@export_range(100.0, 250.0, 10.0) var tune_evac_min_dist: float = 150.0
+@export_range(200.0, 400.0, 10.0) var tune_evac_max_dist: float = 300.0
 
 var city: Dictionary = {}
 var plan: Dictionary = {}
@@ -80,6 +85,7 @@ var _caught_label: Label
 var _hud: CanvasLayer
 var _seed_label: Label
 var _seed_field: LineEdit
+var _end_screen: EndScreen
 
 
 func _ready() -> void:
@@ -106,6 +112,10 @@ func _ready() -> void:
 		pause.level = self
 		add_child(pause)
 		move_child(pause, 0)  # Esc dostane až po panelech F2/F6 (0.0.10)
+		_end_screen = EndScreen.new()
+		_end_screen.name = "EndScreen"
+		_end_screen.replay_requested.connect(_on_replay_requested)
+		add_child(_end_screen)
 	city = CityData.load_file(city_file)
 	if city.is_empty():
 		push_error("Město: soubor %s nejde načíst" % city_file)
@@ -156,7 +166,8 @@ func load_seed(new_code: String) -> bool:
 func _params() -> Dictionary:
 	return {"car_density": tune_car_density, "car_gap_min": tune_car_gap_min, "zombies": maxi(tune_city_zombies, 1),
 		"route_max_gap": tune_route_max_gap, "route_overlap_max": tune_route_overlap_max, "open_radius": tune_open_radius,
-		"home_min": tune_home_min, "home_max": tune_home_max}
+		"home_min": tune_home_min, "home_max": tune_home_max,
+		"evac_min": tune_evac_min_dist, "evac_max": tune_evac_max_dist}
 
 
 func _rebuild() -> void:
@@ -167,6 +178,8 @@ func _rebuild() -> void:
 	report = resolved["report"]
 	center_attempt = resolved["attempt"]
 	_ctx = resolved["ctx"]
+	if spread_mode:
+		_place_evac_gate()
 	var center: Vector2 = plan["center"]
 	var plan_ms := Time.get_ticks_msec() - t0
 	if _built != null:
@@ -231,6 +244,8 @@ func restart() -> void:
 		recorder.set("attempt_tags", tags)
 	print("[město %d] %s, zombie %d%s" % [attempt_index, code, 0 if spread_mode else mini(zombies.size(), spots.size()),
 		", šíření" if spread_mode else ""])
+	if _end_screen != null:
+		_end_screen.seed_code = code
 	Events.attempt_started.emit(attempt_index, false)
 
 
@@ -399,6 +414,27 @@ func dispensary_candidates() -> Array:
 	return out
 
 
+## Průchod evakuace (0.0.10, pravidlo 25): vybraný zátaras dostane mezeru ještě před stavbou (kvádry se
+## zapečou do dlaždic). `plan["evac"]` = průchod (`EvacGate.from_box`) s `label`, `dist`, `fallback`.
+func _place_evac_gate() -> void:
+	if _ctx.is_empty():
+		return
+	var cands := EvacGate.candidates(plan, _ctx["astar"], _ctx["grid"])
+	var pick := FinaleLogic.pick_evac_gate(cands, tune_evac_min_dist, tune_evac_max_dist)
+	for c: Dictionary in cands:
+		if pick.is_empty() or c["id"] != pick["id"]:
+			continue
+		var boxes: Array = plan["boxes"]
+		var parts := EvacGate.cut_gap(boxes[int(c["id"])], EvacGate.GAP_WIDTH)
+		boxes.remove_at(int(c["id"]))
+		boxes.append_array(parts)
+		var gate: Dictionary = c["gate"]
+		gate.merge({"dist": c["dist"], "fallback": pick["fallback"],
+			"label": FinaleLogic.evac_label(_nearest_street_name(gate["pos"]))}, true)
+		plan["evac"] = gate
+		print("[město] evakuace: %s, %.0f m od domova%s" % [gate["label"], c["dist"], " (mimo rozsah)" if pick["fallback"] else ""])
+
+
 ## Jméno nejbližší pojmenované ulice k bodu (popisek výdejny), prázdné bez ulic.
 func _nearest_street_name(at: Vector2) -> String:
 	var best: String = ""
@@ -430,6 +466,18 @@ func _add_home_hammer() -> void:
 ## Ukončení běhu z pauzy (0.0.10): „Zůstal ve městě“, ne smrt (`Outcome.STAYED`).
 func abandon_run() -> void:
 	_finish(Brain.abandon_outcome())
+
+
+## Hráč vešel do průchodu otevřené evakuace (0.0.10, pravidlo 29): „Evakuován“.
+func finish_evacuated() -> void:
+	_finish(Brain.Outcome.EVACUATED)
+
+
+## Konečná obrazovka (pravidlo 32): stejný výřez znovu, nebo nový náhodný seed (vždy s novým během šíření).
+func _on_replay_requested(same_seed: bool) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	load_seed(code if same_seed else CitySeed.from_int(rng.randi()))
 
 
 func _finish(result: Brain.Outcome) -> void:

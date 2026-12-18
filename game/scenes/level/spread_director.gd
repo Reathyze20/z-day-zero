@@ -9,6 +9,7 @@ extends Node3D
 ## `CityZones`, mesto.md §6); město se staví odloženě, ředitel čeká na jeho signál `built` a po každé nové
 ## stavbě výřezu (F9, změna parametrů) si graf, plochy F3 a běh šíření postaví znovu.
 
+const SafeAreas := preload("res://scripts/level/safe_areas.gd")
 const ZoneGraph := preload("res://scripts/spread/zone_graph.gd")
 const Model := preload("res://scripts/spread/spread_model.gd")
 const Sim := preload("res://scripts/spread/spread_sim.gd")
@@ -202,6 +203,8 @@ var _pick: int = 0
 var _caption: Label
 var _caption_left: float = 0.0
 var _silent: bool = false
+## Po odjezdu evakuace rozhlas do konce běhu mlčí (start_a_finale.md 15, 31); nový běh ho zapne.
+var muted: bool = false
 var _player_noise_clock: float = -100.0
 var pulled_total: int = 0
 
@@ -325,6 +328,7 @@ func restart(seed_arg: int = 0, source: StringName = &"") -> void:
 	_last_said = -1.0
 	_said_fallen = false
 	_pending.clear()
+	muted = false
 	_player_noise_clock = -100.0
 	pulled_total = 0
 	_tick_acc = 0.0
@@ -594,12 +598,9 @@ func _seen(pos: Vector3) -> bool:
 	return pl == null or _has_los(pl.global_position, pos)
 
 
+## Domov a ve stavu OPEN okruh evakuace (start_a_finale.md 28): tam nikdo nevznikne.
 func _in_home(pos: Vector3) -> bool:
-	for n in get_tree().get_nodes_in_group("safe_home"):
-		var rect: Rect2 = n.get_meta("rect", Rect2())
-		if rect.has_point(Vector2(pos.x, pos.z)):
-			return true
-	return false
+	return SafeAreas.contains(get_tree(), pos)
 
 
 func _is_active_node(z: Zombie) -> bool:
@@ -1082,7 +1083,15 @@ func _say(kind: String, dir_word: String = "") -> void:
 	_emit_said(text)
 
 
+## Ztlumí rozhlas do konce běhu a zahodí čekající hlášení (odjezd evakuace).
+func mute() -> void:
+	muted = true
+	_pending.clear()
+
+
 func _emit_said(text: String) -> void:
+	if muted:
+		return
 	_last_said = _clock
 	print("[rozhlas] %s" % text)
 	Events.broadcast_said.emit(text)

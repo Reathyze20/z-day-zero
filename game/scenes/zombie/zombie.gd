@@ -5,6 +5,7 @@ extends CharacterBody3D
 ## smysly (paprsky proti zdím), pohyb po navmesh a barva kapsle podle stavu.
 ## Hráče bere jen přes skupinu `player`, hluk jen přes `Events.noise_emitted`.
 
+const SafeAreas := preload("res://scripts/level/safe_areas.gd")
 const Probe := preload("res://scripts/debug/perf_probe.gd")
 const Lod := preload("res://scripts/zombie/ai_lod.gd")
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
@@ -2382,7 +2383,7 @@ func _begin_leg_now() -> bool:
 			and _flat_distance(poi_path[poi_path.size() - 1], _poi_pos[i]) <= POI_REACH_TOLERANCE
 		lengths.append(Wander.path_length(poi_path) if reached else -1.0)
 		here.append(_flat_distance(global_position, _poi_pos[i]))
-		blocked.append(_clock < _poi_blocked_until[i])
+		blocked.append(_clock < _poi_blocked_until[i] or _in_safe_home(_poi_pos[i]))
 	var idx := -1
 	var backtrack := false
 	if _nearest_first:
@@ -2407,6 +2408,8 @@ func _begin_leg_now() -> bool:
 			return false
 		for _attempt in tries:
 			var goal := Wander.pick_fallback_target(_home, _home_radius(), global_position, tune_leg_min, _rng)
+			if _in_safe_home(goal):
+				continue
 			path_queries += 1
 			path = NavigationServer3D.map_get_path(map, global_position, goal, true)
 			if Wander.path_length(path) > tune_arrive_distance:
@@ -2498,13 +2501,10 @@ func _home_radius() -> float:
 
 
 ## Body zájmu ze skupiny `wander_poi`, přichycené na navmesh (jednou, až je mapa připravená).
-## Cíle bloudění nevedou do domova hráče (skupina `safe_home`, metadata `rect`); do honičky tam zombie vejde.
+## Cíle bloudění nevedou do domova hráče ani do okruhu evakuace ve stavu OPEN (`SafeAreas`); do honičky tam
+## zombie vejde. Okruh vzniká až za běhu, proto se kontroluje i při výběru nohy, ne jen v cache POI.
 func _in_safe_home(pos: Vector3) -> bool:
-	for n in get_tree().get_nodes_in_group("safe_home"):
-		var r: Rect2 = n.get_meta("rect", Rect2())
-		if r.has_point(Vector2(pos.x, pos.z)):
-			return true
-	return false
+	return SafeAreas.contains(get_tree(), pos)
 
 
 func _ensure_pois(map: RID) -> void:

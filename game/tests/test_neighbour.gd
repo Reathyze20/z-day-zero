@@ -208,7 +208,8 @@ func test_evaluate_attempt_waits_for_rise() -> void:
 		"chycení platí i během vstávání")
 	assert_eq(Brain.evaluate_attempt(true, false, false, false, -INF, 45.0), Brain.Outcome.CAUGHT,
 		"chycení kousačem před proměnou")
-	assert_eq(Brain.Outcome.size(), 9, "STAYED (0.0.10), obrana (0.0.3d) přidala KILLED, rvačka (0.0.3e+) ESCAPED_GRAB, WOUNDED, DEAD")
+	assert_eq(Brain.Outcome.size(), 10, "STAYED a EVACUATED (0.0.10), obrana (0.0.3d) přidala KILLED, rvačka (0.0.3e+) ESCAPED_GRAB, WOUNDED, DEAD")
+	assert_eq(int(Brain.Outcome.EVACUATED), 9, "EVACUATED je na konci, čísla starších se nemění")
 
 
 ## Obrana (0.0.3d, pravidlo 28): zabití zombie je výsledek; platí ten, který nastal první

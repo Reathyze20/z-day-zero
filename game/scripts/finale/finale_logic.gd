@@ -2,6 +2,8 @@ class_name FinaleLogic
 extends RefCounted
 ## Čistá logika finále (0.0.10, start_a_finale.md): stav evakuace, okno výdejny, výběr míst.
 
+const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
+
 enum EvacState { ANNOUNCED, OPEN, DEPARTED }
 
 
@@ -15,6 +17,35 @@ static func evac_state(axis_t: float, dawn: bool, front_done: bool, latest_s: fl
 ## Pravidlo 26: DEPARTED nastane `wait_s` (osa) po otevření. `open_at` < 0 = ještě neotevřeno.
 static func is_departed(axis_t: float, open_at: float, wait_s: float) -> bool:
 	return open_at >= 0.0 and axis_t - open_at >= wait_s
+
+
+## Pravidlo 26 jako jednosměrný automat ANNOUNCED → OPEN → DEPARTED (zpět se nevrací).
+## `dawn` je zachycený příznak (svítání už začalo), `open_at` je osa otevření (< 0 = neotevřeno).
+static func evac_next(state: int, axis_t: float, dawn: bool, front_done: bool, open_at: float,
+		latest_s: float, wait_s: float) -> int:
+	match state:
+		EvacState.ANNOUNCED:
+			return evac_state(axis_t, dawn, front_done, latest_s)
+		EvacState.OPEN:
+			return EvacState.DEPARTED if is_departed(axis_t, open_at, wait_s) else EvacState.OPEN
+	return EvacState.DEPARTED
+
+
+## Pravidlo 25: průchod v zátarasu `min_d` až `max_d` po trase od domova. `cands`: [{id, dist}].
+## V rozsahu bere nejbližší ke středu rozsahu, jinak nejbližší k rozsahu (fallback = true); remíza podle id.
+static func pick_evac_gate(cands: Array, min_d: float, max_d: float) -> Dictionary:
+	var mid: float = (min_d + max_d) * 0.5
+	var best: Dictionary = {}
+	var best_key: float = INF
+	for c: Dictionary in cands:
+		var d: float = float(c["dist"])
+		var inside: bool = d >= min_d and d <= max_d
+		# Kandidáti v rozsahu mají vždy přednost (klíč pod 0), ostatní podle vzdálenosti k rozsahu.
+		var key: float = absf(d - mid) - 1.0e6 if inside else maxf(min_d - d, d - max_d)
+		if key < best_key or (is_equal_approx(key, best_key) and int(c["id"]) < int(best["id"])):
+			best_key = key
+			best = {"id": c["id"], "fallback": not inside}
+	return best
 
 
 ## Pravidlo 20: čas prvního pádu každé zóny z událostí předpovědi (`SpreadSim.run`), zóna -> s.
@@ -96,6 +127,13 @@ static func place_label(building_name: String, street_name: String) -> String:
 	return "budova civilní obrany"
 
 
+## Pravidla 14 a 25: popisek shromaždiště na mapě a v rozhlasu podle ulice, kterou zátaras uzavírá.
+static func evac_label(street_name: String) -> String:
+	if street_name != "":
+		return "zátaras v ulici %s" % street_name
+	return "zátaras na okraji města"
+
+
 ## Pravidlo 24: pád zóny se projeví (dveře vyražené, pulty prázdné), až když hráč není v budově
 ## a pulty nejsou v záběru kamery (princip 10, žádné pop-in před očima).
 static func can_close(player_inside: bool, counters_in_view: bool) -> bool:
@@ -112,3 +150,26 @@ static func intro_phase(t: float, intro_s: float, hint_s: float) -> int:
 	if t < intro_s + hint_s:
 		return IntroPhase.HINT
 	return IntroPhase.NONE
+
+
+## Pravidlo 32: nadpis konečné obrazovky podle výsledku běhu; jiný výsledek obrazovku nemá (prázdný).
+static func outcome_title(outcome: int) -> String:
+	match outcome:
+		Brain.Outcome.EVACUATED:
+			return "Evakuován"
+		Brain.Outcome.DEAD:
+			return "Kousnut"
+		Brain.Outcome.STAYED:
+			return "Zůstal ve městě"
+	return ""
+
+
+## Pravidlo 32: souhrn běhu na konečné obrazovce (seed, doba běhu, výdejna, fronta doma).
+static func end_summary(seed_code: String, seconds: float, visited_dispensary: bool, front_at_home: bool) -> PackedStringArray:
+	var total: int = floori(maxf(seconds, 0.0))
+	return PackedStringArray([
+		"Seed: %s" % seed_code,
+		"Doba běhu: %d:%02d" % [total / 60, total % 60],
+		"Ve výdejně: %s" % ("ano" if visited_dispensary else "ne"),
+		"Frontu přečkal doma: %s" % ("ano" if front_at_home else "ne"),
+	])
