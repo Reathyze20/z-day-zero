@@ -134,3 +134,8 @@ func test_evac_gate_cut_and_trigger() -> void:
 	assert_true(not Gate.in_trigger(gate, Vector2(0.4, 2.0)), "za krajem mezery ne")
 	assert_eq(Gate.cut_gap(CityPlan.segment_box("barricade", Vector2.ZERO, Vector2(0.0, 3.0)), 3.0).size(), 0,
 		"krátký zátaras zmizí celý")
+
+
+func test_evac_label() -> void:
+	assert_eq(Fl.evac_label("Pražská"), "zátaras v ulici Pražská")
+	assert_eq(Fl.evac_label(""), "zátaras na okraji města")

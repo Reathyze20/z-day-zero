@@ -125,6 +125,13 @@ static func place_label(building_name: String, street_name: String) -> String:
 	return "budova civilní obrany"
 
 
+## Pravidla 14 a 25: popisek shromaždiště na mapě a v rozhlasu podle ulice, kterou zátaras uzavírá.
+static func evac_label(street_name: String) -> String:
+	if street_name != "":
+		return "zátaras v ulici %s" % street_name
+	return "zátaras na okraji města"
+
+
 ## Pravidlo 24: pád zóny se projeví (dveře vyražené, pulty prázdné), až když hráč není v budově
 ## a pulty nejsou v záběru kamery (princip 10, žádné pop-in před očima).
 static func can_close(player_inside: bool, counters_in_view: bool) -> bool:

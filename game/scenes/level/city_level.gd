@@ -17,6 +17,7 @@ const CityPlan := preload("res://scripts/city/city_plan.gd")
 const CityBuilder := preload("res://scripts/city/city_builder.gd")
 const CityMetrics := preload("res://scripts/city/city_metrics.gd")
 const SeedReport := preload("res://scripts/city/seed_report.gd")
+const EvacGate := preload("res://scripts/finale/evac_gate.gd")
 const CityOverlay := preload("res://scenes/level/city_overlay.gd")
 const CitySpread := preload("res://scripts/city/city_spread.gd")
 const CityZones := preload("res://scripts/city/city_zones.gd")
@@ -53,6 +54,9 @@ signal built
 ## Délka trasy start → domov, m po trase (pravidlo 35). Platí od F4.
 @export_range(150.0, 400.0, 10.0) var tune_home_min: float = 200.0
 @export_range(150.0, 400.0, 10.0) var tune_home_max: float = 300.0
+## Průchod evakuace leží `tune_evac_min_dist` až `tune_evac_max_dist` m po trase od domova (start_a_finale.md 25).
+@export_range(100.0, 250.0, 10.0) var tune_evac_min_dist: float = 150.0
+@export_range(200.0, 400.0, 10.0) var tune_evac_max_dist: float = 300.0
 
 var city: Dictionary = {}
 var plan: Dictionary = {}
@@ -156,7 +160,8 @@ func load_seed(new_code: String) -> bool:
 func _params() -> Dictionary:
 	return {"car_density": tune_car_density, "car_gap_min": tune_car_gap_min, "zombies": maxi(tune_city_zombies, 1),
 		"route_max_gap": tune_route_max_gap, "route_overlap_max": tune_route_overlap_max, "open_radius": tune_open_radius,
-		"home_min": tune_home_min, "home_max": tune_home_max}
+		"home_min": tune_home_min, "home_max": tune_home_max,
+		"evac_min": tune_evac_min_dist, "evac_max": tune_evac_max_dist}
 
 
 func _rebuild() -> void:
@@ -167,6 +172,8 @@ func _rebuild() -> void:
 	report = resolved["report"]
 	center_attempt = resolved["attempt"]
 	_ctx = resolved["ctx"]
+	if spread_mode:
+		_place_evac_gate()
 	var center: Vector2 = plan["center"]
 	var plan_ms := Time.get_ticks_msec() - t0
 	if _built != null:
@@ -397,6 +404,27 @@ func dispensary_candidates() -> Array:
 		out.append({"id": id, "zone": sp["zone_id"], "dist": SeedReport.path_length(route), "pos": sp["pos"],
 			"center": center, "rect": rect, "name": name_text, "street": _nearest_street_name(sp["pos"])})
 	return out
+
+
+## Průchod evakuace (0.0.10, pravidlo 25): vybraný zátaras dostane mezeru ještě před stavbou (kvádry se
+## zapečou do dlaždic). `plan["evac"]` = průchod (`EvacGate.from_box`) s `label`, `dist`, `fallback`.
+func _place_evac_gate() -> void:
+	if _ctx.is_empty():
+		return
+	var cands := EvacGate.candidates(plan, _ctx["astar"], _ctx["grid"])
+	var pick := FinaleLogic.pick_evac_gate(cands, tune_evac_min_dist, tune_evac_max_dist)
+	for c: Dictionary in cands:
+		if pick.is_empty() or c["id"] != pick["id"]:
+			continue
+		var boxes: Array = plan["boxes"]
+		var parts := EvacGate.cut_gap(boxes[int(c["id"])], EvacGate.GAP_WIDTH)
+		boxes.remove_at(int(c["id"]))
+		boxes.append_array(parts)
+		var gate: Dictionary = c["gate"]
+		gate.merge({"dist": c["dist"], "fallback": pick["fallback"],
+			"label": FinaleLogic.evac_label(_nearest_street_name(gate["pos"]))}, true)
+		plan["evac"] = gate
+		print("[město] evakuace: %s, %.0f m od domova%s" % [gate["label"], c["dist"], " (mimo rozsah)" if pick["fallback"] else ""])
 
 
 ## Jméno nejbližší pojmenované ulice k bodu (popisek výdejny), prázdné bez ulic.
