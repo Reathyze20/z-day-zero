@@ -72,6 +72,8 @@ var _overlay: Node3D
 
 var _built: Node3D
 var _built_params: Dictionary = {}
+## Rastr a A* plánu (`SeedReport.prepare`), pro trasy po ulicích (výdejna).
+var _ctx: Dictionary = {}
 var _tune_names: PackedStringArray = []
 var _caught_label: Label
 var _hud: CanvasLayer
@@ -159,6 +161,7 @@ func _rebuild() -> void:
 	plan = resolved["plan"]
 	report = resolved["report"]
 	center_attempt = resolved["attempt"]
+	_ctx = resolved["ctx"]
 	var center: Vector2 = plan["center"]
 	var plan_ms := Time.get_ticks_msec() - t0
 	if _built != null:
@@ -354,6 +357,54 @@ func _add_spread_markers() -> void:
 		marker.add_to_group("zombie_spawn")
 		holder.add_child(marker)
 		i += 1
+
+
+## Kandidáti výdejny CO (0.0.10, pravidlo 20): budovy se vstupem mimo domov a okraj výřezu, `dist` = délka
+## trasy po ulicích od dveří domova, `pos` = místo před dveřmi, `center` = střed budovy, `name` a `street`
+## pro popisek. Bez domova nebo bez dosažitelné trasy budova mezi kandidáty není.
+func dispensary_candidates() -> Array:
+	var out: Array = []
+	if plan.is_empty() or not plan.has("home") or _ctx.is_empty():
+		return out
+	var home: Vector2 = plan["home"]
+	var home_id: int = int(plan.get("home_id", -1))
+	var seen: Dictionary = {}
+	for sp: Dictionary in CitySpread.spawn_points(plan):
+		var id: int = int(sp["building"])
+		if id == home_id or seen.has(id):
+			continue
+		seen[id] = true
+		var route := SeedReport.find_route(_ctx["astar"], _ctx["grid"], home, sp["pos"])
+		if route.is_empty():
+			continue
+		var name_text: String = ""
+		var center: Vector2 = sp["pos"]
+		var rect := Rect2(center, Vector2.ZERO)
+		for b: Dictionary in plan["buildings"]:
+			if int(b["id"]) == id:
+				name_text = String(b.get("name", ""))
+				rect = CitySpread.ring_bounds(b["ring"])
+				center = rect.get_center()
+		out.append({"id": id, "zone": sp["zone_id"], "dist": SeedReport.path_length(route), "pos": sp["pos"],
+			"center": center, "rect": rect, "name": name_text, "street": _nearest_street_name(sp["pos"])})
+	return out
+
+
+## Jméno nejbližší pojmenované ulice k bodu (popisek výdejny), prázdné bez ulic.
+func _nearest_street_name(at: Vector2) -> String:
+	var best: String = ""
+	var best_d: float = INF
+	for st: Dictionary in plan.get("streets", []):
+		var nm: String = String(st.get("name", ""))
+		var pts: PackedVector2Array = st["pts"]
+		if nm == "" or pts.size() < 2:
+			continue
+		for i in range(1, pts.size()):
+			var d: float = at.distance_to(Geometry2D.get_closest_point_to_segment(at, pts[i - 1], pts[i]))
+			if d < best_d:
+				best_d = d
+				best = nm
+	return best
 
 
 ## Kladivo „v bytě“ (0.0.10, start_a_finale.md A.5). Město zatím nemá interiéry, takže leží u dveří domova;

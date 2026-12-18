@@ -58,3 +58,37 @@ func test_intro_phase() -> void:
 	assert_eq(Fl.intro_phase(9.9, 4.0, 6.0), Fl.IntroPhase.HINT)
 	assert_eq(Fl.intro_phase(10.0, 4.0, 6.0), Fl.IntroPhase.NONE)
 	assert_eq(Fl.intro_phase(4.0, 4.0, 0.0), Fl.IntroPhase.NONE, "nápověda vypnutá")
+
+
+func test_fall_times_from_events() -> void:
+	var ev: Array = [{"type": "state", "zone": &"a", "state": 1, "t": 10.0},
+		{"type": "state", "zone": &"a", "state": 3, "t": 300.0},
+		{"type": "front_entered", "zone": &"b", "t": 400.0},
+		{"type": "state", "zone": &"b", "state": 3, "t": 400.0},
+		{"type": "state", "zone": &"a", "state": 3, "t": 500.0}]
+	var t: Dictionary = Fl.fall_times(ev, 3)
+	assert_eq(t.size(), 2, "jen padlé zóny")
+	assert_almost_eq(float(t[&"a"]), 300.0, 0.001, "platí první pád")
+	assert_almost_eq(float(t[&"b"]), 400.0, 0.001)
+
+
+func test_choose_dispensary_combines_zone_and_building() -> void:
+	var times := {&"start": 100.0, &"home": 560.0, &"z1": 580.0, &"z2": 900.0}
+	var bs: Array = [{"id": 1, "zone": &"z1", "dist": 120.0}, {"id": 2, "zone": &"z2", "dist": 50.0}]
+	var r: Dictionary = Fl.choose_dispensary(times, bs, &"start", &"home", 570.0, 250.0)
+	assert_eq(r["zone"], &"z1", "zóna nejblíž cíli mimo start a domov")
+	assert_eq(r["id"], 1)
+	assert_true(not r["fallback"])
+	var far: Dictionary = Fl.choose_dispensary(times, bs, &"start", &"home", 570.0, 100.0)
+	assert_eq(far["id"], 2, "bez budovy v dosahu nejbližší v jiné zóně")
+	assert_true(far["fallback"])
+	assert_true(Fl.choose_dispensary({}, bs, &"start", &"home", 570.0, 250.0).is_empty(), "bez předpovědi nic")
+
+
+func test_place_label_and_close_condition() -> void:
+	assert_eq(Fl.place_label("Konzum", "Husova"), "Konzum", "jméno budovy má přednost")
+	assert_eq(Fl.place_label("", "Husova"), "budova v ulici Husova")
+	assert_eq(Fl.place_label("", ""), "budova civilní obrany")
+	assert_true(Fl.can_close(false, false), "nikdo uvnitř, mimo záběr")
+	assert_true(not Fl.can_close(true, false), "hráč uvnitř")
+	assert_true(not Fl.can_close(false, true), "pulty v záběru")

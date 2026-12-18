@@ -201,3 +201,17 @@ func test_e_searches_container_only_without_door_or_nearer_item() -> void:
 	assert_true(not Search.e_searches(true, true, false, false), "blokováno (útok, chycení, zaneprázdněn)")
 	assert_true(not Search.e_searches(true, false, true, false), "bližší předmět má přednost")
 	assert_true(not Search.e_searches(true, false, false, true), "dveře mají přednost")
+
+
+func test_vydej_co_fixed_contents() -> void:
+	assert_eq(Rules.slot_count(&"vydej_co"), 2)
+	assert_almost_eq(float(Rules.kind_row(&"vydej_co")["mult"]), 1.0, 0.001)
+	assert_almost_eq(float(Rules.kind_row(&"vydej_co")["noise_mult"]), 1.0, 0.001)
+	var all: Array[String] = []
+	for i in Rules.fixed_counter_count(&"vydej_co"):
+		for id: StringName in Rules.fixed_contents(&"vydej_co", i):
+			all.append(String(id))
+	all.sort()
+	var want: Array[String] = ["bateri", "hammer", "prkna", "prkna", "voda"]
+	assert_eq(all, want, "pevný obsah z pravidla 22")
+	assert_eq(Rules.fixed_contents(&"popelnice", 0).size(), 0, "ostatní druhy se losují")

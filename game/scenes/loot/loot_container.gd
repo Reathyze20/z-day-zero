@@ -23,6 +23,8 @@ var field: Node = null
 var progress: float = 0.0
 var searched: bool = false
 var searching_player: Node3D = null
+## Pevný obsah (výdejní pult, `LootRules.FIXED`); neprázdný přebíjí losování.
+var fixed_items: Array[StringName] = []
 
 var _body: MeshInstance3D
 var _top: MeshInstance3D
@@ -221,7 +223,8 @@ func _finish(by: Node3D) -> void:
 		richness = float(field.call("richness_at", global_position, zone_id))
 		seed_value = int(field.get("loot_seed_used"))
 		fill = _f("loot_fill", 0.45)
-	var ids := Rules.contents(seed_value, container_id, kind, richness, fill)
+	var ids: Array[StringName] = fixed_items if not fixed_items.is_empty() \
+		else Rules.contents(seed_value, container_id, kind, richness, fill)
 	var spilled: Array[String] = []
 	var points := Rules.spill_points(global_position, ids.size(), SPILL_RADIUS, _spill_start())
 	for i in ids.size():

@@ -6,6 +6,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ## [Unreleased]
 
 ### 0.0.10 Start a finále
+- Výdejna CO (pravidla 20–24): zónu s pádem nejblíž `tune_opportunity_close_target_s` (570 s) a budovu do `tune_opportunity_max_dist` (250 m) po trase vybere z předpovědi šíření `Dispensary`, místo jde do rozhlasu a na mapu; po hlášení `vydej` vzniknou 3 greybox pulty `vydej_co` s pevným obsahem (prkna, prkna, kladivo, baterie, voda), po pádu zóny zmizí (až neviděné), rozhlas řekne `vydej_konec`, v okně u budovy nevznikají zombie.
 - Eskalace startovní zóny: greybox civilisté (kapsle) chodí po chodnících 30–60 m od startu, v nervozitě zrychlí a jdou od zdroje, v chaosu spustí jednorázovou sirénu (procedurální `Synth.siren_samples`) a běží ke dveřím nejbližší budovy mimo domov, kde zmizí (nebo po 5 s mimo záběr). Nové `tune_civilians_start`, `tune_civilian_walk_speed`, `tune_civilian_flee_speed`, `tune_siren_s` (0.0.10).
 - „Ukončit běh“ z pauzy končí výsledkem `STAYED` („Zůstal ve městě") místo `DEAD`; záznam pokusů ho nepočítá jako smrt (0.0.10).
 - Kladivo u dveří domova ve městě (město zatím nemá interiéry; prkna v bytě nejsou) (0.0.10).

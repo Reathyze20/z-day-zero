@@ -184,6 +184,8 @@ var _said_fallen: bool = false
 var _pending: Array = []
 var _places: Dictionary = {}
 var _place_pos: Dictionary = {}
+## Budovy (id z plánu), u kterých nevzniká zombie (otevřená výdejna CO, start_a_finale.md pravidlo 23).
+var blocked_spawn_buildings: Dictionary = {}
 var _pick: int = 0
 var _caption: Label
 var _caption_left: float = 0.0
@@ -1093,7 +1095,8 @@ func _free_slot() -> Node3D:
 func _find_spawn(zone: StringName, ppos: Vector3) -> Variant:
 	var cands: Array[Vector3] = []
 	for n in get_tree().get_nodes_in_group("zombie_spawn"):
-		if String(n.get_meta("zone_id", "")) == String(zone):
+		if String(n.get_meta("zone_id", "")) == String(zone) \
+				and not blocked_spawn_buildings.has(int(n.get_meta("building", -1))):
 			cands.append((n as Node3D).global_position)
 	for n in get_tree().get_nodes_in_group("wander_poi"):
 		if String(n.get_meta("zone_id", "")) == String(zone):

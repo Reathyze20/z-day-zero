@@ -17,6 +17,15 @@ static func is_departed(axis_t: float, open_at: float, wait_s: float) -> bool:
 	return open_at >= 0.0 and axis_t - open_at >= wait_s
 
 
+## Pravidlo 20: čas prvního pádu každé zóny z událostí předpovědi (`SpreadSim.run`), zóna -> s.
+static func fall_times(events: Array, fallen_state: int) -> Dictionary:
+	var out: Dictionary = {}
+	for e: Dictionary in events:
+		if e.get("type", "") == "state" and int(e["state"]) == fallen_state and not out.has(e["zone"]):
+			out[e["zone"]] = float(e["t"])
+	return out
+
+
 ## Pravidlo 20: zóna s časem pádu nejblíž `target_s`, mimo vyloučené zóny (start, domov).
 ## `fall_times`: zóna (StringName) -> čas pádu v s. Remíza se řeší abecedně (determinismus).
 static func pick_dispensary_zone(fall_times: Dictionary, excluded: Array, target_s: float) -> StringName:
@@ -55,9 +64,42 @@ static func pick_dispensary_building(buildings: Array, zone: StringName, exclude
 	return {"id": best["id"], "fallback": true}
 
 
+## Pravidlo 20 celé: zóna z předpovědi + budova v ní. Vrací {zone, id, fallback} nebo prázdný slovník.
+## Výběr závisí jen na vstupech (seed a předpověď), tedy je deterministický.
+static func choose_dispensary(times: Dictionary, buildings: Array, start_zone: StringName, home_zone: StringName,
+		target_s: float, max_dist: float) -> Dictionary:
+	var excluded: Array = [start_zone, home_zone]
+	var zone: StringName = pick_dispensary_zone(times, excluded, target_s)
+	if zone == &"":
+		return {}
+	var b: Dictionary = pick_dispensary_building(buildings, zone, [home_zone], max_dist)
+	if b.is_empty():
+		return {}
+	var picked_zone: StringName = zone
+	for cand: Dictionary in buildings:
+		if cand["id"] == b["id"]:
+			picked_zone = cand["zone"]
+	return {"zone": picked_zone, "id": b["id"], "fallback": b["fallback"]}
+
+
 ## Pravidlo 21: okno výdejny je otevřené od hlášení do pádu své zóny.
 static func dispensary_open(announced: bool, zone_state: int, fallen_state: int) -> bool:
 	return announced and zone_state < fallen_state
+
+
+## Pravidlo 14: popisek výdejny na mapě a v rozhlasu (jméno budovy, jinak ulice, jinak obecně).
+static func place_label(building_name: String, street_name: String) -> String:
+	if building_name != "":
+		return building_name
+	if street_name != "":
+		return "budova v ulici %s" % street_name
+	return "budova civilní obrany"
+
+
+## Pravidlo 24: pád zóny se projeví (dveře vyražené, pulty prázdné), až když hráč není v budově
+## a pulty nejsou v záběru kamery (princip 10, žádné pop-in před očima).
+static func can_close(player_inside: bool, counters_in_view: bool) -> bool:
+	return not player_inside and not counters_in_view
 
 
 enum IntroPhase { CAPTION, HINT, NONE }
