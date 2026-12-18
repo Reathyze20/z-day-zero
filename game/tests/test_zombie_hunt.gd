@@ -29,6 +29,13 @@ func test_predict_target_leads_moving_player_and_caps_lead() -> void:
 	assert_vec_almost_eq(Hunt.predict_target(p, v, Vector3.ZERO, 4.5, 0.0), p, 0.0001, "předstih 0 = pozice")
 
 
+func test_track_not_allowed_at_barrier_without_sight() -> void:
+	assert_true(not Hunt.track_allowed_at_barrier(true, false), "u otvoru bez zraku se nesleduje")
+	assert_true(Hunt.track_allowed_at_barrier(true, true), "vidí hráče oknem: běžná honička")
+	assert_true(Hunt.track_allowed_at_barrier(false, false), "venku stopa platí dál")
+	assert_true(Hunt.track_allowed_at_barrier(false, true), "venku vidí")
+
+
 func test_can_track_only_shortly_and_close_by_navmesh() -> void:
 	assert_true(Hunt.can_track(0.0, 2.0, 1.5, 5.0, false), "hned po ztrátě zblízka")
 	assert_true(Hunt.can_track(1.4, 5.0, 1.5, 5.0, false), "na hraně času i poloměru")

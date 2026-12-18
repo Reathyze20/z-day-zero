@@ -7,6 +7,12 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ### 0.0.7 Domov (barikády)
 
+- Oprava (a): zombie u otvoru (bouchá nebo čeká na slot), která hráče nevidí, nesleduje jeho polohu stopou
+  po navmesh (`Hunt.track_allowed_at_barrier`), řídí ji zvuk. Venku a při zrakovém kontaktu platí honička dál.
+- D4 (BUG-39): zombie v otvoru (drží token dveří nebo leze oknem) nechytá výpadem, jen na dosah `tune_opening_grab_reach` (0,6 m, bez přídavku výpadu); venku beze změny (`ZombieBrain.grab_reach/grab_bonus`).
+- Oprava (d): E u zatlučených nebo zaseklených dveří přehraje gesto a hlášku „Blokováno“.
+- Bot D4: za hráčem leží 3 náhradní latě, se zlomenou latí (7 zásahů) se bot otočí a sebere další (E); D4 5/5.
+
 - Krok 0: simulace výdrže `tools/sim_barricade.py` (cíle botů D1/D2), `tune_bang_damage` 0,5 → 0,35.
 - Krok 1: výdrž otvoru (dveře 20, vypáčené × 0,4, sklo 4, prkno 12, nábytek `BarricadeValue.of` z hmotnosti
   a materiálu), údery zombie ji ubírají a otvor povolí: dveře `BROKEN` (průchozí), sklo se rozbije, prkna

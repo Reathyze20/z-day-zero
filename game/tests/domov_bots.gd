@@ -21,7 +21,8 @@ extends SceneTree
 ##       ale hluk přes prkna slyší, odbití prkna ze dveří vrátí prkno do ruky.
 ##   D4 Úzké místo: vstupní dveře povolené (BROKEN, bez nábytku), 5 zombií honí hráče, který stojí s latí 1,5 m
 ##       za prahem, kope a seká. Kritérium: ≥ 3 zabité po jedné (nikdo další uvnitř) v ≥ 3 z 5, každé zabití
-##       ≥ 2 s a ≥ 3 zásahy, smrt jen přes druhou zombii po chycení.
+##       ≥ 2 s a ≥ 3 zásahy, smrt jen přes druhou zombii po chycení. Lať vydrží ~7 zásahů (pravidlo 25 boje),
+##       proto za hráčem leží D4_SPARES náhradních latí: když se lať zlomí, bot se otočí, sebere další (E) a bojuje dál.
 ##   D5 Okno: jedno okno přízemí rozbité (bez skla a prken), 4 zombie, hráč s latí uvnitř zasahuje lezoucí.
 ##       Kritérium: žádné chycení během lezení, ≥ 1 zombie vyhozená ven zásahem.
 ##   DP Tlačení (kontrola kroku 4): hráč drží E u skříně (stojí u vstupní stěny vedle dveří) a jde k dveřím.
@@ -68,6 +69,11 @@ const D6_SPREAD: float = 10.0
 const Probe := preload("res://scripts/debug/perf_probe.gd")
 ## D4: hráč stojí tolik m za prahem povolených dveří; zombie začínají venku v pásu před dveřmi.
 const D4_STAND: float = 1.5
+## D4: náhradní latě na zemi přímo za hráčem (tolik kusů, první tolik m za ním, další vždy o GAP dál).
+## Do stran ne: vedlejší vnitřní dveře by E vzaly dřív než sebrání (pravidlo 32).
+const D4_SPARES: int = 3
+const D4_SPARE_BACK: float = 0.5
+const D4_SPARE_GAP: float = 0.2
 ## Boj botů D4/D5: nejkratší mezera mezi akcemi (s), chyba míření (σ, m), reakce ve rvačce (s).
 const FIGHT_GAP: float = 0.15
 const FIGHT_SIGMA: float = 0.1
@@ -207,6 +213,10 @@ func _prepare_rep() -> void:
 		z.call("deactivate")
 	for n in _scene.get_tree().get_nodes_in_group("dbot_cabinet"):
 		n.queue_free()
+	for n in _scene.get_tree().get_nodes_in_group("dbot_spare"):
+		# Lať v ruce hráče nemazat (Melee na ni drží odkaz); nahradí ji `give_in_hand` v dalším běhu.
+		if n.get("holder") == null:
+			n.queue_free()
 	_street.set("diff", BuildingDiff.new())
 	_street.call("spawn_interiors")
 	_phase = "settle"
@@ -731,6 +741,14 @@ func _start_fight(door: Node3D, n: Vector3) -> void:
 	_face(opening.global_position)
 	(_player.get("melee") as Object).call("give_in_hand", _make_item("res://data/items/%s.tres" % _weapon))
 	var t := Vector3(on.z, 0.0, -on.x)
+	var spares: Array[Node3D] = []
+	if _name == "D4":
+		for i in D4_SPARES:
+			var spare := _make_item("res://data/items/%s.tres" % _weapon)
+			spare.add_to_group("dbot_spare")
+			spare.call("drop_at", _nav_point(at - on * (D4_SPARE_BACK + float(i) * D4_SPARE_GAP)))
+			spares.append(spare)
+	_st["spares"] = spares
 	for i in _zombies.size():
 		var z := _zombies[i]
 		var p := opening.global_position + on * _rng.randf_range(3.5, 6.0) + t * _rng.randf_range(-2.5, 2.5)
@@ -850,6 +868,8 @@ func _tick_fight() -> void:
 	var melee: Object = _player.get("melee")
 	if bool(melee.call("is_move_slowed")) or _t < float(_st["next_act"]):
 		return
+	if melee.call("hand_item") == null and _pick_spare(melee):
+		return
 	var z := _fight_target()
 	if z == null:
 		return
@@ -884,6 +904,28 @@ func _tick_fight() -> void:
 	if _trace:
 		print("[trace]   %.2f %s → %s d=%.2f down=%s stag=%s lunge=%.2f" % [_t, action, z.name, dist,
 			str(z.call("is_down")), str(z.call("is_staggered")), float(z.call("lunge_time_left"))])
+
+
+## D4: prázdné ruce (lať se zlomila) → otočit se k nejbližší ležící náhradní lati a stisknout E (sebrání
+## trvá `tune_pickup_time`). Vrací false, když náhrada už není (bot pak bojuje holýma rukama).
+func _pick_spare(melee: Object) -> bool:
+	var best: Node3D = null
+	var best_d := INF
+	for spare: Node3D in _st.get("spares", []):
+		if not is_instance_valid(spare) or not bool(spare.call("is_available")):
+			continue
+		var d := spare.global_position.distance_to(_player.global_position)
+		if d < best_d:
+			best_d = d
+			best = spare
+	if best == null:
+		return false
+	_face(best.global_position)
+	_press("interact")
+	_st["next_act"] = _t + float(melee.get("tune_pickup_time")) + FIGHT_GAP
+	if _trace:
+		print("[trace]   %.2f sbírá náhradní lať d=%.2f" % [_t, best_d])
+	return true
 
 
 ## Koho bot bije: D5 přednostně zombii, která leze oknem; jinak nejbližší živou.

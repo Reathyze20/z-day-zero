@@ -1084,6 +1084,10 @@ func _try_door() -> bool:
 		return false
 	if door.press(_player):
 		_door = door
+	elif door.is_boarded() or door.is_jammed():
+		# Zatlučené nebo zaseklé (povolující) dveře: gesto a hláška „nejde“ jako u těžké věci.
+		_player.call("deny", Buf.Action.INTERACT)
+		_show_text("Blokováno")
 	return true
 
 

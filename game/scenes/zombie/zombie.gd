@@ -285,6 +285,8 @@ const WINDOW_LAND: float = 0.6
 @export_range(0.0, 1.0, 0.05) var tune_grab_windup: float = 0.4
 ## O kolik dál než `tune_attack_distance` může být hráč na konci výpadu, aby ho chytila (m).
 @export_range(0.0, 1.0, 0.05) var tune_grab_lunge_reach: float = 0.3
+## Domov: dosah chycení zombie v otvoru (token dveří, lezení oknem), m. Nevrhá se, jen natáhne ruce.
+@export_range(0.2, 1.0, 0.05) var tune_opening_grab_reach: float = 0.6
 # Obrana (0.0.3d, docs/design/obrana.md, pravidla 17–22).
 ## Zdraví; neobnovuje se, F4 a aktivace ho vrátí na plné.
 @export_range(40.0, 250.0, 5.0) var tune_health: float = 100.0
@@ -813,8 +815,10 @@ func _physics_process(frame_delta: float) -> void:
 	# Výpad (BUG-17): do mozku jde „v dosahu chycení“ až na jeho konci. Zapotácení ho ruší
 	# (zásah se vyhodnotí dřív, Melee má vyšší prioritu, pravidlo 13).
 	# Ležící a vstávající zombie nechytá, rozběhnutý výpad se zruší (pravidlo 58).
-	var lunge := Brain.lunge_step(_lunge_left, state == Brain.State.CHASE, distance, tune_attack_distance,
-		tune_grab_lunge_reach, tune_grab_windup, is_staggered() or is_down() or bool(_bt["climbing"]), delta)
+	var in_opening := _choke_node != null or _climb_window != null
+	var lunge := Brain.lunge_step(_lunge_left, state == Brain.State.CHASE, distance,
+		Brain.grab_reach(in_opening, tune_attack_distance, tune_opening_grab_reach),
+		Brain.grab_bonus(in_opening, tune_grab_lunge_reach), tune_grab_windup, is_staggered() or is_down() or bool(_bt["climbing"]), delta)
 	if _lunge_left <= 0.0 and float(lunge["lunge_left"]) > 0.0:
 		Events.zombie_lunge_started.emit(self)
 	_lunge_left = lunge["lunge_left"]
@@ -1453,6 +1457,10 @@ func _tick_track(target: Node3D, delta: float) -> bool:
 		_track_path_len = INF
 		return false
 	if not _track_armed or not is_instance_valid(_track_target):
+		_track_armed = false
+		return false
+	if not Hunt.track_allowed_at_barrier(_bang_left > 0.0, false):
+		# U otvoru bez zraku řídí zombii zvuk, ne poloha hráče (žádné přepočty cesty).
 		_track_armed = false
 		return false
 	_track_elapsed += delta
