@@ -5,6 +5,9 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+
+### První proměna ve městě (0.0.10, kolo H)
+- Soused s kousačem stojí na trase start → domov (`tune_first_turn_route_frac`), proměna se spustí při nervozitě startovní zóny a spouštěči 0.0.3c, nejpozději po `tune_first_turn_timeout_s` mimo dohled; soused i kousač se poté počítají do hustoty zóny (`SpreadDirector.adopt/unadopt`). Oprava pádu `ViewField._restore` na uvolněném uzlu.
 ### Změněno (úklid kódu, krok 1: typy místo textových volání)
 
 - `zombie.gd`, `melee.gd` a `spread_director.gd` mají `class_name` (`Zombie`, `PlayerMelee`, `SpreadDirector`). `PlayerMelee` kvůli konstantě `Melee` (preload `melee_logic.gd`) v jiných skriptech.

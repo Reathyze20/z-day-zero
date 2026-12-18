@@ -372,14 +372,15 @@ func _forget(id: int) -> void:
 
 
 func _restore(rec: Dictionary) -> void:
+	# Uzly mohly být mezitím uvolněné (např. soused první proměny při nové stavbě), proto nejdřív Variant a až pak přetypování.
 	for gid in (rec["hidden"] as Dictionary).keys():
-		var g := rec["hidden"][gid] as GeometryInstance3D
-		if is_instance_valid(g):
-			g.visible = true
+		var hidden: Variant = rec["hidden"][gid]
+		if is_instance_valid(hidden):
+			(hidden as GeometryInstance3D).visible = true
 	(rec["hidden"] as Dictionary).clear()
-	for g: GeometryInstance3D in rec["geoms"]:
-		if is_instance_valid(g):
-			g.transparency = 0.0
+	for geom: Variant in rec["geoms"]:
+		if is_instance_valid(geom):
+			(geom as GeometryInstance3D).transparency = 0.0
 
 
 func _restore_all() -> void:

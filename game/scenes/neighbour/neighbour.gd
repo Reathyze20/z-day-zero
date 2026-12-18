@@ -46,6 +46,13 @@ const FLASH_TURN := Color(1.0, 1.0, 1.0)
 ## Kde se objeví a kam zmizí kousač (`biter_spawn` v docs/levels/zombie_arena.json).
 @export var biter_spawn: Vector3 = Vector3(-14.0, 0.0, -14.0)
 
+## Kousač po proměně souseda neodchází, stane se běžnou zombie (první proměna ve městě, pravidlo 35).
+@export var biter_stays: bool = false
+## false = soused se sám nespouští (rozhoduje vnější uzel přes `trigger_condition_met` a `trigger_now`).
+@export var auto_trigger: bool = true
+## Volitelně: odkud kousač přiběhne (jinak `biter_spawn`); volá se při spuštění, vrací bod ve světě.
+var biter_spawn_picker: Callable = Callable()
+
 @export_range(8.0, 25.0, 0.5) var tune_trigger_radius: float = 15.0
 @export_range(20.0, 180.0, 1.0) var tune_start_delay: float = 60.0
 @export_range(2.0, 8.0, 0.1) var tune_biter_speed: float = 6.0
@@ -113,7 +120,7 @@ func _physics_process(delta: float) -> void:
 		Brain.State.HEALTHY:
 			elapsed += delta
 			_face_player(delta)
-			if not _triggered and _should_trigger():
+			if auto_trigger and not _triggered and _should_trigger(tune_start_delay):
 				_spawn_biter()
 		Brain.State.BITTEN, Brain.State.DOWN, Brain.State.CONVULSING, Brain.State.COLLAPSED:
 			state_time_left -= delta
@@ -229,10 +236,15 @@ func countdown() -> Dictionary:
 
 # --- Spouštěč a kousač ------------------------------------------------------
 
-func _should_trigger() -> bool:
+## Spouštěč 0.0.3c bez časové pojistky (hráč v `tune_trigger_radius` bez zdi a soused v záběru).
+func trigger_condition_met() -> bool:
+	return _should_trigger(INF)
+
+
+func _should_trigger(delay: float) -> bool:
 	var players := Actors.players(get_tree())
 	if players.is_empty():
-		return Brain.should_trigger_bite(INF, true, false, elapsed, tune_trigger_radius, tune_start_delay)
+		return Brain.should_trigger_bite(INF, true, false, elapsed, tune_trigger_radius, delay)
 	var in_view := in_camera_view()
 	for node in players:
 		var p := node as Node3D
@@ -241,7 +253,7 @@ func _should_trigger() -> bool:
 		var d := flat_distance_to(p)
 		# Paprsek jen pro hráče v poloměru a se sousedem v záběru (jinak by nic nezměnil).
 		var wall := d > tune_trigger_radius or not in_view or view_blocked(p)
-		if Brain.should_trigger_bite(d, wall, in_view, elapsed, tune_trigger_radius, tune_start_delay):
+		if Brain.should_trigger_bite(d, wall, in_view, elapsed, tune_trigger_radius, delay):
 			return true
 	return false
 
@@ -251,6 +263,8 @@ func _spawn_biter() -> void:
 	_triggered = true
 	if biter == null:
 		return
+	if biter_spawn_picker.is_valid():
+		biter_spawn = biter_spawn_picker.call()
 	# Skriptovaný kousač nemá kolizi ani gravitaci (BUG-14): běží ve výšce podlahy u souseda.
 	var at := Vector3(biter_spawn.x, _home.y, biter_spawn.z)
 	var to := _home - at
@@ -304,7 +318,9 @@ func _enter_state(next: Brain.State) -> void:
 				var yaw := rotation.y + _visual.rotation.y + PI
 				zombie.activate(_home + Vector3(0.0, 0.1, 0.0), yaw, tune_rise_time)
 			# Nevyrušený kousač odejde tam, kde se objevil, a zmizí (pravidlo 14).
-			if biter != null and biter.is_feeding():
+			if biter != null and biter.is_feeding() and biter_stays:
+				biter.start_investigate(_home, false)
+			elif biter != null and biter.is_feeding():
 				_biter_leaving = true
 				biter.run_scripted(Vector3(biter_spawn.x, _home.y, biter_spawn.z), tune_biter_speed,
 					LEAVE_REACH)

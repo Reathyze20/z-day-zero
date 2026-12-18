@@ -257,6 +257,23 @@ func zone_at(pos: Vector2) -> StringName:
 	return _zone_of(pos)
 
 
+## Přebere zombie vytvořenou jiným uzlem (první proměna, 0.0.10 H): od teď patří do poolu, počítá se
+## do hustoty své zóny a řídí se jako ostatní. Vrací se přes `unadopt`.
+func adopt(z: Zombie) -> void:
+	if pool.has(z):
+		return
+	_sync_tune(z)
+	z.zone_id = String(zone_at(Vector2(z.global_position.x, z.global_position.z)))
+	pool.append(z)
+
+
+## Vrátí přebranou zombie majiteli: z poolu pryč, deaktivovaná.
+func unadopt(z: Zombie) -> void:
+	if pool.size() > 1 and z != pool[0] and pool.has(z):
+		pool.erase(z)
+		_release(z)
+
+
 ## Zóna bodu: na městě podle `CityZones` (hranice jako město, mimo výřez &""), jinak podle grafu.
 func _zone_of(pos: Vector2) -> StringName:
 	if _level != null and _level.has_method("zone_of_point"):
