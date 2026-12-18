@@ -274,14 +274,20 @@
 - Návrh (rozhodne tým / designér): při Q/R zamknout úhel pohybu na stav před otočkou, dokud je držený vstup stejný; při změně nebo puštění kláves převzít aktuální úhel kamery. Čistá `static func` na výběr úhlu + test.
 - Závažnost: vadí (mění směr útěku bez vstupu hráče)
 
-### BUG-36 – Šíření: hluk odláká z fronty málo členů (B2) [vadí, otevřený]
+### BUG-36 – Šíření: kritéria G5 ve městě (B1 průchod, B2, B4, zvuk → průchod) nesplněna ani po kole 2 [vadí, otevřený]
 - Kroky: `python tools/spread_bots.py` (seedy 1–5), scénář B2 na `sireni_plocha`.
 - Očekávání: hluk hráče odláká z fronty ≥ 3 členy (sireni.md G5).
 - Skutečnost: po seedech 0, 2, 1, 0, 5 odlákaných; ve frontě je jako uzlů jen 2–17 zombií. Přeměřit na městě 0.0.4b (log 2026-12-17).
 - 2026-12-17 pilot, město (`docs/playtests/sireni_boti_mesto.md`): B2 odlákáno 0 na všech 5 seedech, uzlů nejvýš 1. Příčina: zóny města 2 × 2 jsou velké a kvóta zóny = cíl × podíl plochy v aktivní oblasti (50 m). Padlá zóna má cíl jen ~7 zombií (kapacita z bytů × podíl padlé 0,5), v kruhu 50 m z toho zbude 1. Fronta vstoupí do zóny startu a padne, ale k domovu hráče se nepřiblíží (trasa míří na střed zóny), takže „průchod“ nenastane. B1 „přežil 5/5“ jen proto, že kolem nikdo nebyl. Je to otázka návrhu (hustota a trasa fronty ve městě), ne kódu.
 - 2026-12-17 po doplňku 15 (hustota, kotva, trasa po ulicích; `sireni.md` kap. 14 „Stav po doplňku 15“): fronta už k domovu dojde. Město: odlákáno po seedech 1, 6, 6, 2, 3, plocha 10, 10, 9, 9, 8. Platný (≥ 8 členů fronty uzlem v chvíli hluku) je ale jen 1 běh z 5 na městě i na ploše (uzlů fronty ve 40 m 5–8), kritérium „3 ve 4 z 5 platných“ tak nesplněno. Hluk tedy táhne; chybí uzly u hlavy. Otázka pro návrháře: snížit podmínku platnosti (např. ≥ 5 uzlů), nebo víc členů jako uzly u hlavy. Regrese B2 na ploše před tímto zápisem neplatila (bot stál v bodě 0,0, opraveno).
+- 2026-12-18 kolo 2, poslední (rozhodnutí producenta c9e57a3; `sireni.md` kap. 14 „Stav po kole 2“, tabulky `docs/playtests/sireni_boti_mesto.md` a `sireni_boti.md`). Zůstává **otevřené**:
+  - B2 platnost nově „≥ 8 členů fronty v dosahu hluku“: město 1 platný z 5 (členů v dosahu 5, 5, 6, 7, 8; odlákáno 1, 6, 6, 1, 3), plocha 1 z 5 (5–8 členů, odlákáno 6–9). Kde je členů dost, hluk odláká; fronta u hlavy jich má většinou míň než 8.
+  - B1 průchod město 2 z 5: v průběhu se zdrojem z_1_0 (seedy 1, 4, 5) jde hlava 20,6 m od úkrytu, `tune_front_pass_dist` je 20 m, takže stav u ulice ani průchod nenastane. B1 přežil 4 z 5, pravidlo „zpět na 30 m“ se proto nespustilo. Plocha 3 z 5 (seedy 1, 4: nejbližší člen 37 m, hlava 17 m).
+  - Zvuk → průchod město 176–181 s (cíl ≤ 180 s, 4 ze 7 běhů s průchodem mají 181 s). Plocha 87–106 s ok.
+  - B4 kruh 50 m: město 1 z 5 (chaos 1,6–3,8 při cíli 4,4 ± 1, padlá 2,6–6,5 při cíli 7,4 ± 1), plocha 0 z 5 (padlá 1,5–3,5, cíl 6,2 ± 1). Příčina je strukturální: po stropu bonusu a odchodu přebytku drží kruh jen rezidenty padlé zóny hráče a ta kruh nepokrývá (plocha: kvóta zóny hráče z_1_0 je 3, sousední zóny nepadly nebo mají kvótu 0). Před kolem 2 padlou zvedal bonus z nevypuštěných členů fronty (město 9,9–14,7, plocha 3,4–8,6). Otázka pro návrháře: počítat cíl B4 jen z padlé plochy v kruhu, nebo plnit kruh i ze sousedních zón.
+  - Seedy: město má jen 2 různá pořadí pádu zón (zdroj z_1_0 nebo z_0_1). 5 seedů jsou 2 nezávislé průběhy (1 = 4 = 5, 2 = 3), víc jich mapa 2 × 2 nedá.
 
-### BUG-37 – Šíření: špičky fyzikálního kroku při 30 zombiích [vadí, LOD AI a body hledání hotové, honička zblízka otevřená (přepočet cesty honičky, potřebuje návrháře)]
+### BUG-37 – Šíření: špičky fyzikálního kroku při 30 zombiích [vadí, LOD AI, body hledání a přepočet cesty honičky hotové; AI v honičce zblízka 3,0–3,8 ms za krok, otevřený]
 - Kroky: `game/tests/spread_perf.gd` na `sireni_plocha`, 30 zombií, okenní běh 60 s (commit 0ea169f).
 - Očekávání: čas AI ≤ 3 ms, bez záškubů (G5).
 - Skutečnost: fyzika + AI průměr 4,65 ms, p99 81 ms (podezření: hledání cest najednou). 1% low FPS 53,4 drží. Izolovat AI profilerem a rozložit dotazy na cesty po snímcích; přeměřit na městě 0.0.4b.
@@ -297,3 +303,9 @@
   - Honička zblízka (po, 88–110 rvaček za minutu): skripty fyziky 6,8–7,7 ms za krok, zombie 5,3–6,3 ms za krok (313–350 µs na volání), cíl 3 ms nesplněn. Největší úsek je přepočet cesty honičky `_ensure_path` (každý krok, kdy se předpověď hráče posune o > 1 cm, nová `map_get_path`, 0,44 ms): 2,0–2,5 ms za krok. Před změnou při slabší honičce (8–75 rvaček) zombie 3,4–4,9 ms za krok, rozdíl dělá množství honičky, ne oprava.
   - Návrh (potřebuje návrháře, mění honičku): přepočítat cestu honičky jen když se cíl posune o víc než ~1 m nebo po ~0,1 s, a když zombie hráče vidí přímo (`Hunt.path_bends` = rovně), jen posunout konec cesty bez dotazu. Jednorázová špička 19 ms v `z_brain` (1 z 3 běhů) zůstává nevysvětlená (podezření `_detour_to_barrier`, víc cest k zavřeným dveřím).
   - Jeden okenní běh z 16 skončil bez výsledku (bez výpisu, timeout 300 s); stejný seed znovu proběhl, příčinu jsem nenašel.
+- 2026-12-18 kolo 2: honička přepočítá cestu, až když se cíl posune o víc než 1 m, nebo po 0,1 s (`HuntLogic.chase_repath_due`, rozhodnutí producenta c9e57a3). Výhradní měření stejnou metodikou (zámek, 0 jiných Godotů, `spread_perf.gd -- --scene=city --vsync=off --walk --immortal --seed=1..3`), před = zombie.gd z c9e57a3:
+  - zombie za krok: před 4,41 / 3,93 / 5,67 ms (49 / 22 / 93 rvaček), po 3,77 / 2,97 / 3,04 ms (90 / 12 / 49 rvaček);
+  - cesta honičky `_ensure_path` za krok: před 1,22 / 0,66 / 2,10 ms, po 0,37 / 0,08 / 0,22 ms (0,44 ms na dotaz beze změny, dotazů 3–8× méně);
+  - skripty fyziky za krok: před 5,57 / 5,00 / 7,19 ms, po 5,31 / 3,84 / 4,25 ms;
+  - FPS 466 / 498 / 468 → 576 / 564 / 592, 1% low 79 / 82 / 85 → 111 / 121 / 114, snímek p99 11,7 / 11,1 / 10,9 → 8,1 / 7,2 / 7,9 ms, nejhorší snímek 21,3 / 37,7 / 15,5 → 12,9 / 30,2 / 15,4 ms.
+  - Zůstává **otevřené**: cíl AI ≤ 3 ms za krok v honičce zblízka splněn jen v 1 ze 3 běhů (2,97 ms), zbylé 3,04 a 3,77 ms. Největší zbylý úsek je `z_brain` (1,2–2,4 ms za krok), nejhorší jednotlivé volání dál až 11 ms (podezření `_detour_to_barrier`, nevysvětleno). Další krok bez změny chování: posunout konec cesty bez dotazu, když zombie hráče vidí přímo (`Hunt.path_bends`), to potřebuje souhlas návrháře.

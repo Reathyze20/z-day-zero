@@ -616,6 +616,8 @@ func _manage_nodes() -> void:
 		if Budget.should_despawn(d, _seen(z.global_position), hunting, _p):
 			_release(z)
 			continue
+		if bool(z.get_meta("leaving", false)):
+			continue  # odcházející přebytek nezabírá kvótu zóny (doplní se rezidenti, kruh nespadne pod cíl)
 		var zid := StringName(String(z.get("zone_id")))
 		node_counts[zid] = int(node_counts.get(zid, 0)) + 1
 	_manage_front(ppos, max_active)

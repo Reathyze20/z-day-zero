@@ -29,6 +29,8 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
   Čísla fronty zvednou bonus zóny nejvýš na číslo z hustoty. Boti: B2 platí při ≥ 8 členech fronty v dosahu
   hluku v okamžiku hluku. Seedy vybírá `spread_bots.py --seeds distinct` (výchozí) podle různého pořadí pádu
   zón (`SpreadSim.distinct_seeds`); město 2 × 2 má jen 2 různá pořadí, zbytek se doplní střídavě.
+  Odcházející přebytek nezabírá kvótu zóny, takže se kruh doplní rezidenty. G5 ve městě ani po kole 2
+  splněno není (B1 průchod 2/5, zvuk → průchod 181 s, B2 1 platný z 5, B4 1/5), otevřené v BUG-36.
 
 ### Pilot: výkon města (BUG-37)
 

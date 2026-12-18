@@ -66,3 +66,24 @@ za sekundu). Fyzika je nedeterministická, takže stejný seed nedá stejnou hon
   (`map_get_path` ~0,44 ms pokaždé, když se předpověď hráče posune o > 1 cm). Oprava mění chování honičky,
   návrh je v `docs/bugs.md` (BUG-37), potřebuje návrháře.
 - Snímek: p99 8–11 ms, nejhorší 15–28 ms, 0 snímků nad 33,4 ms ve všech šesti bězích.
+
+## Přepočet cesty honičky (BUG-37, kolo 2), výhradní měření 2026-12-18
+
+Stejná metodika jako výše (zámek, 0 jiných Godotů, okno, `--scene=city --vsync=off --walk --immortal --seed=N`,
+60 s po 5 s zahřátí). Před = `zombie.gd` z commitu c9e57a3 (cesta honičky při posunu předpovědi o > 1 cm),
+po = přepočet až po posunu cíle o > 1 m nebo po 0,1 s (`HuntLogic.chase_repath_due`). Čísla za fyzikální krok.
+
+| Běh | Rvaček | FPS | 1% low | Snímek p99 (max) | Skripty fyziky | Zombie | Mozek zombie | Cesta honičky |
+|---|---|---|---|---|---|---|---|---|
+| před, seed 1 | 49 | 466 | 78,7 | 11,7 ms (21,3) | 5,57 ms | 4,41 ms | 2,79 ms | 1,22 ms |
+| před, seed 2 | 22 | 498 | 81,9 | 11,1 ms (37,7) | 5,00 ms | 3,93 ms | 2,05 ms | 0,66 ms |
+| před, seed 3 | 93 | 468 | 85,4 | 10,9 ms (15,5) | 7,19 ms | 5,67 ms | 4,21 ms | 2,10 ms |
+| po, seed 1 | 90 | 576 | 111 | 8,1 ms (12,9) | 5,31 ms | 3,77 ms | 2,36 ms | 0,37 ms |
+| po, seed 2 | 12 | 564 | 121 | 7,2 ms (30,2) | 3,84 ms | 2,97 ms | 1,22 ms | 0,08 ms |
+| po, seed 3 | 49 | 592 | 114 | 7,9 ms (15,4) | 4,25 ms | 3,04 ms | 1,53 ms | 0,22 ms |
+
+- Cesta honičky zlevnila 3–8× (dotaz `map_get_path` stojí dál ~0,44 ms, je jich méně), i při stejném nebo vyšším
+  počtu rvaček (seed 1: 49 → 90).
+- Zombie za krok 3,9–5,7 → 3,0–3,8 ms. Cíl AI ≤ 3 ms je splněn jen v 1 ze 3 běhů, zbytek nese mozek zombie
+  (`z_brain`, nejhorší volání až 11 ms, nevysvětleno). Otevřené v BUG-37.
+- Snímek p99 kleslo z 11 na 7–8 ms, 1% low FPS z ~80 na 111–121.

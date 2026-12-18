@@ -561,6 +561,43 @@ Zjištění:
 G5 ve městě tedy není splněno (průchod B1, zvuk → průchod, B2, B4). Výkon (B3, FPS, AI ms) je v BUG-37
 a `docs/playtests/sireni_vykon_mesto.md`.
 
+### Stav po kole 2 (město, 2026-12-18)
+
+Poslední kolo podle rozhodnutí producenta (log 2026-12-17, commit c9e57a3): `tune_front_overshoot` 60 m,
+`tune_front_pass_dist` 20 m, B2 platný při ≥ 8 členech fronty v dosahu hluku, přebytek fronty nad kvótou zóny
+odchází trasou a mizí mimo dohled (a nezabírá kvótu, takže se doplní rezidenti), 5 seedů s různým pořadím pádu
+zón, honička přepočítá cestu po posunu cíle o > 1 m nebo po 0,1 s. Výsledky
+`docs/playtests/sireni_boti_mesto.md` a `docs/playtests/sireni_boti.md`.
+
+| Kritérium (15.8) | Cíl | Město CZ-7K3QX | Plocha (regrese) |
+|---|---|---|---|
+| B1 průchod nastal (hlava ≤ 30 m, člen ≤ 20 m) | 5 z 5 | **2 z 5**: seedy 1/4/5 hlava 20,6 m > `tune_front_pass_dist` 20, průchod se nespustí | **3 z 5** (seedy 1/4: člen 37 m, hlava 17) |
+| B1 přežije | 4 z 5 | 4 z 5 (pravidlo „pod 4/5 → zpět 30 m“ se nespustilo) | 5 z 5 |
+| Předzvěst | ≥ 20 s | 100–114 s | 40–63 s |
+| Zvuk → průchod (B1, B2) | ≤ 180 s | **176–181 s** (4 ze 7 běhů s průchodem 181 s) | 87–106 s |
+| B2 ≥ 3 odlákaní ve 4 z 5 platných | 4 z 5 | **1 platný z 5** (členů v dosahu hluku 5–8, odlákáno 1, 6, 6, 1, 3) | **1 platný z 5** (členů 5–8, odlákáno 6–9) |
+| B4 kruh 50 m v cíl × f ± 1 | 4 z 5 | **1 z 5** (f 1,48: chaos 1,6–3,8, cíl 4,4 ± 1; padlá 2,6–6,5, cíl 7,4 ± 1) | **0 z 5** (padlá 1,5–3,5, cíl 6,2 ± 1) |
+| B3 nejvíc uzlů | ≥ 20 | – (B3 ve městě neběží) | **14** |
+
+Zjištění:
+
+- Seedy: město má jen 2 různá pořadí pádu (zdroj z_1_0 nebo z_0_1), pět seedů jsou tedy 2 nezávislé průběhy
+  (seedy 1 = 4 = 5, 2 = 3). Plocha má 5 různých.
+- B1 ve městě: v průběhu se zdrojem z_1_0 projde hlava 20,6 m od úkrytu, těsně nad `tune_front_pass_dist` 20 m,
+  takže průchod (stav u ulice) nenastane a model doběhne do konce. Práh 30 m by průchod spustil, ale producent
+  vrací 30 m jen při přežití pod 4/5.
+- B2: podmínka platnosti „≥ 8 členů v dosahu hluku“ platí na městě i ploše jen v 1 běhu z 5 (5–8 členů). Hluk
+  odláká, kolik členů v dosahu je (plocha 6–9), chybí členové u hlavy.
+- B4: po stropu bonusu a odchodu přebytku je padlá zóna kolem hráče pod cílem. Na ploše je zóna menší než kruh
+  50 m a sousední zóny nepadly nebo mají kvótu 0, takže kruh = hustota × podíl padlé plochy v kruhu < cíl × f.
+  Kritérium B4 počítá s tím, že celý kruh je jedna padlá zóna; to geometrie plochy ani města nesplní. Oprava, že
+  odcházející nezabírá kvótu, zvedla město z 0/5 na 1/5, plochu nezměnila.
+- Výkon honičky (výhradní měření, BUG-37): zombie v honičce zblízka 4,4–5,7 → 3,0–3,8 ms za krok, přepočet cesty
+  honičky 0,7–2,1 → 0,1–0,4 ms za krok, snímek p99 11–12 → 7–8 ms.
+
+G5 ve městě není splněno ani po kole 2 (B1 průchod, zvuk → průchod o 1 s, B2, B4). Otevřené body jsou
+v BUG-36 (kritéria) a BUG-37 (výkon).
+
 ---
 
 ## 15. Doplněk: šíření ve městě 2026-12-17
