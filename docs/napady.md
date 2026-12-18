@@ -51,3 +51,5 @@ nápad, proč odložený / co je otevřené. Rozhodnuté věci patří do `GDD.m
 - 2026-12-18 **Ragdoll a animace pádů.** Zamítnuto pro pilot: drahé a v greyboxu zbytečné, pád stačí jednoduchým tělem. Znovu až s finálními postavami (log 2026-12-18, vize Živá hra).
 - 2026-12-18 **Řetězový řev hordy** (jedna zařve, ostatní přeberou). Zamítnuto, spustil by lavinu (princip 15); reakce jen na nejbližší sousedku (log 2026-12-18).
 - 2026-12-18 **Bohatší živé okolí** (ptáci, světla v oknech, rádia v bytech, další spouštěče). Po 0.1.0, když levné vrstvy z 0.0.11 zaberou (log 2026-12-18).
+- 2026-12-18 **Vizuální milník „živá miniatura“.** Světlo a tilt-shift → procedurální povrch materiálů → hustota drobností → postavy ze ZBrushe. Až po 0.1.0 (pravidlo „nejdřív zábava“), plán v `docs/design/vizual_miniatura.md`, reference `docs/references/miniatura_vesnice_01.png`.
+- 2026-12-18 **Proměna ve fázích viditelná na postavě** (obvaz → chytá se za hlavu → shrbení a šedá kůže → výpad). Póza, animace, parametr nákazy v materiálu a roztržené oblečení. Až s finálními postavami po 0.1.0, reference `docs/references/miniatura_promena_01.png`.
