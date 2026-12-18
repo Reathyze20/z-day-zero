@@ -4,6 +4,7 @@ extends "res://tests/test_case.gd"
 const Fl := preload("res://scripts/finale/finale_logic.gd")
 const Gate := preload("res://scripts/finale/evac_gate.gd")
 const CityPlan := preload("res://scripts/city/city_plan.gd")
+const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 
 
 func test_evac_opens_at_dawn_after_front_done() -> void:
@@ -140,3 +141,21 @@ func test_evac_gate_cut_and_trigger() -> void:
 func test_evac_label() -> void:
 	assert_eq(Fl.evac_label("Pražská"), "zátaras v ulici Pražská")
 	assert_eq(Fl.evac_label(""), "zátaras na okraji města")
+
+
+func test_outcome_title_for_end_screen() -> void:
+	assert_eq(Fl.outcome_title(Brain.Outcome.EVACUATED), "Evakuován")
+	assert_eq(Fl.outcome_title(Brain.Outcome.DEAD), "Kousnut")
+	assert_eq(Fl.outcome_title(Brain.Outcome.STAYED), "Zůstal ve městě")
+	assert_eq(Fl.outcome_title(Brain.Outcome.RUNNING), "", "běh bez konce obrazovku nemá")
+
+
+func test_end_summary_lines() -> void:
+	var lines := Fl.end_summary("CZ-7K3QX", 725.4, true, false)
+	assert_eq(lines.size(), 4)
+	assert_eq(lines[0], "Seed: CZ-7K3QX")
+	assert_eq(lines[1], "Doba běhu: 12:05")
+	assert_eq(lines[2], "Ve výdejně: ano")
+	assert_eq(lines[3], "Frontu přečkal doma: ne")
+	assert_eq(Fl.end_summary("CZ-AAAAA", 3725.0, false, true)[1], "Doba běhu: 62:05", "minuty se nepřetáčejí")
+	assert_eq(Fl.end_summary("CZ-AAAAA", 5.0, false, true)[3], "Frontu přečkal doma: ano")

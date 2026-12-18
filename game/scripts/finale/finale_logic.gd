@@ -2,6 +2,8 @@ class_name FinaleLogic
 extends RefCounted
 ## Čistá logika finále (0.0.10, start_a_finale.md): stav evakuace, okno výdejny, výběr míst.
 
+const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
+
 enum EvacState { ANNOUNCED, OPEN, DEPARTED }
 
 
@@ -148,3 +150,26 @@ static func intro_phase(t: float, intro_s: float, hint_s: float) -> int:
 	if t < intro_s + hint_s:
 		return IntroPhase.HINT
 	return IntroPhase.NONE
+
+
+## Pravidlo 32: nadpis konečné obrazovky podle výsledku běhu; jiný výsledek obrazovku nemá (prázdný).
+static func outcome_title(outcome: int) -> String:
+	match outcome:
+		Brain.Outcome.EVACUATED:
+			return "Evakuován"
+		Brain.Outcome.DEAD:
+			return "Kousnut"
+		Brain.Outcome.STAYED:
+			return "Zůstal ve městě"
+	return ""
+
+
+## Pravidlo 32: souhrn běhu na konečné obrazovce (seed, doba běhu, výdejna, fronta doma).
+static func end_summary(seed_code: String, seconds: float, visited_dispensary: bool, front_at_home: bool) -> PackedStringArray:
+	var total: int = floori(maxf(seconds, 0.0))
+	return PackedStringArray([
+		"Seed: %s" % seed_code,
+		"Doba běhu: %d:%02d" % [total / 60, total % 60],
+		"Ve výdejně: %s" % ("ano" if visited_dispensary else "ne"),
+		"Frontu přečkal doma: %s" % ("ano" if front_at_home else "ne"),
+	])
