@@ -22,6 +22,7 @@ a napojí na `zdz_rig`. Výsledek jde do hry jen přes pipeline.
 | `infikovany.glb` | Multiview z `vstupy/infikovany_{front,back}.png` | 2026-12-18 | Tripo MCP, Smart Mesh Nexus v2, 5 212 tri. Mikina, roztržené džíny, tenisky sedí; mikina v textuře šedší než koncept. |
 | `zachranarka_zdrava.glb` | Multiview z `vstupy/zachranarka_zdrava_{front,back}.png` | 2026-12-18 | Tripo MCP, Smart Mesh Nexus v2, 4 838 tri. Bunda s reflexními pruhy, brašna přes rameno, holínky, drdol. |
 | `zachranarka_infikovana.glb` | Multiview z `vstupy/zachranarka_infikovana_{front,back}.png` | 2026-12-18 | Tripo MCP, Smart Mesh Nexus v2, 4 675 tri. Silueta, nášivka, popruh sedí; vada textury: černá skvrna na hrudi vpravo. |
+| `stavbar_zdravy.glb` | Multiview z `vstupy/stavbar_zdravy_{front,back}.png` | 2026-12-18 | Tripo MCP, Smart Mesh Nexus v2, 2 168 tri (méně než ostatní, ale silueta, vesta s pruhy, kolenice i obličej sedí). |
 
 ## Generování přes Tripo MCP (tým)
 
