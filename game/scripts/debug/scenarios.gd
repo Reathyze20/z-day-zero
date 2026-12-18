@@ -14,6 +14,8 @@ const CITY_SCENE := "res://scenes/level/city.tscn"
 const CITY_SPREAD_SCENE := "res://scenes/level/city_spread.tscn"
 ## Byt v noci, proud spadne za minutu (0.0.9b): závěs, agregát, náraz ve tmě; vlastní scéna.
 const PROUD_SCENE := "res://scenes/building/proud_byt.tscn"
+## Živý roh (0.0.11, docs/design/zivy_svet.md): roh budovy a hlouček 6 zombií na pád o zeď; vlastní scéna.
+const LIVE_CORNER_SCENE := "res://scenes/level/zivy_roh.tscn"
 
 ## Jak scénář nastaví souseda: zdravý (běžný pokus), kousač hned vyběhne, nebo skok do fáze.
 ## SCENE = přepnutí na jinou scénu (`scene`), soused a pokus se tam nepoužívají.
@@ -43,10 +45,13 @@ const LIST: Array = [
 	# Proud padá (0.0.9b): byt, noc, výpadek za 60 s, závěs + agregát + náraz ve tmě (klávesa 0 = desátý scénář).
 	{"id": "proud", "name": "Proud padá za 60 s: byt v noci, závěs, agregát, náraz ve tmě", "player": Vector3.ZERO,
 		"mode": Mode.SCENE, "scene": PROUD_SCENE},
+	# Živý svět, tělo (0.0.11): hlouček zombií rozhonit a vést kolem rohu (klávesa - = jedenáctý scénář).
+	{"id": "zivy_roh", "name": "Živý roh: hlouček 6 zombií, veď je kolem rohu budovy", "player": Vector3.ZERO,
+		"mode": Mode.SCENE, "scene": LIVE_CORNER_SCENE},
 ]
 
 
-## Číslice 1–9 (i na numerické klávesnici) → index scénáře, 0 = desátý; jinak -1.
+## Číslice 1–9 (i na numerické klávesnici) → index scénáře, 0 = desátý, - = jedenáctý; jinak -1.
 static func index_for_key(keycode: int) -> int:
 	var index := -1
 	if keycode >= KEY_1 and keycode <= KEY_9:
@@ -55,7 +60,14 @@ static func index_for_key(keycode: int) -> int:
 		index = keycode - KEY_KP_1
 	elif keycode == KEY_0 or keycode == KEY_KP_0:
 		index = 9
+	elif keycode == KEY_MINUS or keycode == KEY_KP_SUBTRACT:
+		index = 10
 	return index if index < LIST.size() else -1
+
+
+## Klávesa scénáře `index` v menu („1“ až „9“, „0“, „-“).
+static func key_label(index: int) -> String:
+	return "-" if index == 10 else str((index + 1) % 10)
 
 
 ## Dá se na místě stát? Uvnitř arény (±`half` minus `margin`) a dál než `margin` od každého
