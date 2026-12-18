@@ -84,6 +84,23 @@ odlákat hlukem) a hráč nad nimi přemýšlí.
   průchod. Hra nemá „povolená místa“ pro barikádu, platí fyzika a výdrž.
 - Při sporu se zábavou vyhrává zábava (viz Tón): žádné počítání kil v tabulce.
 
+### Živý svět (rozhodnuto 2026-12-18)
+
+Hra má působit živě hratelností a okolím, ne grafikou (ta zůstává low-poly). Živost
+dělá hráčova hlava z jednoduchého chování s viditelným ohlasem (principy 13 a 17).
+
+- **Zombie jsou těla, ne roboti.** Rychlá zombie v ostré zatáčce nebo v hloučku občas
+  narazí do zdi či rohu a svalí se. Je to náhoda podle pohybu, hráč ji nenaplánuje.
+  Pád je slyšet. Mezi mnoha zombiemi to není groteska, ale věrohodný pohyb.
+- **Zvuky zombie dráždí a podráždění se sčítá:** první zvuk = trhne hlavou a zarazí se,
+  druhý brzy potom = prudce se otočí a jde ke zdroji rychleji.
+- **Zombie reagují na sebe, jen na nejbližší sousedku:** běžící strhne sousedku (jen jednu),
+  zakopnou o padlou, podrážděně se odstrčí. Řev se neřetězí (žádná lavina).
+- **Okolí reaguje levně a čitelně:** alarm auta, pes, obecní rozhlas, každý s jedním
+  spouštěčem (alarm spustí třeba padlá zombie).
+- Pořád platí pilíř 2: zombie jsou **agresivní, ne chytré**. Nebezpečí dělá počet,
+  rychlost a tělo. Chytrost má jen člověk (přeživší po 0.2.0).
+
 ## Design pilíře
 
 Každá funkce musí podporovat aspoň jeden pilíř. Když nepodporuje žádný, nedělá se.
@@ -189,6 +206,8 @@ Záměr režiséra (2026-12-16):
 - Rychlejší než hráč při sprintu na krátkou dobu, ale rychle ztrácejí stopu,
   když nevidí ani neslyší.
 - Bouchají do barikád; barikády mají výdrž.
+- **Tělo a nálada:** občas upadnou o zeď nebo roh, zvuky je dráždí (podráždění se
+  sčítá), strhávají a odstrkují nejbližší sousedku. Viz „Živý svět“.
 
 ## Hráč
 
@@ -260,6 +279,9 @@ Kamera je shora, ale hráč ví jen to, co by věděla jeho postava (viz Tón).
 - **Co není vidět, jde slyšet.** Zvuk je druhá polovina vnímání: kroky, zombie, bouchání,
   sirény. V pilotu zástupné syntetické zvuky, finální až ve vertical slice.
 - Platí stejné pravidlo jako pro zombie: zorné pole, dosah, zeď v cestě, v noci kratší dohled.
+- **Otevřené (2026-12-18):** playtest 0.1.0 porovná naslepo zorné pole a normální
+  viditelnost (zombie za rohem jen jako tmavá silueta, špatně čitelná, ne černá).
+  Do verdiktu platí zorné pole.
 
 ## Mapa a seed
 
