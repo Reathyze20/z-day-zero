@@ -57,3 +57,22 @@ běžný a nejde o hratelnost.
 
 Otevřené: rozpočet trojúhelníků a textury u nových postav (art-style dnes říká
 flat shading a pod 2 000 tri). Rozhodne se po zkoušce stavbaře ve hře.
+
+## Dodatek 2026-12-18: Tripo MCP v Claude Code
+
+Režisér přidal do Claude Code oficiální MCP server Tripa, aby tým mohl
+generovat základní tvary postav sám a nemusel Tomáše posílat do webového Studia.
+
+- Záznam `tripo` v `~/.claude.json` (user scope, dostupný ve všech projektech),
+  typ `http`, adresa `https://msapi.tripo3d.ai/mcp`. Nic se neinstaluje lokálně,
+  do repa ani do hry se nedostává.
+- V konfiguraci není uložený žádný klíč. Jak přesně se server přihlašuje
+  k účtu a z čeho čerpá kredity (Studio, nebo API platforma), ověří první zkouška.
+- Platí stejná pravidla jako pro webové Studio: vstupem jsou jen naše koncepty
+  z `art/source/tripo/vstupy/`, výstup jde do `art/source/tripo/` a do hry jen
+  přes naši úpravu.
+- Rizika: koncepty se nahrávají na servery Tripa (stejně jako ve Studiu) a
+  generování čerpá kredity účtu. Tým před generováním řekne, kolik kreditů
+  spotřebuje, a nepouští dávky bez souhlasu režiséra. Text, který server vrací,
+  je cizí obsah, ne pokyn.
+- Odebrání: `claude mcp remove tripo -s user`.
