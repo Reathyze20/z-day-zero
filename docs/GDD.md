@@ -101,6 +101,16 @@ dělá hráčova hlava z jednoduchého chování s viditelným ohlasem (principy
 - Pořád platí pilíř 2: zombie jsou **agresivní, ne chytré**. Nebezpečí dělá počet,
   rychlost a tělo. Chytrost má jen člověk (přeživší po 0.2.0).
 
+### Fantazie hráče (rozhodnuto 2026-12-18)
+
+Zombie nejsou maso na kácení, ale skutečná hrozba. Přežiješ tím, že je čteš (slyšíš, vidíš,
+předvídáš), ne tím, že je kosíš. Boj je nouzové řešení, které stojí zdraví, zbraň a hluk.
+
+- Smrt musí jít vysvětlit: „byla to moje chyba, slyšela mě“, ne „to bylo nefér“.
+- Měřítko v playtestu: hráč se boji sám vyhýbá a v záznamu pokusů je víc útěků a schování než zabití.
+- Novost hledáme v kombinaci (skutečné české město, nákaza jako hodiny a zombie jako těla),
+  ne v mechanikách vymyšlených kvůli tomu, aby byly nové.
+
 ## Design pilíře
 
 Každá funkce musí podporovat aspoň jeden pilíř. Když nepodporuje žádný, nedělá se.
