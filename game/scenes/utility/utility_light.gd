@@ -79,10 +79,10 @@ func _director() -> Node:
 	return get_tree().get_first_node_in_group("utility_director")
 
 
-## Svítí síť (nebo později agregát) v zóně světla?
+## Svítí síť, nebo běžící agregát domova (pravidla 18, 25)?
 func has_power() -> bool:
 	var d := _director()
-	return d == null or bool(d.call("has_grid_power", zone))
+	return d == null or bool(d.call("has_grid_power", zone)) or bool(d.call("generator_powers", global_position))
 
 
 ## Svítí světlo stabilně (zapnuto + proud), bez ohledu na bliknutí.
@@ -94,10 +94,10 @@ func _physics_process(_delta: float) -> void:
 	var d := _director()
 	var phase: int = int(d.call("phase", zone)) if d != null else Util.Phase.ON
 	if phase != _phase:
-		if phase == Util.Phase.OFF:
+		if phase == Util.Phase.OFF and not has_power():
 			Events.utility_cue.emit(&"power_off", global_position)
 		_phase = phase
-	var dark: bool = d != null and bool(d.call("blink_dark", zone))
+	var dark: bool = d != null and bool(d.call("blink_dark", zone)) and not bool(d.call("generator_powers", global_position))
 	if dark and not _dark:
 		Events.utility_cue.emit(&"blink", global_position)
 	_dark = dark

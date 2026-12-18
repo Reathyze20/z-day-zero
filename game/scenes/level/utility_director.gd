@@ -7,6 +7,8 @@ extends Node
 const Cue := preload("res://scenes/utility/utility_cue.gd")
 const Light := preload("res://scenes/utility/utility_light.gd")
 const Util := preload("res://scripts/spread/utility_state.gd")
+const Gen := preload("res://scripts/spread/generator_logic.gd")
+const Generator := preload("res://scenes/utility/utility_generator.gd")
 ## Kolik pater se hlídá (přízemí + 4, kap. 7 specifikace).
 const FLOORS: int = 5
 const CHECK_INTERVAL: float = 0.25
@@ -20,6 +22,17 @@ const PHASE_NAMES: PackedStringArray = ["svítí", "bliká", "vypnuto"]
 @export_range(0.0, 150.0, 5.0) var tune_water_floor_loss_s: float = 60.0
 @export_range(5.0, 40.0, 1.0) var tune_water_warn_s: float = 15.0
 @export_range(1.0, 6.0, 0.1) var tune_drip_interval_s: float = 2.5
+@export_range(90.0, 600.0, 10.0) var tune_gen_fuel_s: float = 240.0
+@export_range(1.0, 6.0, 0.1) var tune_gen_refuel_time: float = 3.0
+@export_range(0.0, 10.0, 0.5) var tune_refuel_noise: float = 3.0
+@export_range(0.5, 4.0, 0.1) var tune_gen_start_s: float = 2.0
+@export_range(0.0, 2.0, 0.1) var tune_gen_stop_s: float = 0.5
+@export_range(12.0, 40.0, 1.0) var tune_gen_start_noise: float = 28.0
+@export_range(8.0, 35.0, 1.0) var tune_gen_noise: float = 20.0
+@export_range(0.5, 3.0, 0.1) var tune_gen_noise_interval_s: float = 1.2
+@export_range(0.5, 4.0, 0.1) var tune_curtain_cover_s: float = 1.5
+@export_range(0.0, 1.0, 0.05) var tune_curtain_uncover_s: float = 0.2
+@export_range(0.0, 4.0, 0.5) var tune_curtain_noise: float = 1.0
 
 var _spread: Node
 var _phases: Dictionary = {}
@@ -47,6 +60,32 @@ func params() -> Dictionary:
 	for key: String in p.keys():
 		p[key] = float(get(key))
 	return p
+
+
+## Ladění agregátu (kap. 4) pro `GeneratorLogic`.
+func gen_params() -> Dictionary:
+	var p := Gen.default_params()
+	for key: String in p.keys():
+		p[key] = float(get(key))
+	return p
+
+
+## Ladění závěsu (kap. 9): cover, uncover, noise.
+func curtain_params() -> Dictionary:
+	return {"cover_s": tune_curtain_cover_s, "uncover_s": tune_curtain_uncover_s, "noise": tune_curtain_noise}
+
+
+## Napájí bod (x, z) běžící agregát (pravidlo 25: budova domova)?
+func generator_powers(pos: Vector3) -> bool:
+	for n in get_tree().get_nodes_in_group("generator"):
+		if n.has_method("powers_at") and bool(n.call("powers_at", pos)):
+			return true
+	return false
+
+
+## Je v bodě proud: síť v zóně bodu, nebo běžící agregát domova (pravidla 18, 25)?
+func has_power_at(pos: Vector3) -> bool:
+	return has_grid_power(zone_at(pos)) or generator_powers(pos)
 
 
 ## Je model šíření připravený?
@@ -119,6 +158,7 @@ func _physics_process(delta: float) -> void:
 	var model: Dictionary = _spread.get("model")
 	_seed_salt = int(model["seed"])
 	_spawn_home_lights()
+	_spawn_home_generators()
 	var c := ctx()
 	for zone: StringName in model["state"]:
 		var ph: int = Util.power_phase(model, c["graph"], zone, c["params"])
@@ -177,3 +217,21 @@ func _spawn_home_lights() -> void:
 			light.switch_position = Vector3(door.x, 0.0, door.y)
 		add_child(light)
 		light.global_position = Vector3(home.global_position.x, 0.0, home.global_position.z)
+
+
+## Pevný agregát v každém domově (pravidlo 21), greybox kvádr na místě ze seedu.
+func _spawn_home_generators() -> void:
+	for n in get_tree().get_nodes_in_group("safe_home"):
+		var home := n as Node3D
+		if home == null or home.has_meta("utility_generator"):
+			continue
+		home.set_meta("utility_generator", true)
+		var rect: Rect2 = home.get_meta("rect") if home.has_meta("rect") else Rect2(home.global_position.x - 4.0,
+			home.global_position.z - 4.0, 8.0, 8.0)
+		var door: Vector2 = home.get_meta("door") if home.has_meta("door") else rect.get_center()
+		var at := Gen.spot(rect, door, _seed_salt)
+		var gen := Generator.new()
+		gen.name = "UtilityGenerator"
+		gen.power_rect = rect
+		add_child(gen)
+		gen.global_position = Vector3(at.x, 0.0, at.y)

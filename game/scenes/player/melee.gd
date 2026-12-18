@@ -17,6 +17,7 @@ const Buf := preload("res://scripts/player/input_buffer.gd")
 const Carry := preload("res://scripts/items/carry.gd")
 const InvLogic := preload("res://scripts/loot/inventory_logic.gd")
 const BarricadeLogic := preload("res://scripts/building/barricade_logic.gd")
+const CurtainLogic := preload("res://scripts/building/curtain_logic.gd")
 const DoorLogic := preload("res://scripts/building/door_logic.gd")
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 
@@ -27,6 +28,8 @@ enum Action { NONE, READY, SWING, PICKUP }
 const DOOR_MOVE_INTERRUPT: float = 0.6
 ## Domov 7: zatloukat jde do 1,5 m od otvoru, natočený k němu do BOARD_ANGLE ° od směru pohledu.
 const BOARD_REACH: float = 1.5
+## Závěs okna: dosah E (m), pravidlo 31.
+const CURTAIN_REACH: float = 2.0
 const BOARD_ANGLE: float = 70.0
 ## Domov 11: odbité prkno se vrátí jako nový předmět z těchto dat.
 const PLANK_DATA := "res://data/items/prkna.tres"
@@ -238,6 +241,7 @@ var _pickup_target: PickupItem = null
 var _door: Door = null
 ## Domov 7, 11: barikáda otvoru, u které hráč zatlouká nebo odbíjí, a prkno, které při zatloukání drží.
 var _board: Node3D = null
+var _curtain: Node3D = null
 var _board_plank: PickupItem = null
 ## Domov 13–16: tlačená věc (`Pushable`) a časovač pulzů hluku šoupání.
 var _push: Node3D = null
@@ -348,6 +352,7 @@ func _physics_process(delta: float) -> void:
 		_cancel_action()
 		_release_door()
 		_release_board()
+		_release_curtain()
 		_release_push()
 		_forward_grapple_presses()
 		_clear_presses()
@@ -368,6 +373,7 @@ func _physics_process(delta: float) -> void:
 	_followup_since += delta
 	_tick_door()
 	_tick_board()
+	_tick_curtain()
 	if _tick_push():
 		# Pravidlo 14: při tlačení není zbraň, kop ani odstrčení; stisky se zahodí.
 		_clear_presses()
@@ -409,7 +415,7 @@ func _physics_process(delta: float) -> void:
 		if _interact_pressed:
 			# Pravidlo 32: E u dveří ovládá dveře, jinde sbírá. Domov 7, 11: s prknem v ruce zatlouká,
 			# u zatlučených dveří odbíjí (přednost před dveřmi).
-			if not _try_board() and not _try_push() and not _try_door():
+			if not _try_board() and not _try_curtain() and not _generator_claims() and not _try_push() and not _try_door():
 				_start_pickup()
 		elif _drop_pressed:
 			drop(p)
@@ -624,6 +630,7 @@ func reset() -> void:
 	_cancel_action()
 	_clear_presses()
 	_release_board()
+	_release_curtain()
 	_release_push()
 	_aim = Aim.aim_state()
 	_set_candidate(null)
@@ -1266,6 +1273,59 @@ func _tick_board() -> void:
 		_release_board()
 		return
 	_board.call("set_work_held", _player, Input.is_action_pressed("interact"))
+
+
+## Závěs okna (0.0.9b, pravidla 31–34): E do `CURTAIN_REACH` od okna. Zakryté okno E odhrne hned,
+## odkryté se zakrývá držením E. Přednost má zatloukání prken (`_try_board` běží dřív).
+func _try_curtain() -> bool:
+	var best: Node3D = null
+	var best_d := INF
+	for node in get_tree().get_nodes_in_group("window_curtain"):
+		var c := node as Node3D
+		if c == null or not c.is_visible_in_tree() or not bool(c.call("usable")) \
+				or absf(c.global_position.y - _player.global_position.y) > 2.5:
+			continue
+		var d := Logic._flat(_player.global_position, c.global_position)
+		if d <= CURTAIN_REACH and d < best_d:
+			best_d = d
+			best = c
+	if best == null:
+		return false
+	if CurtainLogic.press_kind(bool(best.get("covered"))) == CurtainLogic.Press.UNCOVER:
+		best.call("uncover", _player)
+	elif bool(best.call("start_cover", _player)):
+		_curtain = best
+	else:
+		_player.call("deny", Buf.Action.INTERACT)
+	return true
+
+
+## Zakrývání: E držené a stát, pohyb, útok nebo kopnutí ho ruší (pravidlo 32).
+func _tick_curtain() -> void:
+	if _curtain == null:
+		return
+	if not is_instance_valid(_curtain) or not bool(_curtain.call("is_working", _player)):
+		_curtain = null
+		return
+	var moving := Vector2(_player.velocity.x, _player.velocity.z).length() > DOOR_MOVE_INTERRUPT
+	if moving or _attack_pressed or _kick_pressed:
+		_release_curtain()
+		return
+	_curtain.call("set_held", _player, Input.is_action_pressed("interact"))
+
+
+func _release_curtain() -> void:
+	if _curtain != null and is_instance_valid(_curtain):
+		_curtain.call("interrupt", _player)
+	_curtain = null
+
+
+## Agregát v dosahu E (0.0.9b): E patří jemu (tankování, spuštění), melee nesbírá.
+func _generator_claims() -> bool:
+	for node in get_tree().get_nodes_in_group("generator"):
+		if node.has_method("claims") and bool(node.call("claims", _player)):
+			return true
+	return false
 
 
 func _release_board() -> void:
