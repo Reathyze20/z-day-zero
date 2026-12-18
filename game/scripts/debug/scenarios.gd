@@ -12,6 +12,8 @@ const MOVEMENT_SCENE := "res://scenes/level/movement_playground.tscn"
 const CITY_SCENE := "res://scenes/level/city.tscn"
 ## Město se šířením nákazy (pilot: 0.0.4b + 0.0.9a, seed CZ-7K3QX), vlastní scéna; F6 tam má scénáře šíření.
 const CITY_SPREAD_SCENE := "res://scenes/level/city_spread.tscn"
+## Byt v noci, proud spadne za minutu (0.0.9b): závěs, agregát, náraz ve tmě; vlastní scéna.
+const PROUD_SCENE := "res://scenes/building/proud_byt.tscn"
 
 ## Jak scénář nastaví souseda: zdravý (běžný pokus), kousač hned vyběhne, nebo skok do fáze.
 ## SCENE = přepnutí na jinou scénu (`scene`), soused a pokus se tam nepoužívají.
@@ -38,16 +40,21 @@ const LIST: Array = [
 	# Den / noc (0.0.8, pravidlo 8): aréna skočí do noci (časy fází jsou v `DayClock`).
 	{"id": "noc", "name": "Noc v aréně: tma, výhled ×0,6 (zombie bloudí, F3 ukáže TMA)", "player": Vector3(8.0, 0.1, 12.0),
 		"mode": Mode.PHASE, "phase": NeighbourBrain.State.TURNED, "time_left": 0.0, "daytime": DayClock.Phase.NIGHT},
+	# Proud padá (0.0.9b): byt, noc, výpadek za 60 s, závěs + agregát + náraz ve tmě (klávesa 0 = desátý scénář).
+	{"id": "proud", "name": "Proud padá za 60 s: byt v noci, závěs, agregát, náraz ve tmě", "player": Vector3.ZERO,
+		"mode": Mode.SCENE, "scene": PROUD_SCENE},
 ]
 
 
-## Číslice 1–9 (i na numerické klávesnici) → index scénáře, jinak -1.
+## Číslice 1–9 (i na numerické klávesnici) → index scénáře, 0 = desátý; jinak -1.
 static func index_for_key(keycode: int) -> int:
 	var index := -1
 	if keycode >= KEY_1 and keycode <= KEY_9:
 		index = keycode - KEY_1
 	elif keycode >= KEY_KP_1 and keycode <= KEY_KP_9:
 		index = keycode - KEY_KP_1
+	elif keycode == KEY_0 or keycode == KEY_KP_0:
+		index = 9
 	return index if index < LIST.size() else -1
 
 

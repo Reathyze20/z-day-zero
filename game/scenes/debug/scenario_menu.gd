@@ -1,5 +1,5 @@
 extends Node
-## Menu scénářů (F6, jen debug build): číslo 1–9 nebo klik spustí nový pokus rovnou v dané
+## Menu scénářů (F6, jen debug build): číslo 1–9 (0 = desátý) nebo klik spustí nový pokus rovnou v dané
 ## situaci (`scripts/debug/scenarios.gd`). F4 pak opakuje naposledy zvolený scénář, „1“ vrací
 ## běžný pokus od začátku. Hra se při otevřeném menu pozastaví.
 ## Uzel vytváří `TurnScenario`; s argumentem `-- --smoke` projede všechny scénáře a hru ukončí
@@ -135,11 +135,11 @@ func _build_ui() -> void:
 	var box := VBoxContainer.new()
 	panel.add_child(box)
 	var title := Label.new()
-	title.text = "Scénáře (F6) – číslo nebo klik spustí nový pokus, Esc zavře"
+	title.text = "Scénáře (F6) – číslo (0 = desátý) nebo klik spustí nový pokus, Esc zavře"
 	box.add_child(title)
 	for i in Scenarios.LIST.size():
 		var button := Button.new()
-		button.text = "%d   %s" % [i + 1, Scenarios.LIST[i]["name"]]
+		button.text = "%d   %s" % [(i + 1) % 10, Scenarios.LIST[i]["name"]]
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(_choose.bind(i))

@@ -39,6 +39,16 @@ static func fall_at(model: Dictionary, zone: StringName) -> float:
 	return float(model["changed_at"][zone])
 
 
+## Fáze proudu při vynuceném výpadku bez šíření (scénář F6 „Proud padá“): do `off_at - lead` svítí, pak
+## `lead` s bliká a od `off_at` je `OFF`. `off_at = INF` = nic nenaplánováno.
+static func forced_phase(clock: float, off_at: float, lead: float) -> int:
+	if clock >= off_at:
+		return Phase.OFF
+	if clock >= off_at - lead:
+		return Phase.FLICKER
+	return Phase.ON
+
+
 ## Čas, kdy proud zóny přešel (nebo přejde) do `OFF`: vlastní pád hned, pád souseda po `tune_power_off_delay_s`
 ## (pravidla 3 a 4). INF = zatím žádný pád v okolí. Proud se nikdy nevrací.
 static func power_off_at(model: Dictionary, graph: Dictionary, zone: StringName, params: Dictionary) -> float:

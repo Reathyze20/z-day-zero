@@ -12,6 +12,8 @@ const Generator := preload("res://scenes/utility/utility_generator.gd")
 ## Kolik pater se hlídá (přízemí + 4, kap. 7 specifikace).
 const FLOORS: int = 5
 const CHECK_INTERVAL: float = 0.25
+## Jak dlouho bliká proud před vynuceným výpadkem (scénář F6 „Proud padá“, `schedule_blackout`).
+const FORCED_FLICKER_S: float = 8.0
 const PHASE_NAMES: PackedStringArray = ["svítí", "bliká", "vypnuto"]
 
 @export var director_path: NodePath
@@ -40,6 +42,9 @@ var _water: Dictionary = {}
 var _flicker_since: Dictionary = {}
 var _acc: float = 0.0
 var _seed_salt: int = 0
+## Hodiny uzlu (s) a naplánovaný vynucený výpadek bez šíření (INF = žádný). Jen pro scénář F6 v bytě.
+var _clock: float = 0.0
+var _forced_off_at: float = INF
 
 
 func _enter_tree() -> void:
@@ -49,7 +54,7 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	_spread = get_node_or_null(director_path)
-	set_physics_process(_spread != null)
+	set_physics_process(true)
 	var cue := Cue.new()
 	cue.name = "UtilityCue"
 	add_child(cue)
@@ -75,6 +80,19 @@ func curtain_params() -> Dictionary:
 	return {"cover_s": tune_curtain_cover_s, "uncover_s": tune_curtain_uncover_s, "noise": tune_curtain_noise}
 
 
+## Scénář F6 „Proud padá“: za `seconds` s zhasne síť všude (zóna &"" bez šíření), posledních `FORCED_FLICKER_S` s bliká.
+## Řadí se přes `UtilityState.forced_phase`; model šíření se k tomu nepoužívá.
+func schedule_blackout(seconds: float) -> void:
+	_forced_off_at = _clock + seconds
+	_phases.erase(&"")
+	_flicker_since.erase(&"")
+
+
+## Zbývá do vynuceného výpadku (s), INF bez naplánovaného.
+func blackout_left() -> float:
+	return _forced_off_at - _clock if _forced_off_at != INF else INF
+
+
 ## Napájí bod (x, z) běžící agregát (pravidlo 25: budova domova)?
 func generator_powers(pos: Vector3) -> bool:
 	for n in get_tree().get_nodes_in_group("generator"):
@@ -93,9 +111,9 @@ func is_ready() -> bool:
 	return _spread != null and not (_spread.get("model") as Dictionary).is_empty()
 
 
-## Čas běhu (s) podle modelu šíření.
+## Čas běhu (s) podle modelu šíření, bez něj hodiny uzlu (vynucený výpadek).
 func run_time() -> float:
-	return float(_spread.get("model")["t"]) if is_ready() else 0.0
+	return float(_spread.get("model")["t"]) if is_ready() else _clock
 
 
 func ctx() -> Dictionary:
@@ -112,6 +130,8 @@ func zone_at(pos: Vector3) -> StringName:
 
 
 func phase(zone: StringName) -> int:
+	if _forced_off_at != INF and zone == &"":
+		return Util.forced_phase(_clock, _forced_off_at, FORCED_FLICKER_S)
 	if not is_ready() or not (_spread.get("model")["state"] as Dictionary).has(zone):
 		return Util.Phase.ON
 	var c := ctx()
@@ -149,10 +169,13 @@ func _zone_salt(zone: StringName) -> int:
 
 
 func _physics_process(delta: float) -> void:
+	_clock += delta
 	_acc += delta
 	if _acc < CHECK_INTERVAL:
 		return
 	_acc = 0.0
+	if _forced_off_at != INF:
+		_tick_forced()
 	if not is_ready():
 		return
 	var model: Dictionary = _spread.get("model")
@@ -176,6 +199,20 @@ func _physics_process(delta: float) -> void:
 			if on != bool(_water.get(key, true)):
 				_water[key] = on
 				Events.water_changed.emit(zone, f, on)
+
+
+## Vynucený výpadek: změna fáze zóny &"" se ohlásí jako u šíření; domov dostane světlo a agregát i bez modelu.
+func _tick_forced() -> void:
+	_spawn_home_lights()
+	_spawn_home_generators()
+	var ph := Util.forced_phase(_clock, _forced_off_at, FORCED_FLICKER_S)
+	var old: int = int(_phases.get(&"", Util.Phase.ON))
+	if ph == old:
+		return
+	_phases[&""] = ph
+	if ph == Util.Phase.FLICKER:
+		_flicker_since[&""] = _clock
+	Events.power_phase_changed.emit(&"", ph)
 
 
 ## Řádky F3 (pravidlo 16): `grid_p`, fáze a `power_off_at` zóny hráče, vyschnutí vody po patrech.

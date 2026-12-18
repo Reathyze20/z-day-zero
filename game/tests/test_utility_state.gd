@@ -160,3 +160,13 @@ func test_power_off_next_to_source_lands_in_10_to_12_minutes() -> void:
 		for n: StringName in Graph.neighbors(g, src):
 			var minutes := Util.power_off_at(model, g, n, up) / 60.0
 			assert_true(minutes >= 10.0 and minutes <= 12.0, "seed %d, zóna %s: proud OFF v %.1f min" % [seed_value, n, minutes])
+
+
+## Scénář F6 „Proud padá“: vynucený výpadek bez šíření (svítí, pak bliká `lead` s, pak je tma navždy).
+func test_forced_phase_runs_on_flicker_off() -> void:
+	assert_eq(Util.forced_phase(0.0, INF, 8.0), Util.Phase.ON, "bez naplánovaného výpadku svítí")
+	assert_eq(Util.forced_phase(10.0, 60.0, 8.0), Util.Phase.ON, "daleko před výpadkem svítí")
+	assert_eq(Util.forced_phase(52.0, 60.0, 8.0), Util.Phase.FLICKER, "posledních 8 s bliká")
+	assert_eq(Util.forced_phase(59.9, 60.0, 8.0), Util.Phase.FLICKER)
+	assert_eq(Util.forced_phase(60.0, 60.0, 8.0), Util.Phase.OFF, "v čase výpadku je tma")
+	assert_eq(Util.forced_phase(500.0, 60.0, 8.0), Util.Phase.OFF, "proud se nevrací")
