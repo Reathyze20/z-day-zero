@@ -94,6 +94,7 @@ def frame_views(verts: np.ndarray) -> None:
             space.shading.type = "SOLID"
             space.shading.color_type = "VERTEX"
             space.overlay.show_floor = False
+            space.overlay.show_paint_wire = True   # hranice ploch, ať je vidět, kde co končí
             r3d = space.region_3d
             r3d.view_perspective = "PERSP"
             r3d.view_location = center
