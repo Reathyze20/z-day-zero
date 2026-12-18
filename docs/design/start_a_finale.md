@@ -181,6 +181,8 @@ Je to tichý útlum po vrcholu, ne druhý vrchol (princip 16).
 |---|---|---|---|---|
 | `tune_intro_caption_s` | 4 | s | 2–8 | Úvodní titulek zůstane déle, start je pomalejší. |
 | `tune_map_hint_s` | 6 | s | 0–10 | Nápověda mapy svítí déle, víc hráčů mapu najde. |
+| `tune_minimap_radius` | 60 | m | 30–120 | Minimapa ukáže větší okolí, hráč se míň dívá na ulici. |
+| `tune_minimap_size_px` | 180 | px | 120–260 | Větší minimapa je čitelnější, ale zakrývá roh scény. |
 | `tune_civilians_start` | 2 | ks | 0–4 | Ulice je živější a útěk lidí je výraznější signál, ale stojí víc výkonu i pozornosti. |
 | `tune_civilian_walk_speed` | 1,3 | m/s | 1,0–1,8 | Civilisté v klidu působí uspěchaně a klid méně věrohodně. |
 | `tune_civilian_flee_speed` | 4,5 | m/s | 3,0–6,0 | Útěk je dramatičtější, ale civilisté rychleji zmizí. |
