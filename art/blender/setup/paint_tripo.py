@@ -41,6 +41,11 @@ NAVOD = """Přemalba barev postavy
 3. Ctrl+S (nebo tlačítko Uložit do hry). Přemalba se zapíše, model pro hru se
    postaví znovu a dole se ukáže nový náhled. Nic dalšího není potřeba.
 
+Maska: v panelu ZDZ je u každé barvy šipka „označit“, která vybere všechny její plochy
+(Shift = přidat k výběru). Štětec pak maluje jen na označené, Shift+K je vyplní celé.
+C / B = výběr štětcem / obdélníkem, L = souvislý kus pod myší, Alt+A = nic, Ctrl+I = obrátit,
+H = schovat označené, Alt+H = ukázat vše. Masku vypneš v panelu ZDZ.
+
 Ctrl+Z vrací tahy. Plochu vrátíš automatice tak, že ji natřeš její původní barvou.
 Z terminálu: python tools/paint_asset.py <asset> --reset (začít znovu z uložených barev).
 """
@@ -126,7 +131,7 @@ def prepare(asset: str, out: Path) -> None:
     mesh.color_attributes.render_color_index = mesh.color_attributes.find(ATTR)
     auto_attr = mesh.attributes.new(AUTO, "INT", "FACE")
     auto_attr.data.foreach_set("value", [gen.KEYS.index(k) for k in auto])
-    mesh.use_paint_mask = False   # maluje se rovnou štětcem, výběr ploch není potřeba
+    mesh.use_paint_mask = True   # maska ploch: maluje se jen na označené (panel ZDZ)
 
     # Výchozí scéna Blenderu má kostku, kameru a světlo; k malování nepatří
     for extra in list(bpy.data.objects):
@@ -155,10 +160,9 @@ def prepare(asset: str, out: Path) -> None:
     print(f"[paint] {out.name}: {len(faces)} ploch, z toho {painted} ručně přemalovaných")
 
 
-def paint_from_mesh(gen, mesh) -> tuple[np.ndarray, list[str], int]:
-    """Barvu každé plochy přichytí k nejbližšímu klíči; vrátí plochy odlišné od automatiky."""
+def face_keys(colors: dict[str, np.ndarray], mesh) -> tuple[np.ndarray, list[str]]:
+    """Index klíče pro každou plochu: barva rohů přichycená k nejbližšímu klíči, většinou rohů."""
     n = len(mesh.polygons)
-    colors = key_colors(gen)
     names = list(colors)
     protos = np.array([colors[k] for k in names])
     loop_cols = np.zeros(len(mesh.loops) * 4)
@@ -169,7 +173,13 @@ def paint_from_mesh(gen, mesh) -> tuple[np.ndarray, list[str], int]:
     mesh.polygons.foreach_get("loop_start", starts)
     corners = np.stack([nearest[starts + i] for i in range(3)], 1)
     # Většina rohů plochy; když se všechny tři liší, rozhodne první.
-    face_key = np.where(corners[:, 1] == corners[:, 2], corners[:, 1], corners[:, 0])
+    return np.where(corners[:, 1] == corners[:, 2], corners[:, 1], corners[:, 0]), names
+
+
+def paint_from_mesh(gen, mesh) -> tuple[np.ndarray, list[str], int]:
+    """Barvu každé plochy přichytí k nejbližšímu klíči; vrátí plochy odlišné od automatiky."""
+    n = len(mesh.polygons)
+    face_key, names = face_keys(key_colors(gen), mesh)
     auto = np.zeros(n, np.int64)
     mesh.attributes[AUTO].data.foreach_get("value", auto)
     keys = [names[i] for i in face_key]
@@ -290,6 +300,41 @@ class ZDZ_OT_pick_color(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class ZDZ_OT_select_key(bpy.types.Operator):
+    """Označí všechny plochy této barvy a zapne masku: štětec pak maluje jen na ně (Shift = přidat k výběru)"""
+    bl_idname = "zdz.select_key"
+    bl_label = "Označit barvu"
+    bl_options = {"REGISTER", "UNDO"}
+    key: bpy.props.StringProperty()
+    extend: bpy.props.BoolProperty(default=False)
+
+    def invoke(self, context, event):
+        self.extend = event.shift
+        return self.execute(context)
+
+    def execute(self, context):
+        obj = bpy.data.objects.get(OBJ)
+        if obj is None:
+            return {"CANCELLED"}
+        mesh = obj.data
+        face_key, names = face_keys(STATE["colors"], mesh)
+        sel = face_key == names.index(self.key)
+        found = int(sel.sum())
+        if self.extend:
+            old = np.zeros(len(mesh.polygons), bool)
+            mesh.polygons.foreach_get("select", old)
+            sel |= old
+        mesh.polygons.foreach_set("select", sel)
+        mesh.use_paint_mask = True
+        mesh.update()
+        if context.mode != "PAINT_VERTEX":
+            bpy.ops.object.mode_set(mode="VERTEX_PAINT")
+        label = STATE["labels"][self.key]
+        _status(f"{label}: {found} ploch, označeno celkem {int(sel.sum())}." if self.extend
+                else f"Označeno {found} ploch ({label}).")
+        return {"FINISHED"}
+
+
 class ZDZ_OT_save_to_game(bpy.types.Operator):
     """Uloží .blend, zapíše přemalbu a postaví model pro hru s náhledem"""
     bl_idname = "zdz.save_to_game"
@@ -332,6 +377,17 @@ class ZDZ_PT_paint(bpy.types.Panel):
                 sw.prop(context.scene, f'["zdz_{key}"]', text="")
             row.operator("zdz.pick_color", text=STATE["labels"][key],
                          depress=STATE.get("picked") == key).key = key
+            row.operator("zdz.select_key", text="", icon="RESTRICT_SELECT_OFF").key = key
+        obj = bpy.data.objects.get(OBJ)
+        if obj is not None:
+            box = lay.box()
+            box.prop(obj.data, "use_paint_mask", text="Maska: malovat jen označené")
+            row = box.row(align=True)
+            row.operator("paint.face_select_all", text="Vše").action = "SELECT"
+            row.operator("paint.face_select_all", text="Nic").action = "DESELECT"
+            row.operator("paint.face_select_all", text="Obrátit").action = "INVERT"
+            box.operator("paint.vertex_color_set", text="Vyplnit označené (Shift+K)",
+                         icon="BRUSH_DATA")
         lay.separator()
         lay.operator("zdz.save_to_game", icon="FILE_TICK")
         lay.operator("zdz.open_preview", icon="IMAGE_DATA")
@@ -379,7 +435,10 @@ def session(asset: str, python: str) -> None:
     for key, rgb in colors.items():
         sc[f"zdz_{key}"] = to_linear(rgb).tolist()
         sc.id_properties_ui(f"zdz_{key}").update(subtype="COLOR", min=0.0, max=1.0)
-    for cls in (ZDZ_OT_pick_color, ZDZ_OT_save_to_game, ZDZ_OT_open_preview, ZDZ_PT_paint,
+    obj = bpy.data.objects.get(OBJ)
+    if obj is not None:
+        obj.data.use_paint_mask = True   # i u .blend připravených dřív bez masky
+    for cls in (ZDZ_OT_pick_color, ZDZ_OT_select_key, ZDZ_OT_save_to_game, ZDZ_OT_open_preview, ZDZ_PT_paint,
                 ZDZ_PT_paint_props):
         bpy.utils.register_class(cls)
     if _on_save not in bpy.app.handlers.save_post:
