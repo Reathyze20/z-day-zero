@@ -96,6 +96,10 @@ func _ready() -> void:
 		map_view.name = "MapView"
 		map_view.level = self
 		add_child(map_view)
+		var minimap := MinimapView.new()
+		minimap.name = "MinimapView"
+		minimap.level = self
+		add_child(minimap)
 		var pause := PauseMenu.new()
 		pause.name = "PauseMenu"
 		pause.level = self
