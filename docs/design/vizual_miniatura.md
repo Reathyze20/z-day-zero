@@ -113,3 +113,17 @@ a pohyb, ne obličej.
 - **Výkon:** stovky propů + měkké stíny + post-process ve velkém městě.
 - **Jednotnost:** jedna paleta, jeden shader, jedno světlo; nic „odjinud“.
 - **Ruční práce** u postav je úzké hrdlo: stavebnice místo unikátních postav.
+
+
+## Nástroje a pluginy (kandidáti, neschváleno)
+
+Rozhodne se po look-dev pokusu (log 2026-12-18). Každý plugin jen se schválením režiséra a ADR.
+
+| Vrstva | Kandidát | Licence | Poznámka |
+|---|---|---|---|
+| hustota | [ProtonScatter](https://github.com/HungryProton/scatter) | MIT | editorový nástroj, vhodný na ověření hustoty v look-dev; rozmístění ze seedu za běhu vlastní |
+| hustota | [ScatterShot](https://godotengine.org/asset-library/asset/4566) | viz stránka | alternativa |
+| povrch | [Material Maker](https://www.materialmaker.org/) | MIT | procedurální materiály, vypéct do textur |
+| post-process | [tilt-shift CC0](https://godotshaders.com/shader/tilt-shift-shader-minimal/), [Color Grading](https://store.godotengine.org/asset/rytelier/color-grading/), [GD Grader](https://bittwo.itch.io/gd-grader) | CC0 / viz stránka | jen jako vzor, vlastní shader je levný |
+| obsah | Synty POLYGON (placené), Quaternius, Kenney (CC0) | různé | jen obecné drobnosti, přebarvit do palety; riziko „generického“ vzhledu, mění `art-style.md` |
+| postavy | – | – | žádný plugin, ZBrush + stavebnice těl |
