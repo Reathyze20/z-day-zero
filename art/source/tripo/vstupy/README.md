@@ -54,6 +54,66 @@ full body character, strict side profile view, facing left, orthographic view, s
 
 Popisy jsou podle náhledů konceptů. Když něco nesedí, oprav to tady.
 
+## Hotové prompty ke zkopírování
+
+V webovém Midjourney přetáhni `<postava>_front.png` do pole promptu a v nabídce obrázku ho označ jako
+**Omni Reference** i **Style Reference**, takže `--oref` a `--sref` se do textu psát nemusí. Pak vlož prompt.
+`babicka_zdrava` tu chybí, protože profil už má.
+
+**stavbar_infikovany** → ulož jako `stavbar_infikovany_side.png`
+
+```
+full body character, strict side profile view, facing left, orthographic view, same character as reference: bulky middle-aged zombie construction worker, green-grey skin, grey moustache, bald, hunched, torn orange hi-vis vest with grey reflective stripes over a dark navy work jacket with lapels, light shirt, grey work trousers, ochre knee pads with straps, brown work boots, blood stains, low-poly faceted 3D game character, flat colored polygons, standing upright, arms hanging naturally at the sides, whole figure visible from head to feet, plain pure white background, even soft studio lighting, single character, centered --ow 250 --ar 2:3 --v 7 --no three-quarter view, perspective, cast shadow, ground shadow, multiple characters, text, turnaround sheet
+```
+
+**stavbar_zdravy** → ulož jako `stavbar_zdravy_side.png`
+
+```
+full body character, strict side profile view, facing left, orthographic view, same character as reference: bulky middle-aged construction worker, grey moustache, short grey hair, orange hi-vis vest with grey reflective stripes over a dark navy work jacket, grey work trousers with dark knee pads, brown work boots, low-poly faceted 3D game character, flat colored polygons, standing upright, arms hanging naturally at the sides, whole figure visible from head to feet, plain pure white background, even soft studio lighting, single character, centered --ow 250 --ar 2:3 --v 7 --no three-quarter view, perspective, cast shadow, ground shadow, multiple characters, text, turnaround sheet
+```
+
+**babicka_infikovana** → ulož jako `babicka_infikovana_side.png`
+
+```
+full body character, strict side profile view, facing left, orthographic view, same character as reference: elderly zombie woman, green-grey skin, messy grey hair, torn light cardigan over a floral blouse, long brown skirt, blood stains, low-poly faceted 3D game character, flat colored polygons, standing upright, arms hanging naturally at the sides, whole figure visible from head to feet, plain pure white background, even soft studio lighting, single character, centered --ow 250 --ar 2:3 --v 7 --no three-quarter view, perspective, cast shadow, ground shadow, multiple characters, text, turnaround sheet
+```
+
+**pokladni_zdrava** → ulož jako `pokladni_zdrava_side.png`
+
+```
+full body character, strict side profile view, facing left, orthographic view, same character as reference: young female supermarket cashier, blonde ponytail, red vest with name tag over white shirt, black trousers, black shoes, low-poly faceted 3D game character, flat colored polygons, standing upright, arms hanging naturally at the sides, whole figure visible from head to feet, plain pure white background, even soft studio lighting, single character, centered --ow 250 --ar 2:3 --v 7 --no three-quarter view, perspective, cast shadow, ground shadow, multiple characters, text, turnaround sheet
+```
+
+**pokladni_infikovana** → ulož jako `pokladni_infikovana_side.png`
+
+```
+full body character, strict side profile view, facing left, orthographic view, same character as reference: young zombie female supermarket cashier, green skin, messy blonde ponytail, torn red vest over dirty shirt, black trousers, blood stains, low-poly faceted 3D game character, flat colored polygons, standing upright, arms hanging naturally at the sides, whole figure visible from head to feet, plain pure white background, even soft studio lighting, single character, centered --ow 250 --ar 2:3 --v 7 --no three-quarter view, perspective, cast shadow, ground shadow, multiple characters, text, turnaround sheet
+```
+
+**postava_zdrava** → ulož jako `postava_zdrava_side.png`
+
+```
+full body character, strict side profile view, facing left, orthographic view, same character as reference: young man, dark short hair, light grey hoodie, blue jeans, white sneakers, low-poly faceted 3D game character, flat colored polygons, standing upright, arms hanging naturally at the sides, whole figure visible from head to feet, plain pure white background, even soft studio lighting, single character, centered --ow 250 --ar 2:3 --v 7 --no three-quarter view, perspective, cast shadow, ground shadow, multiple characters, text, turnaround sheet
+```
+
+**infikovany** → ulož jako `infikovany_side.png`
+
+```
+full body character, strict side profile view, facing left, orthographic view, same character as reference: young zombie man, green-grey skin, dark messy hair, dirty light grey hoodie, torn blue jeans, sneakers, blood stains, low-poly faceted 3D game character, flat colored polygons, standing upright, arms hanging naturally at the sides, whole figure visible from head to feet, plain pure white background, even soft studio lighting, single character, centered --ow 250 --ar 2:3 --v 7 --no three-quarter view, perspective, cast shadow, ground shadow, multiple characters, text, turnaround sheet
+```
+
+**zachranarka_zdrava** → ulož jako `zachranarka_zdrava_side.png`
+
+```
+full body character, strict side profile view, facing left, orthographic view, same character as reference: young female paramedic, dark hair in a bun, red paramedic jacket with reflective stripes, crossbody bag, dark trousers, black boots, low-poly faceted 3D game character, flat colored polygons, standing upright, arms hanging naturally at the sides, whole figure visible from head to feet, plain pure white background, even soft studio lighting, single character, centered --ow 250 --ar 2:3 --v 7 --no three-quarter view, perspective, cast shadow, ground shadow, multiple characters, text, turnaround sheet
+```
+
+**zachranarka_infikovana** → ulož jako `zachranarka_infikovana_side.png`
+
+```
+full body character, strict side profile view, facing left, orthographic view, same character as reference: young zombie female paramedic, green-grey skin, messy dark hair, torn red paramedic jacket with reflective stripes, crossbody bag, dark trousers, black boots, blood stains, low-poly faceted 3D game character, flat colored polygons, standing upright, arms hanging naturally at the sides, whole figure visible from head to feet, plain pure white background, even soft studio lighting, single character, centered --ow 250 --ar 2:3 --v 7 --no three-quarter view, perspective, cast shadow, ground shadow, multiple characters, text, turnaround sheet
+```
+
 ## Tripo
 
 Režim **Multiview**: Front = `_front.png`, Back = `_back.png`, Left = `_side.png`, Right nech prázdné.
