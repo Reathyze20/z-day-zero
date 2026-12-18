@@ -460,6 +460,11 @@ func abandon_run() -> void:
 	_finish(Brain.abandon_outcome())
 
 
+## Hráč vešel do průchodu otevřené evakuace (0.0.10, pravidlo 29): „Evakuován“.
+func finish_evacuated() -> void:
+	_finish(Brain.Outcome.EVACUATED)
+
+
 func _finish(result: Brain.Outcome) -> void:
 	if outcome != Brain.Outcome.RUNNING:
 		return

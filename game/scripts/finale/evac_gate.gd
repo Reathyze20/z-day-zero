@@ -9,6 +9,8 @@ const SeedReport := preload("res://scripts/city/seed_report.gd")
 const GAP_WIDTH: float = 3.0
 ## Kus zátarasu kratší než tohle se nepostaví (nesmyslný sloupek u kraje ulice).
 const MIN_PART: float = 0.3
+## Hloubka spouštěcí plochy za osou zátarasu (m); za ní už je neviditelná hranice výřezu.
+const TRIGGER_DEPTH: float = 2.0
 
 
 ## Zátaras rozdělený mezerou `gap` uprostřed na dva kusy (kratší než `MIN_PART` vypadnou).
@@ -43,7 +45,8 @@ static func from_box(box: Dictionary, slice: Rect2, gap: float) -> Dictionary:
 ## Pravidlo 29: spouštěcí plocha je mezera sama, hráč musí vejít mezi kusy zátarasu (za jeho osu).
 static func in_trigger(gate: Dictionary, p: Vector2) -> bool:
 	var rel: Vector2 = p - (gate["pos"] as Vector2)
-	return absf(rel.dot(gate["along"])) <= float(gate["gap"]) * 0.5 and rel.dot(gate["inward"]) <= 0.0
+	var depth: float = -rel.dot(gate["inward"])
+	return absf(rel.dot(gate["along"])) <= float(gate["gap"]) * 0.5 and depth >= 0.0 and depth <= TRIGGER_DEPTH
 
 
 ## Kandidáti průchodu (pravidlo 25): zátarasy z `plan["boxes"]` s trasou od dveří domova (`dist` po ulicích).

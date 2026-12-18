@@ -132,6 +132,7 @@ func test_evac_gate_cut_and_trigger() -> void:
 	assert_true(Gate.in_trigger(gate, Vector2(0.4, 1.0)), "v mezeře je spouštěcí plocha")
 	assert_true(not Gate.in_trigger(gate, Vector2(2.0, 0.0)), "před zátarasem ještě ne")
 	assert_true(not Gate.in_trigger(gate, Vector2(0.4, 2.0)), "za krajem mezery ne")
+	assert_true(not Gate.in_trigger(gate, Vector2(-5.0, 0.0)), "daleko za zátarasem už ne (plocha má hloubku)")
 	assert_eq(Gate.cut_gap(CityPlan.segment_box("barricade", Vector2.ZERO, Vector2(0.0, 3.0)), 3.0).size(), 0,
 		"krátký zátaras zmizí celý")
 
