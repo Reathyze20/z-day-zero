@@ -1,14 +1,21 @@
 extends SceneTree
 ## Boti domova (0.0.7, docs/design/domov.md kap. 6). Není to unit test (nezačíná `test_`).
 ##   godot --headless --fixed-fps 60 --path game -s res://tests/domov_bots.gd -- --scenario=D1 --repeat=5
-## Testovací ulice interiérů, domov = `dum1`: vstupní dveře zavřené a za nimi „skříň“ (předmět na zemi
-## 60 kg dřeva, tlačitelný nábytek přijde v kroku 4), každé okno přízemí zatlučené 2 prkny (pravidlo 2).
-## Hráč stojí uprostřed přízemí a nic nedělá.
+## Testovací ulice interiérů, domov = `dum1` (byt `docs/levels/domov_byt.json`): hlavní vstupní dveře do ulice
+## zavřené a za nimi skříň (`Pushable`, 60 kg dřeva), každé okno přízemí zatlučené 2 prkny (pravidlo 2),
+## zadní dveře do dvora zavřené (bez barikády). Hráč stojí 2 m za hlavními dveřmi a nic nedělá.
 ##   D1 Tichý: ulicí projde fronta (`--zombies`, členové fronty), hráč během průchodu udělá `--noises`
 ##       krátkých hluků (1–3 podněty jako v simulaci kroku 0). Kritérium: barikáda nepovolí v ≥ 4 z 5,
 ##       žádný úder bez řádku „ano“ tabulky 22 (podnět „ano“ ne starší než `tune_door_bang_time`).
 ##   D3 Bloudění: 8 rezidentů bloudí kolem domova `--duration` s (výchozí 600), bez hluku a bez fronty.
 ##       Kritérium: 0 úderů do otvorů domova.
+##   D2 Hlučný: 6 rezidentů kolem domova, bot každé 2 s švihne do vzduchu a vydá hluk boje (`NOISE_RADIUS`).
+##       Kritérium: některý otvor domova povolí za 30–90 s v 5 z 5.
+##   D6 Výkon: 30 zombií v ulici před domovem, hráč každé 2 s hlučí, zombie bouchají do 3 otvorů jižní fasády
+##       (sloty a fronty čekajících). `tune_bang_damage` se sníží na `D6_BANG_DAMAGE` (měří se výkon, ne výdrž).
+##       Kritérium: ≥ 60 FPS, AI (`PerfProbe` úsek `z_all`) ≤ 4 ms na fyzikální krok, 0 přepočtů cesty u zombie,
+##       která čekala na slot v minulém i tomto kroku. Měří se okenně a výhradně (bez `--headless`):
+##         godot --path game -s res://tests/domov_bots.gd -- --scenario=D6 --vsync=off
 ##   DZ Zatloukání (kontrola kroku 3, ne bot ze spec): hráč s prknem v ruce a kladivem v batohu drží E u okna
 ##       (1 prkno, 4 údery, první do 100 ms), puštění E úkon zruší, zombie za zatlučeným oknem hráče nevidí,
 ##       ale hluk přes prkna slyší, odbití prkna ze dveří vrátí prkno do ruky.
@@ -42,7 +49,23 @@ const SCENARIOS: Dictionary = {
 	"DP": {"zombies": 1, "noises": 0, "duration": 20.0},
 	"D4": {"zombies": 5, "noises": 0, "duration": 90.0},
 	"D5": {"zombies": 4, "noises": 0, "duration": 45.0},
+	"D2": {"zombies": 6, "noises": 0, "duration": 120.0},
+	"D6": {"zombies": 30, "noises": 0, "duration": 45.0, "repeat": 1},
 }
+## D2 a D6: hluk hráče každých FIGHT_NOISE_GAP s (D2 švih do vzduchu = hluk boje).
+const FIGHT_NOISE_GAP: float = 2.0
+## D2: okno povolení (s od prvního hluku).
+const D2_MIN: float = 30.0
+const D2_MAX: float = 90.0
+## D6: zahřátí (zombie dojdou k domovu), délka měření, poškození úderem (barikáda vydrží celé měření).
+const D6_WARMUP: float = 15.0
+const D6_MEASURE: float = 30.0
+const D6_BANG_DAMAGE: float = 0.05
+## D6: zombie začínají v pásu před domovem D6_NEAR až D6_FAR m od hlavních dveří, ± D6_SPREAD m podél ulice.
+const D6_NEAR: float = 6.0
+const D6_FAR: float = 14.0
+const D6_SPREAD: float = 10.0
+const Probe := preload("res://scripts/debug/perf_probe.gd")
 ## D4: hráč stojí tolik m za prahem povolených dveří; zombie začínají venku v pásu před dveřmi.
 const D4_STAND: float = 1.5
 ## Boj botů D4/D5: nejkratší mezera mezi akcemi (s), chyba míření (σ, m), reakce ve rvačce (s).
@@ -86,6 +109,10 @@ var _trace: bool = false
 ## --weapon=<id>: zbraň bota v D4/D5 (`data/items/<id>.tres`, spec: lať).
 var _weapon: String = "lath"
 var _trace_next: float = 0.0
+## D6: měření snímků (`_process`), vsync a čas posledního snímku.
+var _vsync: bool = true
+var _frames: Array[float] = []
+var _last_us: int = 0
 
 
 func _initialize() -> void:
@@ -102,11 +129,18 @@ func _initialize() -> void:
 			_trace = true
 		elif arg.begins_with("--weapon="):
 			_weapon = arg.trim_prefix("--weapon=")
+		elif arg == "--vsync=off":
+			_vsync = false
 	if not SCENARIOS.has(_name):
 		printerr("[dbot] neznámý scénář %s" % _name)
 		quit(2)
 		return
 	_cfg = (SCENARIOS[_name] as Dictionary).duplicate()
+	if _cfg.has("repeat") and not _has_arg("--repeat="):
+		_repeat = int(_cfg["repeat"])
+	if not _vsync:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
 	for arg in OS.get_cmdline_user_args():
 		for key in ["zombies", "noises", "duration"]:
 			if arg.begins_with("--%s=" % key):
@@ -128,6 +162,24 @@ func _initialize() -> void:
 	e.connect("opening_broken", _on_broken)
 	print("[dbot] %s × %d (seed %d, %d zombií, %.0f s)" % [_name, _repeat, _base_seed, int(_cfg["zombies"]),
 		float(_cfg["duration"])])
+
+
+func _has_arg(prefix: String) -> bool:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with(prefix):
+			return true
+	return false
+
+
+## D6: skutečná délka snímku (jako `spread_perf.gd`), jen během měření.
+func _process(_delta: float) -> bool:
+	if _name != "D6" or _phase != "run":
+		return false
+	var now_us := Time.get_ticks_usec()
+	if _t >= D6_WARMUP and _last_us > 0:
+		_frames.append(float(now_us - _last_us) / 1000.0)
+	_last_us = now_us
+	return false
 
 
 func _physics_process(delta: float) -> bool:
@@ -169,12 +221,17 @@ func _start_rep() -> void:
 	var interior := _interior()
 	var bang_rules := _scene.get_tree().get_first_node_in_group("barricade_rules")
 	_bang_time = float((_zombies[0] as Node3D).get("tune_door_bang_time"))
-	var door: Node3D = null
+	# Hlavní vstup = dveře do ulice (`main_entry`); zadní dveře do dvora (pravidlo 38) zavřené bez prken,
+	# v `_openings` až za okny (`_openings[1]` je první okno přízemí, DZ a D5 s tím počítají).
+	var door: Node3D = _street.call("main_entry", HOME)
+	var back: Array[Node3D] = []
 	for did: String in interior.get("doors"):
 		var d: Node3D = (interior.get("doors") as Dictionary)[did]
 		if bool(d.get("is_entry")):
 			d.call("restore", DoorLogic.State.CLOSED, false, 0.0)
-			door = d
+			(d.get("barricade") as Object).call("restore", 0.0, 0, true)
+			if d != door:
+				back.append(d)
 		else:
 			d.call("restore", DoorLogic.State.OPEN, false, 0.0)
 	_openings.clear()
@@ -185,6 +242,7 @@ func _start_rep() -> void:
 		if floor0.is_ancestor_of(wn):
 			(wn.get("barricade") as Object).call("restore", 0.0, 2, true)
 			_openings.append(wn)
+	_openings.append_array(back)
 	# Skříň domova (`Pushable`, 60 kg dřevo, pravidlo 3 ≈ 23 výdrže) přisunutá za vstupní dveře, natočená podél nich.
 	var n: Vector3 = door.call("normal")
 	var cab := _cabinet()
@@ -203,6 +261,8 @@ func _start_rep() -> void:
 		_start_dp(door, n)
 	elif _name == "D4" or _name == "D5":
 		_start_fight(door, n)
+	elif _name == "D6":
+		_start_d6(door, n, bang_rules)
 	elif _name == "D1":
 		for i in _zombies.size():
 			var z := _zombies[i]
@@ -258,6 +318,9 @@ func _tick() -> void:
 	if _name == "D4" or _name == "D5":
 		_tick_fight()
 		return
+	if _name == "D6":
+		_tick_d6()
+		return
 	var lured: Dictionary = _st["lured"]
 	for z in _zombies:
 		if bool(z.get("active")) and float(z.call("bang_lure_age")) <= _bang_time:
@@ -275,6 +338,16 @@ func _tick() -> void:
 			root.get_node("Events").emit_signal("noise_emitted", _player.global_position, NOISE_RADIUS, _player)
 			_st["noises"] = int(_st["noises"]) + 1
 			_st["last_noise"] = _t
+	if _name == "D2":
+		if float(_st["last_noise"]) < 0.0 or _t - float(_st["last_noise"]) >= FIGHT_NOISE_GAP:
+			# Švih do vzduchu nemá vlastní hluk (hluk je jen při zásahu): bot vydá hluk boje sám.
+			_press("attack")
+			root.get_node("Events").emit_signal("noise_emitted", _player.global_position, NOISE_RADIUS, _player)
+			_st["noises"] = int(_st["noises"]) + 1
+			_st["last_noise"] = _t
+		if int(_st["broken"]) > 0 and _t - float(_st["break_t"]) >= 1.0:
+			_end_rep()
+			return
 	if _t >= float(_cfg["duration"]):
 		_end_rep()
 
@@ -298,6 +371,9 @@ func _on_banged(zombie: Node3D, barrier: Node3D) -> void:
 func _on_broken(opening: Node3D) -> void:
 	if _phase == "run" and _openings.has(opening):
 		_st["broken"] = int(_st["broken"]) + 1
+		if not _st.has("break_t"):
+			_st["break_t"] = _t
+			_st["break_what"] = String(opening.name)
 
 
 func _end_rep() -> void:
@@ -308,6 +384,13 @@ func _end_rep() -> void:
 		"closest": snappedf(float(_st["closest"]), 0.1)}
 	if _st.has("fails"):
 		r["fails"] = _st["fails"]
+	if _name == "D2":
+		r["break_t"] = snappedf(float(_st.get("break_t", -1.0)), 0.1)
+		r["break_what"] = String(_st.get("break_what", "-"))
+		print("[dbot] D2 %d: první povolení %s za %.1f s (cíl %.0f–%.0f s)" % [_rep, r["break_what"],
+			float(r["break_t"]), D2_MIN, D2_MAX])
+	if _st.has("perf"):
+		r["perf"] = _st["perf"]
 	r["ok"] = _passed(r)
 	_results.append(r)
 	print("[dbot] %s %d/%d: %s úderů %d (do domova %d), bez „ano“ %d, povolilo %d, přilákaných %d, hluků %d, "
@@ -321,8 +404,11 @@ func _end_rep() -> void:
 
 
 func _passed(r: Dictionary) -> bool:
-	if _name == "DZ" or _name == "DP" or _name == "D4" or _name == "D5":
+	if _name == "DZ" or _name == "DP" or _name == "D4" or _name == "D5" or _name == "D6":
 		return (r.get("fails", []) as Array).is_empty()
+	if _name == "D2":
+		var bt := float(r["break_t"])
+		return bt >= D2_MIN and bt <= D2_MAX and int(r["bad"]) == 0
 	if _name == "D3":
 		return int(r["home_bangs"]) == 0
 	return int(r["broken"]) == 0 and int(r["bad"]) == 0
@@ -345,6 +431,11 @@ func _finish() -> void:
 		for r in _results:
 			hb += int(r["home_bangs"])
 		print("[dbot] D3: úderů do otvorů domova %d (kritérium 0)" % hb)
+	elif _name == "D2":
+		var times: Array = []
+		for r in _results:
+			times.append(r["break_t"])
+		print("[dbot] D2: povolení za %s s (kritérium 30–90 s v 5 z 5)" % str(times))
 	if _out != "":
 		var f := FileAccess.open(_out, FileAccess.WRITE)
 		if f != null:
@@ -869,3 +960,124 @@ func _trace_fight() -> void:
 		line += " %s:(%.2f,%.2f)%s%s%s" % [z.name, r.dot(n), r.dot(tg), Brain.State.keys()[int(z.get("state"))].substr(0, 3),
 			" W" if bool(z.get("choke_waiting")) else "", " T" if holder == z else ""]
 	print(line)
+
+
+# --- D6: výkon s 30 zombiemi u domova (krok 7) --------------------------------------------------------
+
+func _start_d6(door: Node3D, n: Vector3, rules: Node) -> void:
+	if rules != null:
+		# Měří se výkon, ne výdrž: barikáda musí vydržet zahřátí i měření (fronty čekajících trvají).
+		rules.set("tune_bang_damage", D6_BANG_DAMAGE)
+	var t := Vector3(n.z, 0.0, -n.x)
+	for i in _zombies.size():
+		var z := _zombies[i]
+		var p := door.global_position + n * _rng.randf_range(D6_NEAR, D6_FAR) \
+			+ t * _rng.randf_range(-D6_SPREAD, D6_SPREAD)
+		p = _nav_point(p)
+		z.set("fixed_wander_home", true)
+		z.set("wander_home", Vector3(p.x, 0.0, p.z))
+		z.call("activate", Vector3(p.x, 0.1, p.z), _rng.randf_range(-PI, PI), 0.0)
+		_seed_zombie(z, i)
+	_st["fails"] = []
+	_st["wait_prev"] = {}
+	_st["q_prev"] = {}
+	_st["violations"] = 0
+	_st["viol_detail"] = ""
+	_st["max_waiting"] = 0
+	_st["wait_sum"] = 0
+	_st["max_banging"] = 0
+	_st["targets"] = {}
+	_st["ticks"] = 0
+	_st["ai"] = []
+	_st["ai_last"] = 0
+	_st["measuring"] = false
+	_frames.clear()
+	_last_us = 0
+
+
+func _tick_d6() -> void:
+	if float(_st["last_noise"]) < 0.0 or _t - float(_st["last_noise"]) >= FIGHT_NOISE_GAP:
+		root.get_node("Events").emit_signal("noise_emitted", _player.global_position, NOISE_RADIUS, _player)
+		_st["noises"] = int(_st["noises"]) + 1
+		_st["last_noise"] = _t
+	var measuring := _t >= D6_WARMUP
+	if measuring and not bool(_st["measuring"]):
+		_st["measuring"] = true
+		Probe.on = true
+		Probe.reset()
+		_st["ai_last"] = 0
+	var wait_prev: Dictionary = _st["wait_prev"]
+	var q_prev: Dictionary = _st["q_prev"]
+	var waiting := 0
+	var banging := 0
+	for z in _zombies:
+		var w := bool(z.call("is_bang_waiting"))
+		var q := int(z.get("path_queries"))
+		var key := String(z.name)
+		# Domov 25: čekající zombie (bez slotu v minulém i tomto kroku) cestu nepřepočítává.
+		if w and bool(wait_prev.get(key, false)) and q > int(q_prev.get(key, q)):
+			_st["violations"] = int(_st["violations"]) + q - int(q_prev[key])
+			_st["viol_detail"] = "%s v %.1f s (stav %d)" % [key, _t, int(z.get("state"))]
+		wait_prev[key] = w
+		q_prev[key] = q
+		var target: Variant = z.call("bang_target")
+		if target != null:
+			(_st["targets"] as Dictionary)[String((target as Node3D).name)] = true
+			if w:
+				waiting += 1
+			else:
+				banging += 1
+	if measuring:
+		_st["ticks"] = int(_st["ticks"]) + 1
+		var tot := Probe.totals()
+		var us := int((tot[&"z_all"] as Dictionary)["us"]) if tot.has(&"z_all") else 0
+		(_st["ai"] as Array).append(float(us - int(_st["ai_last"])) / 1000.0)
+		_st["ai_last"] = us
+		_st["max_waiting"] = maxi(int(_st["max_waiting"]), waiting)
+		_st["wait_sum"] = int(_st["wait_sum"]) + waiting
+		_st["max_banging"] = maxi(int(_st["max_banging"]), banging)
+	if _t >= D6_WARMUP + D6_MEASURE:
+		_end_d6()
+
+
+func _end_d6() -> void:
+	Probe.on = false
+	var f: Array = _frames.duplicate()
+	f.sort()
+	var worst := 0.0
+	var cnt := maxi(1, int(ceilf(float(f.size()) * 0.01)))
+	for i in mini(cnt, f.size()):
+		worst += float(f[f.size() - 1 - i])
+	worst /= float(cnt)
+	var fps := 1000.0 / maxf(0.001, _mean(f))
+	var low := 1000.0 / maxf(0.001, worst)
+	var ai: Array = (_st["ai"] as Array).duplicate()
+	ai.sort()
+	var ai_mean := _mean(ai)
+	var ai_p99 := float(ai[mini(ai.size() - 1, int(floorf(float(ai.size()) * 0.99)))]) if not ai.is_empty() else 0.0
+	var ticks := maxi(1, int(_st["ticks"]))
+	var mean_wait := float(_st["wait_sum"]) / float(ticks)
+	var targets: Array = (_st["targets"] as Dictionary).keys()
+	var headless := DisplayServer.get_name() == "headless"
+	print("[dbot] D6 snímků %d, průměr FPS %.1f, 1%% low FPS %.1f, vsync %s%s" % [f.size(), fps, low,
+		"zapnutý" if _vsync else "vypnutý", " (headless: FPS neplatí)" if headless else ""])
+	print("[dbot] D6 AI z_all na fyzikální krok: průměr %.2f ms, p99 %.2f ms (%d kroků); čeká max %d (průměr %.1f), bouchá max %d, otvory %s" % [
+		ai_mean, ai_p99, ticks, int(_st["max_waiting"]), mean_wait, int(_st["max_banging"]), str(targets)])
+	if not headless:
+		_check(fps >= 60.0, "≥ 60 FPS (průměr %.1f, 1%% low %.1f)" % [fps, low])
+	_check(ai_mean <= 4.0, "AI ≤ 4 ms na krok (průměr %.2f, p99 %.2f)" % [ai_mean, ai_p99])
+	_check(int(_st["violations"]) == 0, "čekající zombie cestu nepřepočítává (přepočtů %d%s)" % [int(_st["violations"]),
+		"" if int(_st["violations"]) == 0 else ", poslední " + String(_st["viol_detail"])])
+	_check(int(_st["max_waiting"]) >= 1, "vznikly fronty čekajících (max %d)" % int(_st["max_waiting"]))
+	_st["perf"] = {"frames": f.size(), "fps": snappedf(fps, 0.1), "low1": snappedf(low, 0.1),
+		"ai_mean_ms": snappedf(ai_mean, 0.01), "ai_p99_ms": snappedf(ai_p99, 0.01), "violations": _st["violations"],
+		"max_waiting": _st["max_waiting"], "mean_waiting": snappedf(mean_wait, 0.1), "max_banging": _st["max_banging"],
+		"openings": targets, "headless": headless, "vsync": _vsync}
+	_end_rep()
+
+
+static func _mean(a: Array) -> float:
+	var s := 0.0
+	for v: float in a:
+		s += v
+	return s / maxf(1.0, float(a.size()))

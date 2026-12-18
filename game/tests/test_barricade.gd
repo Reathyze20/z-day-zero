@@ -262,3 +262,33 @@ func test_debug_text_lists_opening_state() -> void:
 	var idle := BarricadeLogic.debug_text(20.0, BarricadeLogic.Stage.HOLDS, 0, 3, "", "")
 	assert_true(idle.contains("drží") and idle.contains("0/3"), "klid: " + idle)
 	assert_true(not idle.contains("bouchá"), "bez bouchání žádný důvod: " + idle)
+
+
+## Pravidlo 38: testovací byt (domov `dum1` v ulici interiérů) má dva východy (vstup k ulici a zadní dveře
+## do dvora), skříň ≥ 50 kg, stůl, aspoň 2 okna v přízemí a v bytě 4 prkna a kladivo.
+func test_home_level_rule_38() -> void:
+	var Street := load("res://scenes/building/interior_street.gd")
+	var Plan := load("res://scripts/building/building_plan.gd")
+	var home: String = Street.HOME_ID
+	var s: Dictionary = (Street.building_specs() as Dictionary)[home]
+	var plan: Dictionary = Plan.make(s["footprint"], int(s["floors"]), s["slots"], String(s["type"]), Street.SEED,
+		home, {})
+	var entries := (plan["doors"] as Array).filter(func(d: Dictionary) -> bool: return bool(d["entry"]))
+	assert_eq(entries.size(), 2, "vstup k ulici + zadní dveře")
+	var normals := entries.map(func(d: Dictionary) -> Vector2: return d["normal"])
+	assert_true(normals.any(func(v: Vector2) -> bool: return v.y > 0.9), "jedny dveře k ulici (+z)")
+	assert_true(normals.any(func(v: Vector2) -> bool: return v.y < -0.9), "jedny dveře do dvora (−z)")
+	assert_true((plan["windows"] as Array).size() >= 2, "aspoň 2 okna v přízemí")
+	var fp: PackedVector2Array = s["footprint"]
+	var rect := Rect2(fp[0], fp[2] - fp[0])
+	var counts := {}
+	for it: Array in Street.HOME_ITEMS:
+		counts[it[0]] = int(counts.get(it[0], 0)) + 1
+		assert_true(rect.has_point(Vector2(it[1], it[2])), "%s leží v bytě" % it[0])
+	assert_eq(int(counts.get("prkna", 0)), 4, "4 prkna")
+	assert_eq(int(counts.get("hammer", 0)), 1, "kladivo")
+	var skrin := load("res://data/furniture/skrin.tres") as Item
+	assert_true(skrin.mass >= 50.0, "skříň ≥ 50 kg")
+	var stul := load(Street.STUL_DATA) as Item
+	assert_true(stul != null and counts.has("stul"), "stůl v bytě")
+	assert_almost_eq(BarricadeValue.of(stul), 7.6, 0.0001, "stůl 20 kg dřevo ≈ 7,6 (pravidlo 3)")

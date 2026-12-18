@@ -21,6 +21,20 @@ const GROUND_SIZE := Vector2(90.0, 50.0)
 ## dveří (přisunout ji před dveře je posun o ~1 m podél stěny), na první volné straně; jinak v chodbě za dveřmi.
 const PUSHABLE_SCENE := "res://scenes/building/pushable.tscn"
 const FURNITURE: Array = [["dum1", "dum1/skrin"]]
+## Testovací byt (Domov 38, `docs/levels/domov_byt.json`): domov má i zadní dveře do dvora (sever, −z), stůl
+## a 4 prkna s kladivem v pokojích daleko od vstupu. Předměty: [id dat, x, z, natočení]; `stul` je z `STUL_DATA`.
+const HOME_ID := "dum1"
+const BACK_DOORS: Array = ["dum1"]
+const STUL_DATA := "res://data/furniture/stul.tres"
+const ITEM_SCENE := "res://scenes/items/pickup_item.tscn"
+const HOME_ITEMS: Array = [
+	["stul", -18.5, -5.0, 0.0],
+	["prkna", -19.6, -8.6, 0.0],
+	["prkna", -19.2, -8.6, 0.0],
+	["prkna", -18.8, -8.6, 0.0],
+	["prkna", -18.4, -8.6, 0.0],
+	["hammer", -18.0, -7.6, 0.0],
+]
 const WALL_MASK: int = 2
 const OBSTACLE_H: float = 40.0
 
@@ -49,9 +63,24 @@ static func building_specs() -> Dictionary:
 		var d: float = b[6]
 		var fp := PackedVector2Array([Vector2(x0, z0), Vector2(x0 + w, z0), Vector2(x0 + w, z0 + d),
 			Vector2(x0, z0 + d)])
-		out[b[0]] = {"footprint": fp, "floors": b[2], "type": b[1],
-			"slots": [[Vector2(x0 + w * 0.5, z0 + d), Vector2(0.0, 1.0)]]}
+		var slots: Array = [[Vector2(x0 + w * 0.5, z0 + d), Vector2(0.0, 1.0)]]
+		if BACK_DOORS.has(b[0]):
+			slots.append([Vector2(x0 + w * 0.5, z0), Vector2(0.0, -1.0)])
+		out[b[0]] = {"footprint": fp, "floors": b[2], "type": b[1], "slots": slots}
 	return out
+
+
+## Vstupní dveře budovy k ulici (normála nejvíc do +z); zadní dveře do dvora jsou druhé vstupní.
+func main_entry(building_id: String) -> Door:
+	var interior: Interior = interiors.get(building_id)
+	if interior == null:
+		return null
+	var best: Door = null
+	for did: String in interior.doors:
+		var d := interior.doors[did] as Door
+		if d.is_entry and (best == null or d.normal().z > best.normal().z):
+			best = d
+	return best
 
 
 func build() -> void:
@@ -81,6 +110,7 @@ func build() -> void:
 	_region.navigation_mesh = nav
 	spawn_interiors()
 	_spawn_furniture()
+	_spawn_home_items()
 
 
 ## (Znovu) postaví interiéry ze seedu a rozdílů (F4 a test „zahodit, vytvořit, stejný stav“).
@@ -110,10 +140,7 @@ func _spawn_furniture() -> void:
 		var interior: Interior = interiors.get(f[0])
 		if interior == null:
 			continue
-		var door: Door = null
-		for did: String in interior.doors:
-			if (interior.doors[did] as Door).is_entry:
-				door = interior.doors[did]
+		var door := main_entry(String(f[0]))
 		if door == null:
 			continue
 		var cab := (load(PUSHABLE_SCENE) as PackedScene).instantiate() as Pushable
@@ -125,6 +152,18 @@ func _spawn_furniture() -> void:
 		cab.home = cab.global_transform
 		furniture[cab.furniture_id] = cab
 		_settle_furniture.call_deferred(cab, spots)
+
+
+## Stůl, prkna a kladivo v bytě (Domov 38). Leží v ulici jako běžné předměty (F4 interiér přestaví, je nevrací).
+func _spawn_home_items() -> void:
+	for it: Array in HOME_ITEMS:
+		var item := (load(ITEM_SCENE) as PackedScene).instantiate() as Node3D
+		var id := String(it[0])
+		item.name = "HomeItem_%s_%d" % [id, get_child_count()]
+		item.set("data", load(STUL_DATA if id == "stul" else "res://data/items/%s.tres" % id))
+		item.position = Vector3(float(it[1]), 0.0, float(it[2]))
+		item.rotation.y = float(it[3])
+		add_child(item)
 
 
 ## Kandidáti polohy skříně u dveří `door`: u vstupní stěny vpravo a vlevo od dveří (natočená podél stěny),

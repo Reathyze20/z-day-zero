@@ -544,6 +544,8 @@ var _lure_clock: float = -1000.0
 var _bang_slot: bool = false
 ## Iterace navigační mapy, ze které je spočítaná `_path` (zavřené dveře mění síť, pravidlo 36).
 var _path_map_iter: int = -1
+## Počet dotazů `map_get_path` této zombie (bot D6: čekající u otvoru cestu nepřepočítává, Domov 25).
+var path_queries: int = 0
 ## Jen pro řidiče bota (P6, sekce 9), ne `tune_*`: `debug_hold` = WANDER bez chůze, pauz, pohledů
 ## a GLANCE (končí odchodem z WANDER), `debug_deaf` = neslyší hluk.
 var debug_hold: bool = false
@@ -1479,6 +1481,7 @@ func _path_length_to(pos: Vector3) -> float:
 	var map := get_world_3d().navigation_map
 	if NavigationServer3D.map_get_iteration_id(map) <= 0:
 		return INF
+	path_queries += 1
 	var path := NavigationServer3D.map_get_path(map, global_position, pos, true)
 	if path.is_empty() or _flat_distance(path[path.size() - 1], pos) > TRACK_REACH_TOLERANCE:
 		return INF
@@ -1901,6 +1904,7 @@ func _begin_search_points_now() -> void:
 			var length := -1.0
 			if _flat_distance(on_mesh, c) <= SEARCH_SNAP_TOLERANCE \
 					and _flat_distance(on_mesh, center) <= tune_search_radius + 0.01:
+				path_queries += 1
 				var path := NavigationServer3D.map_get_path(map, center, on_mesh, true)
 				if not path.is_empty() and _flat_distance(path[path.size() - 1], on_mesh) <= POI_REACH_TOLERANCE:
 					length = Wander.path_length(path)
@@ -2158,6 +2162,7 @@ func _begin_leg_now() -> bool:
 		_plan_paths.clear()
 		_plan_from = global_position
 	for _k in _take_paths(_poi_pos.size() - _plan_paths.size()):
+		path_queries += 1
 		_plan_paths.append(NavigationServer3D.map_get_path(map, global_position, _poi_pos[_plan_paths.size()], true))
 	if _plan_paths.size() < _poi_pos.size():
 		return false
@@ -2198,6 +2203,7 @@ func _begin_leg_now() -> bool:
 			return false
 		for _attempt in tries:
 			var goal := Wander.pick_fallback_target(_home, _home_radius(), global_position, tune_leg_min, _rng)
+			path_queries += 1
 			path = NavigationServer3D.map_get_path(map, global_position, goal, true)
 			if Wander.path_length(path) > tune_arrive_distance:
 				break
@@ -2237,6 +2243,7 @@ func _begin_front_leg(map: RID) -> bool:
 		return false  # už stojí na místě, cestu nehledá (každý snímek)
 	if _take_paths(1) == 0:
 		return false  # fronta cest: zkusí se další snímek
+	path_queries += 1
 	var path := NavigationServer3D.map_get_path(map, global_position, front_target, true)
 	if path.size() < 2:
 		return false
@@ -2499,6 +2506,7 @@ func _ensure_path() -> void:
 	if NavigationServer3D.map_get_iteration_id(map) <= 0:
 		return
 	var t_p := Probe.now()
+	path_queries += 1
 	_path = NavigationServer3D.map_get_path(map, global_position, _target_pos, true)
 	Probe.add(&"zp_ensure_path", t_p)
 	_path_i = 0
@@ -2529,6 +2537,7 @@ func _detour_to_barrier(map: RID) -> void:
 		var n: Vector3 = info["normal"]
 		var away := pos - n * signf((_target_pos - pos).dot(n))
 		var spot := DoorLogic.bang_spot(pos, n, Vector3(away.x, global_position.y, away.z), BANG_SPOT_OFFSET)
+		path_queries += 1
 		var p := NavigationServer3D.map_get_path(map, global_position, spot, true)
 		var length := INF
 		if not p.is_empty() and _flat_distance(p[p.size() - 1], spot) <= BANG_SPOT_OFFSET:

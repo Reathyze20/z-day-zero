@@ -44,6 +44,12 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
   Zaseknuté dveře nejdou otevřít ani zavřít. Zvuk úderu je ze syntézy podle dílu s největší výdrží (dřevo nebo kov,
   `BarricadeLogic.bang_material`) a slyšet ho přes celý byt. F3 ukazuje nad každým otvorem do 20 m výdrž se stupněm,
   obsazené sloty, držitele tokenu úzkého místa a důvod bouchání (`opening_debug.gd`, jen v debug buildu).
+- Krok 7: testovací byt (pravidlo 38, plán `docs/levels/domov_byt.json` + `.html`, čeká na schválení producentem).
+  Domov `dum1` v ulici interiérů má hlavní dveře do ulice a zadní dveře do dvora (hráč oknem nelézá), skříň 60 kg,
+  stůl (`data/furniture/stul.tres`, náklad v rukou, blokuje otvor), 8 oken v přízemí a v bytě 4 prkna a kladivo.
+  `InteriorStreet.main_entry` vybere dveře do ulice. Boti `domov_bots.gd`: D2 Hlučný (švih do vzduchu + hluk boje
+  každé 2 s, povolení 38–55 s, 5/5) a D6 Výkon (30 zombií u domova, okenně se zámkem, vsync vypnutý: 318 a 332 FPS,
+  AI `z_all` 2,8 a 3,2 ms na fyzikální krok, fronty čekajících až 25). Čítač `Zombie.path_queries` pro D6.
 
 ### Pilot: výkon města (BUG-37)
 
