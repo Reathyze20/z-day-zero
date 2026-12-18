@@ -4,6 +4,8 @@ extends "res://tests/test_case.gd"
 
 const PLAYER_MODEL := "res://assets/models/postava_hrac.glb"
 const ZOMBIE_MODEL := "res://assets/models/zombie_zakladni.glb"
+## Stavbař zombie z Tripa (ADR 0002, změna 2026-12-18): vlastní klidové pozice kostí, stejná jména.
+const STAVBAR_MODEL := "res://assets/models/stavbar_zombie.glb"
 const PLAYER_CLIPS: PackedStringArray = ["idle", "sneak", "walk", "run"]
 const ZOMBIE_CLIPS: PackedStringArray = ["idle", "shamble", "run"]
 
@@ -51,6 +53,36 @@ func test_player_model_has_expected_clips() -> void:
 
 func test_zombie_model_has_expected_clips() -> void:
 	_check_clips(ZOMBIE_MODEL, ZOMBIE_CLIPS)
+
+
+func test_stavbar_model_has_expected_clips() -> void:
+	_check_clips(STAVBAR_MODEL, ZOMBIE_CLIPS)
+
+
+func test_stavbar_shares_skeleton_bone_names() -> void:
+	var stavbar := _load_model(STAVBAR_MODEL)
+	var zombie := _load_model(ZOMBIE_MODEL)
+	if stavbar != null and zombie != null:
+		assert_eq(_bone_names(stavbar), _bone_names(zombie), "kostry stavbaře a zombie se liší")
+	if stavbar != null:
+		stavbar.free()
+	if zombie != null:
+		zombie.free()
+
+
+## ZombieVisual se stavbařem: model se načte a hlava jde natočit (kost `head`).
+func test_zombie_visual_with_stavbar_finds_head() -> void:
+	if not ResourceLoader.exists(STAVBAR_MODEL):
+		return
+	var carrier := CharacterBody3D.new()
+	var visual := ZombieVisual.new()
+	visual.model_path = STAVBAR_MODEL
+	carrier.add_child(visual)
+	visual._ready()
+	assert_true(visual.has_model(), "stavbař se načetl")
+	assert_true(visual.has_head(), "stavbař má kost head")
+	visual.set_head_yaw(0.6)
+	carrier.free()
 
 
 ## Procházení 0.0.3b, pravidlo 18: zombie s modelem umí natočit hlavu (kost `head`).

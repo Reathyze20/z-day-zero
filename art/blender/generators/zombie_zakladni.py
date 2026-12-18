@@ -35,30 +35,11 @@ DEFAULTS = {
     "skin_dark": "kuze_zombie_tmava",
 }
 
-# Referenční rychlosti musí souhlasit s game/scripts/anim/locomotion_anim.gd.
-REF_SHAMBLE, REF_RUN = 2.2, 6.0
-
-HUNCH = dict(lean=0.50, head_down=0.18)
-
-
 def build(p: dict, b: Builder):
     arm = rig.make_armature()
     b.skeleton = arm
     build_body(b, p, zombie=True)
-    rig.add_clip(arm, "idle", rig.clip_frames(3.4),
-                 lambda u: rig.idle_pose(u, arm_fwd=0.6, arm_in=0.1, elbow=0.8, knee=0.08,
-                                         head_yaw=0.38, arm_wave=0.08, arm_asym=0.06, **HUNCH))
-    specs = {
-        "shamble": rig.GaitSpec(REF_SHAMBLE, 0.62, 0.70, drop=0.07, bob=0.015, lift=0.07, lift_l=0.02,
-                                twist=0.12, arm_swing=0.18, arm_swing_l=0.10, arm_fwd=0.6, arm_in=0.1,
-                                elbow=0.8, elbow_swing=0.15, sway=0.03, head_roll=0.10, **HUNCH),
-        "run": rig.GaitSpec(REF_RUN, 0.50, 0.34, drop=0.12, bob=-0.03, lift=0.20, lean=0.62,
-                            head_down=0.10, twist=0.30, arm_swing=0.35, arm_fwd=1.0, arm_in=0.08,
-                            elbow=0.35, elbow_swing=0.20, sway=0.015, head_roll=0.10),
-    }
-    for name, spec in specs.items():
-        hips = rig.gait_hip_heights(spec)
-        rig.add_clip(arm, name, spec.frames, lambda u, s=spec, h=hips: rig.gait_pose(u, s, h))
+    rig.add_zombie_clips(arm)
     b.before_preview = lambda: rig.preview_pose(arm, "shamble", 6)
 
 

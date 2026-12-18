@@ -67,6 +67,9 @@ class Builder:
         self._ensure_part("")
         # Postavy: kostra (Armature objekt ze zdz_rig). Pak je každá `part` jedna kost.
         self.skeleton = None
+        # Organický model (Tripo): geometrie mimo `part` se na kostru naváže plynulými
+        # automatickými vahami (Blender „heat“), ne tuhými díly.
+        self.auto_skin = False
         # Volitelný háček: nastaví pózu před renderem náhledu.
         self.before_preview = None
         self._glow = False
@@ -200,10 +203,14 @@ class Builder:
 
     def _rigged_object(self, name: str, used: list[str]) -> bpy.types.Object:
         """Tuhý skinning: díl `part` = mesh `part` se všemi vrcholy ve vertex group téže kosti
-        (váha 1) a s Armature modifikátorem. Mesh je dítětem kostry."""
+        (váha 1) a s Armature modifikátorem. Mesh je dítětem kostry. S `auto_skin` je
+        geometrie mimo `part` mesh `mesh_body` s automatickými vahami."""
         arm = self.skeleton
         arm.name = name
         bones = set(arm.data.bones.keys())
+        if self.auto_skin and "" in used:
+            used = [p for p in used if p]
+            auto_skin(self._mesh_object("mesh_body", self._parts[""][0]), arm)
         for part in used:
             if part not in bones:
                 raise ValueError(f"Díl '{part}' nemá kost. Kosti: {sorted(bones)}")
@@ -231,6 +238,44 @@ class Builder:
         if glows:  # druhý materiál jen tam, kde se svítí; ostatní assety beze změny
             mesh.materials.append(glow_material())
         return obj
+
+
+def auto_skin(obj: bpy.types.Object, arm: bpy.types.Object) -> None:
+    """Naváže mesh na kostru automatickými vahami (heat), stejně jako Ctrl+P → With Automatic
+    Weights. Když heat pro nějakou kost selže, Blender to jen ohlásí; proto kontrola, že každý
+    vrchol nějakou váhu dostal (jinak by ve hře zůstal viset v klidové pozici)."""
+    for o in bpy.context.scene.objects:
+        if o is not None:
+            o.select_set(False)
+    obj.select_set(True)
+    arm.select_set(True)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+    obj.select_set(False)
+    arm.select_set(False)
+    unweighted = [v.index for v in obj.data.vertices if not any(g.weight > 1e-4 for g in v.groups)]
+    if unweighted:
+        raise ValueError(f"{obj.name}: {len(unweighted)} vrcholů bez váhy kosti (heat selhal)")
+    limit_weights(obj)
+
+
+MAX_INFLUENCES = 4  # glTF i Godot berou max 4 kosti na vrchol
+
+
+def limit_weights(obj: bpy.types.Object, limit: int = MAX_INFLUENCES) -> None:
+    """Nechá každému vrcholu jen `limit` nejsilnějších kostí a váhy znormalizuje.
+    Exportér glTF by to udělal taky, ale až v souboru; takhle náhled z Blenderu
+    odpovídá tomu, co uvidí hra."""
+    groups = obj.vertex_groups
+    for v in obj.data.vertices:
+        all_ws = [(g.weight, g.group) for g in v.groups]
+        ws = sorted((wg for wg in all_ws if wg[0] > 1e-4), reverse=True)
+        for _, gi in ws[limit:] + [wg for wg in all_ws if wg[0] <= 1e-4]:
+            groups[gi].remove([v.index])
+        keep = ws[:limit]
+        total = sum(w for w, _ in keep)
+        for w, gi in keep:
+            groups[gi].add([v.index], w / total, "REPLACE")
 
 
 def palette_material() -> bpy.types.Material:
@@ -439,8 +484,15 @@ def run_generator(name: str, build, defaults: dict):
     build(params, builder)
     obj = builder.to_object(name)
     meshes = mesh_objects(obj)
+    arm_data = builder.skeleton.data if builder.skeleton is not None else None
+    if arm_data is not None:  # rozměry v klidové pozici, ne v posledním snímku klipu
+        arm_data.pose_position = "REST"
+        bpy.context.view_layer.update()
     lo, hi = world_bounds(meshes)
     dims = hi - lo
+    if arm_data is not None:
+        arm_data.pose_position = "POSE"
+        bpy.context.view_layer.update()
     tris = triangle_count(meshes)
     export_glb(Path(args.out), animated=builder.skeleton is not None)
     print(f"[zdz] {name}: {tris} trojúhelníků, {dims.x:.1f}×{dims.y:.1f}×{dims.z:.1f} m → {args.out}")

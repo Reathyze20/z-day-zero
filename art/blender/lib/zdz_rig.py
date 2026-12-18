@@ -73,14 +73,16 @@ def joints() -> dict[str, tuple[tuple, tuple]]:
     return j
 
 
-def make_armature(name: str = "Armature") -> bpy.types.Object:
+def make_armature(name: str = "Armature", positions: dict | None = None) -> bpy.types.Object:
+    """Kostra `BONES`. `positions` (kost → (hlava, ocas)) přepíše klidové pozice z `joints()`
+    pro postavu jiných proporcí (model z Tripa): jména a hierarchie zůstanou, klipy fungují dál."""
     data = bpy.data.armatures.new(name)
     arm = bpy.data.objects.new(name, data)
     bpy.context.scene.collection.objects.link(arm)
     bpy.context.view_layer.objects.active = arm
     arm.select_set(True)
     bpy.ops.object.mode_set(mode="EDIT")
-    pos = joints()
+    pos = {**joints(), **(positions or {})}
     for bone_name, parent in BONES:
         eb = data.edit_bones.new(bone_name)
         eb.head, eb.tail = Vector(pos[bone_name][0]), Vector(pos[bone_name][1])
@@ -336,6 +338,35 @@ def idle_pose(u: float, lean=0.0, head_down=0.0, arm_fwd=0.0, arm_in=0.04, elbow
         pose.add(f"forearm_{side}", rx=elbow + 0.5 * arm_wave * (1 + math.sin(w + phase)))
         pose.add(f"hand_{side}", rx=0.05 * math.sin(w + phase))
     return pose
+
+
+# --- sada klipů zombie ----------------------------------------------------------------------
+
+# Referenční rychlosti musí souhlasit s game/scripts/anim/locomotion_anim.gd.
+REF_SHAMBLE, REF_RUN = 2.2, 6.0
+
+# Shrbení zombie (předklon trupu, svěšená hlava) v idle a shamble.
+HUNCH = dict(lean=0.50, head_down=0.18)
+
+
+def add_zombie_clips(arm, hunch: dict | None = None) -> None:
+    """Klipy zombie `idle`, `shamble`, `run` (ZombieVisual je vybírá podle rychlosti).
+    `hunch` přepíše shrbení (model, který je shrbený už v klidu, potřebuje méně)."""
+    hunch = HUNCH if hunch is None else hunch
+    add_clip(arm, "idle", clip_frames(3.4),
+             lambda u: idle_pose(u, arm_fwd=0.6, arm_in=0.1, elbow=0.8, knee=0.08,
+                                 head_yaw=0.38, arm_wave=0.08, arm_asym=0.06, **hunch))
+    specs = {
+        "shamble": GaitSpec(REF_SHAMBLE, 0.62, 0.70, drop=0.07, bob=0.015, lift=0.07, lift_l=0.02,
+                            twist=0.12, arm_swing=0.18, arm_swing_l=0.10, arm_fwd=0.6, arm_in=0.1,
+                            elbow=0.8, elbow_swing=0.15, sway=0.03, head_roll=0.10, **hunch),
+        "run": GaitSpec(REF_RUN, 0.50, 0.34, drop=0.12, bob=-0.03, lift=0.20, lean=0.62,
+                        head_down=0.10, twist=0.30, arm_swing=0.35, arm_fwd=1.0, arm_in=0.08,
+                        elbow=0.35, elbow_swing=0.20, sway=0.015, head_roll=0.10),
+    }
+    for name, spec in specs.items():
+        hips = gait_hip_heights(spec)
+        add_clip(arm, name, spec.frames, lambda u, s=spec, h=hips: gait_pose(u, s, h))
 
 
 def clip_info(arm) -> list[tuple[str, float]]:

@@ -23,7 +23,8 @@ jsou tam slabé a rozlití je smazalo. Ruční přemalba z `stavbar_zombie_paint
 
 Shody se rozhodují přes `sorted`, ať build nezávisí na hash seedu (deterministický výstup).
 
-Zatím bez kostry (rig přijde po verdiktu ke vzhledu).
+Kostra a klipy (idle / shamble / run) se staví při každém buildu: vlastní klidové pozice
+kostí podle tvaru, automatické váhy (heat), max 4 kosti na vrchol. Přemalba je nerozbije.
 """
 import math
 import sys
@@ -37,6 +38,7 @@ import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
 
+import zdz_rig as rig  # noqa: E402
 from zdz_common import ART_DIR, Builder, run_generator  # noqa: E402
 
 SOURCE = ART_DIR / "source" / "tripo" / "stavbar_zombie_base.npz"   # tvar: první model z Tripa
@@ -539,7 +541,38 @@ def coarse_mesh(verts: list, faces: list, fine_keys: list[str], target: int, p):
     return bm, layer
 
 
+# Klidové pozice kostí podle tvaru z Tripa (změřeno na řezech `stavbar_zombie_base.npz`): stavbař je
+# širší než sdílená kostra, ruce visí dál od těla a hlava je předsunutá. Výšky kyčle, kolena a kotníku
+# zůstávají ze `zdz_rig` (IK nohou počítá s jeho délkami stehna a holeně).
+def _joints() -> dict:
+    j = {
+        "pelvis": ((0, -0.02, rig.HIP_Z), (0, -0.02, 1.0)),
+        "spine": ((0, -0.02, 1.0), (0, -0.03, 1.18)),
+        "chest": ((0, -0.03, 1.18), (0, -0.01, 1.48)),
+        "head": ((0, -0.01, 1.48), (0, 0.08, 1.80)),
+    }
+    for side, sx in (("r", 1), ("l", -1)):
+        shoulder, elbow = (sx * 0.27, -0.05, 1.40), (sx * 0.40, -0.06, 1.10)
+        wrist, hand_end = (sx * 0.46, 0.03, 0.85), (sx * 0.48, 0.06, 0.66)
+        hip, knee = (sx * 0.13, -0.01, rig.HIP_Z), (sx * 0.17, 0.0, rig.KNEE_Z)
+        ankle, toe = (sx * 0.20, -0.04, rig.ANKLE_Z), (sx * 0.21, 0.13, 0.03)
+        j[f"upper_arm_{side}"] = (shoulder, elbow)
+        j[f"forearm_{side}"] = (elbow, wrist)
+        j[f"hand_{side}"] = (wrist, hand_end)
+        j[f"thigh_{side}"] = (hip, knee)
+        j[f"shin_{side}"] = (knee, ankle)
+        j[f"foot_{side}"] = (ankle, toe)
+    return j
+
+
+# Tvar z Tripa je shrbený už v klidu (hlava před hrudníkem), klipům stačí menší předklon.
+HUNCH = dict(lean=0.25, head_down=0.08)
+
+
 def build(p, b: Builder):
+    arm = rig.make_armature(positions=_joints())
+    b.skeleton = arm
+    b.auto_skin = True
     verts, faces, rgb = load_source()
     fine_keys = color_fine(verts, faces, rgb, int(p["island"]), int(p["diffuse"]),
                            float(p["blood_share"]))
@@ -569,6 +602,8 @@ def build(p, b: Builder):
         else:
             b._face([vmap[v] for v in f.verts], p[key])
     bm.free()
+    rig.add_zombie_clips(arm, HUNCH)
+    b.before_preview = lambda: rig.preview_pose(arm, "shamble", 6)
 
 
 if __name__ == "__main__":  # import z paint_tripo.py a kontrol nespouští build
