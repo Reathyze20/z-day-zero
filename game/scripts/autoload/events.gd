@@ -334,6 +334,15 @@ signal flashlight_toggled(player: Node3D, on: bool, charge: float)
 @warning_ignore("unused_signal")
 signal zombie_lured(zombie: Node3D, lure: int, distance: float)
 
+## Živý svět (zivy_svet.md, pravidla 9–14 a 33): úroveň podráždění zombie stoupla na `level` (1 ostražitá,
+## 2 podrážděná). `source_kind` = &"player" | &"zombie" | &"world" | &"other" | &"light" | &"pulled".
+@warning_ignore("unused_signal")
+signal zombie_irritated(zombie: Node3D, level: int, source_kind: StringName)
+## Běžící zombie `by` strhla sousedku `zombie` ze vzdálenosti `distance` m (pravidla 18 a 33). Vysílá se
+## v okamžiku rozhodnutí; strhnutá reaguje po zpoždění (`zombie_irritated` se zdrojem &"pulled").
+@warning_ignore("unused_signal")
+signal zombie_pulled(zombie: Node3D, by: Node3D, distance: float)
+
 # --- Proud a voda (0.0.9b) ---
 
 ## Fáze proudu zóny se změnila (`UtilityState.Phase`: 0 ON, 1 FLICKER, 2 OFF). Jen přechody, nikdy zpět z OFF.

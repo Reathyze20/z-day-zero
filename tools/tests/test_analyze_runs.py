@@ -202,6 +202,35 @@ class Findings(unittest.TestCase):
 
 
 
+class Irritation(unittest.TestCase):
+    """zivy_svet F: podráždění na úroveň 2, podráždění až do honu (CHASE do 15 s), strhnutí a nejdelší řetěz."""
+
+    def test_irritation_to_chase_pulls_and_chain(self) -> None:
+        def st(t: float, zid: int, a: str, b: str) -> dict:
+            return ev(t, "zstate", zid=zid, to=b, x=0, z=0, dist=3.0, **{"from": a})
+        rows = [ev(1.0, "irritated", zid=1, level=1, src="player"),
+                ev(2.0, "irritated", zid=1, level=2, src="player"),
+                st(10.0, 1, "INVESTIGATE", "CHASE"),
+                ev(3.0, "irritated", zid=2, level=2, src="zombie"),
+                st(20.0, 2, "INVESTIGATE", "CHASE"),
+                ev(11.0, "pulled", zid=3, by=1, dist=5.0),
+                ev(11.4, "irritated", zid=3, level=2, src="pulled"),
+                st(12.0, 3, "SEARCH", "WANDER"),
+                ev(13.0, "pulled", zid=4, by=3, dist=4.0)]
+        s = ar.irritation_stats(attempt(sorted(rows, key=lambda e: e["t"])))
+        self.assertEqual(s, {"irritated": 3, "to_chase": 1, "pulls": 2, "chain_max": 1})
+
+    def test_chain_of_two_when_pulled_zombie_pulls_again(self) -> None:
+        rows = [ev(1.0, "pulled", zid=2, by=1, dist=5.0), ev(3.0, "pulled", zid=3, by=2, dist=4.0)]
+        self.assertEqual(ar.irritation_stats(attempt(rows))["chain_max"], 2)
+
+    def test_markdown_shows_irritation_line(self) -> None:
+        rows = [HEADER, ev(0, "attempt", quick=False), ev(2.0, "irritated", zid=1, level=2, src="player"),
+                ev(3.0, "pulled", zid=2, by=1, dist=5.0), ev(4.0, "outcome", outcome="CAUGHT")]
+        md = ar.render(ar.parse(rows), "podrazdeni")
+        self.assertIn("Podráždění na úroveň 2: 1×, až do honu 0×; strhnutí 1×, nejdelší řetěz 1.", md)
+
+
 class Render(unittest.TestCase):
     def test_markdown_has_findings_attempt_rows_and_notes(self) -> None:
         rows = [HEADER, ev(0, "attempt", quick=False), ev(0.5, "attempt", quick=True),

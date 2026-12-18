@@ -46,12 +46,13 @@ static func can_hear(listener_pos: Vector3, noise_pos: Vector3, radius: float,
 
 
 ## Důvod přechodu stavu (Tělo a útěk, pravidlo 88) pro F3, záznam pokusů a nález „kmitání“.
-## Přechody z `next_state` a vstupy zvenku (zásah, skript, reset, žraní).
+## Přechody z `next_state` a vstupy zvenku (zásah, skript, reset, žraní). Živý svět (zivy_svet.md):
+## IRRITATED = druhý podnět (pravidlo 13), PULLED = strhla ji běžící sousedka (pravidlo 18).
 enum Reason { NONE, SAW, TOUCH, HEARD_STEP, HEARD_NOISE, LOST, ARRIVED, SEARCH_EXPIRED, GRAB, RELEASED,
-	DISTURBED, HIT, SCRIPT, RESET }
+	DISTURBED, HIT, SCRIPT, RESET, IRRITATED, PULLED }
 
 const REASON_NAMES: PackedStringArray = ["", "viděla", "dotek", "krok", "hluk", "ztratila", "došla",
-	"hledání vypršelo", "chycení", "pustila", "vyrušení", "zásah", "skript", "reset"]
+	"hledání vypršelo", "chycení", "pustila", "vyrušení", "zásah", "skript", "reset", "podráždění", "strhnutí"]
 
 
 ## Krátký český název důvodu (F3, záznam pokusů).

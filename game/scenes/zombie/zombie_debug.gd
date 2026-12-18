@@ -121,6 +121,9 @@ func _process(_delta: float) -> void:
 	if _zombie.last_reason != Brain.Reason.NONE and not _zombie.scripted:
 		# Důvod posledního přechodu (pravidlo 88).
 		head += "  ← %s" % Brain.reason_name(_zombie.last_reason)
+	if _zombie.irritation.level > 0:
+		# Podráždění (zivy_svet 9): úroveň a čas do poklesu.
+		head += "  podr %d (%.0f s)" % [_zombie.irritation.level, _zombie.irritation.timer]
 	if _zombie.is_climbing():
 		# Los pádu padl na začátku přelezení (pravidlo 85).
 		head += "  přelézá: %s" % ("spadne" if _zombie.climb_will_fall() else "nespadne")

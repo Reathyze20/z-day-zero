@@ -215,6 +215,7 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	add_to_group("tunable")
+	add_to_group("spread_director")  # podráždění zombie čte stav zóny (zivy_svet.md, pravidlo 16)
 	_level = get_node_or_null(level_path)
 	_build_overlay()
 	_load_broadcast()
@@ -258,6 +259,11 @@ func has_zone(id: StringName) -> bool:
 ## Veřejná zóna bodu (x, z) pro ostatní systémy (proud a voda, 0.0.9b).
 func zone_at(pos: Vector2) -> StringName:
 	return _zone_of(pos)
+
+
+## Stav zóny šíření (`SpreadModel.ZoneState`) v bodě `pos`, -1 = mimo zóny nebo před během (zivy_svet.md 16).
+func zone_state_at(pos: Vector3) -> int:
+	return int((model.get("state", {}) as Dictionary).get(_zone_of(Vector2(pos.x, pos.z)), -1))
 
 
 ## Přebere zombie vytvořenou jiným uzlem (první proměna, 0.0.10 H): od teď patří do poolu, počítá se

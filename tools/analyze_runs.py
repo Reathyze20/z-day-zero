@@ -441,6 +441,30 @@ def hearing_stats(a: Attempt) -> dict:
     return {"via": via, "unreach": unreach}
 
 
+# Podráždění až do honu (zivy_svet F): CHASE do tolika s od dosažení úrovně 2.
+IRRITATION_CHASE_WINDOW = 15.0
+
+
+def irritation_stats(a: Attempt) -> dict:
+    """Podráždění na úroveň 2, z nich až do honu, strhnutí a nejdelší řetěz strhnutí (zivy_svet F, musí být 1).
+    Řetěz: strhnutá, která strhne další dřív, než se vrátí do WANDER, prodlužuje řetěz své strhávající."""
+    irritated = [e for e in a.events if e["k"] == "irritated" and e.get("level") == 2]
+    chases = [e for e in a.events if e["k"] == "zstate" and e.get("to") == "CHASE"]
+    to_chase = sum(1 for e in irritated if any(c.get("zid") == e.get("zid")
+                                               and e["t"] < c["t"] <= e["t"] + IRRITATION_CHASE_WINDOW for c in chases))
+    depth: dict = {}
+    pulls = 0
+    chain_max = 0
+    for e in a.events:
+        if e["k"] == "zstate" and e.get("to") == "WANDER":
+            depth.pop(e.get("zid"), None)
+        elif e["k"] == "pulled":
+            pulls += 1
+            depth[e.get("zid")] = depth.get(e.get("by"), 0) + 1
+            chain_max = max(chain_max, depth[e.get("zid")])
+    return {"irritated": len(irritated), "to_chase": to_chase, "pulls": pulls, "chain_max": chain_max}
+
+
 def render(run: Run, name: str) -> str:
     """Krátký souhrn záznamu pro AI i člověka (max MAX_LINES řádků)."""
     scene = Path(str(run.header.get("scene", ""))).stem or "?"
@@ -475,6 +499,11 @@ def render(run: Run, name: str) -> str:
     if any(h["via"] or h["unreach"] for h in hearing):
         lines += ["", f"Sluch po průchodech: slyšeno přes průchod {sum(h['via'] for h in hearing)}×, opakované "
                       f"hledání nedosažitelného cíle {sum(h['unreach'] for h in hearing)}× (cíl 0)."]
+    irr = [irritation_stats(a) for a in run.attempts]
+    if any(i["irritated"] or i["pulls"] for i in irr):
+        lines += ["", f"Podráždění na úroveň 2: {sum(i['irritated'] for i in irr)}×, až do honu "
+                      f"{sum(i['to_chase'] for i in irr)}×; strhnutí {sum(i['pulls'] for i in irr)}×, nejdelší řetěz "
+                      f"{max(i['chain_max'] for i in irr)}."]
     notes = [(a, e) for a in run.attempts for e in a.events if e["k"] == "note"]
     if notes:
         lines += ["", "## Poznámky F2", ""]
