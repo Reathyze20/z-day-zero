@@ -1,0 +1,277 @@
+# Animace postav: audit a P1 (pád, reakce na ránu, boj)
+
+Stav: návrh ke schválení (2026-12-18). Rozsah: audit animací celé hry do 0.1.0 a plná pravidla pro P1.
+P1 se týká hlavně zombie, ale patří sem i bojové akce hráče, proto se soubor jmenuje `animace.md`.
+
+**Vztah k `obrana.md` (dodatek, platí jen s načteným modelem):** přepisuje pravidla 22 a 58 (pád a smrt
+přes klip místo otočení `Visual`) a sekce 11.6 a 12.7 v bodě „bez nových klipů“. Ten bod platil
+podle pravidla „nejdřív zábava“, které teď pro postavy a zombie ruší výjimka z 2026-12-18. Pravidla 61 a 74
+se s modelem provádějí kostmi (viz C), pravidlo 77 se mění u ležící zombie (pravidlo 17). U kapsle
+a při `tune_anim_clips` = 0 platí `obrana.md` beze změny. Bojová logika (časy pádu, ležení, vstávání,
+zapotácení, výpadu, odolnosti, hit-stop, poškození) se **nemění**. Animace se jí přizpůsobí.
+
+## 1. Záměr
+
+„Jde udělat těch animací víc, aby to ve hře bylo ladnější? Musíme tam dát pád na zem po nárazu, z více
+směrů, do toho reakce na ránu atd.“ Doplněno: „Podívej se, na co všechno by se v naší hře hodila
+animace, a vytvoř ji.“
+
+## 2. Cíl pro hráče
+
+Hráč shora pozná **z těla postavy**, bez F3 a bez nápisů:
+- **Odkud přišla rána a jak silná byla:** zombie se ohne od rány a silná rána ji zapotácí nebo
+  povalí ve směru rány.
+- **Že zombie leží a kdy vstane:** leží na zádech, nebo na břiše, a chvíli před vstáním se začne zvedat
+  na zemi. Hráč má čas se rozhodnout, jestli dorazí, nebo uteče.
+- **Že se chystá výpad:** zombie se přikrčí a zvedne ruce, teprve potom chňapne.
+- **Co dělá jeho vlastní postava:** máchne předmětem, napřáhne se, kopne a po kopnutí se chvíli
+  sbírá. Tím je vidět, co kopnutí stojí.
+
+Pocit: rána má váhu (síla, uspokojení), ale ležící zombie je odpočet, ne vítězství (napětí). Ladnost tu
+znamená plynulé přechody a tělo, které reaguje. Neznamená to krásu, která by zakryla čitelnost.
+
+## 3. Audit: kde se animace hodí
+
+Priority: **P1** = stavět teď, ve hře to už je a hráč to vidí v každém boji. **P2** = s milníkem, který
+situaci přinese (nespecifikuje se do detailu, nesmí brzdit milník). **Později** = vertical slice a dál.
+P1 má vnitřní pořadí P1a → P1b → P1c. Když se nestíhá, škrtá se odzadu.
+
+| Situace | Dnes (procedurálně / nic) | Klip | Priorita | Proč |
+|---|---|---|---|---|
+| Zombie sražena ranou do hlavy / podražena / spadne z překážky | otočení `Visual` vždy dopředu | `fall_fwd`, `fall_back` + dotočení | **P1a** | Výslovný záměr. Směr pádu ukazuje směr rány a tělo jako deska působí lacině. |
+| Zombie vstává | otočení zpět za 0,3 s | `getup_back`, `getup_belly` (příprava + zvednutí) | **P1a** | Hráč potřebuje vidět, kdy vstane (rozhodnutí dorazit, nebo utéct). |
+| Smrt zombie | stejné otočení + šedá | znovu použité `fall_*` | **P1a** | Zdarma s pádem. Smrt se má lišit od sražení jen tím, že zombie nevstane a zešedne. |
+| Zombie vstává po proměně souseda | otočení `Visual` | znovu použitý `getup_belly` | **P1a** | Zdarma. Proměna je jádro pilotu (0.0.3c). |
+| Reakce na ránu (cuk) | náklon celého `Visual` dozadu | vrstva kostí (procedurální), libovolný směr | **P1a** | Výslovný záměr. Funguje přes chůzi a zombie se nezastaví. |
+| Zapotácení | náklon `Visual` 0,35 rad | `stagger_back`, `stagger_fwd` | **P1a** | Silná rána má vypadat jinak než slabá. Nohy udělají krok místo klouzání po odhozu. |
+| Výpad zombie | předklon + posun `Visual`, ruce nic | `lunge` | **P1b** | Ohlášení ztráty kontroly (princip 24). Ruce jsou nejčitelnější hrozba shora. |
+| Zombie drží hráče | `idle` | `grab` (smyčka) | **P1b** | Konec pokusu má být jasný i bez nápisu. |
+| Hráč je chycen | klip pohybu dobíhá | `grabbed` (smyčka) | **P1b** | Totéž z druhé strany. |
+| Hráč máchne předmětem | otáčí se plovoucí uzel, ruce visí | `swing` (horní polovina těla) | **P1b** | Nejčastější akce hráče v boji. Model se jí dnes neúčastní. |
+| Nápřah do hlavy | stejné jako máchnutí | `swing_charge` (póza) | **P1b** | Nabíjení má být vidět na těle, ne jen ve výseči. |
+| Kopnutí | vystřelí kvádr „noha“ | `kick` (celé tělo, dlouhé sbírání) | **P1b** | Zotavení 1,0 s je cena kopnutí, hráč ji má vidět. |
+| Odstrčení prázdnou rukou | posun kvádru „pěst“ | `shove` (horní polovina) | **P1b** | Levné, stejný vzor jako `swing`. |
+| Pomalá chůze zombie (procházení 0,7–1,3 m/s) | `shamble` na 0,3× (zpomalený film) | `walk` | **P1b** | Nejčastěji viděný pohyb zombie. Tempo kroku má ukazovat klid proti honičce. |
+| Sebrání předmětu | nic | `pickup` (předklon, 0,4 s) | **P1c** | Ve hře je, shora je předklon vidět. Malý přínos pro boj. |
+| Přeskok hráče / přelezení zombie | oblouk ve stoje | `vault`, `climb` | **P1c** | Ve hře je, ale vzácně. Postava ve stoje letící obloukem vypadá jako chyba. |
+| Otočení na místě | nohy kloužou | `turn` | Později | Shora skoro neviditelné. Jen když to Tomáš v playtestu uvidí. |
+| Zombie se rozhlíží / reaguje na hluk (0.0.3b) | `head_turn_modifier` | nic nového | — | Už to řeší modifikátor hlavy. |
+| Pohled za myší (0.0.4a) | natočení celé postavy | natočení trupu k myši (modifikátor) | P2 (0.0.4a) | Hlava a trup ukážou, kam postava kouká. Navazuje to na zorné pole. |
+| Otevření / zavření / vypáčení dveří (0.0.5a) | nic | `door_open`, `pry` | P2 (0.0.5a) | Vypáčení dělá hluk a hráč má vidět, že je zaneprázdněný. |
+| Prolézt rozbitým oknem (0.0.5b) | — | znovu použitý `vault` / `climb` | P2 (0.0.5b) | Navazuje na P1c. |
+| Zranění hráče, kulhání, vytržení z chycení (0.0.6) | — | `walk_injured`, `break_free` | P2 (0.0.6) | Zranění je bez ukazatele zdraví, takže ho musí ukázat tělo. |
+| Kousnutí a proměna hráče (0.0.6) | — | klipy proměny (viz soused) | P2 (0.0.6) | Konec běhu. Sdílí klipy se sousedem. |
+| Nést velkou věc / tlačit těžkou / pít (0.0.6) | — | `carry`, `push`, `drink` | P2 (0.0.6) | Nesení zpomaluje a hráč má vidět proč. |
+| Barikádování, odtlačení nábytku (0.0.7) | — | `barricade`, znovu použitý `push` | P2 (0.0.7) | Hráč má vidět, že je zaneprázdněný a hlučný. |
+| Zombie bouchá do dveří a barikády, leze oknem (0.0.7) | — | `bash`, znovu použitý `climb` | P2 (0.0.7) | Hlavní obraz obrany domova. |
+| Soused: šok, pád na záda, krmení, křeče, ztuhnutí (0.0.3c) | kapsle: náklony, třes, barvy | `bitten`, `convulse`, `stiffen` | P2 (první model NPC ve hře) | Soused je zatím kapsle. Klipy mají smysl až s modelem (babička / stavbař z Tripa). |
+| Civilisté utíkají (0.0.10) | greybox kapsle | — | Později | Roadmapa: civilisté jsou greybox. |
+| Horda (0.0.9a): úspora animací na dálku | — | LOD animací | Později | Výkon se řeší, až to změření ukáže. |
+
+## 4. Pravidla (P1)
+
+### A. Společné
+
+1. Animace je jen obraz: nemění pozici, rychlost, stav mozku, časovače ani zásahy. Boti O1z, V1z, K1 a H1
+   dávají se `tune_anim_clips` = 1 a = 0 při stejném seedu stejné výsledky.
+2. Jednorázový klip se natáhne na čas z logiky (pád, vstávání, zapotácení, výpad, švih, kopnutí). Postavu
+   nikdy nedrží déle než logika. Když fáze v logice skončí dřív, klip přejde do dalšího do `tune_oneshot_blend`.
+3. Jednorázový klip začne ve stejném snímku jako událost v logice a přechod do něj trvá nejvýš
+   `tune_oneshot_blend` (≤ 0,1 s, princip 4).
+4. Hit-stop zastaví všechny klipy i vrstvu reakce a po něm pokračují tam, kde stály.
+5. Bez modelu (kapsle) a při `tune_anim_clips` = 0 platí greybox podle `obrana.md` a `melee.gd` beze změny.
+6. Přednost vrstev, od nejvyšší: smrt > pád / ležení / vstávání > chycení (`grab`, `grabbed`) > zapotácení >
+   výpad > akce hráče > pohyb. Vrstva reakce (C) se přidává navrch všeho kromě smrti a vstávání.
+7. Smyčky jsou jen `idle`, `walk`, `shamble`, `run`, `sneak`, `grab` a `grabbed`. Všechny ostatní klipy
+   se přehrají jednou a zůstanou na posledním snímku, dokud je logika nevystřídá.
+8. Volba klipu závisí jen na stavu, směru rány a časech z logiky (deterministická, připravená pro co-op).
+9. Procedurální náklony z pohybu (`_lean`, náklon při zaražení, kymácení při kulhání, náklon před sprintem)
+   zůstávají navrch pohybu, zapotácení a výpadu. Během pádu, ležení, vstávání a smrti je `Visual` v nule
+   a polohu těla řídí klip.
+
+### B. Pád, ležení, vstávání a smrt zombie
+
+10. **Směr ležení L:**
+    - sražení ranou do hlavy a smrt: směr rány (od útočníka k zombii)
+    - podražení (nohy, kopnutí): směr pohybu zombie, když běží aspoň `tune_trip_momentum_speed`, jinak směr rány
+    - pád z překážky: směr přelezení
+11. Když L míří do zadní poloviny zombie, hraje `fall_back` (na záda). Jinak hraje `fall_fwd` (na břicho).
+    Zbytek úhlu (nejvýš 90°) se během pádu dotočí natočením modelu. Test: v 8 směrech leží hlava
+    na straně L s odchylkou do 25°.
+12. Pád trvá `tune_fall_time`. Po něm klip dobíhá ještě `tune_fall_settle_time` (dopad, ruce a hlava
+    dosednou). V logice zombie už leží.
+13. Hrudník ležícího těla je nejvýš 0,4 m od logické pozice zombie (tam, kam míří zásahy na ležící).
+14. Vstávání podle polohy: ze zad `getup_back`, z břicha `getup_belly`. Klip má dvě části:
+    - **příprava na zemi** začne `tune_getup_warn_time` před koncem ležení (ruce pod tělo, koleno
+      přitažené, hlava se zvedne, hlava zůstává pod 0,5 m)
+    - **zvednutí** trvá přesně `tune_get_up_time`
+15. Když se příprava a dobíhání pádu nevejdou do ležení (pád z překážky leží 1,0 s), příprava se zkrátí
+    na ležení − dobíhání, nejméně na 0 s.
+16. Na konci zvednutí je natočení modelu zpět v nule a zombie stojí čelem podle logiky (`facing_yaw`).
+17. Zásah do padající, ležící nebo vstávající zombie pád ani vstávání nepřeruší. Ležící zombie dostane
+    vrstvu reakce jen na hlavu a hrudník s poloviční amplitudou (škub při dorážení, mění pravidlo 77).
+    Vstávající zombie reakci nedostane.
+18. Smrt ve stoje: pád podle pravidel 10 a 11, potom dobíhání a poslední snímek zůstane. Zombie zešedne
+    a příprava na vstávání nepřijde. Smrt vleže: zombie zůstane ležet a dostane jeden škub podle
+    pravidla 17. Smrt při vstávání: hraje `fall_*` podle strany, na které ležela, z aktuální pózy.
+19. Vstání po proměně (`activate` s `rise_time`): celý `getup_belly` (příprava + zvednutí) natažený
+    na `tune_rise_time`.
+
+### C. Reakce na ránu (vrstva kostí)
+
+20. Každý zásah s reakcí `flinch` nebo `stagger` ohne kosti `spine`, `chest` a `head` od rány. Směr rány se
+    počítá v souřadnicích zombie, takže funguje z libovolné strany. Amplituda a průběh jsou z pravidla 74
+    (`tune_flinch_min`, `tune_flinch_max`, `tune_flinch_time`).
+21. Zóna mění rozložení:
+    - hlava: hlava × `tune_react_head_gain`, hrudník poloviční
+    - trup: páteř a hrudník
+    - nohy: trup se neohne, podlomí se koleno na straně zásahu (`thigh_*`, `shin_*`); s modelem to
+      nahradí náklon `Visual` z pravidla 61
+22. Celý `Visual` se nakloní jen o `tune_react_body_share` × amplituda, takže nohy zůstanou na zemi.
+23. Vrstva jde přes pohyb a výpad: kvůli reakci se zombie nezastaví a nohy dál kráčí. Zastaví ji jen
+    zapotácení podle logiky.
+
+### D. Zapotácení zombie
+
+24. Rána zepředu (útočník v přední polovině) spustí `stagger_back`, rána zezadu `stagger_fwd`. Boční náklon
+    přidá vrstva reakce (C).
+25. Tempo klipu = autorská délka / délka zapotácení, oříznuté na `tune_stagger_anim_max_speed`. Když
+    zapotácení skončí dřív než klip, klip přejde do pohybu do `tune_oneshot_blend`.
+26. Klip zapotácení dělá krok ve směru odhozu, takže chodidla při odhozu (0,3–0,8 m za 0,15 s) neopisují
+    klouzavou dráhu delší než 0,15 m.
+27. Nové zapotácení během zapotácení spustí klip znovu od začátku s přechodem. Zapotácení, které zruší
+    výpad, přejde z pózy výpadu.
+
+### E. Výpad a chycení
+
+28. `lunge` se natáhne na `tune_grab_windup`. V prvních 60 % se zombie přikrčí a zvedne ruce dopředu,
+    ve zbylých 40 % se natáhne. Posun `Visual` o `tune_grab_lunge_reach` zůstává, předklon `LUNGE_TILT`
+    nahradí klip.
+29. Zombie v `ATTACK`, která drží hráče, hraje `grab`: ruce sevřené před sebou, hlava vpřed. Hráč hraje
+    `grabbed`: škube sebou a odvrací hlavu. Obě smyčky běží do resetu nebo do puštění.
+
+### F. Chůze zombie
+
+30. Pod `tune_zombie_walk_threshold` hraje `walk` (referenční rychlost 1,0 m/s), nad ním `shamble`.
+    Při 0,7–1,3 m/s je tempo `walk` v rozmezí 0,6–1,4.
+
+### G. Hráč
+
+31. `swing` jde jen přes horní polovinu těla (páteř, ruce, hlava), takže nohy dál hrají pohyb. Má tři
+    části, které se natáhnou na `tune_windup`, `hit_time` a `cycle` aktuálního profilu zbraně.
+32. Předmět v ruce je s modelem připnutý na kost `hand_r`. Plovoucí uzel ruky z greyboxu se skryje.
+    Zásahy dál počítá logika oblouku a výseč dosahu ji dál ukazuje.
+33. Nápřah do hlavy přechází z konce nápřahu `swing` do pózy `swing_charge` (předmět nad hlavou) podle
+    podílu nabití. Plně nabitý drží pózu a puštění spustí švihovou část `swing`.
+34. `kick` je přes celé tělo: nápřah na `tune_kick_windup`, výkop a sbírání natažené na `tune_kick_recovery`
+    (postava zavrávorá a vrací se do postoje).
+35. `shove` jde přes horní polovinu a natáhne se na cyklus odstrčení.
+36. Zrušená akce (chycení, E, G) přejde do pohybu do `tune_oneshot_blend`.
+
+### H. P1c (jen když zbyde čas)
+
+37. `pickup` se natáhne na `tune_pickup_time`. `vault` (hráč) se natáhne na délku přeskoku a `climb`
+    (zombie) na `tune_climb_time`.
+
+## 5. Laditelná čísla
+
+Nová čísla jsou na `ZombieVisual` a `PlayerVisual` (skupina `tunable`). Bojová `tune_*` se nemění, klipy je jen čtou.
+
+| Název | Výchozí | Jednotka | Rozmezí | Když zvětším |
+|---|---|---|---|---|
+| `tune_anim_clips` | 1 | 0/1 | 0–1 | 1 = klipy, 0 = greybox i s modelem (porovnání naslepo). |
+| `tune_oneshot_blend` | 0,06 | s | 0–0,1 | Přechody jsou měkčí, ale reakce se zpozdí. Nad 0,1 s působí líně. |
+| `tune_fall_settle_time` | 0,3 | s | 0–0,6 | Dopad dobíhá déle, tělo působí těžší. |
+| `tune_getup_warn_time` | 0,6 | s | 0,3–1,0 | Hráč dřív vidí, že zombie vstane, a má víc času utéct. Logika se nemění. |
+| `tune_trip_momentum_speed` | 1,5 | m/s | 0,5–4,0 | Víc podražených zombií padá ve směru rány místo ve směru běhu. |
+| `tune_react_body_share` | 0,3 | × | 0–1 | Náklání se víc celé tělo včetně nohou (deska), méně jen trup. |
+| `tune_react_head_gain` | 1,5 | × | 1,0–2,5 | Rána do hlavy víc škubne hlavou a víc se odliší od rány do trupu. |
+| `tune_stagger_anim_max_speed` | 2,0 | × | 1,0–3,0 | Krátké zapotácení přehraje celý krok rychleji místo useknutí. |
+| `tune_zombie_walk_threshold` | 1,6 | m/s | 1,2–2,2 | Víc rychlostí hraje pomalou chůzi a méně couravý krok. |
+
+## 6. Mimo rozsah
+
+- Ragdoll, IK na nerovném terénu, root motion, mimika, krev a stopy na zemi.
+- Samostatné klipy pro pády a zapotácení do boku (řeší je dotočení a vrstva reakce, viz kompromisy).
+- Změna bojových čísel a časů. Ladění boje patří do `obrana.md` a botů.
+- Nové modely a změna kostry. Jen klipy na existujících kostrách (zombie: 16 kostí, hráč).
+- Všechno z řádků P2 a „Později“ v auditu. Specifikuje se s příslušným milníkem.
+- Nic z „Co NEDĚLÁME“ v GDD se nedotýká. Generativní AI na klipy se nepoužije (ADR 0002), klipy jsou
+  keyframy z generátoru.
+
+## 7. Jak poznáme, že je to zábavné
+
+Otázka pilotu: **zůstává útěk a úkryt hlavním nástrojem, když je boj čitelný?**
+
+1. **Směr rány naslepo:** Tomáš uvidí 6 krátkých záznamů zásahu shora (různé strany, bez F3, bez zvuku)
+   a u aspoň 5 řekne, odkud rána přišla.
+2. **Rozhodnutí u ležící zombie:** v 5 pokusech aspoň jednou hráč během přípravy na vstávání odstoupí
+   nebo uteče místo dorážení (záznam: událost `getup_warn` a pohyb pryč do 0,5 s). Nebo Tomáš sám řekne,
+   že viděl, že zombie vstává.
+3. **Porovnání naslepo (princip 25):** u `tune_anim_clips` 0 / 1 v náhodném pořadí Tomáš označí klipy
+   jako „ladnější“ a výpad nebo kopnutí nebude podle něj hůř čitelné. Jinak se daná část vrátí ke greyboxu.
+4. **Pilíř drží:** výsledky botů O1z, V1z, K1 a H1 jsou s klipy stejné (pravidlo 1). Z 5 pokusů hráč
+   aspoň ve 2 uteče nebo se schová.
+
+## 8. Kompromisy a nejlevnější test
+
+**Emoce a hodnota:** pád ve směru rány dá hráči pocit síly (kompetence pod tlakem). Příprava na vstávání
+vrací napětí: ležící zombie je odpočet, ne vítězství. Výpad a sbírání po kopnutí ukazují cenu riskantní
+volby předem, a tak chrání pilíř 2 (boj je nouzový). Ladnost, která neslouží čitelnosti, je past
+(Reflexive Beauty Trap, příručka 01). Proto P1 obsahuje jen to, co hráč v boji opravdu čte.
+
+**Technické volby (rozhodl tým, po schválení zapsat do `docs/decisions/log.md`):**
+- **Klipy + procedurální vrstva, ne ragdoll.** Klipy jdou natáhnout přesně na `tune_*` (ragdoll ne), tělo
+  ležící zombie musí sedět na cíl zásahu (pravidlo 13) a volba je deterministická pro co-op. Tuhý skinning
+  low-poly modelu by v ragdollu působil jako hadrový panák. Živost dodá vrstva kostí (princip 13).
+- **Dva směry + dotočení místo čtyř.** Shora je čitelné, *kam* tělo padne (to dotočení zajistí), ne jakým
+  pohybem padá do boku. Čtyři směry by stály 4 pády + 4 vstávání a hráč by je nerozeznal.
+- **Reakce procedurálně kostmi** (`SkeletonModifier3D` jako `head_turn_modifier`, plán z obrana 11.10
+  `react(zone, strength, side)`). Pokryje libovolný směr bez klipů a jde přes pohyb.
+- **`AnimationTree` sestavený v kódu** (model se načítá za běhu): pohyb → filtr horní poloviny pro akce
+  hráče → jednorázové klipy přes celé tělo → modifikátory kostí. `_make_clips_loop` dostane seznam smyček
+  (pravidlo 7).
+- **Čistá logika se testuje:** `ZombieAnimPick` (`static func`): volba strany pádu a dotočení (10–11),
+  fáze ležení s přípravou a zkrácením (12, 14, 15), tempo zapotácení (25), přednost vrstev (6) a volba
+  `walk` / `shamble` (30). Testy v `game/tests/test_zombie_anim.gd`. `check_characters.py` hlídá jména
+  klipů a jejich nesmyčkovost.
+- **Vazby:** vizuál poslouchá `Events.zombie_hit` a čte stav přes existující gettery (`down_phase`,
+  `stagger_time_left`, `lunge_time_left`). Do bojového kódu přibude jen getter směru ležení. Klipy
+  zombie jdou do společné funkce pro všechny modely zombie se stejnou kostrou (`zombie_zakladni`,
+  `stavbar_zombie`) a klipy hráče do generátoru `postava_hrac`.
+
+**Cena pro hráče:** žádné nové ovládání ani pravidla. Riziko: vstávání trvá v logice 0,3 s, takže samotné
+zvednutí bude prudké. Proto je příprava na zemi (14) a otázka 1.
+
+**Odhad (v kolech týmu):**
+
+| Kolo | Kdo | Co |
+|---|---|---|
+| 1 | tech-artist | P1a klipy zombie (`fall_*`, `getup_*`, `stagger_*`), náhledy shora, `check_characters.py` |
+| 2–3 | programátor | `AnimationTree`, jednorázové klipy s natažením, vrstva reakce, `ZombieAnimPick` + testy, fallback |
+| 4 | tech-artist + programátor | P1b: `lunge`, `grab`, `grabbed`, `walk`, `swing`, `swing_charge`, `kick`, `shove` |
+| 5 | qa-tester | botí regrese (pravidlo 1), záznamy pro kritéria 1 a 3 |
+
+P1a: 3–4 kola, celé P1: 5–6 kol, P1c: +1 kolo.
+
+**Koordinace s `exp/boj`:** bojová logika žije ve worktree `zdz-boj`. Klipy (kolo 1 a část 4) vznikají
+hned a souběžně, protože na logice nezávisí. Napojení (kola 2–4) se staví na `exp/boj`, nebo po jeho
+sloučení do `main`, nikdy proti starému kódu boje. Podle výjimky z 2026-12-18 to nesmí brzdit běžící
+milník, takže producent pouští programátora do kol 2–4 jen v souběžném worktree.
+
+**Nejlevnější test (před napojením, 1 kolo tech-artista):** vyrobit jen `fall_back` a `getup_back`
+a vyrenderovat je z kamery hry (shora pod úhlem hry) jako GIF vedle dnešního greyboxu na review board.
+Tomáš řekne, jestli je směr pádu čitelný a jestli 0,3 s zvednutí s přípravou nepůsobí jako vymrštění.
+Teprve potom se staví zbytek P1a.
+
+## 9. Otevřené otázky pro režiséra
+
+1. **Rychlost vstávání:** po ladění boje vstává zombie za 0,3 s. To bude vypadat jako vymrštění.
+   Chceš tenhle pocit (nebezpečná, nelidsky rychlá), nebo má být vstávání vidět déle? To by byla změna
+   boje, ne animace. **Doporučuji** nechat 0,3 s a viditelnou přípravu na zemi 0,6 s (pravidlo 14).
+2. **Ladně, nebo trhaně?** Mají se zombie hýbat plynule jako lidé, nebo záměrně lámaně a nepřirozeně?
+   **Doporučuji** plynulé přechody (žádné skoky v pózách) a lámané pózy v klipech.
+3. **Smrt proti sražení:** stačí, že mrtvá zešedne a nezačne se zvedat, nebo má padat jinak (ochable,
+   bez dopadu)? **Doporučuji** zatím stejný pád a rozdíl přidat, až ho v playtestu spleteš.
+4. **Pořadí P1b:** bojové akce hráče (máchnutí, kopnutí) před výpadem a chycením zombie, nebo naopak?
+   **Doporučuji** nejdřív výpad a chycení, protože ukazují nebezpečí a to je pilíř 2.
