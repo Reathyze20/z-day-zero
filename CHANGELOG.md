@@ -6,6 +6,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ## [Unreleased]
 
 ### 0.0.10 Start a finále
+- Eskalace startovní zóny: greybox civilisté (kapsle) chodí po chodnících 30–60 m od startu, v nervozitě zrychlí a jdou od zdroje, v chaosu spustí jednorázovou sirénu (procedurální `Synth.siren_samples`) a běží ke dveřím nejbližší budovy mimo domov, kde zmizí (nebo po 5 s mimo záběr). Nové `tune_civilians_start`, `tune_civilian_walk_speed`, `tune_civilian_flee_speed`, `tune_siren_s` (0.0.10).
 - „Ukončit běh“ z pauzy končí výsledkem `STAYED` („Zůstal ve městě") místo `DEAD`; záznam pokusů ho nepočítá jako smrt (0.0.10).
 - Kladivo u dveří domova ve městě (město zatím nemá interiéry; prkna v bytě nejsou) (0.0.10).
 - Mapa (M) a pauza (Esc): papírová mapa výřezu s domovem, značky míst až po hlášení rozhlasu, hráč při mapě stojí, chycení mapu zavře; pauza s „Pokračovat“ / „Ukončit běh“ (0.0.10).

@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://scenes/level/spread_director.gd" id="13_director"]
 [ext_resource type="Script" path="res://scenes/level/spread_scenarios.gd" id="14_scen"]
 [ext_resource type="Script" path="res://scenes/daynight/day_night.gd" id="30_daynight"]
+[ext_resource type="Script" path="res://scenes/level/start_civilians.gd" id="31_civ"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.45, 0.55, 0.68, 1)
@@ -94,4 +95,9 @@ far = 300.0
 
 [node name="DayNight" type="Node" parent="."]
 script = ExtResource("30_daynight")
+director_path = NodePath("../SpreadDirector")
+
+[node name="StartCivilians" type="Node3D" parent="."]
+script = ExtResource("31_civ")
+level_path = NodePath("../City")
 director_path = NodePath("../SpreadDirector")

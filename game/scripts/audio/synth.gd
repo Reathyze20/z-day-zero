@@ -264,3 +264,27 @@ static func thump_samples(length: float, tone_hz: float, lp: float, noise: float
 		for i in n:
 			out[i] *= g
 	return out
+
+
+# --- Siréna (start_a_finale.md pravidlo 9) ---
+
+## Perioda houkání (s), střed a rozkmit výšky (Hz). Střed × perioda je celé číslo, takže smyčka nepraská.
+const SIREN_PERIOD: float = 3.0
+const SIREN_HZ: float = 700.0
+const SIREN_SWING_HZ: float = 220.0
+## Hlasitost vůči `PEAK` (ambientní, nemá přehlušit hru).
+const SIREN_LEVEL: float = 0.5
+
+
+## Jedna perioda sirény (mono, -1..1) k přehrávání ve smyčce: tón klouže nahoru a dolů.
+static func siren_samples(rate: int) -> PackedFloat32Array:
+	var n := roundi(SIREN_PERIOD * float(rate))
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / float(rate)
+		var hz := SIREN_HZ - SIREN_SWING_HZ * cos(TAU * t / SIREN_PERIOD)
+		phase += TAU * hz / float(rate)
+		out[i] = sin(phase) * PEAK * SIREN_LEVEL
+	return out
