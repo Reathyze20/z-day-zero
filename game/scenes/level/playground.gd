@@ -144,14 +144,14 @@ func _ensure_zombies() -> void:
 		remove_child(extra)
 		extra.queue_free()
 	while zombies.size() < count:
-		var zombie := ZombieScene.instantiate() as Node3D
+		var zombie := ZombieScene.instantiate() as Zombie
 		var first := zombies.is_empty()
 		# První se jmenuje jako zombie scénáře, ať platí preset F1 (`Zombie.tune_*`).
 		zombie.name = "Zombie" if first else "Zombie%d" % (zombies.size() + 1)
-		zombie.set("start_active", false)
+		zombie.start_active = false
 		# Domov = střed arény s dosahem 20 m: bloudí po celé aréně jako zombie scénáře.
-		zombie.set("fixed_wander_home", true)
-		zombie.set("wander_home", Vector3.ZERO)
+		zombie.fixed_wander_home = true
+		zombie.wander_home = Vector3.ZERO
 		add_child(zombie)
 		if first:
 			_tune_names.clear()
@@ -174,12 +174,12 @@ func _layout() -> void:
 	var yaw_rng := RandomNumberGenerator.new()
 	yaw_rng.seed = layout_seed
 	for i in zombies.size():
-		var zombie := zombies[i]
-		zombie.call("deactivate")
+		var zombie := zombies[i] as Zombie
+		zombie.deactivate()
 		if i >= points.size():
 			continue
 		var at := Vector3(points[i].x, SPAWN_Y, points[i].z)
-		zombie.call("activate", at, Spawn.spawn_yaw(at, player_start, yaw_rng.randf_range(-1.0, 1.0)), 0.0)
+		zombie.activate(at, Spawn.spawn_yaw(at, player_start, yaw_rng.randf_range(-1.0, 1.0)), 0.0)
 
 
 # --- Pokus ---------------------------------------------------------------------
@@ -191,8 +191,8 @@ func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
 		if outcome == Brain.Outcome.RUNNING:
 			caught_total += 1
 		return
-	zombie.call("hold_grab")
-	player.call("hold_grab")
+	(zombie as Zombie).hold_grab()
+	(player as Player).hold_grab()
 	_caught_label.visible = true
 	if outcome == Brain.Outcome.RUNNING:
 		caught_total += 1

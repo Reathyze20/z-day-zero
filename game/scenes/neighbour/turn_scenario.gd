@@ -330,16 +330,16 @@ func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
 	var holds := grab_mode == Player.GRAB_HOLD
 	if holds:
 		# 12.5: drží kterákoli zombie (i F5), pokus končí; další chycení už zombie nevyšle (98).
-		zombie.call("hold_grab")
-		player.call("hold_grab")
+		(zombie as Zombie).hold_grab()
+		(player as Player).hold_grab()
 		_caught_label.visible = true
 	if grab_mode == Player.GRAB_GRAPPLE:
 		# Rvačka: chycení pokus neukončí, výsledek přijde s `grapple_ended`.
 		return
 	if Brain.grab_counts(_bitten or _turned, _is_scenario_zombie(zombie), holds):
 		# zombie_honicka 28: chycení během stopy nebo do 2 s po ní.
-		if not _caught and outcome == Brain.Outcome.RUNNING and zombie.has_method("tracked_recently") \
-				and bool(zombie.call("tracked_recently")):
+		if not _caught and outcome == Brain.Outcome.RUNNING \
+				and (zombie as Zombie).tracked_recently():
 			current["caught_tracked"] = int(current["caught_tracked"]) + 1
 		_caught = true
 

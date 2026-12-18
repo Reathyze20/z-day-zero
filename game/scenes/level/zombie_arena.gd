@@ -144,9 +144,9 @@ static func other_mode_scene(current_scene: String) -> String:
 ## Bez signálu pozornosti: zachrčení by tu nebylo reakcí na nic, co hráč udělal.
 func spawn_debug_zombie() -> void:
 	remove_debug_zombie()
-	var zombie := ZombieScene.instantiate() as Node3D
+	var zombie := ZombieScene.instantiate() as Zombie
 	zombie.name = "DebugZombie"
-	zombie.set("start_active", false)
+	zombie.start_active = false
 	var source := _first_zombie()
 	if source != null:
 		for prop in source.get_property_list():
@@ -155,10 +155,10 @@ func spawn_debug_zombie() -> void:
 				zombie.set(prop_name, source.get(prop_name))
 	add_child(zombie)
 	zombie.remove_from_group("tunable")
-	zombie.call("activate", DEBUG_ZOMBIE_SPAWN, 0.0, 0.0)
+	zombie.activate(DEBUG_ZOMBIE_SPAWN, 0.0, 0.0)
 	var players := get_tree().get_nodes_in_group("player")
 	if not players.is_empty():
-		zombie.call("start_investigate", (players[0] as Node3D).global_position, false)
+		zombie.start_investigate((players[0] as Node3D).global_position, false)
 	_debug_zombie = zombie
 
 

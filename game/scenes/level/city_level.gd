@@ -210,17 +210,17 @@ func restart() -> void:
 			offset += 1.0
 	var spots: Array = plan["zombies"]
 	for i in zombies.size():
-		var zombie := zombies[i]
-		zombie.call("deactivate")
+		var zombie := zombies[i] as Zombie
+		zombie.deactivate()
 		if i >= spots.size() or spread_mode:
 			continue
 		var spot: Dictionary = spots[i]
 		var p: Vector2 = spot["pos"]
-		zombie.set("fixed_wander_home", true)
-		zombie.set("wander_home", Vector3(p.x, 0.0, p.y))
-		zombie.set("home_zone", StringName(spot["zone_id"]))
-		zombie.call("reload_pois")
-		zombie.call("activate", Vector3(p.x, SPAWN_Y, p.y), float(spot["yaw"]), 0.0)
+		zombie.fixed_wander_home = true
+		zombie.wander_home = Vector3(p.x, 0.0, p.y)
+		zombie.home_zone = StringName(spot["zone_id"])
+		zombie.reload_pois()
+		zombie.activate(Vector3(p.x, SPAWN_Y, p.y), float(spot["yaw"]), 0.0)
 	var recorder := get_node_or_null(recorder_path)
 	if recorder != null and "attempt_tags" in recorder:
 		# Hlavička záznamu se píše dřív, než je seed známý (a F9 ho mění), proto město a seed nese
@@ -253,10 +253,10 @@ func _ensure_zombies() -> void:
 		remove_child(extra)
 		extra.queue_free()
 	while zombies.size() < count:
-		var zombie := ZombieScene.instantiate() as Node3D
+		var zombie := ZombieScene.instantiate() as Zombie
 		var first := zombies.is_empty()
 		zombie.name = "Zombie" if first else "Zombie%d" % (zombies.size() + 1)
-		zombie.set("start_active", false)
+		zombie.start_active = false
 		add_child(zombie)
 		if first:
 			_tune_names.clear()
@@ -273,8 +273,8 @@ func _ensure_zombies() -> void:
 func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
 	if int(player.get("grab_mode")) == Player.GRAB_GRAPPLE:
 		return
-	zombie.call("hold_grab")
-	player.call("hold_grab")
+	(zombie as Zombie).hold_grab()
+	(player as Player).hold_grab()
 	_caught_label.visible = true
 	_finish(Brain.Outcome.CAUGHT)
 
