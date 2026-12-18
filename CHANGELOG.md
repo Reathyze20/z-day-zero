@@ -5,6 +5,9 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Ladění
+- Srovnání pohybu naslepo: tlačítka P1 / P2 v panelu F1 přepínají mezi současným pohybem a variantou „dva převody“ (chůze, běh, schéma sprintu, cena ohlédnutí, rozjezd). Záznam pokusu nese nové klíče pohybu. Srovnání pravidla 103 skončilo, 103 zůstává zapnuté.
+
 ### Opraveno
 - BUG-42: evakuace, pojistka první proměny a výběr výdejny počítají v čase osy (`SpreadModel.axis_time`), takže při presetu města (rychlost šíření 2,0) jdou souběžně s dnem a nocí. Dřív přišla pojistka evakuace až v reálných 18 min.
 

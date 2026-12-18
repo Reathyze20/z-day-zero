@@ -11,14 +11,16 @@
 
 Ostatní hodnoty jsou v obou stejné (výchozí). Platí souběžně se srovnáním 103 (jiné presety, jiná scéna).
 
-## Aktuální srovnání: pravidlo 103 (od 2026-12-17)
+## Aktuální srovnání: pohyb „dva převody“ (od 2026-12-18)
 
 | Preset | Soubor | Obsah |
 |---|---|---|
-| P1 | `game/presets/feel_p1.json` | **bez 103** (stav po 102): `Melee.tune_hit_ends_swing` 0 |
-| P2 | `game/presets/feel_p2.json` | **s 103**: `Melee.tune_hit_ends_swing` 1 (zásah ukončí švih, odraz, rychlý nápřah, rearm) |
+| P1 | `game/presets/feel_p1.json` | **současný pohyb** (výchozí): chůze 3,5, běh 4,5, sprint schéma A (stisk Shiftu = sprint, ťuk přepne běh), cena ohlédnutí 0,7, `tune_accel` 20 |
+| P2 | `game/presets/feel_p2.json` | **dva převody**: `tune_walk_speed` 3,8, `tune_run_speed` 4,8, `tune_sprint_scheme` 1 (držený Shift = běh, dvojí ťuk směru se Shiftem = sprint), `tune_look_back_factor` 0,85, `tune_accel` 30 |
 
-Ostatní hodnoty jsou v obou stejné (pravidlo 102 zapnuté, pohyb výchozí). Rozhoduje jediný přepínač.
+Ostatní hodnoty jsou v obou stejné a výchozí (pravidla 102 a 103 zapnutá). Podklad: záznam
+`runs/2026-12-18_13-09-05.jsonl` (běh 0 % času, couvání ~20 % času na 0,72–0,79 rychlosti,
+chůze 3,5 pod honící zombie 4,5). Hrát na hřišti pohybu (F6) i ve městě.
 
 ## Ukončená srovnání
 
@@ -26,6 +28,12 @@ Ostatní hodnoty jsou v obou stejné (pravidlo 102 zapnuté, pohyb výchozí). R
 |---|---|---|
 | 2026-12-17 | P1 | živý: výchozí hodnoty sekce G (`tune_vault_buffer` 0,3) |
 | 2026-12-17 | P2 | pevný: všechna čtyři zrychlení 65, `tune_input_buffer` 0, `tune_vault_buffer` 0, `tune_lean_max` 0 |
+
+| 2026-12-17 | P1 | bez 103: `Melee.tune_hit_ends_swing` 0 |
+| 2026-12-17 | P2 | s 103: `Melee.tune_hit_ends_swing` 1 |
+
+Verdikt ke 103 nepadl, srovnání 2026-12-18 nahradilo srovnání pohybu. Pravidlo 103 zůstává zapnuté
+ve výchozích hodnotách (`tune_hit_ends_swing` 1).
 
 Verdikt k živý / pevný nepadl (režisér přepnul jen na pár sekund), srovnání nahradilo pravidlo 102.
 

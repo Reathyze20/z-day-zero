@@ -351,6 +351,13 @@
 - Skutečnost: (z čtení kódu, nepotvrzeno) `Dispensary._select` při prázdném `pick` a `Evacuation._sync` při prázdném `gate` končí bez `set_place`, takže rozhlas i mapa mohou ukázat místo z předchozího seedu.
 - Závažnost: kosmetika
 
+## BUG-44: V sevření hráč neví, co mačkat (útok se zahazuje)  [otevřený]
+- Verze / milník: 0.0.10 (hřiště pohybu, záznam `runs/2026-12-18_13-09-05.jsonl`)
+- Kroky: 1. Nechat se chytit zombií (sevření, `st` grabbed). 2. Mačkat útok, jako by šlo bojovat dál.
+- Očekávání: Hráč pozná, že v sevření platí jiné ovládání (rvačka při chycení), nebo útok udělá něco viditelného.
+- Skutečnost: Za 403 s se 28 stisků útoku během sevření zahodilo bez odezvy; k tomu 6 stisků přeskoku během zámku přeskoku (0,6–0,8 s). Hráč dostává ticho místo informace, co hra dovolí.
+- Závažnost: vadí (pilíř „hráč musí chápat, co hra dovolí a co neodpustí“). Řešení až po verdiktu pohybu, nejspíš nápověda v sevření nebo zpětná vazba na zahozený stisk.
+
 ## Poznámky QA 0.0.10 (bez čísla)
 - `SpreadDirector.adopt/unadopt` nemá vlastní test. `unadopt` vrací zombie do poolu jen při `pool.size() > 1`; `max_active` roste o adoptované. Zatím nevadí, doporučuji doplnit test.
 - Soubor `VERSION` v pilotu obsahuje 0.0.2 (nesedí s 0.0.10), ověřit, zda je to záměr.

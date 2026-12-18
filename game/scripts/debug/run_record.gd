@@ -112,7 +112,7 @@ const FEEL_TUNES: Array[String] = ["tune_accel_initial", "tune_accel", "tune_dec
 	"tune_input_buffer", "tune_vault_buffer", "tune_lean_max", "tune_view_sense_radius", "tune_view_shade_alpha",
 	"tune_view_shade_soft", "tune_view_memory_time", "tune_view_memory_dots", "tune_view_shadow_soft",
 	"tune_view_shadow_rate", "tune_sound_cue_radius", "tune_sound_cue_time", "tune_sound_cue_spread",
-	"tune_sound_cue_alpha"]
+	"tune_sound_cue_alpha", "tune_walk_speed", "tune_run_speed", "tune_sprint_scheme", "tune_look_back_factor"]
 
 
 ## `tune_*` boje (uzel `Melee` hráče), které mění presety A/B od pravidla 102, ve stejném pořadí.

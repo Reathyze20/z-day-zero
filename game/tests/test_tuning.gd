@@ -47,10 +47,14 @@ func test_parse_preset_ignores_garbage() -> void:
 	assert_eq(Tuning.parse_preset('{"a": "text", "b": 2.0}'), {"b": 2.0})
 
 
-## A/B naslepo (pravidlo 97), srovnání pravidla 102 (telo_a_utek.md): oba presety mají stejné klíče,
-## pohyb hráče ve výchozím (živém) stavu, a liší se jen bojem. Právě jeden má výchozí hodnoty `Melee`
-## (103 zapnuté), druhý `tune_hit_ends_swing` 0 (stav po 102, boj_jako_volba.md pravidlo 112). Který je který,
-## test nerozlišuje jménem (klíč je v docs/playtests/ab_klic.md). Dřívější srovnání živý / pevný skončilo.
+## A/B naslepo (pravidlo 97), srovnání pohybu „dva převody“ (log 2026-12-18): oba presety mají stejné
+## klíče, boj, rvačka a svět mají v obou výchozí hodnoty. Právě jeden preset je celý výchozí, druhý se liší
+## jen pohybem `MOVE_AB`. Který je který, test nerozlišuje jménem (klíč je v docs/playtests/ab_klic.md).
+## Srovnání 103 skončilo bez verdiktu, 103 zůstává zapnuté ve výchozích hodnotách.
+const MOVE_AB := {"Player.tune_walk_speed": 3.8, "Player.tune_run_speed": 4.8, "Player.tune_sprint_scheme": 1.0,
+	"Player.tune_look_back_factor": 0.85, "Player.tune_accel": 30.0}
+
+
 func test_feel_presets_target_player_tunables() -> void:
 	var player: Node = (load("res://scenes/player/player.gd") as GDScript).new()
 	var melee: Node = (load("res://scenes/player/melee.gd") as GDScript).new()
@@ -67,26 +71,22 @@ func test_feel_presets_target_player_tunables() -> void:
 		var parts := key.split(".")
 		assert_true(parts.size() == 2 and nodes.has(parts[0]) and parts[1] in nodes[parts[0]], "klíč %s" % key)
 		if parts[0] == "Grapple":
-			# Rvačka (0.0.3e+) není A/B: oba presety mají výchozí hodnoty, ať přepnutí P1/P2 rvačku nezmění.
 			grapple_keys += 1
-			assert_almost_eq(float(p1[key]), float(grapple.get(parts[1])), 0.0001, "P1 rvačka výchozí: %s" % key)
-			assert_almost_eq(float(p2[key]), float(grapple.get(parts[1])), 0.0001, "P2 rvačka výchozí: %s" % key)
-		if parts[0] == "Door" or parts[0] == "Zombie":
-			# Dveře a bouchání (Interiéry) nejsou A/B pocitu: oba presety mají výchozí hodnoty.
+		if parts[0] != "Player":
+			# Boj, rvačka a svět nejsou A/B pohybu: oba presety mají výchozí hodnoty.
 			var def := float((nodes[parts[0]] as Node).get(parts[1]))
-			assert_almost_eq(float(p1[key]), def, 0.0001, "P1 dveře výchozí: %s" % key)
-			assert_almost_eq(float(p2[key]), def, 0.0001, "P2 dveře výchozí: %s" % key)
-		if parts[0] == "Player":
-			assert_almost_eq(float(p1[key]), float(player.get(parts[1])), 0.0001, "P1 pohyb výchozí: %s" % key)
-			assert_almost_eq(float(p2[key]), float(player.get(parts[1])), 0.0001, "P2 pohyb výchozí: %s" % key)
+			assert_almost_eq(float(p1[key]), def, 0.0001, "P1 výchozí: %s" % key)
+			assert_almost_eq(float(p2[key]), def, 0.0001, "P2 výchozí: %s" % key)
 	assert_eq(grapple_keys, 19, "všechna tune_* rvačky v presetech")
+	for key: String in MOVE_AB:
+		assert_true(p1.has(key), "pohyb A/B v presetech: %s" % key)
 	var p1_on := _is_default(p1, nodes)
-	assert_true(p1_on != _is_default(p2, nodes), "právě jeden preset má výchozí hodnoty (103 zapnuté)")
-	var off := p2 if p1_on else p1
-	assert_almost_eq(float(off["Melee.tune_hit_ends_swing"]), 0.0, 0.0001, "bez ukončení švihu zásahem")
-	assert_almost_eq(float(off["Melee.tune_light_hits"]), float(melee.get("tune_light_hits")), 0.0001, "kratší souboj v obou")
-	assert_almost_eq(float(off["Melee.tune_followup_window"]), float(melee.get("tune_followup_window")), 0.0001,
-		"dokročení v obou")
+	assert_true(p1_on != _is_default(p2, nodes), "právě jeden preset má výchozí hodnoty")
+	var other := p2 if p1_on else p1
+	for key: String in other:
+		var parts := key.split(".")
+		var expected: float = MOVE_AB.get(key, float((nodes[parts[0]] as Node).get(parts[1])))
+		assert_almost_eq(float(other[key]), expected, 0.0001, "dva převody: %s" % key)
 	assert_true(not FileAccess.file_exists("res://presets/feel_pevny.json"), "pravidlo 97: žádná prozrazující jména")
 	assert_true(not FileAccess.file_exists("res://presets/feel_zivy.json"), "pravidlo 97: žádná prozrazující jména")
 	player.free()
