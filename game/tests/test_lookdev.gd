@@ -29,3 +29,23 @@ func test_dof_bounds_never_negative() -> void:
 	assert_eq(b.x, 0.0)
 	assert_eq(b.y, 10.0)
 	assert_eq(LookdevRig.dof_bounds(18.0, 6.0), Vector2(12.0, 24.0))
+
+
+func test_shot_args_parse_path_preset_frames_and_overrides() -> void:
+	var a := LookdevRig.parse_shot_args(PackedStringArray([
+		"--lookdev-shot=C:/x/shot.png", "--lookdev-preset=lookdev_b.json", "--lookdev-frames=90",
+		"--lookdev-cam=near", "--lookdev-set=tune_sun_energy=2.5", "--lookdev-fps=5", "--jiny=1"]))
+	assert_eq(a["shot"], "C:/x/shot.png")
+	assert_eq(a["preset"], "lookdev_b.json")
+	assert_eq(a["frames"], 90)
+	assert_eq(a["cam"], "near")
+	assert_almost_eq(a["fps"], 5.0, 0.001)
+	assert_almost_eq((a["set"] as Dictionary)["tune_sun_energy"], 2.5, 0.001)
+
+
+func test_shot_args_defaults_when_missing() -> void:
+	var a := LookdevRig.parse_shot_args(PackedStringArray())
+	assert_eq(a["shot"], "")
+	assert_eq(a["frames"], LookdevRig.SHOT_DEFAULT_FRAMES)
+	assert_eq((a["set"] as Dictionary).size(), 0)
+	assert_eq(a["fps"], 0.0)

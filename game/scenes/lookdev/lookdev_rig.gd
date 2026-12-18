@@ -4,6 +4,12 @@ extends Node
 ## teplé nízké slunce, měkké stíny, SSAO, bloom, barevná korekce a miniaturní
 ## tilt-shift (DOF navázaný na vzdálenost kamery od hráče).
 ## Všechny hodnoty `tune_*` jdou ladit v panelu F1, preset je `presets/lookdev.json`.
+##
+## Snímek pro review board (okenní běh, headless nevykresluje):
+##   godot --path game res://scenes/lookdev/lookdev.tscn -- --lookdev-shot=C:/cesta/shot.png
+## Další argumenty: `--lookdev-preset=<soubor v presets/>`, `--lookdev-frames=<n>` (čekání před snímkem),
+## `--lookdev-cam=near` (bližší kamera na postavy), `--lookdev-set=tune_x=<číslo>` (víckrát),
+## `--lookdev-fps=<s>` (po s sekundách vypíše `[lookdev] fps=…`, vsync vypnutý).
 
 @export var sun_path: NodePath
 @export var environment_node_path: NodePath
@@ -36,6 +42,11 @@ extends Node
 @export_range(1.0, 30.0, 0.5) var tune_focus_range: float = 12.0
 @export_range(1.0, 40.0, 0.5) var tune_dof_transition: float = 16.0
 
+const Tuning := preload("res://scripts/debug/tuning.gd")
+const SHOT_DEFAULT_FRAMES := 60
+## Bližší kamera na postavy (`--lookdev-cam=near`): [vzdálenost, sklon].
+const NEAR_CAMERA := Vector2(9.0, 32.0)
+
 const WARM_SUN := Color(1.0, 0.62, 0.30)
 const NEUTRAL_SUN := Color(1.0, 0.97, 0.92)
 const COOL_AMBIENT := Color(0.55, 0.65, 0.80)
@@ -46,6 +57,9 @@ var _env: Environment
 var _attrs: CameraAttributesPractical
 var _camera: Camera3D
 var _rig: CameraRig
+var _shot: Dictionary = {}
+var _shot_frame: int = 0
+var _shot_time: float = 0.0
 
 
 ## Barva slunce podle „teploty“ 0–1.
@@ -67,6 +81,27 @@ static func sun_direction(elevation_deg: float, azimuth_deg: float) -> Vector3:
 	return -to_sun
 
 
+## Argumenty příkazové řádky za `--` pro snímek a měření (viz hlavička souboru).
+static func parse_shot_args(args: PackedStringArray) -> Dictionary:
+	var result := {"shot": "", "preset": "", "frames": SHOT_DEFAULT_FRAMES, "cam": "", "set": {}, "fps": 0.0}
+	for arg in args:
+		if arg.begins_with("--lookdev-shot="):
+			result["shot"] = arg.trim_prefix("--lookdev-shot=")
+		elif arg.begins_with("--lookdev-preset="):
+			result["preset"] = arg.trim_prefix("--lookdev-preset=")
+		elif arg.begins_with("--lookdev-frames="):
+			result["frames"] = maxi(1, arg.trim_prefix("--lookdev-frames=").to_int())
+		elif arg.begins_with("--lookdev-cam="):
+			result["cam"] = arg.trim_prefix("--lookdev-cam=")
+		elif arg.begins_with("--lookdev-fps="):
+			result["fps"] = arg.trim_prefix("--lookdev-fps=").to_float()
+		elif arg.begins_with("--lookdev-set="):
+			var pair := arg.trim_prefix("--lookdev-set=").split("=")
+			if pair.size() == 2 and pair[1].is_valid_float():
+				(result["set"] as Dictionary)[pair[0]] = pair[1].to_float()
+	return result
+
+
 ## Hranice DOF kolem ostré vzdálenosti: [near_distance, far_distance].
 static func dof_bounds(focus_distance: float, focus_range: float) -> Vector2:
 	return Vector2(maxf(0.0, focus_distance - focus_range), focus_distance + focus_range)
@@ -85,11 +120,63 @@ func _ready() -> void:
 		_attrs.dof_blur_far_enabled = true
 		_attrs.dof_blur_near_enabled = true
 		_camera.attributes = _attrs
+	_shot = parse_shot_args(OS.get_cmdline_user_args())
+	if float(_shot["fps"]) > 0.0:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	_apply()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_step_shot(delta)
 	_apply()
+
+
+## Snímek / měření z příkazové řádky. Preset a přepisy až po pár snímcích,
+## protože panel F1 svůj preset použije odloženě a jinak by je přepsal.
+func _step_shot(delta: float) -> void:
+	if str(_shot.get("shot", "")) == "" and float(_shot.get("fps", 0.0)) <= 0.0:
+		return
+	_shot_frame += 1
+	_shot_time += delta
+	if _shot_frame == 3:
+		_apply_shot_overrides()
+	var fps_wait := float(_shot["fps"])
+	if fps_wait > 0.0 and _shot_time < fps_wait:
+		return
+	if _shot_frame < int(_shot["frames"]):
+		return
+	if fps_wait > 0.0:
+		var fps := Engine.get_frames_per_second()
+		print("[lookdev] fps=%.1f po %.1f s (%.2f ms/snímek)" % [fps, _shot_time, 1000.0 / maxf(fps, 0.001)])
+	var path := str(_shot["shot"])
+	if path != "":
+		var img := get_viewport().get_texture().get_image()
+		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+		var err := img.save_png(path)
+		print("[lookdev] snímek %s (%dx%d) %s" % [path, img.get_width(), img.get_height(), error_string(err)])
+	_shot = {}
+	get_tree().quit()
+
+
+func _apply_shot_overrides() -> void:
+	var values := {}
+	var preset := str(_shot["preset"])
+	if preset != "":
+		var text := FileAccess.get_file_as_string("res://presets/" + preset)
+		values = Tuning.parse_preset(text)
+		if values.is_empty():
+			push_warning("Preset %s je prázdný nebo chybí." % preset)
+	var overrides: Dictionary = _shot["set"]
+	for key: String in overrides:
+		values["%s.%s" % [name, key]] = overrides[key]
+	for node: Node in get_tree().get_nodes_in_group("tunable"):
+		for key: String in values:
+			var parts := key.split(".")
+			if parts.size() == 2 and parts[0] == node.name and parts[1] in node:
+				node.set(parts[1], values[key])
+	if str(_shot["cam"]) == "near" and _rig:
+		_rig.tune_camera_distance = NEAR_CAMERA.x
+		_rig.tune_pitch_degrees = NEAR_CAMERA.y
 
 
 func _apply() -> void:
