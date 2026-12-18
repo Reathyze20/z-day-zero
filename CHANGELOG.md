@@ -5,6 +5,17 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Look-dev pokus „živá miniatura“ (jen `exp/lookdev`, ne do pilotu)
+
+- Look-dev scéna: existující rodinné domy a postavy (hráč, zombie) u hráče místo kvádrů. Snímek z příkazové
+  řádky (`-- --lookdev-shot=… --lookdev-set=[Uzel.]tune_x=v --lookdev-cam=near --lookdev-fps=s`).
+- Světlo a post-process: nízké teplé slunce s měkkým stínem (PCSS přes úhlovou velikost), chladnější ambient,
+  SSAO + SSIL, jemný glow, teplý hloubkový opar, Filmic a 3D LUT 32³ generovaný skriptem (`tune_grade_*`).
+- Tilt-shift jako celoobrazovkový shader (ostrý pás, nahoře silné rozmazání, dole slabší), přepínač
+  `tune_blur_mode` (vypnuto / původní DOF / tilt-shift).
+- Shader „miniatura“ na prostředí: triplanární šum (barva + nerovnost), AO u paty stěn, světlejší hrany,
+  posun odstínu podle instance (`tune_*` na uzlu Level). Snímky `docs/review/screenshots/lookdev_0*.png`.
+
 ### Pilot: šíření ve městě (sireni.md kap. 15, BUG-36)
 
 - Počet zombií podle plochy, ne podle zóny: v kruhu 50 m kolem hráče je v nervozitě 1, v chaosu 3 a v padlé zóně 5
