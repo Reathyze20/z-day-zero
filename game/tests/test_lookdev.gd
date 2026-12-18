@@ -1,5 +1,8 @@
 extends "res://tests/test_case.gd"
 ## Look-dev rig: čistá logika slunce, barev a hranic DOF.
+## Look-dev úroveň: logika shaderu „miniatura“ (zrcadlí miniature.gdshader).
+
+const Level := preload("res://scenes/lookdev/lookdev_level.gd")
 
 
 func test_sun_points_downward_and_has_requested_elevation() -> void:
@@ -101,3 +104,29 @@ func test_tilt_shift_bottom_is_weaker_and_ramp_is_monotonic() -> void:
 		var a := LookdevRig.tilt_shift_amount(i / 10.0, 0.5, 0.1, 0.3, 0.4)
 		assert_true(a >= prev)
 		prev = a
+
+
+func test_triplanar_weights_sum_to_one_and_follow_normal() -> void:
+	assert_vec_almost_eq(Level.triplanar_weights(Vector3.UP, 4.0), Vector3(0.0, 1.0, 0.0))
+	var w := Level.triplanar_weights(Vector3(1.0, 1.0, 0.0).normalized(), 4.0)
+	assert_almost_eq(w.x + w.y + w.z, 1.0, 0.0001)
+	assert_almost_eq(w.x, w.y, 0.0001)
+
+
+func test_ground_ao_darkens_wall_foot_but_not_the_ground() -> void:
+	# Pata svislé stěny ztmavne o sílu AO, nad výškou AO nic; vodorovná plocha (zem, střecha) nikdy.
+	assert_almost_eq(Level.ground_ao(0.0, 0.0, 1.0, 0.4), 0.6, 0.0001)
+	assert_almost_eq(Level.ground_ao(1.5, 0.0, 1.0, 0.4), 1.0, 0.0001)
+	assert_almost_eq(Level.ground_ao(0.0, 1.0, 1.0, 0.4), 1.0, 0.0001)
+	assert_true(Level.ground_ao(0.3, 0.0, 1.0, 0.4) < Level.ground_ao(0.7, 0.0, 1.0, 0.4))
+
+
+func test_instance_seed_is_stable_in_range_and_varies() -> void:
+	assert_eq(Level.instance_seed(7), Level.instance_seed(7))
+	var seen := {}
+	for i in 20:
+		var s := Level.instance_seed(i)
+		assert_true(s >= -1.0 and s <= 1.0)
+		seen[snappedf(s, 0.01)] = true
+	# Sousední id nedávají stejné nebo skoro stejné odstíny.
+	assert_true(seen.size() >= 15)

@@ -33,5 +33,14 @@
 	"LookdevRig.tune_tilt_bottom": 0.4,
 	"LookdevRig.tune_dof_amount": 0.45,
 	"LookdevRig.tune_focus_range": 12.0,
-	"LookdevRig.tune_dof_transition": 16.0
+	"LookdevRig.tune_dof_transition": 16.0,
+	"Level.tune_surface_mode": 1.0,
+	"Level.tune_noise_scale": 0.08,
+	"Level.tune_noise_color": 0.25,
+	"Level.tune_noise_bump": 0.025,
+	"Level.tune_ao_height": 1.2,
+	"Level.tune_ao_strength": 0.5,
+	"Level.tune_edge_light": 0.3,
+	"Level.tune_hue_shift": 0.12,
+	"Level.tune_value_shift": 0.08
 }

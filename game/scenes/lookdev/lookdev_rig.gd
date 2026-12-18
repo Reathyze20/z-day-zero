@@ -299,7 +299,8 @@ func _apply_shot_overrides() -> void:
 			push_warning("Preset %s je prázdný nebo chybí." % preset)
 	var overrides: Dictionary = _shot["set"]
 	for key: String in overrides:
-		values["%s.%s" % [name, key]] = overrides[key]
+		# „tune_x“ patří rigu, „Uzel.tune_x“ jinému laditelnému uzlu (např. Level).
+		values[key if "." in key else "%s.%s" % [name, key]] = overrides[key]
 	for node: Node in get_tree().get_nodes_in_group("tunable"):
 		for key: String in values:
 			var parts := key.split(".")
