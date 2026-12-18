@@ -1,7 +1,7 @@
 # Šíření: proud a voda (milník 0.0.9b)
 
 Stav: **schváleno režisérem 2026-12-18 v rozsahu minima P1** (otázky v kap. 8 podle doporučení). Greybox, zvuky `tmp_*`, žádná nová grafika ani modely.
-Doplněk **kap. 9 „Okno, světlo a tma v domě“** (pravidla 31–46): záměr režiséra 2026-12-18, specifikace **čeká na schválení**.
+Doplněk **kap. 9 „Okno, světlo a tma v domě“** (pravidla 31–46): záměr režiséra 2026-12-18, specifikace **schválena režisérem 2026-12-18** (otázky podle doporučení).
 
 Navazuje na:
 - `sireni.md` (stavy zón, `p`, pád zóny, fronta, hluk hráče a bariér strhává frontu: pravidla 33–35);
@@ -229,7 +229,7 @@ láhve ano, jako P2. (5) Výpadek je ohlášený: blikání ~2 min, syčení tru
 
 ## 9. Doplněk: Okno, světlo a tma v domě
 
-Stav: **návrh, čeká na schválení režisérem.** Greybox, zvuky `tmp_*`. Navazuje na kap. 3 C (pravidla 18–19), `den_noc.md` 10, 15, 26–27,
+Stav: **schváleno režisérem 2026-12-18**, otázky podle doporučení (závěs hned po agregátu, náraz před plněním nádob; riziko i při chůzi do věci, na kterou se hráč nedívá; odhrnutí okamžité). Greybox, zvuky `tmp_*`. Navazuje na kap. 3 C (pravidla 18–19), `den_noc.md` 10, 15, 26–27,
 `interiery.md` 24, 26 a 33–39 (sklo propouští zrak, místnost hráče je FULL), `domov.md` 7 a 22 (zatloukání, tabulka bouchání)
 a GDD „Fantazie hráče“ (rozhodnuto 2026-12-18 ve větvi exp/pilot: smrt musí jít vysvětlit, zombie se čtou, nekosí).
 
