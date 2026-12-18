@@ -220,6 +220,10 @@ var _vault_pressed_now: bool = false
 @onready var _char_visual: CharacterVisual = get_node_or_null("Visual/PlayerVisual") as CharacterVisual
 
 
+## Papírová mapa je otevřená: hráč stojí (0.0.10, start_a_finale.md pravidlo 19).
+var _map_open: bool = false
+
+
 func _ready() -> void:
 	add_to_group("player")
 	add_to_group("tunable")
@@ -265,6 +269,7 @@ func _ready() -> void:
 	Events.action_denied.connect(_on_action_denied)
 	Events.press_resolved.connect(_on_press_resolved)
 	Events.attempt_started.connect(_on_attempt_started)
+	Events.map_toggled.connect(func(open: bool) -> void: _map_open = open)
 
 
 func _physics_process(delta: float) -> void:
@@ -344,7 +349,7 @@ func _physics_process(delta: float) -> void:
 ## (záznam pokusů, tools/feel_curves.py).
 func _input_direction() -> Vector3:
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	if is_grabbed():
+	if is_grabbed() or _map_open:
 		input = Vector2.ZERO
 	# BUG-35: při otočce Q/R drží úhel pohybu z doby před ní, dokud se nezmění sada kláves.
 	var dirs := held_dirs()

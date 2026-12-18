@@ -90,6 +90,15 @@ func _ready() -> void:
 		var intro := StartIntro.new()
 		intro.name = "StartIntro"
 		add_child(intro)
+		var map_view := MapView.new()
+		map_view.name = "MapView"
+		map_view.level = self
+		add_child(map_view)
+		var pause := PauseMenu.new()
+		pause.name = "PauseMenu"
+		pause.level = self
+		add_child(pause)
+		move_child(pause, 0)  # Esc dostane až po panelech F2/F6 (0.0.10)
 	city = CityData.load_file(city_file)
 	if city.is_empty():
 		push_error("Město: soubor %s nejde načíst" % city_file)
@@ -344,6 +353,11 @@ func _add_spread_markers() -> void:
 		marker.add_to_group("zombie_spawn")
 		holder.add_child(marker)
 		i += 1
+
+
+## Ukončení běhu z pauzy (0.0.10): pokus skončí jako neúspěch.
+func abandon_run() -> void:
+	_finish(Brain.Outcome.DEAD)
 
 
 func _finish(result: Brain.Outcome) -> void:

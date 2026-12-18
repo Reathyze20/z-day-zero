@@ -6,6 +6,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ## [Unreleased]
 
 ### 0.0.10 Start a finále
+- Mapa (M) a pauza (Esc): papírová mapa výřezu s domovem, značky míst až po hlášení rozhlasu, hráč při mapě stojí, chycení mapu zavře; pauza s „Pokračovat“ / „Ukončit běh“ (0.0.10).
 
 - Start (A.3): `StartIntro` (titulek „Jdeš z práce domů.“ a nápověda „M – mapa“), `tune_intro_caption_s` 4, `tune_map_hint_s` 6; `FinaleLogic.intro_phase` + test. Akce `map` (M) a `pause_menu` (Esc) v `InputActions`, signály `finale_caption`, `map_toggled`, `place_announced`.
 - Rozhlas (C): šablony `cviceni`, `vydej`, `evakuace`, `vydej_konec`, `evakuace_probiha`; `SpreadDirector.announce(kind, at)` a `set_place(key, label, at)` (fronta událostí čeká na mezeru, stavová hlášení při kolizi zahodí), `BroadcastLogic.fill_places` / `needs_places` / `next_event` + testy. Běh šíření se odvozuje z kódu města (`tune_seed` 0).

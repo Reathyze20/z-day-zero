@@ -975,6 +975,10 @@ func _flush_events() -> void:
 	if text == "":
 		return
 	_emit_said(text)
+	# Mapa (0.0.10, pravidlo 17): značka místa přibude až po prvním hlášení.
+	var place_key: String = {"vydej": "vydejna", "evakuace": "evakuace"}.get(String(ev["kind"]), "")
+	if place_key != "" and _places.has(place_key) and _place_pos.has(place_key):
+		Events.place_announced.emit(place_key, String(_places[place_key]), _place_pos[place_key])
 
 
 ## Veřejné hlášení při změně stavu startovní zóny (pravidlo 8, 9). Vrací true, když nahradilo stavové.

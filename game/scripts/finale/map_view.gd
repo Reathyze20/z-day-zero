@@ -1,0 +1,83 @@
+class_name MapView
+extends CanvasLayer
+## Papírová mapa (0.0.10, start_a_finale.md D). Greybox: ulice a obrysy budov z plánu úrovně,
+## zakroužkovaný domov, ručně psané značky míst až po hlášení. Žádná poloha hráče, zóny ani zombie.
+
+@export_range(10.0, 120.0, 5.0) var tune_map_margin: float = 60.0
+
+## Uzel úrovně s vlastností `plan` (výřez, ulice, budovy, domov).
+var level: Node
+var _announced: Dictionary = {}
+var _canvas: Control
+var _open: bool = false
+
+
+func _ready() -> void:
+	add_to_group("tunable")
+	layer = 20
+	_canvas = Control.new()
+	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_canvas.visible = false
+	_canvas.draw.connect(_draw_map)
+	add_child(_canvas)
+	Events.place_announced.connect(func(kind: String, label: String, pos: Vector2) -> void:
+		_announced[kind] = {"label": label, "pos": pos})
+	Events.player_grabbed.connect(func(_p: Node3D, _z: Node3D) -> void: _set_open(false))
+	Events.attempt_started.connect(func(_i: int, _q: bool) -> void:
+		_announced.clear()
+		_set_open(false))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("map"):
+		_set_open(not _open)
+		get_viewport().set_input_as_handled()
+
+
+func is_open() -> bool:
+	return _open
+
+
+func _set_open(open: bool) -> void:
+	if open == _open:
+		return
+	_open = open
+	_canvas.visible = open
+	if open:
+		_canvas.queue_redraw()
+	Events.map_toggled.emit(open)
+
+
+func _draw_map() -> void:
+	var plan: Dictionary = level.get("plan") if level != null else {}
+	if plan.is_empty():
+		return
+	var area := _canvas.size
+	_canvas.draw_rect(Rect2(Vector2.ZERO, area), Color(0.0, 0.0, 0.0, 0.45))
+	var slice: Rect2 = plan["slice"]
+	var f := MapLogic.fit(slice, area, tune_map_margin)
+	var tl := MapLogic.to_screen(slice.position, f)
+	_canvas.draw_rect(Rect2(tl, slice.size * float(f["scale"])), Color(0.9, 0.85, 0.7))
+	for s: Dictionary in plan.get("streets", []):
+		var pts: PackedVector2Array = s["pts"]
+		var out := PackedVector2Array()
+		for p in pts:
+			out.append(MapLogic.to_screen(p, f))
+		if out.size() >= 2:
+			_canvas.draw_polyline(out, Color(0.62, 0.58, 0.5), maxf(2.0, float(s["w"]) * float(f["scale"])))
+	for b: Dictionary in plan.get("buildings", []):
+		var ring := PackedVector2Array()
+		for p: Vector2 in b["ring"]:
+			ring.append(MapLogic.to_screen(p, f))
+		if ring.size() >= 3:
+			_canvas.draw_colored_polygon(ring, Color(0.45, 0.4, 0.35))
+	var font := ThemeDB.fallback_font
+	for m: Dictionary in MapLogic.markers(plan.has("home"), plan.get("home", Vector2.ZERO), _announced):
+		var at := MapLogic.to_screen(m["pos"], f)
+		if m["kind"] == "domov":
+			_canvas.draw_arc(at, 22.0, 0.0, TAU, 32, Color(0.75, 0.1, 0.1), 3.0)
+		else:
+			_canvas.draw_line(at + Vector2(-10, -10), at + Vector2(10, 10), Color(0.1, 0.1, 0.6), 3.0)
+			_canvas.draw_line(at + Vector2(-10, 10), at + Vector2(10, -10), Color(0.1, 0.1, 0.6), 3.0)
+		_canvas.draw_string(font, at + Vector2(26, 6), String(m["label"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.1, 0.1, 0.4))
