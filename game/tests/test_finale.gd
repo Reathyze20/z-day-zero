@@ -159,3 +159,9 @@ func test_end_summary_lines() -> void:
 	assert_eq(lines[3], "Frontu přečkal doma: ne")
 	assert_eq(Fl.end_summary("CZ-AAAAA", 3725.0, false, true)[1], "Doba běhu: 62:05", "minuty se nepřetáčejí")
 	assert_eq(Fl.end_summary("CZ-AAAAA", 5.0, false, true)[3], "Frontu přečkal doma: ano")
+
+
+## BUG-42: výdejna porovnává časy pádu s `tune_opportunity_close_target_s` (osa), proto je převádí na osu.
+func test_fall_times_on_axis_scale_with_spread_speed() -> void:
+	var ev: Array = [{"type": "state", "zone": &"a", "state": 3, "t": 285.0}]
+	assert_almost_eq(float(Fl.fall_times(ev, 3, 2.0)[&"a"]), 570.0, 0.001, "285 s reálně při rychlosti 2 je 570 s osy")

@@ -163,3 +163,11 @@ func test_distinct_seeds_fill_round_robin_when_orders_run_out() -> void:
 	var counts: Array = per.values()
 	assert_true(per.size() >= 2, "oba průběhy zastoupené")
 	assert_true(int(counts.max()) - int(counts.min()) <= 1, "průběhy rovnoměrně: %s" % str(per))
+
+
+## BUG-42: časy osy (spec start_a_finale ř. 30) běží `tune_spread_speed`krát rychleji než reálné `t` modelu.
+func test_axis_time_scales_model_time_by_spread_speed() -> void:
+	var m: Dictionary = {"t": 300.0}
+	assert_almost_eq(Model.axis_time(m, 2.0), 600.0, 0.001, "při rychlosti 2 je 300 s reálně 600 s osy")
+	assert_almost_eq(Model.axis_time(m, 1.0), 300.0, 0.001, "při rychlosti 1 se osa kryje s reálným časem")
+	assert_almost_eq(Model.axis_time({}, 2.0), 0.0, 0.001, "prázdný model (před sestavením) je na začátku osy")

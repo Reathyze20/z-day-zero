@@ -63,7 +63,7 @@ func _ready() -> void:
 func _physics_process(_delta: float) -> void:
 	if not _sync() or gate.is_empty():
 		return
-	var t: float = float(_director.model.get("t", 0.0))
+	var t: float = SpreadModel.axis_time(_director.model, _director.tune_spread_speed)
 	var next: int = Fl.evac_next(state, t, dawn, front_done, open_at, tune_evac_open_latest_s, tune_evac_wait_s)
 	if next != state:
 		_enter(next, t)
@@ -129,7 +129,7 @@ func force_open() -> void:
 		return
 	dawn = true
 	front_done = true
-	_enter(Fl.EvacState.OPEN, float(_director.model.get("t", 0.0)))
+	_enter(Fl.EvacState.OPEN, SpreadModel.axis_time(_director.model, _director.tune_spread_speed))
 
 
 ## Bod kousek před průchodem uvnitř výřezu (svět), kam F6 postaví hráče.
@@ -168,7 +168,7 @@ func _open() -> void:
 
 ## Pravidla 30 a 31: odjezd slyšet v celém výřezu, průchod zavře kvádr, rozhlas mlčí do konce běhu.
 func _depart_now() -> void:
-	print("[evakuace] DEPARTED v %.0f s" % float(_director.model.get("t", 0.0)))
+	print("[evakuace] DEPARTED v %.0f s osy" % SpreadModel.axis_time(_director.model, _director.tune_spread_speed))
 	_set_beam(false)
 	_idle.stop()
 	remove_from_group(SafeAreas.AREA_GROUP)

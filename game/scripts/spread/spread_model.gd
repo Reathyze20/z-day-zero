@@ -100,6 +100,12 @@ static func new_model(graph: Dictionary, seed_value: int, start_zone: StringName
 	return m
 
 
+## Čas osy (spec start_a_finale ř. 30): `t` modelu je reálný čas, osa běží `speed`krát rychleji,
+## stejně jako `DayClock.clock_time`. S ním se porovnávají všechny laditelné časy označené „osa“.
+static func axis_time(model: Dictionary, speed: float) -> float:
+	return float(model.get("t", 0.0)) * speed
+
+
 ## Krok o `dt` s. Vrátí změny stavů `[{zone, state}]` (pořadí podle `order`).
 static func step(model: Dictionary, graph: Dictionary, dt: float, params: Dictionary) -> Array:
 	var events: Array = []

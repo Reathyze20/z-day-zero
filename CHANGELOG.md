@@ -5,6 +5,9 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Opraveno
+- BUG-42: evakuace, pojistka první proměny a výběr výdejny počítají v čase osy (`SpreadModel.axis_time`), takže při presetu města (rychlost šíření 2,0) jdou souběžně s dnem a nocí. Dřív přišla pojistka evakuace až v reálných 18 min.
+
 ### Oblouk běhu (0.0.10, kolo G)
 - `python tools/sim_arc.py` (`game/tools/sim_arc.gd`) měří na městě po seedech milníky oblouku proti tabulce G; `ArcLogic` (milníky, očekávané OPEN a DEPARTED) a `test_arc.gd` hlídají oblouk na mřížce 2 × 2. Výchozí čísla se nemění, nálezy jsou v `docs/playtests/oblouk_0.0.10.md`.
 

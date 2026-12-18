@@ -336,12 +336,13 @@
 - Návrh: těleso ve vrstvě světa se skupinou `bump_prop` na tělese, přidat do zdrojové geometrie navmesh, ověřit boty H/D/S. Samostatný krok.
 - Závažnost: kosmetika
 
-## BUG-42: Evakuace a první proměna ignorují tune_spread_speed (časy „osa“ se nedělí)  [otevřený]
+## BUG-42: Evakuace a první proměna ignorují tune_spread_speed (časy „osa“ se nedělí)  [opraveno]
 - Verze / milník: 0.0.10
 - Kroky: 1. Načíst `city_spread.tscn` (preset `mesto_sireni.json` nastavuje `tune_spread_speed` 2.0). 2. Sledovat `Evacuation` (OPEN pojistka, DEPARTED) a `FirstTurn` (pojistka proměny).
 - Očekávání: Spec (kap. 4) uvádí časy „osa“ dělené `tune_spread_speed`; při rychlosti 2,0 má pojistka OPEN přijít v ~540 s, DEPARTED po ~75 s od OPEN, pojistka první proměny po 120 s. DayClock už rychlostí násobený je.
 - Skutečnost: (ověřeno čtením kódu, dynamicky nepotvrzeno) `evacuation.gd:67` předává do `Fl.evac_next` reálné `model["t"]` a nedělené `tune_evac_open_latest_s` 1080 / `tune_evac_wait_s` 150. `first_turn.gd` počítá `since` proti `tune_first_turn_timeout_s` taky bez dělení. Hodiny dne a evakuace se tak rozejdou: OPEN přijde až v reálných 18 min, zatímco DayClock jede 2x. Stejně `Dispensary` porovnává reálné časy pádu zóny s `tune_opportunity_close_target_s` (osa 570).
 - Závažnost: vadí
+- Oprava (producent, 2026-12-18): `SpreadModel.axis_time(model, speed)` = reálné `t` × `tune_spread_speed` (stejně jako `DayClock.clock_time`). Evakuace a první proměna porovnávají osu s osou, `Fl.fall_times(…, axis_scale)` převádí časy pádu pro výdejnu. Testy `test_axis_time_scales_model_time_by_spread_speed`, `test_fall_times_on_axis_scale_with_spread_speed`.
 
 ## BUG-43: SpreadDirector._places se nečistí při načtení dalšího seedu  [otevřený]
 - Verze / milník: 0.0.10

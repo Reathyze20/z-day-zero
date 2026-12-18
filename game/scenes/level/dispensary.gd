@@ -66,7 +66,7 @@ func _select() -> void:
 		return
 	var run: Dictionary = SpreadSim.run(graph, int(_director.seed_value), _director.start_zone,
 		_director.params(), PREDICT_MIN, (_director.model as Dictionary)["source"], _director.home_zone)
-	var times: Dictionary = Fl.fall_times(run["events"], Model.ZoneState.FALLEN)
+	var times: Dictionary = Fl.fall_times(run["events"], Model.ZoneState.FALLEN, _director.tune_spread_speed)
 	var cands: Array = _level.call("dispensary_candidates")
 	var pick: Dictionary = Fl.choose_dispensary(times, cands, _director.start_zone, _director.home_zone,
 		tune_opportunity_close_target_s, tune_opportunity_max_dist)

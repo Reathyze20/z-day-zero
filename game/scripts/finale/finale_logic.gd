@@ -49,11 +49,12 @@ static func pick_evac_gate(cands: Array, min_d: float, max_d: float) -> Dictiona
 
 
 ## Pravidlo 20: čas prvního pádu každé zóny z událostí předpovědi (`SpreadSim.run`), zóna -> s.
-static func fall_times(events: Array, fallen_state: int) -> Dictionary:
+## `axis_scale` = `tune_spread_speed`: časy událostí jsou reálné, výsledek je na ose (BUG-42).
+static func fall_times(events: Array, fallen_state: int, axis_scale: float = 1.0) -> Dictionary:
 	var out: Dictionary = {}
 	for e: Dictionary in events:
 		if e.get("type", "") == "state" and int(e["state"]) == fallen_state and not out.has(e["zone"]):
-			out[e["zone"]] = float(e["t"])
+			out[e["zone"]] = float(e["t"]) * axis_scale
 	return out
 
 

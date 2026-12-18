@@ -54,7 +54,7 @@ func _physics_process(_delta: float) -> void:
 	if key != _key and _director.start_zone != &"":
 		_key = key
 		_rebuild()
-	var t: float = float(_director.model["t"])
+	var t: float = Model.axis_time(_director.model, _director.tune_spread_speed)
 	if t < _nervous_at:
 		_nervous_at = -1.0  # šíření se rozběhlo znovu
 	if neighbour == null or _fired or not is_instance_valid(neighbour):
@@ -73,7 +73,7 @@ func _rebuild() -> void:
 	_nervous_at = -1.0
 	var state: Dictionary = (_director.model["state"] as Dictionary)
 	if int(state.get(_director.start_zone, 0)) >= Model.ZoneState.NERVOUS:
-		_nervous_at = float(_director.model["t"])
+		_nervous_at = Model.axis_time(_director.model, _director.tune_spread_speed)
 	var routes: Array = _level.plan.get("routes", [])
 	if routes.is_empty() or (routes[0] as PackedVector2Array).size() < 2:
 		push_warning("První proměna: seed nemá trasu start → domov, soused se nepostaví")
@@ -135,7 +135,7 @@ func _on_zone_state(zone_id: StringName, new_state: int) -> void:
 	if _director == null or zone_id != _director.start_zone or _nervous_at >= 0.0 or _director.model.is_empty():
 		return
 	if new_state >= Model.ZoneState.NERVOUS:
-		_nervous_at = float(_director.model["t"])
+		_nervous_at = Model.axis_time(_director.model, _director.tune_spread_speed)
 
 
 ## Pravidlo 35: po proměně jsou soused i kousač běžné zombie ředitele a počítají se do zóny.
