@@ -23,7 +23,7 @@ const LIST: Array = [
 var last_index: int = 0
 var seed_override: int = 0
 
-var _director: Node
+var _director: SpreadDirector
 var _level: Node
 var _layer: CanvasLayer
 
@@ -33,7 +33,7 @@ func _ready() -> void:
 		queue_free()
 		return
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_director = get_node_or_null(director_path)
+	_director = get_node_or_null(director_path) as SpreadDirector
 	_level = get_node_or_null(level_path)
 	_build_ui()
 
@@ -79,23 +79,23 @@ func apply(index: int) -> void:
 	for node in get_tree().get_nodes_in_group("player"):
 		if node.has_method("reset_to"):
 			node.call("reset_to", start)
-	_director.call("restart", seed_override, sc["source"])
+	_director.restart(seed_override, sc["source"])
 	match String(sc["id"]):
 		"fronta60":
-			_director.call("fast_forward_until_front", 60.0)
+			_director.fast_forward_until_front(60.0)
 		"chaos":
-			_director.call("fast_forward_until_state", _director.get("start_zone"), Model.ZoneState.CHAOS)
+			_director.fast_forward_until_state(_director.start_zone, Model.ZoneState.CHAOS)
 		"padla":
-			_director.call("fast_forward_until_state", _director.get("start_zone"), Model.ZoneState.FALLEN)
+			_director.fast_forward_until_state(_director.start_zone, Model.ZoneState.FALLEN)
 	var day_night := get_tree().get_first_node_in_group("day_night")
 	if day_night != null:
 		if sc.has("daytime"):
 			# Šíření se posune na stejný čas jako hodiny (model běží v reálných sekundách, hodiny × rychlost).
-			var speed := float(_director.get("tune_spread_speed"))
+			var speed := float(_director.tune_spread_speed)
 			var target := DayClock.phase_start(int(sc["daytime"]), DayClock.default_params())
 			if day_night.get("tune_clock_follows_spread") == 0:
 				speed = 1.0
-			_director.call("fast_forward", maxf(target / maxf(speed, 0.01) - float(_director.get("model").get("t", 0.0)), 0.0))
+			_director.fast_forward(maxf(target / maxf(speed, 0.01) - float(_director.model.get("t", 0.0)), 0.0))
 			day_night.call("jump_to", int(sc["daytime"]))
 		else:
 			day_night.call("reset_clock")

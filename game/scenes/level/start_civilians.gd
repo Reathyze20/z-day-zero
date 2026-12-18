@@ -26,7 +26,7 @@ const COLOR: Color = Color(0.9, 0.62, 0.2)
 
 var phase: Civ.Phase = Civ.Phase.CALM
 var _level: Node = null
-var _director: Node = null
+var _director: SpreadDirector = null
 var _people: Array[Dictionary] = []
 var _points: Array[Vector2] = []
 var _doors: Array = []
@@ -42,15 +42,15 @@ static var _siren_stream: AudioStreamWAV = null
 func _ready() -> void:
 	add_to_group("tunable")
 	_level = get_node_or_null(level_path)
-	_director = get_node_or_null(director_path)
+	_director = get_node_or_null(director_path) as SpreadDirector
 	Events.zone_state_changed.connect(_on_zone_state)
 
 
 func _physics_process(delta: float) -> void:
 	if _director == null or _level == null or not bool(_level.call("is_built")):
 		return
-	var key: Array = [int(_director.get("seed_value")), _director.get("start_zone"), (_level.get("plan") as Dictionary).get("center")]
-	if key != _key and _director.get("start_zone") != &"":
+	var key: Array = [int(_director.seed_value), _director.start_zone, (_level.get("plan") as Dictionary).get("center")]
+	if key != _key and _director.start_zone != &"":
 		_key = key
 		_respawn()
 	_step_siren(delta)
@@ -60,7 +60,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _on_zone_state(zone: StringName, state: int) -> void:
-	if _director == null or zone != _director.get("start_zone"):
+	if _director == null or zone != _director.start_zone:
 		return
 	var before := phase
 	phase = Civ.escalate(phase, state)
@@ -89,7 +89,7 @@ func _respawn() -> void:
 	for sp: Dictionary in CitySpread.spawn_points(plan):
 		if not _home.has_point(sp["pos"]):
 			_doors.append({"pos": sp["pos"], "building": int(sp["building"])})
-	_rng.seed = int(_director.get("seed_value")) + 17
+	_rng.seed = int(_director.seed_value) + 17
 	if _points.is_empty():
 		return
 	for i in tune_civilians_start:
@@ -173,8 +173,8 @@ func _remove(p: Dictionary) -> void:
 
 ## Střed zóny zdroje vypuknutí (směr, odkud civilisté utíkají).
 func _source_position() -> Vector2:
-	var model: Dictionary = _director.get("model")
-	var graph: Dictionary = _director.get("graph")
+	var model: Dictionary = _director.model
+	var graph: Dictionary = _director.graph
 	var zones: Dictionary = graph.get("zones", {})
 	var id: StringName = model.get("source", &"")
 	if zones.has(id):

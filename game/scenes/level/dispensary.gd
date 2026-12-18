@@ -29,7 +29,7 @@ var close_pending: bool = false
 var closed: bool = false
 var _info: Dictionary = {}
 var _level: Node = null
-var _director: Node = null
+var _director: SpreadDirector = null
 var _key: Array = []
 var _counters: Array[LootContainer] = []
 var _rubble: MeshInstance3D = null
@@ -38,7 +38,7 @@ var _rubble: MeshInstance3D = null
 func _ready() -> void:
 	add_to_group("tunable")
 	_level = get_node_or_null(level_path)
-	_director = get_node_or_null(director_path)
+	_director = get_node_or_null(director_path) as SpreadDirector
 	Events.zone_state_changed.connect(_on_zone_state)
 	Events.place_announced.connect(_on_place_announced)
 	Events.attempt_started.connect(_on_attempt_started)
@@ -47,8 +47,8 @@ func _ready() -> void:
 func _physics_process(_delta: float) -> void:
 	if _director == null or _level == null or not bool(_level.call("is_built")):
 		return
-	var key: Array = [int(_director.get("seed_value")), _director.get("start_zone"), (_level.get("plan") as Dictionary).get("center")]
-	if key != _key and _director.get("start_zone") != &"":
+	var key: Array = [int(_director.seed_value), _director.start_zone, (_level.get("plan") as Dictionary).get("center")]
+	if key != _key and _director.start_zone != &"":
 		_key = key
 		_select()
 	if close_pending and not closed:
@@ -61,14 +61,14 @@ func _select() -> void:
 	building = -1
 	zone = &""
 	_info = {}
-	var graph: Dictionary = _director.get("graph")
-	if graph.is_empty() or _director.get("model").is_empty():
+	var graph: Dictionary = _director.graph
+	if graph.is_empty() or _director.model.is_empty():
 		return
-	var run: Dictionary = SpreadSim.run(graph, int(_director.get("seed_value")), _director.get("start_zone"),
-		_director.call("params"), PREDICT_MIN, (_director.get("model") as Dictionary)["source"], _director.get("home_zone"))
+	var run: Dictionary = SpreadSim.run(graph, int(_director.seed_value), _director.start_zone,
+		_director.params(), PREDICT_MIN, (_director.model as Dictionary)["source"], _director.home_zone)
 	var times: Dictionary = Fl.fall_times(run["events"], Model.ZoneState.FALLEN)
 	var cands: Array = _level.call("dispensary_candidates")
-	var pick: Dictionary = Fl.choose_dispensary(times, cands, _director.get("start_zone"), _director.get("home_zone"),
+	var pick: Dictionary = Fl.choose_dispensary(times, cands, _director.start_zone, _director.home_zone,
 		tune_opportunity_close_target_s, tune_opportunity_max_dist)
 	if pick.is_empty():
 		push_warning("Výdejna: pro seed %s se nenašla zóna ani budova" % String(_level.get("code")))
@@ -82,7 +82,7 @@ func _select() -> void:
 			_info = c
 	var label: String = Fl.place_label(String(_info.get("name", "")), String(_info.get("street", "")))
 	var at: Vector2 = _info["pos"]
-	_director.call("set_place", "vydejna", label, at)
+	_director.set_place("vydejna", label, at)
 	print("[výdejna] %s, zóna %s (pád %.0f s), budova %d" % [label, zone, float(times.get(zone, -1.0)), building])
 
 
@@ -91,7 +91,7 @@ func _on_place_announced(kind: String, _label: String, _pos: Vector2) -> void:
 	if kind != "vydejna" or building < 0 or announced:
 		return
 	announced = true
-	var state: int = int(((_director.get("model") as Dictionary)["state"] as Dictionary).get(zone, 0))
+	var state: int = int(((_director.model as Dictionary)["state"] as Dictionary).get(zone, 0))
 	if Fl.dispensary_open(true, state, Model.ZoneState.FALLEN):
 		_open_window()
 
@@ -103,11 +103,11 @@ func _on_zone_state(zone_id: StringName, state: int) -> void:
 	if _counters.is_empty():
 		return
 	close_pending = true
-	_director.call("announce", "vydej_konec")
+	_director.announce("vydej_konec")
 
 
 func _open_window() -> void:
-	(_director.get("blocked_spawn_buildings") as Dictionary)[building] = true
+	(_director.blocked_spawn_buildings as Dictionary)[building] = true
 	var door: Vector2 = _info["pos"]
 	var out: Vector2 = (door - (_info["center"] as Vector2)).normalized()
 	var side: Vector2 = out.orthogonal()
@@ -142,7 +142,7 @@ func _try_close() -> void:
 	_show_broken_door()
 	closed = true
 	close_pending = false
-	(_director.get("blocked_spawn_buildings") as Dictionary).erase(building)
+	(_director.blocked_spawn_buildings as Dictionary).erase(building)
 
 
 func _show_broken_door() -> void:
@@ -172,7 +172,7 @@ func _reset_window() -> void:
 		_rubble.queue_free()
 		_rubble = null
 	if _director != null and building >= 0:
-		(_director.get("blocked_spawn_buildings") as Dictionary).erase(building)
+		(_director.blocked_spawn_buildings as Dictionary).erase(building)
 	announced = false
 	close_pending = false
 	closed = false

@@ -36,7 +36,7 @@ const PHASE_NAMES: PackedStringArray = ["svítí", "bliká", "vypnuto"]
 @export_range(0.0, 1.0, 0.05) var tune_curtain_uncover_s: float = 0.2
 @export_range(0.0, 4.0, 0.5) var tune_curtain_noise: float = 1.0
 
-var _spread: Node
+var _spread: SpreadDirector
 var _phases: Dictionary = {}
 var _water: Dictionary = {}
 var _flicker_since: Dictionary = {}
@@ -53,7 +53,7 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
-	_spread = get_node_or_null(director_path)
+	_spread = get_node_or_null(director_path) as SpreadDirector
 	set_physics_process(true)
 	var cue := Cue.new()
 	cue.name = "UtilityCue"
@@ -108,31 +108,31 @@ func has_power_at(pos: Vector3) -> bool:
 
 ## Je model šíření připravený?
 func is_ready() -> bool:
-	return _spread != null and not (_spread.get("model") as Dictionary).is_empty()
+	return _spread != null and not (_spread.model as Dictionary).is_empty()
 
 
 ## Čas běhu (s) podle modelu šíření, bez něj hodiny uzlu (vynucený výpadek).
 func run_time() -> float:
-	return float(_spread.get("model")["t"]) if is_ready() else _clock
+	return float(_spread.model["t"]) if is_ready() else _clock
 
 
 func ctx() -> Dictionary:
 	if not is_ready():
 		return {}
-	return {"model": _spread.get("model"), "graph": _spread.get("graph"), "params": params()}
+	return {"model": _spread.model, "graph": _spread.graph, "params": params()}
 
 
 ## Zóna bodu (x, z) nebo &"" bez šíření.
 func zone_at(pos: Vector3) -> StringName:
-	if _spread == null or (_spread.get("graph") as Dictionary).is_empty():
+	if _spread == null or (_spread.graph as Dictionary).is_empty():
 		return &""
-	return _spread.call("zone_at", Vector2(pos.x, pos.z))
+	return _spread.zone_at(Vector2(pos.x, pos.z))
 
 
 func phase(zone: StringName) -> int:
 	if _forced_off_at != INF and zone == &"":
 		return Util.forced_phase(_clock, _forced_off_at, FORCED_FLICKER_S)
-	if not is_ready() or not (_spread.get("model")["state"] as Dictionary).has(zone):
+	if not is_ready() or not (_spread.model["state"] as Dictionary).has(zone):
 		return Util.Phase.ON
 	var c := ctx()
 	return Util.power_phase(c["model"], c["graph"], zone, c["params"])
@@ -144,14 +144,14 @@ func has_grid_power(zone: StringName) -> bool:
 
 
 func water_on(zone: StringName, floor_index: int) -> bool:
-	if not is_ready() or not (_spread.get("model")["state"] as Dictionary).has(zone):
+	if not is_ready() or not (_spread.model["state"] as Dictionary).has(zone):
 		return true
 	var c := ctx()
 	return Util.water_on(c["model"], c["graph"], zone, floor_index, c["params"])
 
 
 func water_warning(zone: StringName, floor_index: int) -> bool:
-	if not is_ready() or not (_spread.get("model")["state"] as Dictionary).has(zone):
+	if not is_ready() or not (_spread.model["state"] as Dictionary).has(zone):
 		return false
 	var c := ctx()
 	return Util.water_warning(c["model"], c["graph"], zone, floor_index, c["params"])
@@ -178,7 +178,7 @@ func _physics_process(delta: float) -> void:
 		_tick_forced()
 	if not is_ready():
 		return
-	var model: Dictionary = _spread.get("model")
+	var model: Dictionary = _spread.model
 	_seed_salt = int(model["seed"])
 	_spawn_home_lights()
 	_spawn_home_generators()
@@ -219,7 +219,7 @@ func _tick_forced() -> void:
 func overlay_text() -> String:
 	if not is_ready():
 		return ""
-	var model: Dictionary = _spread.get("model")
+	var model: Dictionary = _spread.model
 	var zone: StringName = StringName(model.get("player_zone", &""))
 	if not (model["state"] as Dictionary).has(zone):
 		return ""

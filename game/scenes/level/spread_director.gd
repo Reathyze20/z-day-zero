@@ -149,7 +149,7 @@ var seed_value: int = 0
 var start_zone: StringName = &""
 ## Zombie zabité v zóně (snižují cílový počet, pravidlo 18).
 var killed: Dictionary = {}
-var pool: Array[Node3D] = []
+var pool: Array[Zombie] = []
 ## Pro F3 a testy: číslo zóny (zombie celkem), zástavba f, kvóta a počet uzlů zóny.
 var targets: Dictionary = {}
 var zone_fs: Dictionary = {}
@@ -418,7 +418,7 @@ func _sample_stats() -> void:
 		if not _is_active_node(z):
 			continue
 		var zp := Vector2(z.global_position.x, z.global_position.z)
-		if bool(z.get("front_member")):
+		if z.front_member:
 			member_d = minf(member_d, zp.distance_to(pp))
 		else:
 			residents.append(zp)
@@ -520,9 +520,9 @@ func _apply_events(events: Array) -> void:
 func _ensure_pool() -> void:
 	var want: int = tune_max_active
 	while pool.size() < want:
-		var z := ZombieScene.instantiate() as Node3D
+		var z := ZombieScene.instantiate() as Zombie
 		z.name = "Zombie" if pool.is_empty() else "Resident%d" % pool.size()
-		z.set("start_active", false)
+		z.start_active = false
 		add_child(z)
 		if not pool.is_empty():
 			z.remove_from_group("tunable")  # v F1 je jen první, ostatní od ní přebírají hodnoty
@@ -587,8 +587,8 @@ func _in_home(pos: Vector3) -> bool:
 	return false
 
 
-func _is_active_node(z: Node3D) -> bool:
-	return bool(z.get("active")) and not bool(z.get("dead"))
+func _is_active_node(z: Zombie) -> bool:
+	return z.active and not z.dead
 
 
 func _active_count() -> int:
@@ -633,15 +633,15 @@ func _manage_nodes() -> void:
 		node_counts[id] = 0
 	# Vrácení do čísel (pravidlo 24) a mrtvoly.
 	for z in pool:
-		if not bool(z.get("active")):
+		if not z.active:
 			continue
 		var d: float = _nearest_dist(z.global_position)
 		var far: bool = d > radius + float(_p["tune_active_hysteresis"])
-		if bool(z.get("dead")):
+		if z.dead:
 			if far and not _seen(z.global_position):
 				_release(z)
 			continue
-		var hunting: bool = HUNTING_STATES.has(z.get("state"))
+		var hunting: bool = HUNTING_STATES.has(z.state)
 		# Přebytek nad kvótou zóny, který fronta nechala, mizí mimo dohled (kolo 2).
 		if bool(z.get_meta("leaving", false)) and not hunting and not _seen(z.global_position):
 			_release(z)
@@ -651,7 +651,7 @@ func _manage_nodes() -> void:
 			continue
 		if bool(z.get_meta("leaving", false)):
 			continue  # odcházející přebytek nezabírá kvótu zóny (doplní se rezidenti, kruh nespadne pod cíl)
-		var zid := StringName(String(z.get("zone_id")))
+		var zid := StringName(String(z.zone_id))
 		node_counts[zid] = int(node_counts.get(zid, 0)) + 1
 	_manage_front(ppos, max_active)
 	_refill(ppos, max_active)
@@ -659,10 +659,10 @@ func _manage_nodes() -> void:
 
 # --- Fronta nákazy -----------------------------------------------------------
 
-func _member_nodes() -> Array[Node3D]:
-	var out: Array[Node3D] = []
+func _member_nodes() -> Array[Zombie]:
+	var out: Array[Zombie] = []
 	for z in pool:
-		if _is_active_node(z) and bool(z.get("front_member")) and not bool(z.get_meta("leaving", false)):
+		if _is_active_node(z) and z.front_member and not bool(z.get_meta("leaving", false)):
 			out.append(z)
 	return out
 
@@ -705,7 +705,7 @@ func _manage_front(ppos: Vector3, max_active: int) -> void:
 	for z in members:
 		var idx: int = int(z.get_meta("front_index", 0))
 		used[idx] = true
-		var hunting: bool = HUNTING_STATES.has(z.get("state"))
+		var hunting: bool = HUNTING_STATES.has(z.state)
 		if hunting:
 			z.set_meta("lost", true)  # pravidlo 34: odpadl, vrátí se, až se uklidní a je-li hlava blízko
 			continue
@@ -713,7 +713,7 @@ func _manage_front(ppos: Vector3, max_active: int) -> void:
 		if bool(z.get_meta("lost", false)):
 			z.set_meta("lost", false)
 			if Front.should_rejoin(head_dist, _p):
-				z.call("set_front_target", _member_target3(head, dir, idx, width), _member_speed(z, idx))
+				z.set_front_target(_member_target3(head, dir, idx, width), _member_speed(z, idx))
 			else:
 				_leave_front(z)
 				used.erase(idx)
@@ -721,8 +721,8 @@ func _manage_front(ppos: Vector3, max_active: int) -> void:
 		if updates <= 0:
 			continue
 		var want := _member_target3(head, dir, idx, width)
-		if flat_distance(want, z.get("front_target")) > 3.0:
-			z.call("set_front_target", want, _member_speed(z, idx))
+		if flat_distance(want, z.front_target) > 3.0:
+			z.set_front_target(want, _member_speed(z, idx))
 			updates -= 1
 	_pull_residents(head, dir, width, used, max_active)
 	# Virtuální členové se stanou uzly jen v aktivní oblasti, mimo zorné pole a za hlavou (pravidlo 38).
@@ -756,9 +756,9 @@ func _pull_residents(head: Vector2, dir: Vector2, width: float, used: Dictionary
 	if _clock - _player_noise_clock > 2.0:
 		return
 	for z in pool:
-		if not bool(z.get("active")) or bool(z.get("dead")) or bool(z.get("front_member")):
+		if not z.active or z.dead or z.front_member:
 			continue
-		if int(z.get("state")) != Brain.State.INVESTIGATE or float(z.get("last_noise_age")) > 1.5:
+		if int(z.state) != Brain.State.INVESTIGATE or float(z.last_noise_age) > 1.5:
 			continue
 		var hd: float = flat_distance(z.global_position, Vector3(head.x, 0.0, head.y))
 		if not Front.should_pull(hd, front_n, max_active, _p):
@@ -771,7 +771,7 @@ func _pull_residents(head: Vector2, dir: Vector2, width: float, used: Dictionary
 		pulled_total += 1
 		z.set_meta("front_index", idx)
 		z.set_meta("lost", false)
-		z.call("set_front_target", _member_target3(head, dir, idx, width), _member_speed(z, idx))
+		z.set_front_target(_member_target3(head, dir, idx, width), _member_speed(z, idx))
 		print("[šíření %.0f s] hluk přidal zombii k frontě (členů %d)" % [float(model["t"]), front_n])
 
 
@@ -788,9 +788,9 @@ func _member_target3(head: Vector2, dir: Vector2, idx: int, width: float) -> Vec
 	return Vector3(t.x, 0.0, t.y)
 
 
-func _member_speed(z: Node3D, idx: int) -> float:
+func _member_speed(z: Zombie, idx: int) -> float:
 	var base: float = float(_p["tune_front_speed"]) * Front.member_speed_factor(idx)
-	var t: Vector3 = z.get("front_target")
+	var t: Vector3 = z.front_target
 	return base * (1.5 if flat_distance(z.global_position, t) > 6.0 else 1.0)
 
 
@@ -799,17 +799,17 @@ func _spawn_member(idx: int, at: Vector3, head: Vector2, dir: Vector2, width: fl
 	if z == null:
 		return
 	_sync_tune(z)
-	z.set("zone_id", String(_zone_of(Vector2(at.x, at.z))))
-	z.set("slow_speed", float(_p["tune_slow_chase_speed"]) if Budget.is_slow(_rng.randf(), _p) else 0.0)
-	z.call("activate", at + Vector3(0.0, 0.1, 0.0), atan2(-dir.x, -dir.y), 0.0)
+	z.zone_id = String(_zone_of(Vector2(at.x, at.z)))
+	z.slow_speed = float(_p["tune_slow_chase_speed"]) if Budget.is_slow(_rng.randf(), _p) else 0.0
+	z.activate(at + Vector3(0.0, 0.1, 0.0), atan2(-dir.x, -dir.y), 0.0)
 	z.set_meta("front_index", idx)
 	z.set_meta("lost", false)
-	z.call("set_front_target", _member_target3(head, dir, idx, width), _member_speed(z, idx))
+	z.set_front_target(_member_target3(head, dir, idx, width), _member_speed(z, idx))
 
 
 ## Člen, kterého fronta nechá (odpadl, pád zóny, konec fronty): rezidentem zóny, kde stojí, jen do kvóty
 ## zóny; přebytek jde dál trasou a mizí mimo dohled (rozhodnutí producenta, kolo 2).
-func _leave_front(z: Node3D) -> void:
+func _leave_front(z: Zombie) -> void:
 	var zid := _zone_of(Vector2(z.global_position.x, z.global_position.z))
 	if Front.stays_resident(_zone_residents(zid), int(quotas.get(zid, 0))):
 		_make_resident(z)
@@ -818,28 +818,28 @@ func _leave_front(z: Node3D) -> void:
 
 
 ## Člen se stane rezidentem zóny, kde stojí. Bonus zóny nepřeroste číslo z hustoty.
-func _make_resident(z: Node3D) -> void:
-	z.call("clear_front")
-	z.set("zone_id", String(_zone_of(Vector2(z.global_position.x, z.global_position.z))))
+func _make_resident(z: Zombie) -> void:
+	z.clear_front()
+	z.zone_id = String(_zone_of(Vector2(z.global_position.x, z.global_position.z)))
 	z.set_meta("lost", false)
 	z.set_meta("leaving", false)
 	front_n = maxi(0, front_n - 1)
-	var zid := StringName(String(z.get("zone_id")))
+	var zid := StringName(String(z.zone_id))
 	bonus[zid] = Front.capped_bonus(int(bonus.get(zid, 0)), 1, _zone_base(zid))
 
 
 ## Přebytečný člen: z fronty odejde (už není jejím členem pro formaci ani počet), jde dál směrem trasy
 ## a `_manage_nodes` ho vrátí do poolu, jakmile ho hráč nevidí.
-func _make_leaver(z: Node3D) -> void:
+func _make_leaver(z: Zombie) -> void:
 	front_n = maxi(0, front_n - 1)
 	z.set_meta("lost", false)
 	z.set_meta("leaving", true)
 	var goal := _leave_goal(z)
-	z.call("set_front_target", goal, float(_p["tune_front_speed"]))
+	z.set_front_target(goal, float(_p["tune_front_speed"]))
 
 
 ## Kam přebytečný člen odchází: konec trasy fronty, jinak 40 m před hlavou, bez fronty 40 m od hráče.
-func _leave_goal(z: Node3D) -> Vector3:
+func _leave_goal(z: Zombie) -> Vector3:
 	var f: Dictionary = model.get("front", {})
 	if not f.is_empty():
 		var route: PackedVector2Array = f.get("route", PackedVector2Array())
@@ -859,7 +859,7 @@ func _leave_goal(z: Node3D) -> Vector3:
 func _zone_residents(zid: StringName) -> int:
 	var n: int = 0
 	for z in pool:
-		if _is_active_node(z) and not bool(z.get("front_member")) and StringName(String(z.get("zone_id"))) == zid:
+		if _is_active_node(z) and not z.front_member and StringName(String(z.zone_id)) == zid:
 			n += 1
 	return n
 
@@ -920,17 +920,18 @@ func _intensity_inputs() -> Dictionary:
 	var hunted: bool = false
 	var near: bool = false
 	for z in pool:
-		if not bool(z.get("active")) or bool(z.get("dead")):
+		if not z.active or z.dead:
 			continue
 		var d: float = _nearest_dist(z.global_position)
-		var st: int = int(z.get("state"))
+		var st: int = int(z.state)
 		if d < INTENSITY_NEAR_DIST:
 			near = true
 		if d < INTENSITY_HUNT_DIST and (st == Brain.State.CHASE or st == Brain.State.ATTACK):
 			hunted = true
 	var grabbed: bool = false
 	for pl in _players():
-		if pl.has_method("is_grabbed") and bool(pl.call("is_grabbed")):
+		var pp := pl as Player
+		if pp != null and pp.is_grabbed():
 			grabbed = true
 	return {"hunted": hunted, "grabbed": grabbed, "near": near}
 
@@ -941,9 +942,9 @@ func _tick_tension(dt: float) -> void:
 	var weights: Array[float] = []
 	var space := get_viewport().world_3d.direct_space_state if get_viewport() != null else null
 	for z in pool:
-		if not bool(z.get("active")) or bool(z.get("dead")):
+		if not z.active or z.dead:
 			continue
-		var st: int = int(z.get("state"))
+		var st: int = int(z.state)
 		var pl := _nearest_player(z.global_position)
 		if pl == null:
 			continue
@@ -1130,12 +1131,12 @@ func _refill_allowed() -> bool:
 ## Nejvzdálenější rezident, kterého hráč nevidí, se vrátí do čísel (pravidlo 21).
 func _evict_one(ppos: Vector3) -> void:
 	var nodes: Array = []
-	var refs: Array[Node3D] = []
+	var refs: Array[Zombie] = []
 	for z in pool:
 		if not _is_active_node(z):
 			continue
-		var kind: int = Budget.Kind.HUNTING if HUNTING_STATES.has(z.get("state")) else Budget.Kind.RESIDENT
-		if bool(z.get("front_member")):
+		var kind: int = Budget.Kind.HUNTING if HUNTING_STATES.has(z.state) else Budget.Kind.RESIDENT
+		if z.front_member:
 			kind = Budget.Kind.FRONT
 		nodes.append({"kind": kind, "dist": flat_distance(z.global_position, ppos), "visible": _seen(z.global_position)})
 		refs.append(z)
@@ -1144,16 +1145,16 @@ func _evict_one(ppos: Vector3) -> void:
 		_release(refs[i])
 
 
-func _release(z: Node3D) -> void:
-	z.set("front_member", false)
+func _release(z: Zombie) -> void:
+	z.front_member = false
 	z.set_meta("leaving", false)
-	z.set("slow_speed", 0.0)
-	z.call("deactivate")
+	z.slow_speed = 0.0
+	z.deactivate()
 
 
-func _free_slot() -> Node3D:
+func _free_slot() -> Zombie:
 	for z in pool:
-		if not bool(z.get("active")):
+		if not z.active:
 			return z
 	return null
 
@@ -1212,14 +1213,14 @@ func _spawn(zone: StringName, at: Vector3) -> void:
 	if z == null:
 		return
 	_sync_tune(z)
-	z.set("zone_id", String(zone))
-	z.set("front_member", false)
-	z.set("slow_speed", float(_p["tune_slow_chase_speed"]) if Budget.is_slow(_rng.randf(), _p) else 0.0)
-	z.call("activate", at + Vector3(0.0, 0.1, 0.0), _rng.randf() * TAU, 0.0)
+	z.zone_id = String(zone)
+	z.front_member = false
+	z.slow_speed = float(_p["tune_slow_chase_speed"]) if Budget.is_slow(_rng.randf(), _p) else 0.0
+	z.activate(at + Vector3(0.0, 0.1, 0.0), _rng.randf() * TAU, 0.0)
 
 
 ## Ostatní zombie přebírají `tune_*` od první (F1 ladí jen ji).
-func _sync_tune(z: Node3D) -> void:
+func _sync_tune(z: Zombie) -> void:
 	if pool.is_empty() or z == pool[0]:
 		return
 	for prop: Dictionary in pool[0].get_property_list():
@@ -1228,12 +1229,13 @@ func _sync_tune(z: Node3D) -> void:
 			z.set(n, pool[0].get(n))
 
 
-func _on_zombie_killed(zombie: Node3D, _attacker: Node3D) -> void:
-	if pool.has(zombie):
-		if bool(zombie.get("front_member")):
+func _on_zombie_killed(killed_node: Node3D, _attacker: Node3D) -> void:
+	var zombie := killed_node as Zombie
+	if zombie != null and pool.has(zombie):
+		if zombie.front_member:
 			front_n = maxi(0, front_n - 1)
-			zombie.call("clear_front")
-		var zid := StringName(String(zombie.get("zone_id")))
+			zombie.clear_front()
+		var zid := StringName(String(zombie.zone_id))
 		killed[zid] = int(killed.get(zid, 0)) + 1
 
 

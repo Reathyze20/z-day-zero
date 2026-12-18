@@ -51,7 +51,7 @@ var daylight: float = 1.0
 var current_phase: int = DayClock.Phase.DAY
 
 var _running: bool = true
-var _director: Node = null
+var _director: SpreadDirector = null
 var _last_model_t: float = 0.0
 var _emit_clock: float = 0.0
 var _emitted_daylight: float = 1.0
@@ -67,7 +67,7 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
-	_director = get_node_or_null(director_path)
+	_director = get_node_or_null(director_path) as SpreadDirector
 	_running = auto_run
 	game_time = tune_clock_start_s
 	_capture_base()
@@ -118,8 +118,8 @@ func _physics_process(delta: float) -> void:
 func _speed_mult(delta: float) -> float:
 	var speed := 1.0
 	if _director != null:
-		speed = float(_director.get("tune_spread_speed")) if tune_clock_follows_spread == 1 else 1.0
-		var model: Variant = _director.get("model")
+		speed = float(_director.tune_spread_speed) if tune_clock_follows_spread == 1 else 1.0
+		var model: Variant = _director.model
 		if model is Dictionary and not (model as Dictionary).is_empty():
 			var mt := float((model as Dictionary).get("t", 0.0))
 			var d := mt - _last_model_t
@@ -143,7 +143,7 @@ func jump_to(phase: int) -> void:
 	game_time = Clock.phase_start(phase, _params())
 	_running = true
 	if _director != null:
-		var model: Variant = _director.get("model")
+		var model: Variant = _director.model
 		if model is Dictionary and not (model as Dictionary).is_empty():
 			_last_model_t = float((model as Dictionary).get("t", 0.0))
 	_update_all(true)
