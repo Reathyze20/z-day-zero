@@ -9,6 +9,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Auto s alarmem (`AlarmCar`, greybox kvádr s blikající oranžovou plochou): spustí ho pád zombie (`zombie_fell`), sražení ranou (`zombie_tripped`) nebo pád ze šplhu v dosahu `tune_alarm_trigger_radius` od karoserie. Pak `tune_alarm_time` s pulsy hluku typu WORLD (`tune_alarm_noise` m každých `tune_alarm_pulse` s), zvuk `tmp_car_alarm`; potom umlkne. Hluk okolí nikdy nespustí CHASE (pravidlo 15, test).
 - Pes (`DogSpot`, greybox kapsle): štěká `tune_dog_bark_time` s, když se v `tune_dog_trigger_radius` m hýbe zombie nebo neplížící se hráč; hluk `tune_dog_noise` m, po sérii `tune_dog_cooldown` s pauza, po `tune_dog_max_series` sériích zmizí. Zvuk `tmp_dog_bark`.
 - Signály `Events.alarm_started(at)` a `Events.dog_barked(at, series)`, záznam pokusu `alarm_started` a `dog_barked`, souhrn „Levné okolí“ v `export_runs --analyze`.
+- Oprava BUG-45: záznam Živého světa po F4 odpojí posluchače starého záznamníku (dřív SCRIPT ERROR při každém strhnutí a pádu).
 - Pilotní město: `SpotPicker` vybere z plánu až 2 auta u přímé trasy start–domov (≥ 25 m od startu) a 1 psa za plotem u trasy; místa jsou i markery `alarm auta` a `pes` v plánu `docs/levels/seed_*.json`.
 ### 0.0.11 Živý svět – vnímání
 - Režim viditelnosti `tune_view_mode` na hráči: 0 = zorné pole (výchozí), 1 = normální viditelnost, kdy se postavy mimo zorné pole kreslí jako tmavá silueta (`tune_view_silhouette_luma`, `tune_view_silhouette_alpha`) bez štítku a záblesku. Průhled budov a ztmavení platí dál. Presety `viditelnost_p1.json` / `viditelnost_p2.json` pro srovnání naslepo, v F1 na vlastním řádku.
@@ -21,7 +22,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Pád o zeď a roh: honící zombie při rychlosti od `tune_wall_fall_min_speed` může při dotyku zdi nebo ostré zatáčce u zdi upadnout (šance podle rychlosti, úhlu a hloučku, nejvýš `tune_wall_fall_max_chance`, cooldown zombie i globální, výjimky pravidla 5). Leží `tune_wall_fall_lie`, dělá hluk pro ostatní zombie a tupý zvuk `tmp_zombie_fall`. Logika `FallLogic` s testy.
 - Zakopnutí o ležící zombii (zapotácení, výjimečně pád) a odstrčení zablokované zombie v hloučku (zakývání a krátký boční posun). Logika `BodyContact` s testy, stav drží komponenta `zombie_live_body.gd`.
 - Měření: signály `zombie_fell`, `zombie_body_tripped`, `zombie_shoved` v `Events`, záznam pokusu je zapisuje a `export_runs --analyze` vypíše pády celkem, podle příčiny, z plotu a ve výhledu.
-- Scénář F6 „Živý roh“ (klávesa -): aréna s rohem budovy, hlouček 6 zombií, nízký plot, prázdná místa `CarSpot` a `DogSpot`. F4 ho načte znovu.
+- Scénář F6 „Živý roh“ (klávesa -): aréna s rohem budovy, hlouček 6 zombií, nízký plot, auto s alarmem podél východní zdi hned za rohem a pes za plotem (markery `CarSpot` a `DogSpot`). F4 ho načte znovu.
 - 17 nových `tune_wall_fall_*`, `tune_body_trip_*` a `tune_shove_*` v panelu F1.
 
 ### Ladění
