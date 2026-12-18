@@ -203,6 +203,8 @@ var _pick: int = 0
 var _caption: Label
 var _caption_left: float = 0.0
 var _silent: bool = false
+## Po odjezdu evakuace rozhlas do konce běhu mlčí (start_a_finale.md 15, 31); nový běh ho zapne.
+var muted: bool = false
 var _player_noise_clock: float = -100.0
 var pulled_total: int = 0
 
@@ -309,6 +311,7 @@ func restart(seed_arg: int = 0, source: StringName = &"") -> void:
 	_last_said = -1.0
 	_said_fallen = false
 	_pending.clear()
+	muted = false
 	_player_noise_clock = -100.0
 	pulled_total = 0
 	_tick_acc = 0.0
@@ -1063,7 +1066,15 @@ func _say(kind: String, dir_word: String = "") -> void:
 	_emit_said(text)
 
 
+## Ztlumí rozhlas do konce běhu a zahodí čekající hlášení (odjezd evakuace).
+func mute() -> void:
+	muted = true
+	_pending.clear()
+
+
 func _emit_said(text: String) -> void:
+	if muted:
+		return
 	_last_said = _clock
 	print("[rozhlas] %s" % text)
 	Events.broadcast_said.emit(text)
