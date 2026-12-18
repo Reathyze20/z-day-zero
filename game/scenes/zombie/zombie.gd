@@ -21,6 +21,8 @@ const Voice := preload("res://scenes/zombie/zombie_voice.gd")
 const Vault := preload("res://scripts/level/vault_logic.gd")
 const BodyLean := preload("res://scripts/anim/body_lean.gd")
 const Body := preload("res://scripts/zombie/zombie_body.gd")
+const IrritationState := preload("res://scenes/zombie/zombie_irritation.gd")
+const Irritation := preload("res://scripts/zombie/irritation_logic.gd")
 const DoorLogic := preload("res://scripts/building/door_logic.gd")
 const BarricadeLogic := preload("res://scripts/building/barricade_logic.gd")
 const ChokeToken := preload("res://scripts/building/choke_token.gd")
@@ -217,6 +219,17 @@ const WINDOW_LAND: float = 0.6
 @export_range(0.5, 3.0, 0.1) var tune_path_max_distance: float = 1.0
 ## Krok hráče (ne plížení) slyšený do tolika metrů spustí CHASE, ne INVESTIGATE (pravidlo 82).
 @export_range(0.0, 4.0, 0.1) var tune_step_chase_range: float = 2.5
+## Podráždění a strhnutí (zivy_svet.md B a C, pravidla 9–19; stav a pravidla v `zombie_irritation.gd`).
+@export_range(2.0, 15.0, 0.5) var tune_irritation_window: float = 6.0
+@export_range(5.0, 30.0, 0.5) var tune_irritation_hold: float = 12.0
+@export_range(2.4, 4.4, 0.1) var tune_irritated_speed: float = 3.4
+@export_range(6.0, 25.0, 0.5) var tune_irritated_turn_speed: float = 14.0
+@export_range(2.5, 10.0, 0.5) var tune_irritated_step_chase_range: float = 6.0
+@export_range(1.0, 3.0, 0.1) var tune_irritation_zone_factor: float = 1.5
+@export_range(0.0, 12.0, 0.5) var tune_pull_radius: float = 8.0
+@export_range(2.5, 5.0, 0.1) var tune_pull_min_speed: float = 3.5
+@export_range(0.0, 1.5, 0.05) var tune_pull_delay_min: float = 0.3
+@export_range(0.0, 1.5, 0.05) var tune_pull_delay_max: float = 0.6
 ## Noční světlo (den_noc.md pravidla 26–27): zombie v dosahu s volným výhledem a v klidném stavu jde na místo světla
 ## jako na hluk. Nikdy nespustí CHASE (zdroj světla není hráč) a nepřebíjí hluk, který je blíž.
 func _on_light(light_pos: Vector3, radius: float, _source: Node = null) -> void:
@@ -460,6 +473,8 @@ var _pending_noise_valid: bool = false
 ## `lure_source` čte i bouchání (Domov 22): INVESTIGATE od světla je podnět „ano“ `Stimulus.LIGHT`.
 var _pending_lure: int = Brain.Lure.NOISE
 var lure_source: int = Brain.Lure.NONE
+## Podráždění 0–2 a strhnutí (zivy_svet 9–19), vedle `lure_source`, ne stav mozku.
+var irritation: IrritationState = IrritationState.new(self)
 var _pending_noise: Vector3 = Vector3.ZERO
 ## Čekající hluk je krok hráče zblízka, spustí CHASE (pravidlo 82).
 var _pending_step: bool = false
@@ -916,16 +931,26 @@ func _physics_process(frame_delta: float) -> void:
 		_burst = Brain.burst_initial()
 		if disturbed == Brain.DISTURB_PROXIMITY and target == null:
 			target = nearest
+	var irritated := false
 	if heard and next == Brain.State.INVESTIGATE:
 		lure_source = _pending_lure
 		if _pending_lure == Brain.Lure.LIGHT:
 			Events.zombie_lured.emit(self, Brain.Lure.LIGHT, _flat_distance(global_position, _pending_noise))
+		var was := irritation.level
+		# Zivy_svet 10–14: hluk i světlo zvedá podráždění, zahlédnutí ne. Na úrovni 2 bez zaražení.
+		irritated = not _glimpse_pending and irritation.stimulate(_pending_lure)
 		_update_investigate_target(_pending_noise)
+		if irritated and next == previous and was < Irritation.IRRITATED:
+			enter_irritated(_pending_noise, Brain.Reason.IRRITATED)
 		if _glimpse_pending:
 			# Pravidla 9 a 13: po zahlédnutí (i novém v INVESTIGATE) začíná ohlédnutím.
 			_start_look_back(_pending_noise)
 	if next != previous:
-		_enter_state(next, previous, target, true, result["reason"])
+		var reason: int = result["reason"]
+		if irritated:
+			_end_alert()
+			reason = Brain.Reason.IRRITATED
+		_enter_state(next, previous, target, not irritated, reason)
 		if disturbed != Brain.DISTURB_NONE:
 			Events.biter_disturbed.emit(self, disturb_cause)
 		if result["emit_caught"] and target != null:
@@ -937,6 +962,7 @@ func _physics_process(frame_delta: float) -> void:
 		# Po vstání honí útočníka bez reakční doby (pravidlo 60, jako 21).
 		_chase_attacker()
 	_tick_bang(delta)
+	irritation.tick(delta)
 	Probe.add(&"z_brain", t_brain)
 	var t_move := Probe.now()
 
@@ -1403,6 +1429,7 @@ func _hear_noise(noise_pos: Vector3, radius: float, source: Node = null) -> void
 	if not Brain.can_hear(global_position, noise_pos, radius, factor, wall, tune_wall_muffle):
 		# Pásmo „tuší“ (pravidlo 20) se vyhodnotí před návratem a `_pending_noise` nemění.
 		if Wander.glance_noise(radius, tune_glance_min_radius):
+			irritation.pending_kind = kind
 			_maybe_glance(noise_pos, effective)
 		return
 	last_noise_pos = noise_pos
@@ -1423,6 +1450,7 @@ func _hear_noise(noise_pos: Vector3, radius: float, source: Node = null) -> void
 		_pending_noise_vel = vel
 		_pending_step = step
 		_pending_lure = Brain.Lure.NOISE
+		irritation.pending_kind = kind
 	_pending_noise_valid = true
 
 
@@ -1533,7 +1561,8 @@ func _is_close_step(kind: Brain.NoiseSource, source: Node, noise_pos: Vector3) -
 		return false
 	var at_source := _flat_distance(pl.global_position, noise_pos) <= STEP_AT_SOURCE
 	return Brain.step_starts_chase(kind, at_source, pl.current_mode == Stamina.Mode.SNEAK,
-		_flat_distance(global_position, noise_pos), tune_step_chase_range)
+		_flat_distance(global_position, noise_pos),
+		Irritation.step_chase_range(tune_step_chase_range, tune_irritated_step_chase_range, irritation.level))
 
 
 func _tick_state_timers(delta: float) -> void:
@@ -1766,10 +1795,10 @@ func _chase_retarget(pos: Vector3) -> void:
 	_set_target(pos)
 
 
-## Nový slyšený hluk přepíše cíl, když zombie nešetřila, je blíž než dosavadní cíl
-## nebo je dosavadní cíl dosažen.
+## Nový slyšený hluk přepíše cíl, když zombie nešetřila, je blíž než dosavadní cíl, je dosavadní cíl
+## dosažen nebo je zombie podrážděná (zivy_svet 14: podnět posune cíl na nový zdroj).
 func _update_investigate_target(noise: Vector3) -> void:
-	var replace := state != Brain.State.INVESTIGATE or not _has_target or _arrived() \
+	var replace := state != Brain.State.INVESTIGATE or not _has_target or irritation.is_irritated() or _arrived() \
 		or _flat_distance(global_position, noise) < _flat_distance(global_position, _target_pos)
 	if replace:
 		_set_target(noise)
@@ -1777,7 +1806,7 @@ func _update_investigate_target(noise: Vector3) -> void:
 		has_last_known = true
 		# Jen slyšela: směr útěku nezná, hledání vezme směr od zombie k hluku (pravidlo 13).
 		last_dir = Vector3.ZERO
-		_approach_from = global_position
+		_approach_from = global_position if is_inside_tree() else position
 
 
 ## `alert` = false: vstup do INVESTIGATE bez signálu pozornosti (zombie z F5 hned po objevení).
@@ -1809,6 +1838,7 @@ func _enter_state(next: Brain.State, previous: Brain.State, target: Node3D, aler
 		_end_alert()
 	if next == Brain.State.WANDER:
 		lure_source = Brain.Lure.NONE
+		irritation.reset()
 	match next:
 		Brain.State.WANDER:
 			# Přerušený úsek se zahodí, paměť POI zůstává (pravidlo 28).
@@ -1946,7 +1976,9 @@ func _move(delta: float, target: Node3D) -> void:
 				_look_on = true
 				_look_yaw = _yaw_to(_look_back_pos)
 			elif _has_target and not _arrived():
-				speed = tune_investigate_speed
+				speed = tune_irritated_speed if irritation.is_irritated() else tune_investigate_speed
+			if irritation.is_irritated():
+				turn_rate = tune_irritated_turn_speed
 		Brain.State.CHASE:
 			turn_rate = tune_chase_turn_speed
 			speed = _chase_speed_now()
@@ -2330,6 +2362,15 @@ func _maybe_glance(noise_pos: Vector3, effective_radius: float) -> void:
 	if not Wander.distant_noise(_flat_distance(global_position, noise_pos), effective_radius, tune_distant_noise_factor):
 		return
 	var perceived := Brain.noisy_target(noise_pos, global_position, tune_hearing_error, _rng)
+	if irritation.level >= Irritation.ALERT and not _pending_noise_valid:
+		# Zivy_svet 12–13: druhý podnět v okně je i vzdálený hluk; mozek z něj udělá podrážděné INVESTIGATE.
+		_pending_noise = perceived
+		_pending_noise_vel = Vector3.ZERO
+		_pending_step = false
+		_pending_lure = Brain.Lure.NOISE
+		_pending_noise_valid = true
+		return
+	irritation.stimulate(Brain.Lure.NOISE)
 	_glance_requested = true
 	_glance_pos = perceived
 	_glance_cooldown_left = tune_glance_cooldown
@@ -3099,6 +3140,7 @@ func _reset_brain() -> void:
 	_reset_hunt()
 	# Domov 22: nový život bez přilákání.
 	lure_source = Brain.Lure.NONE
+	irritation.reset(true)
 	bang_reason = BarricadeLogic.Stimulus.NONE
 	_lure_clock = -1000.0
 	_burst = Brain.burst_initial()
@@ -3483,6 +3525,23 @@ func is_flinching() -> bool:
 ## Ví zombie o hráči? Bonus zezadu (pravidlo 18) jen když ne.
 func is_unaware() -> bool:
 	return Melee.is_unaware_state(state, float(_bt["rise"]) > 0.0, _daze_left > 0.0, is_staggered() or is_down())
+
+
+## Podrážděná (úroveň 2, zivy_svet 13)? Čte i pád o zeď (zivy_svet 1).
+func is_irritated() -> bool:
+	return irritation.is_irritated()
+
+
+## Podrážděné INVESTIGATE k `at` (zivy_svet 13 a 18): bez zaražení, jeden projev STARTLE, důvod `reason`
+## (IRRITATED nebo PULLED). Ve WANDER a SEARCH přejde do INVESTIGATE, v INVESTIGATE jen otočí cíl.
+func enter_irritated(at: Vector3, reason: int) -> void:
+	_end_alert()
+	_update_investigate_target(at)
+	if state != Brain.State.INVESTIGATE:
+		_enter_state(Brain.State.INVESTIGATE, state, null, false, reason)
+		return
+	last_reason = reason
+	_play_cue(Body.Cue.STARTLE)
 
 
 ## Leží nebo vstává po sražení či podražení (kolo 2B, pravidlo 58)?
