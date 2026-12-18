@@ -5,6 +5,13 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### 0.0.11 Živý svět – tělo
+- Pád o zeď a roh: honící zombie při rychlosti od `tune_wall_fall_min_speed` může při dotyku zdi nebo ostré zatáčce u zdi upadnout (šance podle rychlosti, úhlu a hloučku, nejvýš `tune_wall_fall_max_chance`, cooldown zombie i globální, výjimky pravidla 5). Leží `tune_wall_fall_lie`, dělá hluk pro ostatní zombie a tupý zvuk `tmp_zombie_fall`. Logika `FallLogic` s testy.
+- Zakopnutí o ležící zombii (zapotácení, výjimečně pád) a odstrčení zablokované zombie v hloučku (zakývání a krátký boční posun). Logika `BodyContact` s testy, stav drží komponenta `zombie_live_body.gd`.
+- Měření: signály `zombie_fell`, `zombie_body_tripped`, `zombie_shoved` v `Events`, záznam pokusu je zapisuje a `export_runs --analyze` vypíše pády celkem, podle příčiny, z plotu a ve výhledu.
+- Scénář F6 „Živý roh“ (klávesa -): aréna s rohem budovy, hlouček 6 zombií, nízký plot, prázdná místa `CarSpot` a `DogSpot`. F4 ho načte znovu.
+- 17 nových `tune_wall_fall_*`, `tune_body_trip_*` a `tune_shove_*` v panelu F1.
+
 ### Ladění
 - Srovnání pohybu naslepo: tlačítka P1 / P2 v panelu F1 přepínají mezi současným pohybem a variantou „dva převody“ (chůze, běh, schéma sprintu, cena ohlédnutí, rozjezd). Záznam pokusu nese nové klíče pohybu. Nové schéma sprintu 2 (jen držený Shift = běh, bez sprintu) podle režiséra. Srovnání pravidla 103 skončilo, 103 zůstává zapnuté.
 
