@@ -24,6 +24,13 @@
 	"LookdevRig.tune_grade_lift": 0.03,
 	"LookdevRig.tune_grade_shadow_cool": 0.35,
 	"LookdevRig.tune_grade_highlight_warm": 0.3,
+	"LookdevRig.tune_blur_mode": 2.0,
+	"LookdevRig.tune_tilt_center": 0.5,
+	"LookdevRig.tune_tilt_width": 0.12,
+	"LookdevRig.tune_tilt_falloff": 0.35,
+	"LookdevRig.tune_tilt_strength": 1.0,
+	"LookdevRig.tune_tilt_max_blur": 12.0,
+	"LookdevRig.tune_tilt_bottom": 0.4,
 	"LookdevRig.tune_dof_amount": 0.45,
 	"LookdevRig.tune_focus_range": 12.0,
 	"LookdevRig.tune_dof_transition": 16.0

@@ -53,13 +53,27 @@ extends Node
 @export_range(0.0, 1.0, 0.01) var tune_grade_shadow_cool: float = 0.35
 @export_range(0.0, 1.0, 0.01) var tune_grade_highlight_warm: float = 0.3
 
-@export_group("Tilt-shift (DOF)")
+@export_group("Rozmazání (tilt-shift / DOF)")
+## 0 = bez rozmazání, 1 = původní DOF kamery (podle hloubky), 2 = tilt-shift (podle řádku obrazovky).
+@export_range(0, 2, 1) var tune_blur_mode: int = 2
+## Střed ostrého pásu na obrazovce (0 = nahoře, 1 = dole).
+@export_range(0.0, 1.0, 0.01) var tune_tilt_center: float = 0.5
+## Poloviční šířka ostrého pásu (podíl výšky obrazovky).
+@export_range(0.0, 0.5, 0.01) var tune_tilt_width: float = 0.12
+## Na jaké vzdálenosti za pásem rozmazání doroste naplno.
+@export_range(0.05, 1.0, 0.01) var tune_tilt_falloff: float = 0.35
+@export_range(0.0, 2.0, 0.05) var tune_tilt_strength: float = 1.0
+## Největší poloměr rozmazání v pixelech.
+@export_range(0.0, 40.0, 0.5) var tune_tilt_max_blur: float = 12.0
+## Kolik rozmazání zbude pod pásem (spodní okraj musí zůstat čitelný).
+@export_range(0.0, 1.0, 0.01) var tune_tilt_bottom: float = 0.4
 @export_range(0.0, 3.0, 0.05) var tune_dof_amount: float = 0.45
 ## Poloměr ostré zóny kolem hráče (m), měřeno podél pohledu kamery.
 @export_range(1.0, 30.0, 0.5) var tune_focus_range: float = 12.0
 @export_range(1.0, 40.0, 0.5) var tune_dof_transition: float = 16.0
 
 const Tuning := preload("res://scripts/debug/tuning.gd")
+const TILT_SHIFT_SHADER := preload("res://scenes/lookdev/tilt_shift.gdshader")
 const LUT_SIZE := 32
 const GREY_FOG := Color(0.62, 0.64, 0.66)
 
@@ -79,6 +93,8 @@ const GRADE_HIGHLIGHT_TINT := Color(1.0, 0.72, 0.42)
 var _sun: DirectionalLight3D
 var _env: Environment
 var _attrs: CameraAttributesPractical
+var _tilt_layer: CanvasLayer
+var _tilt_mat: ShaderMaterial
 var _camera: Camera3D
 var _rig: CameraRig
 var _lut: ImageTexture3D
@@ -162,6 +178,19 @@ static func parse_shot_args(args: PackedStringArray) -> Dictionary:
 	return result
 
 
+## Míra tilt-shiftu 0–1 pro řádek obrazovky `y` (0 = nahoře, 1 = dole). Ostrý pás má střed
+## `center` a poloviční šířku `half_width`, za ním rozmazání plynule (smoothstep) roste přes
+## `falloff`. Pod pásem se násobí `bottom_scale`, ať spodní okraj, odkud chodí zombie, zůstane
+## čitelnější. Stejný vzorec počítá shader `tilt_shift.gdshader`.
+static func tilt_shift_amount(y: float, center: float, half_width: float, falloff: float, bottom_scale: float) -> float:
+	var d := y - center
+	var t := clampf((absf(d) - half_width) / maxf(falloff, 0.0001), 0.0, 1.0)
+	t = t * t * (3.0 - 2.0 * t)
+	if d > 0.0:
+		t *= clampf(bottom_scale, 0.0, 1.0)
+	return t
+
+
 ## Hranice DOF kolem ostré vzdálenosti: [near_distance, far_distance].
 static func dof_bounds(focus_distance: float, focus_range: float) -> Vector2:
 	return Vector2(maxf(0.0, focus_distance - focus_range), focus_distance + focus_range)
@@ -182,6 +211,7 @@ func _ready() -> void:
 		_attrs.dof_blur_far_enabled = true
 		_attrs.dof_blur_near_enabled = true
 		_camera.attributes = _attrs
+	_build_tilt_shift()
 	_shot = parse_shot_args(OS.get_cmdline_user_args())
 	if float(_shot["fps"]) > 0.0:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -191,6 +221,22 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_step_shot(delta)
 	_apply()
+
+
+## Tilt-shift: celoobrazovkový ColorRect se shaderem nad 3D, pod HUD (vrstva -1),
+## takže se nerozmazávají ladicí panely. Je potomkem rigu, takže ho snímek neskryje.
+func _build_tilt_shift() -> void:
+	_tilt_layer = CanvasLayer.new()
+	_tilt_layer.name = "TiltShift"
+	_tilt_layer.layer = -1
+	var rect := ColorRect.new()
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tilt_mat = ShaderMaterial.new()
+	_tilt_mat.shader = TILT_SHIFT_SHADER
+	rect.material = _tilt_mat
+	_tilt_layer.add_child(rect)
+	add_child(_tilt_layer)
 
 
 ## LUT se přestaví jen při změně parametrů (32³ pixelů je na každý snímek moc).
@@ -296,7 +342,17 @@ func _apply() -> void:
 		_env.adjustment_saturation = tune_saturation
 		_env.adjustment_contrast = tune_contrast
 		_update_lut()
+	if _tilt_layer:
+		_tilt_layer.visible = tune_blur_mode == 2
+		_tilt_mat.set_shader_parameter("band_center", tune_tilt_center)
+		_tilt_mat.set_shader_parameter("band_half_width", tune_tilt_width)
+		_tilt_mat.set_shader_parameter("falloff", tune_tilt_falloff)
+		_tilt_mat.set_shader_parameter("bottom_scale", tune_tilt_bottom)
+		_tilt_mat.set_shader_parameter("strength", tune_tilt_strength)
+		_tilt_mat.set_shader_parameter("max_blur_px", tune_tilt_max_blur)
 	if _attrs:
+		_attrs.dof_blur_far_enabled = tune_blur_mode == 1
+		_attrs.dof_blur_near_enabled = tune_blur_mode == 1
 		var focus := _rig.tune_camera_distance if _rig else 18.0
 		var bounds := dof_bounds(focus, tune_focus_range)
 		_attrs.dof_blur_amount = tune_dof_amount

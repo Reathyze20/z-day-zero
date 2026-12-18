@@ -82,3 +82,22 @@ func test_lut_layers_map_corners_through_grade() -> void:
 	assert_almost_eq(layers[0].get_pixel(0, 0).b, black.b, 0.01)
 	assert_almost_eq(layers[3].get_pixel(3, 3).r, white.r, 0.01)
 	assert_almost_eq(layers[3].get_pixel(0, 0).b, LookdevRig.grade_color(Color(0, 0, 1), 0.05, 0.3, 0.3).b, 0.01)
+
+
+func test_tilt_shift_band_is_sharp_and_edges_blur() -> void:
+	# Pás kolem středu 0.5 s poloviční šířkou 0.1 je ostrý, horní okraj plně rozmazaný.
+	assert_eq(LookdevRig.tilt_shift_amount(0.5, 0.5, 0.1, 0.3, 1.0), 0.0)
+	assert_eq(LookdevRig.tilt_shift_amount(0.58, 0.5, 0.1, 0.3, 1.0), 0.0)
+	assert_almost_eq(LookdevRig.tilt_shift_amount(0.0, 0.5, 0.1, 0.3, 1.0), 1.0, 0.0001)
+
+
+func test_tilt_shift_bottom_is_weaker_and_ramp_is_monotonic() -> void:
+	var top := LookdevRig.tilt_shift_amount(0.1, 0.5, 0.1, 0.3, 0.4)
+	var bottom := LookdevRig.tilt_shift_amount(0.9, 0.5, 0.1, 0.3, 0.4)
+	assert_almost_eq(bottom, top * 0.4, 0.0001)
+	# Za pásem rozmazání nahoru plynule roste, nikde neskočí zpět.
+	var prev := 0.0
+	for i in range(6, -1, -1):
+		var a := LookdevRig.tilt_shift_amount(i / 10.0, 0.5, 0.1, 0.3, 0.4)
+		assert_true(a >= prev)
+		prev = a
