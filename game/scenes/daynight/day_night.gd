@@ -78,7 +78,7 @@ func _ready() -> void:
 ## Greybox rekvizity noci: baterka (předmět v domově, nebo rovnou u hráče), lampy a okno poblíž domova. Bez domova
 ## (aréna) se staví jen baterka. Loot z 0.0.6 pak předmět nahradí (úkol).
 func _place_props() -> void:
-	var players := get_tree().get_nodes_in_group("player")
+	var players := Actors.players(get_tree())
 	var homes := get_tree().get_nodes_in_group("safe_home")
 	if start_with_flashlight:
 		for n in players:
@@ -271,7 +271,7 @@ func _hide_spot_value(pos: Vector3) -> float:
 func _update_players() -> void:
 	var factor := view_factor()
 	var cp := {"conceal_dark": tune_conceal_dark, "conceal_still": tune_conceal_still}
-	for n in get_tree().get_nodes_in_group("player"):
+	for n in Actors.players(get_tree()):
 		var pl := n as Player
 		if pl == null:
 			continue

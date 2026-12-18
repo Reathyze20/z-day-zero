@@ -116,7 +116,7 @@ func _open() -> bool:
 func _preset_fields() -> Dictionary:
 	var panel := get_tree().get_first_node_in_group("tuning_panel")
 	var preset := String(panel.get("applied_preset")) if panel != null else ""
-	return RunRecord.preset_fields(preset, get_tree().get_nodes_in_group("player"))
+	return RunRecord.preset_fields(preset, Actors.players(get_tree()))
 
 
 func _on_tuning_preset_applied(_preset: String) -> void:
@@ -215,7 +215,7 @@ func _write(kind: String, data: Dictionary) -> void:
 func _write_sample() -> void:
 	var players: Array[Node3D] = []
 	var prows: Array = []
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		var p := node as Player
 		if p == null:
 			continue
@@ -235,7 +235,7 @@ func _write_sample() -> void:
 		var hp := (anchors[0] as Node3D).global_position
 		for p in players:
 			_far_from_home = maxf(_far_from_home, Vector2(p.global_position.x - hp.x, p.global_position.z - hp.z).length())
-	for node in get_tree().get_nodes_in_group("zombie"):
+	for node in Actors.zombies(get_tree()):
 		var z := node as ZombieScript
 		if z == null:
 			continue
@@ -313,7 +313,7 @@ func _on_attempt_finished(index: int, outcome: int) -> void:
 	_write("outcome", {"outcome": NeighbourBrain.Outcome.keys()[outcome]})
 	_write_loot_summary()
 	# Pohyb a stisky každého hráče za pokus (Tělo a útěk, pravidlo 89).
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		if not node.has_method("metrics_record"):
 			continue
 		var rec: Dictionary = node.call("metrics_record")
@@ -327,7 +327,7 @@ func _on_attempt_finished(index: int, outcome: int) -> void:
 ## Krok hráče se pozná podle místa hned; ostatní hluk čeká na signál ve stejném snímku.
 func _on_noise(position: Vector3, radius: float, _source: Node) -> void:
 	var at: Array[Vector3] = []
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		at.append((node as Node3D).global_position)
 	var src := RunRecord.noise_source(position, at)
 	_flush_noise()
@@ -451,17 +451,7 @@ func _check_reactions() -> void:
 
 
 func _nearest_player(node: Node3D) -> Node3D:
-	var best: Node3D = null
-	var best_d := INF
-	for p in get_tree().get_nodes_in_group("player"):
-		var pn := p as Node3D
-		if pn == null:
-			continue
-		var d := RunRecord.flat_distance(pn.global_position, node.global_position)
-		if d < best_d:
-			best_d = d
-			best = pn
-	return best
+	return Actors.nearest_player(get_tree(), node.global_position)
 
 
 ## Smysly (pravidlo 24): postava vstoupila do zorného pole hráče, nebo ho opustila.
@@ -567,7 +557,7 @@ func _write_loot_summary() -> void:
 	if anchors.is_empty():
 		return
 	home = (anchors[0] as Node3D).global_position
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		var p := node as Player
 		if p == null:
 			continue
@@ -637,7 +627,7 @@ func _on_grapple_ended(player: Node3D, zombie: Node3D, outcome: int, info: Dicti
 
 func _on_zombie_state_changed(zombie: Node3D, old_state: int, new_state: int, reason: int) -> void:
 	var players: Array[Node3D] = []
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		players.append(node as Node3D)
 	var dist := _nearest_distance(zombie, players)
 	_write("zstate", {"zid": _zombie_id(zombie), "from": ZombieBrain.State.keys()[old_state],

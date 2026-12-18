@@ -156,9 +156,9 @@ func spawn_debug_zombie() -> void:
 	add_child(zombie)
 	zombie.remove_from_group("tunable")
 	zombie.activate(DEBUG_ZOMBIE_SPAWN, 0.0, 0.0)
-	var players := get_tree().get_nodes_in_group("player")
-	if not players.is_empty():
-		zombie.start_investigate((players[0] as Node3D).global_position, false)
+	var player := Actors.nearest_player(get_tree(), DEBUG_ZOMBIE_SPAWN)
+	if player != null:
+		zombie.start_investigate(player.global_position, false)
 	_debug_zombie = zombie
 
 

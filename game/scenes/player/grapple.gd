@@ -288,7 +288,7 @@ func _item_id() -> String:
 ## Vzdálenost nejbližší jiné aktivní živé zombie od hráče (m, −1 = žádná), pravidlo 28.
 func _nearest_other_zombie() -> float:
 	var best := INF
-	for node in get_tree().get_nodes_in_group("zombie"):
+	for node in Actors.zombies(get_tree()):
 		var z := node as Zombie
 		if z == null or z == zombie or z.dead or not z.active:
 			continue

@@ -529,13 +529,14 @@ func _ensure_pool() -> void:
 		pool.append(z)
 
 
+## Dočasně místní hráč (co-op), viz `Actors.first_player`; kde jde o místo ve světě, ber `_nearest_player`.
 func _primary_player() -> Node3D:
-	return get_tree().get_first_node_in_group("player") as Node3D
+	return Actors.first_player(get_tree())
 
 
 func _players() -> Array[Node3D]:
 	var out: Array[Node3D] = []
-	for n in get_tree().get_nodes_in_group("player"):
+	for n in Actors.players(get_tree()):
 		out.append(n as Node3D)
 	return out
 
@@ -545,10 +546,7 @@ static func flat_distance(a: Vector3, b: Vector3) -> float:
 
 
 func _nearest_dist(pos: Vector3) -> float:
-	var best: float = INF
-	for pl in _players():
-		best = minf(best, flat_distance(pos, pl.global_position))
-	return best
+	return Actors.nearest_player_distance(get_tree(), pos)
 
 
 func _camera() -> Camera3D:
@@ -972,14 +970,7 @@ func _tick_tension(dt: float) -> void:
 
 
 func _nearest_player(pos: Vector3) -> Node3D:
-	var best: Node3D = null
-	var best_d := INF
-	for pl in _players():
-		var d := flat_distance(pos, pl.global_position)
-		if d < best_d:
-			best_d = d
-			best = pl
-	return best
+	return Actors.nearest_player(get_tree(), pos)
 
 
 func _tick_intensity(dt: float) -> void:

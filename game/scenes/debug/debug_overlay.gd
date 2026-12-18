@@ -28,7 +28,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(_delta: float) -> void:
 	if not _enabled:
 		return
-	var player := get_tree().get_first_node_in_group("player") as Player
+	var player := Actors.first_player(get_tree()) as Player  # dočasně místní hráč (co-op), viz Actors.first_player
 	if player == null:
 		return
 	_bar.value = player.stamina_state["value"]

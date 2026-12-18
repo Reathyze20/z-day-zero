@@ -204,7 +204,7 @@ func restart() -> void:
 	_caught_label.visible = false
 	var start: Vector2 = plan["start"]
 	var offset := 0.0
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		if node.has_method("reset_to"):
 			node.call("reset_to", Vector3(start.x + offset, SPAWN_Y, start.y))
 			offset += 1.0
@@ -289,7 +289,7 @@ func _on_grapple_ended(_player: Node3D, _zombie: Node3D, result: int, _info: Dic
 
 func _on_zombie_killed(_zombie: Node3D, _attacker: Node3D) -> void:
 	# Se šířením se populace doplňuje, „všechny zabité“ není konec pokusu.
-	if not spread_mode and get_tree().get_nodes_in_group("zombie").is_empty():
+	if not spread_mode and Actors.zombies(get_tree()).is_empty():
 		_finish(Brain.attempt_outcome(Brain.Outcome.KILLED, grapple_worst))
 
 

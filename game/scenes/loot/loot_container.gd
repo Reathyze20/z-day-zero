@@ -112,7 +112,7 @@ static func nearest(tree: SceneTree, from: Vector3, radius: float) -> LootContai
 
 
 func _physics_process(delta: float) -> void:
-	var players := get_tree().get_nodes_in_group("player")
+	var players := Actors.players(get_tree())
 	var nearest_player: Node3D = null
 	var near_d := INF
 	for node in players:

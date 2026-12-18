@@ -59,7 +59,7 @@ func apply(index: int) -> void:
 		return
 	turn_scenario.call("restart")
 	var offset := 0.0
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		if node.has_method("reset_to"):
 			# Víc hráčů (co-op) vedle sebe, stejně jako reset F4.
 			node.call("reset_to", (sc["player"] as Vector3) + Vector3(offset, 0.0, 0.0))

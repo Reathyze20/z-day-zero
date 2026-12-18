@@ -137,7 +137,7 @@ func _physics_process(delta: float) -> void:
 	if _tap_label == null:
 		return
 	var near := false
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		var player := node as Node3D
 		if player != null and Vector2(player.global_position.x - _tap.global_position.x,
 				player.global_position.z - _tap.global_position.z).length() <= 3.0:

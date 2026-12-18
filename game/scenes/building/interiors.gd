@@ -75,7 +75,7 @@ static func default_view_tune() -> Dictionary:
 
 
 func _process(_delta: float) -> void:
-	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var player := Actors.first_player(get_tree())  # dočasně místní hráč (co-op), viz Actors.first_player
 	var field: Node = player.get_node_or_null("ViewField") if player != null else null
 	var alive := {}
 	for node in get_tree().get_nodes_in_group("viewable"):

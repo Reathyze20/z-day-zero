@@ -79,8 +79,11 @@ bez klávesnice. *Zdroj:* CLAUDE.md, ADR 0006. *Příklad:* `scripts/player/spri
 Nové `get_nodes_in_group("zombie" | "player")`, `get_first_node_in_group(...)` ani `call_group(...)` mimo
 povolené místo. *Proč:* `get_first_node_in_group("player")` tiše předpokládá jediného hráče a co-op rozbije;
 rozptýlené dotazy jsou i výkonová past. *Zdroj:* Nystrom „Service Locator“ (jeden přístupový bod), ADR 0006.
-*Příklad:* `spread_director.gd` má `_players() -> Array[Node3D]` a `_nearest_player(pos)` (počítá s více hráči).
-Cíl úklidu: jeden společný pomocník (viz Dluh, krok 2).
+*Jak:* jediné povolené místo je `scripts/level/actors.gd` (`class_name Actors`, jen `static func`, bez stavu
+a bez autoloadu), strážce chytá i obejití přes `Actors.*_GROUP`. Smyčky: `for z in Actors.zombies(get_tree()):`,
+`Actors.players(get_tree())`. Cíl podle polohy: `Actors.nearest_player(get_tree(), pos)` nebo
+`nearest_player_distance(...)` (INF, když hráč není). `Actors.first_player(...)` jen pro místního hráče
+(kamera, UI, ladění) s komentářem, že je dočasné do co-opu. V horké smyčce (každý snímek) iteruj `players()` sám, bez alokací.
 
 ### §7 Žádné volání metod textem — hlídá: ano (`dynamic-call`)
 Ne `node.call("take_hit", …)`, `callv("…")` ani `has_method("…")`. Místo toho `class_name` + `as` a typované
@@ -156,6 +159,7 @@ domov_bots 1125, player 1039, …). Odhady jsou v kolech práce AI týmu. Každ�
 2. **Jedno místo pro dotazy na hráče a zombie** (static pomocník, např. `scripts/level/actors.gd`, ne nový
    autoload; počítá s více hráči, převezme `_players` / `_nearest_player`). Cíl: group-query 53 → pod 10.
    1 kolo. Riziko nízké. Ověření: testy, smoke, co-op jako budoucí kontrola.
+   *Hotovo 2026-12-18 (`exp/uklid-dotazy`): group-query 53 → 0, modul `Actors` (viz §6).*
 3. **Vstupní vrstva `player_input.gd`** pro hráče a melee; interaktivní objekty (svítilna, kontejner,
    generátor) dostanou interakci od hráče místo čtení `Input`. Cíl: input-outside-layer 25 → ~0. ~2 kola.
    Riziko střední (pocit z ovládání). Ověření: testy, boti, zahrát si (F1/F2), záznam pokusů.

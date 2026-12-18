@@ -111,6 +111,16 @@ class Coupling(unittest.TestCase):
         )
         self.assertEqual(rules_of(src), {"group-query": [2, 3, 4]})
 
+    def test_dotazy_na_skupiny_jen_v_actors(self):
+        src = (
+            "func f() -> void:\n"
+            "\tvar p := get_tree().get_nodes_in_group(\"player\")\n"            # 2
+            "\tvar z := get_tree().get_nodes_in_group(Actors.ZOMBIE_GROUP)\n"    # 3 obejití konstantou
+            "\tvar q := Actors.players(get_tree())\n"                           # 4 správně
+        )
+        self.assertEqual(rules_of(src), {"group-query": [2, 3]})
+        self.assertEqual(rules_of(src, path="scripts/level/actors.gd"), {})
+
     def test_dynamicke_volani_metody_textem(self):
         src = (
             "func f(n: Node) -> void:\n"

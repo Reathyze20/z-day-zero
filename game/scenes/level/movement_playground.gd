@@ -75,7 +75,7 @@ func build() -> void:
 ## Hráči (co-op vedle sebe) na start hřiště, čelem podél rovinky.
 func _reset_players() -> void:
 	var offset := 0.0
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		if node.has_method("reset_to"):
 			node.call("reset_to", Course.START + Vector3(0.0, 0.0, offset))
 			offset -= 1.0

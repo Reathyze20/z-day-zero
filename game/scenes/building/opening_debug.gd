@@ -61,7 +61,7 @@ func _process(delta: float) -> void:
 
 
 func _near_player(at: Vector3) -> bool:
-	for p in get_tree().get_nodes_in_group("player"):
+	for p in Actors.players(get_tree()):
 		var n := p as Node3D
 		if n != null and n.global_position.distance_to(at) <= SHOW_RANGE:
 			return true

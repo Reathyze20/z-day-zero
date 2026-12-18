@@ -76,7 +76,7 @@ func apply(index: int) -> void:
 		var home: Vector3 = _level.call("home_position")
 		if home != Vector3.INF:
 			start = home
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		if node.has_method("reset_to"):
 			node.call("reset_to", start)
 	_director.restart(seed_override, sc["source"])
