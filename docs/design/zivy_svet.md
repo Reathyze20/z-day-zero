@@ -174,6 +174,33 @@ tělo, které může selhat, a hráč taky.
     - počet strhnutí a nejdelší řetěz strhnutí (musí být 1),
     - spuštěné alarmy a série psa.
 
+### G. Sluch po průchodech (doplněk 2026-12-18, Game AI Pro / Walsh, princip 26 a 27)
+
+Upravuje pravidla 19 a 20 v `smysly.md` pro hluk, který slyší **zombie** (zvuky, které slyší hráč, se
+nemění). Důvod: přání režiséra, aby zombie bez zraku šla hlavně po zvuku, když je hráč uvnitř.
+
+35. **Vzdálenost hluku přes průchody.** Když zdroj hluku a zombie nejsou ve stejném prostoru (venek,
+    budova, místnost), počítá se vzdálenost po grafu prostorů a průchodů (dveře, okna, díry v barikádě),
+    ne vzdušnou čarou. Zavřený nebo zatlučený průchod hluk propustí, ale zkrátí dosah o
+    `tune_hear_closed_passage_factor` (0,6, jako akustická zeď). Prostor bez průchodu ke zdroji hluk
+    neslyší vůbec.
+36. **Zombie jde k průchodu, ne k hráči.** Zombie, která hráče nevidí, dostane jako cíl INVESTIGATE
+    **průchod, kterým k ní zvuk přišel** (nejbližší průchod na cestě od zdroje), ne polohu zdroje.
+    U průchodu poslouchá dál. Zatlučené dveře nebo okno tak láká bouchání zevnitř, ale zombie se nezná
+    přesnou polohu hráče v bytě.
+37. **Nedosažitelný průchod se nehledá znovu.** Když hledání cesty k průchodu selže, označí se průchod pro
+    tu zombii jako nedosažitelný na `tune_unreachable_retry_s` (8 s) nebo do změny světa (barikáda padla,
+    dveře se otevřely, nový hluk z jiného průchodu). Do té doby zombie stojí a poslouchá nebo bouchá,
+    nepřepočítává cestu (souvisí s D6 a BUG-37).
+38. **Výkon.** Graf prostorů a průchodů se předpočítá při stavbě úrovně (budovy a interiéry ho už mají jako
+    zóny). Hluk se nikdy nevyhodnocuje dotazem na navmesh; dotaz na cestu vznikne jen u zombie, která
+    na hluk opravdu reaguje.
+39. **Měření.** RunRecorder přidá událost `noise_via_passage` (zombie, průchod, délka po grafu, vzdušná
+    vzdálenost) a souhrn pokusu ukáže počet opakovaných hledání nedosažitelného cíle (cíl: 0).
+
+Volitelné, mimo rozsah: `tune_hear_offscreen_factor` (zombie mimo záběr slyší o kus hůř, výchozí 1,0 =
+vypnuto). Zapnout jen jako A/B naslepo, pokud playtest ukáže „chytila mě zombie, kterou jsem neviděl“.
+
 ## 4. Laditelná čísla
 
 Kde čísla leží:
