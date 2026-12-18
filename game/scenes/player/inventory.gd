@@ -29,7 +29,7 @@ var slots: Array = InvLogic.empty_slots(MAX_SLOTS)
 ## Zbývající čas přebírání zbraně z batohu (s), úder v té době `Melee` zapamatuje.
 var draw_left: float = 0.0
 
-var _player: Node3D
+var _player: Player
 var _hud: CanvasLayer
 var _cells: Array[ColorRect] = []
 var _cell_labels: Array[Label] = []
@@ -41,10 +41,10 @@ var _flash: Array[float] = []
 
 func _ready() -> void:
 	add_to_group("tunable")
-	_player = get_parent() as Node3D
+	_player = get_parent() as Player
 	_flash.resize(MAX_SLOTS)
 	_flash.fill(0.0)
-	if _player != null and _player.has_method("is_grabbed"):
+	if _player != null:
 		_build_hud()
 	set_process_unhandled_input(true)
 
@@ -98,11 +98,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	for i in MAX_SLOTS:
 		if event.is_action_pressed("slot_%d" % (i + 1)):
-			var melee: Node = _player.get("melee")
-			if melee != null and melee.has_method("swap_slot"):
+			var melee := _player.melee
+			if melee != null:
 				if i < tune_pack_slots:
 					_flash[i] = 0.15
-					melee.call("swap_slot", i)
+					melee.swap_slot(i)
 			return
 
 
@@ -163,13 +163,11 @@ func _make_cell(parent: Control, size: Vector2) -> ColorRect:
 func _refresh_hud() -> void:
 	if _hud == null:
 		return
-	var melee: Node = _player.get("melee")
-	var hand: Variant = null
+	var melee := _player.melee
+	var hand: PickupItem = null
 	if melee != null:
-		hand = melee.get("carried")
-		if hand == null:
-			hand = melee.get("held")
-	_paint(_hand_cell, _hand_label, hand as PickupItem, false, 0.0)
+		hand = melee.hand_item()
+	_paint(_hand_cell, _hand_label, hand, false, 0.0)
 	for i in MAX_SLOTS:
 		_cells[i].visible = i < tune_pack_slots
 		_paint(_cells[i], _cell_labels[i], slots[i] as PickupItem, true, _flash[i], i + 1)

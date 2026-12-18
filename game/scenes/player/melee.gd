@@ -388,11 +388,11 @@ func _physics_process(delta: float) -> void:
 	elif _kick_pressed:
 		# Kop během nápřahu nápřah zruší a hned kopne (tabulka 67, pravidlo 92: nápřah není past).
 		# Kop během připraveného úderu (READY bez nápřahu) se zahodí s gestem.
-		if is_aiming() and int(_player.call("press_body", Buf.Action.KICK)) == Buf.Result.EXECUTE:
+		if is_aiming() and int(_player.press_body(Buf.Action.KICK)) == Buf.Result.EXECUTE:
 			_cancel_aim_for_kick()
 		else:
 			if not is_aiming():
-				_player.call("deny", Buf.Action.KICK)
+				_player.deny(Buf.Action.KICK)
 			_kick_pressed = false
 	if _action == Action.PICKUP:
 		_t += delta
@@ -537,8 +537,8 @@ func _nearest_in_arc(yaw: float, max_dist: float) -> Dictionary:
 	var origin := _player.global_position
 	var best := {"d": INF, "v_c": 0.0, "node": null}
 	for node in get_tree().get_nodes_in_group("zombie"):
-		var z := node as Node3D
-		if z == null or not z.has_method("take_hit") or z.get("dead") == true or z.get("active") == false:
+		var z := node as Zombie
+		if z == null or z.dead or not z.active:
 			continue
 		if not Logic.in_arc(origin, yaw, z.global_position, max_dist, tune_hit_arc):
 			continue
@@ -762,8 +762,8 @@ func _resolve_hit(p: Dictionary) -> void:
 	var positions: Array[Vector3] = []
 	var blocked: Array = []
 	for node in get_tree().get_nodes_in_group("zombie"):
-		var z := node as Node3D
-		if z == null or not z.has_method("take_hit"):
+		var z := node as Zombie
+		if z == null:
 			continue
 		zombies.append(z)
 		positions.append(z.global_position)
@@ -784,16 +784,15 @@ func _resolve_hit(p: Dictionary) -> void:
 			_profile["cycle"] = Logic.kick_cycle(float(_profile["cycle"]), false, tune_miss_recovery)
 		Events.melee_swing.emit(_player, _swing_item(), null, false, 0.0)
 		return
-	var target := zombies[idx]
+	var target := zombies[idx] as Zombie
 	_reach_arc.flash(tune_ring_flash_time)
-	var unaware: bool = target.call("is_unaware")
-	var target_down: bool = target.has_method("is_down") and target.call("is_down")
+	var unaware: bool = target.is_unaware()
+	var target_down: bool = target.is_down()
 	# Sekce 14 (pravidla 107–110): zónu rozhodne zásah. Kopnutí = nohy, plný nápřah = hlava, ležící
 	# nebo vstávající zombie dostane každou ránu předmětem do hlavy. Poškození zóna × nic netušící ×
 	# unavený se stropem jedné rány podle jejího zdraví (pravidla 50–57).
 	var zp := p.duplicate()
-	var health: Variant = target.get("tune_health")
-	zp["health"] = float(health) if health != null else DEFAULT_ZOMBIE_HEALTH
+	zp["health"] = target.tune_health
 	var tired := bool(_profile["tired"])
 	var zone := Logic.Zone.LEGS
 	var effect: Dictionary
@@ -811,7 +810,7 @@ func _resolve_hit(p: Dictionary) -> void:
 	last_swing["energy_h"] = hit.energy_h()
 	last_swing["hitstop"] = hit.hitstop
 	_player.freeze(hit.hitstop)
-	target.call("take_hit", hit)
+	target.take_hit(hit)
 	last_swing["knocked"] = hit.knocked_down
 	# Pravidlo 102: okno dokročení otevře jen zásah předmětem (ne kop ani odstrčení), který nesrazil ani nezabil.
 	if held != null and not _kicking and not hit.knocked_down and not hit.killed:
@@ -851,15 +850,14 @@ func _forward_grapple_presses() -> void:
 ## Rána zblízka v rvačce (pravidlo 14) do trupu zombie `target`: poškození jako normální zásah
 ## předmětem × `damage_scale`, bez zapotácení, odhozu a hit-stopu (zombie drží). Počítá se do úderů
 ## a zásahů a opotřebí předmět. Hluk dělá rvačka sama (pravidlo 16). Vrací HitInfo (`killed`).
-func grapple_hit(target: Node3D, damage_scale: float) -> HitInfo:
-	if held == null or target == null or not target.has_method("take_hit"):
+func grapple_hit(target: Zombie, damage_scale: float) -> HitInfo:
+	if held == null or target == null:
 		return null
 	var p := params()
 	var stats := current_stats(p)
 	_profile = Logic.swing_profile(stats, false, p)
 	var zp := p.duplicate()
-	var health: Variant = target.get("tune_health")
-	zp["health"] = float(health) if health != null else DEFAULT_ZOMBIE_HEALTH
+	zp["health"] = target.tune_health
 	var sharpness := held.data.sharpness if held.data != null else 0.0
 	var effect := Logic.zone_hit(stats, Logic.Zone.TORSO, sharpness, false, false, zp)
 	effect["damage"] = float(effect["damage"]) * damage_scale
@@ -870,7 +868,7 @@ func grapple_hit(target: Node3D, damage_scale: float) -> HitInfo:
 	swings += 1
 	hits += 1
 	Events.melee_swing_started.emit(_player, held)
-	target.call("take_hit", hit)
+	target.take_hit(hit)
 	Events.melee_swing.emit(_player, held, target, true, 0.0)
 	var full := int(stats["durability"])
 	if held != null and held.register_hit(full):
@@ -988,14 +986,14 @@ func _route_locked_presses(with_attack: bool = true) -> void:
 				tune_followup_window)
 			_hit_buffer_ok = bool(_hit_buffer["ok"])
 		else:
-			_player.call("press_body", Buf.Action.ATTACK)
+			_player.press_body(Buf.Action.ATTACK)
 		_attack_pressed = false
 		_attack_released = false
 	if _kick_pressed:
-		_player.call("press_body", Buf.Action.KICK)
+		_player.press_body(Buf.Action.KICK)
 		_kick_pressed = false
 	if _interact_pressed:
-		_player.call("press_body", Buf.Action.INTERACT)
+		_player.press_body(Buf.Action.INTERACT)
 		_interact_pressed = false
 
 
@@ -1008,12 +1006,12 @@ func _take_buffered() -> void:
 		_from_hit_buffer = true
 		_attack_pressed = true
 		_attack_released = not Input.is_action_pressed("attack")
-	elif _player.call("take_buffered", Buf.Action.ATTACK):
+	elif _player.take_buffered(Buf.Action.ATTACK):
 		_attack_pressed = true
 		_attack_released = not Input.is_action_pressed("attack")
-	elif _player.call("take_buffered", Buf.Action.KICK):
+	elif _player.take_buffered(Buf.Action.KICK):
 		_kick_pressed = true
-	elif _player.call("take_buffered", Buf.Action.INTERACT):
+	elif _player.take_buffered(Buf.Action.INTERACT):
 		_interact_pressed = true
 
 
@@ -1094,7 +1092,7 @@ func _try_door() -> bool:
 		_door = door
 	elif door.is_boarded() or door.is_jammed():
 		# Zatlučené nebo zaseklé (povolující) dveře: gesto a hláška „nejde“ jako u těžké věci.
-		_player.call("deny", Buf.Action.INTERACT)
+		_player.deny(Buf.Action.INTERACT)
 		_show_text("Blokováno")
 	return true
 
@@ -1144,7 +1142,7 @@ func _try_push() -> bool:
 		return false
 	var t := BarricadeTuning.current(get_tree())
 	if BarricadeLogic.push_speed(float(best.call("mass")), t) <= 0.0:
-		_player.call("deny", Buf.Action.INTERACT)
+		_player.deny(Buf.Action.INTERACT)
 		_show_text("moc těžké")
 		return true
 	_push = best
@@ -1248,12 +1246,12 @@ func _try_board() -> bool:
 	if best == null:
 		return false
 	if best_kind == BarricadeLogic.Work.DENY:
-		_player.call("deny", Buf.Action.INTERACT)
+		_player.deny(Buf.Action.INTERACT)
 		_show_text("bez kladiva nejde" if not has_hammer else "víc prken se nevejde")
 		return true
 	var done := _on_boarded if best_kind == BarricadeLogic.Work.BOARD else _on_unboarded
 	if not bool(best.call("start_work", _player, best_kind, done)):
-		_player.call("deny", Buf.Action.INTERACT)
+		_player.deny(Buf.Action.INTERACT)
 		return true
 	_board = best
 	_board_plank = plank if best_kind == BarricadeLogic.Work.BOARD else null
@@ -1297,7 +1295,7 @@ func _try_curtain() -> bool:
 	elif bool(best.call("start_cover", _player)):
 		_curtain = best
 	else:
-		_player.call("deny", Buf.Action.INTERACT)
+		_player.deny(Buf.Action.INTERACT)
 	return true
 
 
@@ -1449,7 +1447,7 @@ func _finish_pickup(p: Dictionary) -> void:
 	var r := InvLogic.pickup(item, Carry.class_of(item.data, cp), inv.view(), cur, cur_packable)
 	match StringName(r["result"]):
 		&"deny":
-			_player.call("deny", Buf.Action.INTERACT)
+			_player.deny(Buf.Action.INTERACT)
 			_show_text("%s: příliš těžké, jde jen tlačit" % item.data.display_name)
 			return
 		&"slot":
@@ -1488,7 +1486,7 @@ func swap_slot(index: int) -> bool:
 	if _action == Action.READY:
 		_cancel_action()
 	if _action != Action.NONE:
-		_player.call("deny", Buf.Action.INTERACT)
+		_player.deny(Buf.Action.INTERACT)
 		return false
 	if is_aiming():
 		_aim = Aim.aim_state()
@@ -1498,7 +1496,7 @@ func swap_slot(index: int) -> bool:
 	var cur_packable := cur != null and Carry.is_packable(cur.data, cp)
 	var r := InvLogic.swap_slot(inv.view(), cur, cur_packable, index)
 	if not bool(r["ok"]):
-		_player.call("deny", Buf.Action.INTERACT)
+		_player.deny(Buf.Action.INTERACT)
 		return false
 	var incoming := r["hand"] as PickupItem
 	held = null
@@ -1549,9 +1547,9 @@ func _show_pickup_label(p: Dictionary) -> void:
 ## `tune_health` první zombie ve scéně (všechny mají stejné), jinak `DEFAULT_ZOMBIE_HEALTH`.
 func _zombie_health() -> float:
 	for node in get_tree().get_nodes_in_group("zombie"):
-		var health: Variant = node.get("tune_health")
-		if health != null:
-			return float(health)
+		var z := node as Zombie
+		if z != null:
+			return z.tune_health
 	return DEFAULT_ZOMBIE_HEALTH
 
 

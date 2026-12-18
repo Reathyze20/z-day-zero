@@ -200,7 +200,7 @@ var input_slot: Dictionary = Buf.empty_slot()
 
 @onready var _visual: Node3D = $Visual
 ## Boj zblízka (0.0.3d): dítě `Melee`, když ho scéna má (bez něj hráč jen chodí).
-@onready var melee: Node = get_node_or_null("Melee")
+@onready var melee: PlayerMelee = get_node_or_null("Melee") as PlayerMelee
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 ## Výška oblouku přeskoku (m), jen vzhled.
@@ -331,13 +331,13 @@ func _physics_process(delta: float) -> void:
 
 	if melee != null:
 		# Domov 16: tlačená věc se posune dřív, hráč pak dojde do uvolněného místa.
-		melee.call("push_step", delta)
+		melee.push_step(delta)
 	var pre_slide := velocity
 	move_and_slide()
 	_check_dark_bump(pre_slide, delta)
 	if melee != null:
 		# Dokročení po zásahu (pravidlo 102): posun k zombii navíc ke klávesám, zastaví ho překážka.
-		var follow: Vector3 = melee.call("followup_motion", delta)
+		var follow: Vector3 = melee.followup_motion(delta)
 		if follow != Vector3.ZERO:
 			move_and_collide(follow)
 	_move_metrics = MoveMetrics.step(_move_metrics, Vector2(velocity.x, velocity.z),
@@ -354,7 +354,7 @@ func _physics_process(delta: float) -> void:
 		Events.player_stepped.emit(self, current_mode)
 
 	# Od začátku úderu do zásahu je směr zamčený, tělo se za myší neotáčí (kolo 2, pravidlo 36).
-	var locked: bool = melee != null and melee.call("is_aim_locked")
+	var locked: bool = melee != null and melee.is_aim_locked()
 	var target_yaw: Variant = null
 	if not locked:
 		target_yaw = facing_target(current_mode, tune_face_move_when_running != 0, _in_combat(), cursor_yaw(),
@@ -429,7 +429,7 @@ func _update_mode(direction: Vector3, delta: float, spend: bool) -> void:
 	if is_recovering() and (requested == Stamina.Mode.RUN or requested == Stamina.Mode.SPRINT):
 		# Vzpamatování po vyproštění (pravidlo 18 rvačky): jen chůze.
 		requested = Stamina.Mode.WALK
-	elif melee != null and bool(melee.call("is_pushing")) \
+	elif melee != null and bool(melee.is_pushing()) \
 			and (requested == Stamina.Mode.RUN or requested == Stamina.Mode.SPRINT):
 		# Tlačení nábytku (Domov, pravidlo 14): bez sprintu.
 		requested = Stamina.Mode.WALK
@@ -538,8 +538,8 @@ func _press_vault() -> void:
 
 ## Řádek tabulky 67, ve kterém hráč právě je.
 func buffer_state() -> int:
-	var busy: bool = melee != null and (bool(melee.call("is_swinging")) or bool(melee.call("is_picking_up")))
-	var aiming: bool = melee != null and bool(melee.call("is_aiming"))
+	var busy: bool = melee != null and (bool(melee.is_swinging()) or bool(melee.is_picking_up()))
+	var aiming: bool = melee != null and bool(melee.is_aiming())
 	return Buf.player_state(is_grabbed(), is_frozen(), _vaulting, false, busy, aiming)
 
 
@@ -550,7 +550,7 @@ func lock_left() -> float:
 	if _vaulting:
 		left += maxf(_vault_duration - _vault_t, 0.0)
 	if melee != null:
-		left += float(melee.call("lock_left"))
+		left += float(melee.lock_left())
 	return left
 
 
@@ -684,7 +684,7 @@ func _process(delta: float) -> void:
 func _can_start_vault() -> bool:
 	if melee == null:
 		return true
-	return not melee.call("is_swinging") and not melee.call("is_picking_up")
+	return not melee.is_swinging() and not melee.is_picking_up()
 
 
 func _start_vault(v: Vaultable) -> void:
@@ -761,7 +761,7 @@ static func held_dirs() -> int:
 func _in_combat() -> bool:
 	if melee == null:
 		return false
-	return melee.call("is_aiming") or melee.call("is_swinging") or melee.call("is_ready_waiting")
+	return melee.is_aiming() or melee.is_swinging() or melee.is_ready_waiting()
 
 
 ## Kam se má postava otočit (pravidlo 62), nebo null (zůstat). `cursor` = yaw ke kurzoru (null bez
@@ -912,7 +912,7 @@ func reset_to(pos: Vector3) -> void:
 	if grapple != null:
 		grapple.reset()
 	if melee != null:
-		melee.call("reset")
+		melee.reset()
 	if inventory != null:
 		inventory.reset()
 	if needs != null:
@@ -931,11 +931,11 @@ func _move_speed() -> float:
 	if melee == null:
 		return speed
 	# Tlačení nábytku (Domov, pravidlo 13): nejvýš rychlost tlačení podle hmotnosti věci.
-	speed = minf(speed, float(melee.call("push_speed_cap")))
+	speed = minf(speed, float(melee.push_speed_cap()))
 	# Připravený úder zpomalí jako švih (sekce 12.3, pravidlo 85).
-	var swinging: bool = melee.call("is_move_slowed")
-	return melee_speed(speed, tune_sneak_speed, melee.call("is_picking_up"), swinging,
-		melee.get("tune_swing_move_slow"), melee.call("is_aiming"), melee.get("tune_aim_move_slow"))
+	var swinging: bool = melee.is_move_slowed()
+	return melee_speed(speed, tune_sneak_speed, melee.is_picking_up(), swinging,
+		melee.tune_swing_move_slow, melee.is_aiming(), melee.tune_aim_move_slow)
 
 
 func speed_for(mode: Stamina.Mode) -> float:

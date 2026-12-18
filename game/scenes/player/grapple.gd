@@ -62,7 +62,7 @@ var wounded: bool = false
 ## Mrtvý hráč (pravidla 17 a 23), do `reset`.
 var dead: bool = false
 ## Zombie, se kterou rvačka běží (null = žádná).
-var zombie: Node3D = null
+var zombie: Zombie = null
 ## Výsledek poslední rvačky (`NeighbourBrain.Outcome`, RUNNING = zatím žádná) a kolik rvaček proběhlo
 ## od resetu. Čte bot (`tests/bot_runner.gd`, krok `grapple`).
 var last_outcome: int = NB.Outcome.RUNNING
@@ -130,7 +130,7 @@ func bite_left() -> float:
 
 
 ## Zombie `by` hráče chytila (pravidlo 1). Během běžící rvačky je to druhá zombie = smrt (17).
-func begin(by: Node3D) -> void:
+func begin(by: Zombie) -> void:
 	if dead:
 		return
 	if is_active():
@@ -173,7 +173,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _step(delta: float) -> void:
-	if not is_instance_valid(zombie) or bool(zombie.get("dead")):
+	if not is_instance_valid(zombie) or zombie.dead:
 		# Rána zblízka zombii zabila (pravidlo 14), nebo zmizela: vyproštění.
 		_finish(NB.Outcome.ESCAPED_GRAB, null)
 		return
@@ -186,7 +186,7 @@ func _step(delta: float) -> void:
 	if bool(_state["noise"]):
 		Events.noise_emitted.emit(_player.global_position, tune_grab_noise, _player)
 	if int(_state["landed"]) > 0 and _player.melee != null:
-		var hit: HitInfo = _player.melee.call("grapple_hit", zombie, tune_grab_hit_damage_scale)
+		var hit: HitInfo = _player.melee.grapple_hit(zombie, tune_grab_hit_damage_scale)
 		_info["hits"] = int(_info.get("hits", 0)) + 1
 		if hit != null and hit.killed:
 			_state["result"] = Logic.Result.FREED
@@ -197,12 +197,12 @@ func _step(delta: float) -> void:
 		Logic.Result.BITTEN:
 			_finish(NB.Outcome.DEAD if wounded else NB.Outcome.WOUNDED, null)
 		_:
-			zombie.call("grapple_pose", clampf(1.0 - float(_state["bite_left"]) / maxf(tune_bite_time, 0.01), 0.0, 1.0),
+			zombie.grapple_pose(clampf(1.0 - float(_state["bite_left"]) / maxf(tune_bite_time, 0.01), 0.0, 1.0),
 				tune_bite_lean, tune_bite_approach)
 
 
 ## Konec rvačky (pravidla 18 až 23). `killer` = druhá zombie u smrti podle pravidla 17.
-func _finish(outcome: int, killer: Node3D) -> void:
+func _finish(outcome: int, killer: Zombie) -> void:
 	var z := zombie
 	_info["outcome"] = NB.Outcome.keys()[outcome]
 	_info["method"] = Logic.method_name(_state) if not _state.is_empty() else "none"
@@ -213,7 +213,7 @@ func _finish(outcome: int, killer: Node3D) -> void:
 	_info["near_end"] = _nearest_other_zombie()
 	_info["hits"] = int(_info.get("hits", 0))
 	zombie = null
-	var alive := is_instance_valid(z) and not bool(z.get("dead"))
+	var alive := is_instance_valid(z) and not z.dead
 	var away := Vector3.ZERO
 	if is_instance_valid(z):
 		away = z.global_position - _player.global_position
@@ -222,13 +222,13 @@ func _finish(outcome: int, killer: Node3D) -> void:
 		NB.Outcome.ESCAPED_GRAB:
 			_recover_left = tune_breakfree_recover
 			if alive:
-				z.call("grapple_end", away, tune_breakfree_knockback, tune_breakfree_stagger, 0.0)
+				z.grapple_end(away, tune_breakfree_knockback, tune_breakfree_stagger, 0.0)
 			_show_result("VYPROSTIL SES")
 		NB.Outcome.WOUNDED:
 			wounded = true
 			_wound_box.visible = true
 			if alive:
-				z.call("grapple_end", away, WOUND_BACKOFF, 0.0, tune_post_wound_daze)
+				z.grapple_end(away, WOUND_BACKOFF, 0.0, tune_post_wound_daze)
 			_show_result("ZRANĚN")
 		NB.Outcome.DEAD:
 			_die()
@@ -289,8 +289,8 @@ func _item_id() -> String:
 func _nearest_other_zombie() -> float:
 	var best := INF
 	for node in get_tree().get_nodes_in_group("zombie"):
-		var z := node as Node3D
-		if z == null or z == zombie or bool(z.get("dead")) or z.get("active") == false:
+		var z := node as Zombie
+		if z == null or z == zombie or z.dead or not z.active:
 			continue
 		var d := Vector2(z.global_position.x - _player.global_position.x,
 			z.global_position.z - _player.global_position.z).length()

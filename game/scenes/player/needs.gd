@@ -30,7 +30,7 @@ var drinks: int = 0
 var drink_left: float = 0.0
 var drink_source: StringName = &""
 
-var _player: Node3D
+var _player: Player
 var _drink_item: Node3D = null
 var _telegraph_left: float = 0.0
 var _label: Label3D
@@ -43,9 +43,9 @@ var _clock: float = 0.0
 
 func _ready() -> void:
 	add_to_group("tunable")
-	_player = get_parent() as Node3D
+	_player = get_parent() as Player
 	cough_left = _next_cough()
-	if _player != null and _player.has_method("is_grabbed"):
+	if _player != null:
 		_build_visuals()
 	Events.attempt_started.connect(_on_attempt_started)
 
@@ -171,23 +171,23 @@ func _step_cough(delta: float) -> void:
 func start_drink() -> bool:
 	if is_drinking() or _blocked():
 		return false
-	var melee: Node = _player.get("melee")
-	var item: Node3D = melee.call("hand_item") if melee != null and melee.has_method("hand_item") else null
+	var melee := _player.melee
+	var item: Node3D = melee.hand_item() if melee != null else null
 	if item != null and item.get("data") != null and float((item.get("data") as ItemData).hydration) > 0.0:
 		_begin(&"item", item)
 		return true
 	if _tap_near() != null and _tap_on():
 		_begin(&"tap", null)
 		return true
-	_player.call("deny", 3)
+	_player.deny(3)
 	return false
 
 
 func _blocked() -> bool:
-	if bool(_player.call("is_grabbed")) or bool(_player.call("is_recovering")) or bool(_player.call("is_vaulting")):
+	if _player.is_grabbed() or _player.is_recovering() or _player.is_vaulting():
 		return true
-	var melee: Node = _player.get("melee")
-	return melee != null and (bool(melee.call("is_swinging")) or bool(melee.call("is_picking_up")))
+	var melee := _player.melee
+	return melee != null and (melee.is_swinging() or melee.is_picking_up())
 
 
 func _begin(source: StringName, item: Node3D) -> void:
@@ -199,10 +199,10 @@ func _begin(source: StringName, item: Node3D) -> void:
 func _step_drink(delta: float) -> void:
 	if not is_drinking():
 		return
-	var velocity: Vector3 = _player.get("velocity")
-	var fast := Vector2(velocity.x, velocity.z).length() > float(_player.get("tune_sneak_speed")) + 0.3
-	var melee: Node = _player.get("melee")
-	var changed: bool = drink_source == &"item" and (melee == null or melee.call("hand_item") != _drink_item)
+	var velocity: Vector3 = _player.velocity
+	var fast := Vector2(velocity.x, velocity.z).length() > _player.tune_sneak_speed + 0.3
+	var melee := _player.melee
+	var changed: bool = drink_source == &"item" and (melee == null or melee.hand_item() != _drink_item)
 	if _blocked() or fast or changed or (drink_source == &"tap" and not (_tap_near() != null and _tap_on())):
 		# Zrušeno bez ztráty předmětu (tabulka 34).
 		drink_left = 0.0
@@ -215,7 +215,7 @@ func _step_drink(delta: float) -> void:
 	if drink_source == &"item":
 		var data := _drink_item.get("data") as ItemData
 		thirst = Thirst.drink(thirst, data.hydration, tune_thirsty_at, tune_parched_at)
-		melee.call("consume_hand")
+		melee.consume_hand()
 	else:
 		thirst = Thirst.drink_all(thirst, tune_thirsty_at, tune_parched_at)
 	drinks += 1
