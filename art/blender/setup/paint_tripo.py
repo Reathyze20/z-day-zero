@@ -245,9 +245,19 @@ def _poll_build():
     return None
 
 
+@bpy.app.handlers.persistent   # přežije File > Open / Revert, jinak by Ctrl+S tiše nic neudělal
 def _on_save(filepath="", *_args) -> None:
     if not str(filepath).endswith("_paint.blend"):   # např. autosave nebo Uložit jako jinam
         return
+    try:
+        _save_and_build()
+    except Exception as err:   # chyba musí být vidět v panelu, ne jen v konzoli
+        import traceback
+        traceback.print_exc()
+        _status(f"Uložení do hry selhalo: {err}")
+
+
+def _save_and_build() -> None:
     if STATE.get("proc") is not None:
         _status("Ještě běží předchozí build, uložím znovu po jeho konci (Ctrl+S).")
         return
@@ -317,7 +327,9 @@ class ZDZ_PT_paint(bpy.types.Panel):
             row = col.row(align=True)
             sw = row.row(align=True)
             sw.ui_units_x = 1.5
-            sw.prop(STATE["swatches"], f'["zdz_{key}"]', text="")
+            # vždy aktuální scéna: Ctrl+Z ji vymění a starý odkaz by Blender shodil
+            if f"zdz_{key}" in context.scene:
+                sw.prop(context.scene, f'["zdz_{key}"]', text="")
             row.operator("zdz.pick_color", text=STATE["labels"][key],
                          depress=STATE.get("picked") == key).key = key
         lay.separator()
@@ -367,11 +379,12 @@ def session(asset: str, python: str) -> None:
     for key, rgb in colors.items():
         sc[f"zdz_{key}"] = to_linear(rgb).tolist()
         sc.id_properties_ui(f"zdz_{key}").update(subtype="COLOR", min=0.0, max=1.0)
-    STATE["swatches"] = sc
     for cls in (ZDZ_OT_pick_color, ZDZ_OT_save_to_game, ZDZ_OT_open_preview, ZDZ_PT_paint,
                 ZDZ_PT_paint_props):
         bpy.utils.register_class(cls)
-    bpy.app.handlers.save_post.append(_on_save)
+    if _on_save not in bpy.app.handlers.save_post:
+        bpy.app.handlers.save_post.append(_on_save)
+    print("[paint] session běží: Ctrl+S uloží přemalbu a postaví model")
     zbrush_navigation()
 
     def _layout():
