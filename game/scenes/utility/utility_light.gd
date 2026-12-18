@@ -122,7 +122,7 @@ func _refresh() -> void:
 ## Hráč u vypínače: popisek akce a `E` (bez proudu gesto „nejde“ a popisek „bez proudu“, pravidlo 11).
 func _step_switch() -> void:
 	var near: Node3D = null
-	for n in get_tree().get_nodes_in_group("player"):
+	for n in Actors.players(get_tree()):
 		var pl := n as Node3D
 		if pl != null and Vector2(pl.global_position.x - _switch.global_position.x,
 				pl.global_position.z - _switch.global_position.z).length() <= SWITCH_RANGE:

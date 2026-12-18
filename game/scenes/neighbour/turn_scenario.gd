@@ -158,7 +158,7 @@ func _track_feeding(force: bool = false) -> void:
 	var b := _neighbour.biter
 	if b == null or not (force or b.is_feeding()):
 		return
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		var p := node as Node3D
 		if p != null:
 			var d := Vector2(p.global_position.x - b.global_position.x,
@@ -187,7 +187,7 @@ func restart(quick: bool = false) -> void:
 		if node.has_method("reset"):
 			node.call("reset")
 	var offset := 0.0
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		if node.has_method("reset_to"):
 			# Víc hráčů (co-op) vedle sebe, ať nestojí v sobě.
 			node.call("reset_to", player_start + Vector3(offset, 0.0, 0.0))
@@ -259,7 +259,7 @@ func _begin_attempt() -> void:
 		"grapples": 0}
 	outcome = Brain.Outcome.RUNNING
 	_grapple_worst = Brain.Outcome.RUNNING
-	for player in get_tree().get_nodes_in_group("player"):
+	for player in Actors.players(get_tree()):
 		if "grab_mode" in player:
 			player.set("grab_mode", grab_mode)
 	_bitten = false
@@ -481,7 +481,7 @@ func _finish(result: Brain.Outcome) -> void:
 
 ## P2 0.0.3d: výsledek pokusu jako strojový řádek do F2 poznámek (export do docs/playtests/).
 func _save_machine_line() -> void:
-	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var player := Actors.first_player(get_tree())  # dočasně místní hráč (co-op), viz Actors.first_player
 	var position := player.global_position if player != null else Vector3.ZERO
 	var version: String = ProjectSettings.get_setting("application/config/version", "?")
 	var line := Brain.machine_line(attempt_index, current)

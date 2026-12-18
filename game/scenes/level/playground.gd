@@ -109,7 +109,7 @@ func restart(same_layout: bool) -> void:
 		if node.has_method("reset"):
 			node.call("reset")
 	var offset := 0.0
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		if node.has_method("reset_to"):
 			# Víc hráčů (co-op) vedle sebe, ať nestojí v sobě.
 			node.call("reset_to", player_start + Vector3(offset, 0.0, 0.0))
@@ -201,7 +201,7 @@ func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
 
 func _on_zombie_killed(_zombie: Node3D, _attacker: Node3D) -> void:
 	killed_total += 1
-	if outcome == Brain.Outcome.RUNNING and get_tree().get_nodes_in_group("zombie").is_empty():
+	if outcome == Brain.Outcome.RUNNING and Actors.zombies(get_tree()).is_empty():
 		_finish(Brain.attempt_outcome(Brain.Outcome.KILLED, grapple_worst))
 
 

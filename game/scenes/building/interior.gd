@@ -326,7 +326,7 @@ func _view_tune() -> Dictionary:
 func _process(delta: float) -> void:
 	if floor_nodes.is_empty():
 		return
-	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var player := Actors.first_player(get_tree())  # dočasně místní hráč (co-op), viz Actors.first_player
 	if player == null:
 		return
 	var t := _view_tune()

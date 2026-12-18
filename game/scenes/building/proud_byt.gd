@@ -45,7 +45,7 @@ func _start_scenario() -> void:
 	var utility := get_tree().get_first_node_in_group("utility_director")
 	if utility != null:
 		utility.call("schedule_blackout", BLACKOUT_S)
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		if node.has_method("reset_to"):
 			node.call("reset_to", PLAYER_START)
 	await get_tree().physics_frame

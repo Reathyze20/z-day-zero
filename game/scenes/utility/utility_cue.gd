@@ -30,7 +30,7 @@ func _ready() -> void:
 
 ## Šustění závěsu u hráče (jen pro hráče, hluk pro zombie se nemění).
 func _on_curtain(_opening_id: String, _covered: bool) -> void:
-	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var player := Actors.first_player(get_tree())  # dočasně místní hráč (co-op), viz Actors.first_player
 	if player != null:
 		_on_cue(&"curtain", player.global_position)
 

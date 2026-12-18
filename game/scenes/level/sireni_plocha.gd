@@ -49,7 +49,7 @@ var _walls: Array = []
 
 func _ready() -> void:
 	build()
-	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var player := Actors.first_player(get_tree())  # dočasně místní hráč (co-op), viz Actors.first_player
 	if player != null:
 		player.global_position = PLAYER_START
 

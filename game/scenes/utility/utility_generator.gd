@@ -77,7 +77,7 @@ func claims(player: Node3D) -> bool:
 func _noise_source() -> Node:
 	if _operator != null and is_instance_valid(_operator):
 		return _operator
-	return get_tree().get_first_node_in_group("player")
+	return Actors.nearest_player(get_tree(), global_position)
 
 
 func _emit_noise(radius: float) -> void:
@@ -101,7 +101,7 @@ func _physics_process(delta: float) -> void:
 		if ev == Gen.EV_PULSE:
 			_emit_noise(float(p["tune_gen_noise"]))
 	var near: Node3D = null
-	for n in get_tree().get_nodes_in_group("player"):
+	for n in Actors.players(get_tree()):
 		var pl := n as Node3D
 		if pl != null and claims(pl):
 			near = pl

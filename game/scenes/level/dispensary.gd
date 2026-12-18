@@ -127,7 +127,7 @@ func _open_window() -> void:
 func _try_close() -> void:
 	var rect: Rect2 = _info["rect"]
 	var inside: bool = false
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		var pl := node as Node3D
 		if pl != null and rect.has_point(Vector2(pl.global_position.x, pl.global_position.z)):
 			inside = true
