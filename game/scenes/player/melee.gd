@@ -1,3 +1,4 @@
+class_name PlayerMelee
 extends Node
 ## Boj zblízka hráče (0.0.3d Obrana, docs/design/obrana.md): sebrání, výměna a upuštění
 ## předmětu, úder / odstrčení, zásah, opotřebení. Drží konstanty vzorců (`tune_*`, panel F1).

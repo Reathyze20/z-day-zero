@@ -1,3 +1,4 @@
+class_name SpreadDirector
 extends Node3D
 ## Ředitel šíření (0.0.9a, docs/design/sireni.md): drží model zón (`SpreadModel`, `SpreadSim`), vyrábí a
 ## vrací zombie podle rozpočtu (`SpawnBudget`) a kreslí F3 vrstvu zón. Zombie jsou předvytvořené v poolu

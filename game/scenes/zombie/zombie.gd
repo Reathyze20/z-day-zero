@@ -1,3 +1,4 @@
+class_name Zombie
 extends CharacterBody3D
 ## Infikovaný (milník 0.0.3): bloudí, slyší hluk, vidí v kuželu, pronásleduje, hledá
 ## a chytí hráče. Rozhodování je v ZombieBrain (čisté funkce), tady je jen scéna:
