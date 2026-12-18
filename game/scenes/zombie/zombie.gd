@@ -1002,7 +1002,7 @@ func _glimpsing() -> bool:
 
 func _nearest_player_distance() -> float:
 	var best := INF
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		var p := node as Node3D
 		if p != null:
 			best = minf(best, _flat_distance(global_position, p.global_position))
@@ -1166,7 +1166,7 @@ func is_banging() -> bool:
 ## Hráči ve skupině `player` (co-op: žádný není „ten jediný“).
 func _player_nodes() -> Array[Node3D]:
 	var result: Array[Node3D] = []
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		var p := node as Node3D
 		if p != null:
 			result.append(p)
@@ -3756,7 +3756,7 @@ func _start_window_climb(w: Node3D, info: Dictionary) -> void:
 func _window_landing(p: Vector3) -> Vector3:
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.5, p + Vector3.DOWN * 3.0, 1)
 	var ex: Array[RID] = [get_rid()]
-	for node in get_tree().get_nodes_in_group("player"):
+	for node in Actors.players(get_tree()):
 		var co := node as CollisionObject3D
 		if co != null:
 			ex.append(co.get_rid())

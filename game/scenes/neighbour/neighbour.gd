@@ -180,17 +180,7 @@ func quick_reset(player_pos: Vector3) -> void:
 
 ## Nejbližší hráč ze skupiny `player` (co-op), nebo null.
 func nearest_player() -> Node3D:
-	var best: Node3D = null
-	var best_d := INF
-	for node in get_tree().get_nodes_in_group("player"):
-		var p := node as Node3D
-		if p == null:
-			continue
-		var d := flat_distance_to(p)
-		if d < best_d:
-			best_d = d
-			best = p
-	return best
+	return Actors.nearest_player(get_tree(), _home)
 
 
 func flat_distance_to(target: Node3D) -> float:
@@ -240,7 +230,7 @@ func countdown() -> Dictionary:
 # --- Spouštěč a kousač ------------------------------------------------------
 
 func _should_trigger() -> bool:
-	var players := get_tree().get_nodes_in_group("player")
+	var players := Actors.players(get_tree())
 	if players.is_empty():
 		return Brain.should_trigger_bite(INF, true, false, elapsed, tune_trigger_radius, tune_start_delay)
 	var in_view := in_camera_view()

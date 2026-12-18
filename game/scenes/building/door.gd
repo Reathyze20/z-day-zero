@@ -391,7 +391,7 @@ func _away_sign(actor: Node3D) -> float:
 
 func _zombie_positions() -> Array[Vector3]:
 	var out: Array[Vector3] = []
-	for node in get_tree().get_nodes_in_group("zombie"):
+	for node in Actors.zombies(get_tree()):
 		var z := node as Node3D
 		if z != null:
 			out.append(z.global_position)

@@ -63,7 +63,6 @@
       "scripts/finale/pause_menu.gd": 2
     },
     "group-query": {
-      "scenes/building/door.gd": 1,
       "scenes/building/interior.gd": 1,
       "scenes/building/interiors.gd": 1,
       "scenes/building/opening_debug.gd": 1,
@@ -81,10 +80,8 @@
       "scenes/level/sireni_plocha.gd": 1,
       "scenes/level/spread_director.gd": 2,
       "scenes/level/spread_scenarios.gd": 1,
-      "scenes/level/zombie_arena.gd": 1,
       "scenes/loot/loot_container.gd": 1,
       "scenes/loot/loot_field.gd": 1,
-      "scenes/neighbour/neighbour.gd": 2,
       "scenes/neighbour/turn_scenario.gd": 4,
       "scenes/player/grapple.gd": 1,
       "scenes/player/melee.gd": 3,
@@ -92,7 +89,6 @@
       "scenes/utility/utility_cue.gd": 1,
       "scenes/utility/utility_generator.gd": 2,
       "scenes/utility/utility_light.gd": 1,
-      "scenes/zombie/zombie.gd": 3,
       "scripts/finale/map_view.gd": 1,
       "scripts/finale/minimap_view.gd": 1
     },
