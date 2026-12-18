@@ -91,6 +91,11 @@ const BREATH_HEIGHT: float = 1.5
 ## frekvence přepočtu (Hz; počítá se jen při pohybu, otočení pohledu nebo změně překážek).
 @export_range(0.0, 3.0, 0.05) var tune_view_shadow_soft: float = 0.5
 @export_range(15.0, 60.0, 1.0) var tune_view_shadow_rate: float = 60.0
+## Režim viditelnosti (zivy_svet.md, pravidla 29–32): 0 = zorné pole, 1 = normální viditelnost (mimo pole
+## tmavá silueta s jasem a neprůhledností níž). Průhled budov a ztmavení platí v obou režimech.
+@export_range(0, 1, 1) var tune_view_mode: int = 0
+@export_range(0.1, 0.4, 0.01) var tune_view_silhouette_luma: float = 0.2
+@export_range(0.3, 1.0, 0.05) var tune_view_silhouette_alpha: float = 0.6
 ## Obloučky slyšených, neviděných zvuků (pravidla 42–49): poloměr kruhu kolem hráče (m), doba doznění (s),
 ## rozmazání směru (± °) a síla (0 = vypnuto).
 @export_range(1.5, 5.0, 0.1) var tune_sound_cue_radius: float = 2.5

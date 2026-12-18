@@ -14,6 +14,7 @@ const Shade := preload("res://scripts/player/view_shade.gd")
 const Memory := preload("res://scripts/player/view_memory.gd")
 const Occ := preload("res://scripts/player/view_occlusion.gd")
 const Probe := preload("res://scripts/debug/perf_probe.gd")
+const Sil := preload("res://scripts/player/view_silhouette.gd")
 
 ## Vrstva zdí, kterou zastaví zrak (zeď, auto, sloup, zavřené dveře); stejná jako u zraku zombie.
 const WALL_MASK: int = 2
@@ -79,6 +80,8 @@ var _occ_edges := PackedVector2Array()
 var _occ_edges_key: Array = []
 var _occ_clock: float = -INF
 var _occ_sphere: SphereShape3D = null
+## Sdílený materiál siluety režimu 1 (zivy_svet.md, pravidla 29–31).
+var _sil_mat: StandardMaterial3D = null
 
 
 func _ready() -> void:
@@ -117,7 +120,7 @@ func _physics_process(delta: float) -> void:
 		if rec.is_empty():
 			rec = {"node": node, "vis": View.visibility_initial(), "sees": false,
 				"reason": View.Reason.ANGLE, "last_seen": -INF, "geoms": [], "hidden": {},
-				"forced_until": -INF, "dist": INF, "angle": 0.0, "tinted": false}
+				"forced_until": -INF, "dist": INF, "angle": 0.0, "tinted": false, "sil": {}, "covered": false}
 			_chars[id] = rec
 		if (_frame + i) % every == 0:
 			_evaluate(rec, node, eye, params, base)
@@ -170,6 +173,7 @@ func _evaluate(rec: Dictionary, node: Node3D, eye: Vector3, params: Dictionary, 
 		reason = View.night_zone(reason, zone_day)
 	rec["reason"] = reason
 	rec["sees"] = View.is_seen(reason)
+	rec["covered"] = _player.tune_view_mode == 1 and not rec["sees"] and Sil.covered(get_tree(), target)
 	var to := Vector2(target.x - eye.x, target.z - eye.z)
 	rec["dist"] = to.length()
 	var forward := Vector2(-sin(_player.view_yaw), -cos(_player.view_yaw))
@@ -193,6 +197,15 @@ func _apply(rec: Dictionary, node: Node3D, delta: float, ghost: bool) -> void:
 	if shown != before or geoms.is_empty():
 		geoms = _geometries(rec, node)
 	var hidden: Dictionary = rec["hidden"]
+	# Režim 1 (pravidla 29–31): mimo pole tmavá silueta místo skrytí, bez štítku a záblesku.
+	if Sil.look(_player.tune_view_mode, alpha, bool(rec["covered"]), ghost) == Sil.Look.SILHOUETTE:
+		_sil_mat = Sil.material(_sil_mat, _player.tune_view_silhouette_luma, _player.tune_view_silhouette_alpha)
+		_unhide(hidden)
+		Sil.dress(geoms, rec["sil"], _sil_mat)
+		rec["tinted"] = true
+		_show_label(rec, node, false)
+		return
+	Sil.undress(rec["sil"])
 	if alpha <= 0.0 and not ghost:
 		# Úplně skrytá: vypnout i stín (visible = false), zapamatovat, co bylo viditelné.
 		for g: GeometryInstance3D in geoms:
@@ -204,11 +217,7 @@ func _apply(rec: Dictionary, node: Node3D, delta: float, ghost: bool) -> void:
 	if alpha >= 1.0 and hidden.is_empty() and not bool(rec["tinted"]):
 		return
 	# Zase vidět (nebo duch ve F3): vrátit viditelnost částem, které skryl ViewField.
-	for id in hidden.keys():
-		var h := hidden[id] as GeometryInstance3D
-		if is_instance_valid(h):
-			h.visible = true
-	hidden.clear()
+	_unhide(hidden)
 	var transparency := 1.0 - alpha
 	if ghost and alpha < 1.0:
 		transparency = 1.0 - maxf(alpha, _player.tune_view_ghost_alpha)
@@ -217,6 +226,14 @@ func _apply(rec: Dictionary, node: Node3D, delta: float, ghost: bool) -> void:
 		if is_instance_valid(g):
 			g.transparency = transparency
 	_show_label(rec, node, ghost and alpha < 1.0)
+
+
+func _unhide(hidden: Dictionary) -> void:
+	for id in hidden.keys():
+		var h := hidden[id] as GeometryInstance3D
+		if is_instance_valid(h):
+			h.visible = true
+	hidden.clear()
 
 
 ## Geometrie pod `Visual` postavy (model i kapsle), znovu načtená při každé změně viditelnosti.
@@ -379,6 +396,7 @@ func _restore(rec: Dictionary) -> void:
 		if is_instance_valid(hidden):
 			(hidden as GeometryInstance3D).visible = true
 	(rec["hidden"] as Dictionary).clear()
+	Sil.undress(rec["sil"])
 	for geom: Variant in rec["geoms"]:
 		if is_instance_valid(geom):
 			(geom as GeometryInstance3D).transparency = 0.0

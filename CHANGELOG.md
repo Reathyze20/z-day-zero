@@ -5,6 +5,9 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### 0.0.11 Živý svět – vnímání
+- Režim viditelnosti `tune_view_mode` na hráči: 0 = zorné pole (výchozí), 1 = normální viditelnost, kdy se postavy mimo zorné pole kreslí jako tmavá silueta (`tune_view_silhouette_luma`, `tune_view_silhouette_alpha`) bez štítku a záblesku. Průhled budov a ztmavení platí dál. Presety `viditelnost_p1.json` / `viditelnost_p2.json` pro srovnání naslepo, v F1 na vlastním řádku.
+
 ### Ladění
 - Srovnání pohybu naslepo: tlačítka P1 / P2 v panelu F1 přepínají mezi současným pohybem a variantou „dva převody“ (chůze, běh, schéma sprintu, cena ohlédnutí, rozjezd). Záznam pokusu nese nové klíče pohybu. Nové schéma sprintu 2 (jen držený Shift = běh, bez sprintu) podle režiséra. Srovnání pravidla 103 skončilo, 103 zůstává zapnuté.
 

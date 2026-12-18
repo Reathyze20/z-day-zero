@@ -106,13 +106,21 @@ func _build_ui() -> void:
 	title.text = "Ladění (F1)"
 	box.add_child(title)
 	# A/B naslepo (pravidlo 97): neutrální jména, co je co, ví jen `docs/playtests/ab_klic.md`.
-	var ab := HBoxContainer.new()
-	box.add_child(ab)
-	for preset: String in ["feel_p1.json", "feel_p2.json"]:
-		var button := Button.new()
-		button.text = preset.get_basename().trim_prefix("feel_").to_upper()
-		button.pressed.connect(_on_ab_pressed.bind(preset, button.text))
-		ab.add_child(button)
+	# Řádky: pocit (feel_p*) a viditelnost (viditelnost_p*, zivy_svet.md pravidlo 32). Preset viditelnosti
+	# mění jen režim zobrazení, takže jde kombinovat s kterýmkoli presetem pocitu.
+	for prefix: String in ["feel_", "viditelnost_"]:
+		var ab := HBoxContainer.new()
+		box.add_child(ab)
+		if prefix != "feel_":
+			var row_label := Label.new()
+			row_label.text = prefix.trim_suffix("_").capitalize()
+			ab.add_child(row_label)
+		for preset: String in [prefix + "p1.json", prefix + "p2.json"]:
+			var button := Button.new()
+			button.text = preset.get_basename().trim_prefix(prefix).to_upper()
+			var status := button.text if prefix == "feel_" else "%s %s" % [prefix.trim_suffix("_"), button.text]
+			button.pressed.connect(_on_ab_pressed.bind(preset, status))
+			ab.add_child(button)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(340, 700)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

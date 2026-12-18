@@ -96,6 +96,30 @@ func test_feel_presets_target_player_tunables() -> void:
 	zombie.free()
 
 
+## Viditelnost (zivy_svet.md, pravidlo 32): A/B naslepo, jeden preset je výchozí režim 0, druhý se liší jen
+## režimem 1; jas a neprůhlednost siluety mají oba výchozí.
+func test_view_mode_presets_differ_only_in_mode() -> void:
+	var player: Node = (load("res://scenes/player/player.gd") as GDScript).new()
+	var nodes := {"Player": player}
+	var p1 := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/viditelnost_p1.json"))
+	var p2 := Tuning.parse_preset(FileAccess.get_file_as_string("res://presets/viditelnost_p2.json"))
+	assert_eq(p1.keys(), p2.keys())
+	for key: String in ["Player.tune_view_mode", "Player.tune_view_silhouette_luma", "Player.tune_view_silhouette_alpha"]:
+		assert_true(p1.has(key), "klíč %s" % key)
+	for key: String in p1:
+		var parts := key.split(".")
+		assert_true(parts.size() == 2 and parts[0] == "Player" and parts[1] in player, "klíč %s" % key)
+	var p1_default := _is_default(p1, nodes)
+	assert_true(p1_default != _is_default(p2, nodes), "právě jeden preset má výchozí hodnoty")
+	var other := p2 if p1_default else p1
+	for key: String in other:
+		var expected := 1.0 if key == "Player.tune_view_mode" else float(player.get(key.split(".")[1]))
+		assert_almost_eq(float(other[key]), expected, 0.0001, "liší se jen režim: %s" % key)
+	for name: String in ["viditelnost_pole.json", "viditelnost_normalni.json", "viditelnost_silueta.json"]:
+		assert_true(not FileAccess.file_exists("res://presets/" + name), "žádná prozrazující jména")
+	player.free()
+
+
 static func _is_default(preset: Dictionary, nodes: Dictionary) -> bool:
 	for key: String in preset:
 		var parts := key.split(".")
