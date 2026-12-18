@@ -335,3 +335,22 @@
 - Proč ne rovnou: přidat `StaticBody3D` znamená, že kontejner začne blokovat hráče i zombie, ale navmesh (zdrojová geometrie `zombie_arena`, `interior_street`, `sireni_plocha`) o něm neví; zombie by se o něj zasekávaly a kontejnery rozložené ze seedu (`LootField`) mohou stát ve dveřích nebo na startu. Vyžaduje zahrnout těleso do navmesh a ověřit průchody botem.
 - Návrh: těleso ve vrstvě světa se skupinou `bump_prop` na tělese, přidat do zdrojové geometrie navmesh, ověřit boty H/D/S. Samostatný krok.
 - Závažnost: kosmetika
+
+## BUG-42: Evakuace a první proměna ignorují tune_spread_speed (časy „osa“ se nedělí)  [otevřený]
+- Verze / milník: 0.0.10
+- Kroky: 1. Načíst `city_spread.tscn` (preset `mesto_sireni.json` nastavuje `tune_spread_speed` 2.0). 2. Sledovat `Evacuation` (OPEN pojistka, DEPARTED) a `FirstTurn` (pojistka proměny).
+- Očekávání: Spec (kap. 4) uvádí časy „osa“ dělené `tune_spread_speed`; při rychlosti 2,0 má pojistka OPEN přijít v ~540 s, DEPARTED po ~75 s od OPEN, pojistka první proměny po 120 s. DayClock už rychlostí násobený je.
+- Skutečnost: (ověřeno čtením kódu, dynamicky nepotvrzeno) `evacuation.gd:67` předává do `Fl.evac_next` reálné `model["t"]` a nedělené `tune_evac_open_latest_s` 1080 / `tune_evac_wait_s` 150. `first_turn.gd` počítá `since` proti `tune_first_turn_timeout_s` taky bez dělení. Hodiny dne a evakuace se tak rozejdou: OPEN přijde až v reálných 18 min, zatímco DayClock jede 2x. Stejně `Dispensary` porovnává reálné časy pádu zóny s `tune_opportunity_close_target_s` (osa 570).
+- Závažnost: vadí
+
+## BUG-43: SpreadDirector._places se nečistí při načtení dalšího seedu  [otevřený]
+- Verze / milník: 0.0.10
+- Kroky: 1. Dohrát seed, na kterém rozhlas ohlásil výdejnu / evakuaci. 2. Konečná obrazovka, „Další seed“ na seed bez výdejny nebo bez průchodu (okrajové, v 24 měřených seedech výdejna chyběla 0x, CZ-00007 má jen fallback průchod).
+- Očekávání: Popisek a poloha místa z minulého seedu se zahodí.
+- Skutečnost: (z čtení kódu, nepotvrzeno) `Dispensary._select` při prázdném `pick` a `Evacuation._sync` při prázdném `gate` končí bez `set_place`, takže rozhlas i mapa mohou ukázat místo z předchozího seedu.
+- Závažnost: kosmetika
+
+## Poznámky QA 0.0.10 (bez čísla)
+- `SpreadDirector.adopt/unadopt` nemá vlastní test. `unadopt` vrací zombie do poolu jen při `pool.size() > 1`; `max_active` roste o adoptované. Zatím nevadí, doporučuji doplnit test.
+- Soubor `VERSION` v pilotu obsahuje 0.0.2 (nesedí s 0.0.10), ověřit, zda je to záměr.
+- Průchod evakuace: 175–291 m od domova na 42 ze 43 měřených seedů, CZ-00007 fallback 109 m.
