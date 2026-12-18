@@ -21,6 +21,12 @@ const BROKEN_COLOR: Color = Color(0.25, 0.18, 0.12)
 ## Doznívání otřesu po úderu zombie (s) a jeho výchylka (rad).
 const SHAKE_TIME: float = 0.25
 const SHAKE_ANGLE: float = 0.06
+## Čitelnost (Domov 33): ve stupni „povoluje“ stojí zavřené křídlo pootevřené o tolik stupňů od bouchajících
+## a ve škvíře u zámku je vidět světlo. Barvy křídla podle stupně (greybox).
+const GIVING_AJAR_DEG: float = 10.0
+const CRACKS_TINT: Color = Color(0.7, 0.5, 0.25)
+const GIVING_TINT: Color = Color(0.75, 0.22, 0.12)
+const GAP_COLOR: Color = Color(1.0, 0.9, 0.6)
 
 @export var width: float = 1.0
 @export var height: float = 2.1
@@ -49,6 +55,10 @@ var _angle: float = 0.0
 var _swing_sign: float = 1.0
 var _shake_left: float = 0.0
 var _rattle_left: float = 0.0
+## Stupeň čitelnosti barikády (`BarricadeLogic.Stage`) a strana, od které se bouchalo (+1 = zombie na +Z).
+var _stage: int = BarricadeLogic.Stage.HOLDS
+var _give_sign: float = 1.0
+var _gap: MeshInstance3D
 
 
 func _ready() -> void:
@@ -87,6 +97,19 @@ func _build() -> void:
 	shape.shape = box
 	_leaf.add_child(shape)
 	_hinge.add_child(_leaf)
+	# Světlá škvíra u zámku (Domov 33), vidět jen ve stupni „povoluje“ u zavřených dveří.
+	_gap = MeshInstance3D.new()
+	_gap.name = "Gap"
+	var gap_mesh := BoxMesh.new()
+	gap_mesh.size = Vector3(0.03, height - 0.12, thickness * 0.6)
+	_gap.mesh = gap_mesh
+	var gap_mat := StandardMaterial3D.new()
+	gap_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gap_mat.albedo_color = GAP_COLOR
+	_gap.material_override = gap_mat
+	_gap.position = Vector3(width * 0.5 - 0.03, height * 0.5, 0.0)
+	_gap.visible = false
+	add_child(_gap)
 
 
 ## Ladění ze sdíleného uzlu `Door`, jinak výchozí hodnoty specifikace.
@@ -104,6 +127,11 @@ func is_closed() -> bool:
 
 func is_locked() -> bool:
 	return state == DoorLogic.State.LOCKED
+
+
+## Zavřené dveře ve stupni „povoluje“ (Domov 33): pootevřené, zaseklé, nejdou otevřít ani zamknout.
+func is_jammed() -> bool:
+	return is_closed() and _stage == BarricadeLogic.Stage.GIVING
 
 
 ## Konce otvoru na podlaze ve světě (pro blokování zabouchnutí, pravidlo 35).
@@ -165,6 +193,13 @@ func barricade_refresh() -> void:
 		_apply_state()
 
 
+## Stupeň čitelnosti se změnil (Domov 33): barva křídla, pootevření a škvíra.
+func barricade_stage(stage: int) -> void:
+	_stage = stage
+	if _leaf != null:
+		_apply_state()
+
+
 ## Může `actor` s natočením `facing_yaw` dveře ovládat (pravidlo 32)?
 func can_use(actor: Node3D, facing_yaw: float) -> bool:
 	var t := tune()
@@ -185,7 +220,7 @@ func is_prying() -> bool:
 func press(actor: Node3D) -> bool:
 	if not _act.is_empty() and not bool(_act["done"]):
 		return false
-	if is_boarded():
+	if is_boarded() or is_jammed():
 		return false
 	var action := DoorLogic.press_action(state as DoorLogic.State)
 	if action == DoorLogic.Action.NONE:
@@ -221,6 +256,8 @@ func interrupt(actor: Node3D) -> void:
 ## sama (zdroj zombie). Vrací true, když dveře povolily.
 func bang(zombie: Node3D) -> bool:
 	_shake_left = SHAKE_TIME
+	if zombie != null:
+		_give_sign = 1.0 if (zombie.global_position - global_position).dot(normal()) >= 0.0 else -1.0
 	return barricade.hit(zombie) if barricade != null else false
 
 
@@ -286,7 +323,14 @@ func _apply_state() -> void:
 		return
 	var closed := is_closed()
 	_leaf.collision_layer = (WORLD_LAYER | WALL_LAYER | (ACOUSTIC_LAYER if is_entry else 0)) if closed else 0
-	_leaf_mat.albedo_color = BROKEN_COLOR if state == DoorLogic.State.BROKEN else (PRIED_COLOR if pried else LEAF_COLOR)
+	var base := BROKEN_COLOR if state == DoorLogic.State.BROKEN else (PRIED_COLOR if pried else LEAF_COLOR)
+	if closed and _stage == BarricadeLogic.Stage.CRACKS:
+		base = base.lerp(CRACKS_TINT, 0.5)
+	elif closed and _stage == BarricadeLogic.Stage.GIVING:
+		base = base.lerp(GIVING_TINT, 0.6)
+	_leaf_mat.albedo_color = base
+	if _gap != null:
+		_gap.visible = is_jammed()
 	var passable := not blocks()
 	for n in nav_nodes:
 		if is_instance_valid(n) and bool(n.get("enabled")) != passable:
@@ -307,6 +351,9 @@ func _is_open_leaf() -> bool:
 func _animate(delta: float) -> void:
 	var t := tune()
 	var target := _open_angle() if _is_open_leaf() else 0.0
+	if is_jammed():
+		# Kladný úhel natočí křídlo k −Z: od zombií na +Z (dovnitř).
+		target = deg_to_rad(GIVING_AJAR_DEG) * _give_sign
 	var speed := PI * 0.5 / maxf(float(t["open_time"]), 0.05)
 	if not _act.is_empty() and not bool(_act["done"]):
 		match int(_act["action"]):

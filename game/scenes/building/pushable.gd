@@ -14,6 +14,9 @@ const LIFT: float = 0.03
 ## Kolikrát se zbytek posunu smí svézt po překážce (zeď), než věc zastaví.
 const SLIDES: int = 2
 const COLOR := Color(0.42, 0.28, 0.16)
+## Cuknutí při úderu do otvoru ve stupni „praská“ (Domov 33): délka (s) a výchylka (m), jen vzhled.
+const TWITCH_TIME: float = 0.18
+const TWITCH_AMOUNT: float = 0.03
 
 @export var data: ItemData
 ## Trvalé id pro `BuildingDiff` (prázdné = poloha se neukládá).
@@ -22,6 +25,9 @@ const COLOR := Color(0.42, 0.28, 0.16)
 var home: Transform3D = Transform3D.IDENTITY
 
 var _shape: CollisionShape3D
+var _mesh: MeshInstance3D
+var _mesh_rest: Vector3 = Vector3.ZERO
+var _twitch_left: float = 0.0
 
 
 func _ready() -> void:
@@ -41,6 +47,9 @@ func _ready() -> void:
 	mi.material_override = mat
 	mi.position.y = size.y * 0.5
 	add_child(mi)
+	_mesh = mi
+	_mesh_rest = mi.position
+	set_process(false)
 	_shape = CollisionShape3D.new()
 	_shape.name = "Shape"
 	var box := BoxShape3D.new()
@@ -84,6 +93,24 @@ func push_by(motion: Vector3) -> Vector3:
 	var moved := global_position - start
 	moved.y = 0.0
 	return moved
+
+
+## Cuknutí při úderu do otvoru, který věc blokuje (Domov 33, stupeň „praská“). Hýbe jen modelem, ne kolizí.
+func twitch() -> void:
+	if _mesh == null:
+		return
+	_twitch_left = TWITCH_TIME
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	_twitch_left = maxf(_twitch_left - delta, 0.0)
+	if _twitch_left <= 0.0:
+		_mesh.position = _mesh_rest
+		set_process(false)
+		return
+	var k := _twitch_left / TWITCH_TIME
+	_mesh.position = _mesh_rest + Vector3(sin(_twitch_left * 70.0), 0.0, cos(_twitch_left * 55.0)) * TWITCH_AMOUNT * k
 
 
 ## Odsunutí při povolení otvoru (pravidlo 5): stejná kinematika, pak uložit polohu.

@@ -9,6 +9,9 @@ const BarricadeLogic := preload("res://scripts/building/barricade_logic.gd")
 const BarricadeValue := preload("res://scripts/building/barricade_value.gd")
 const Tuning := preload("res://scenes/building/barricade_tuning.gd")
 const ChokeToken := preload("res://scripts/building/choke_token.gd")
+const Synth := preload("res://scripts/audio/synth.gd")
+const Item := preload("res://scripts/items/item_data.gd")
+const OpeningDebug := preload("res://scenes/building/opening_debug.gd")
 
 const WORLD_LAYER: int = 1
 const WALL_LAYER: int = 2
@@ -20,6 +23,24 @@ const FURNITURE_REFRESH: float = 0.25
 const BOARD_H: float = 0.18
 const BOARD_T: float = 0.04
 const BOARD_OVERHANG: float = 0.2
+## Čitelnost (pravidlo 33): barva prken podle stupně (drží, praská, povoluje), natočení prken nakřivo ve stupni
+## „povoluje“ (rad) a cuknutí prken při úderu od stupně „praská“ (s, m). Greybox.
+const STAGE_BOARD_COLORS: Array = [Color(0.62, 0.46, 0.28), Color(0.74, 0.5, 0.22), Color(0.78, 0.3, 0.16)]
+const GIVING_BOARD_TILT: float = 0.38
+const TWITCH_TIME: float = 0.18
+const TWITCH_AMOUNT: float = 0.025
+## Zvuk úderu (pravidlo 34): slyšet přes celý byt (velký `unit_size`), praskání = dvojnásobný šum.
+const BANG_RATE: int = 22050
+const BANG_UNIT_SIZE: float = 12.0
+const BANG_MAX_DISTANCE: float = 35.0
+const BANG_VOLUME_DB: float = -4.0
+const BANG_ENERGY: float = 0.7
+const CRACK_NOISE_SCALE: float = 2.0
+## Výška popisku F3 nad horní hranou otvoru (m).
+const DEBUG_HEIGHT: float = 0.4
+
+## Zvuky úderů sdílené všemi otvory: klíč „materiál_šum“.
+static var _bang_streams: Dictionary = {}
 
 var opening_id: String = ""
 ## Úzké místo (pravidla 27–29): v otvoru smí být jen jedna zombie (povolené dveře, lezení rozbitým oknem).
@@ -49,6 +70,10 @@ var _work: int = BarricadeLogic.Work.NONE
 var _work_t: float = 0.0
 var _work_held: bool = false
 var _work_done: Callable
+## Poslední stupeň čitelnosti, který dostal vlastník (`barricade_stage`), a cuknutí prken.
+var _stage: int = BarricadeLogic.Stage.HOLDS
+var _twitch_left: float = 0.0
+var _bang_player: AudioStreamPlayer3D
 
 
 func _ready() -> void:
@@ -57,6 +82,10 @@ func _ready() -> void:
 	_build_boards_body()
 	_refresh_furniture()
 	_apply_boards()
+	if OS.is_debug_build():
+		var dbg := OpeningDebug.new()
+		dbg.name = "Debug"
+		add_child(dbg)
 
 
 func tune() -> Dictionary:
@@ -111,12 +140,62 @@ func hit(zombie: Node3D) -> bool:
 	if zombie != null and zombie.get("bang_seed") != null:
 		mult = BarricadeLogic.bang_multiplier(int(zombie.get("bang_seed")), float(t["bang_spread"]))
 	var r := BarricadeLogic.apply_hit(damage, mult, p, t)
+	var material := bang_material()
 	damage = float(r["damage"])
 	if bool(r["broken"]):
+		_play_bang(material, true)
 		_break(t)
 		return true
 	_emit_changed()
+	var cracking := _stage != BarricadeLogic.Stage.HOLDS
+	_play_bang(material, cracking)
+	if cracking:
+		_twitch()
 	return false
+
+
+## Stupeň čitelnosti teď (pravidlo 33).
+func stage() -> int:
+	return BarricadeLogic.stage(hp(), hp_at_bang_start)
+
+
+## Materiál zvuku úderu (pravidlo 34): díl s největší výdrží. Základ dveří je dřevo, okna sklo.
+func bang_material() -> int:
+	var t := tune()
+	var window := _owner_node != null and _owner_node.is_in_group("window")
+	var parts: Array = [[Item.MaterialKind.GLASS if window else Item.MaterialKind.WOOD, base_hp(t)]]
+	if boards > 0:
+		parts.append([Item.MaterialKind.WOOD, float(boards) * float(t["board_hp"])])
+	for f: Dictionary in _furniture:
+		parts.append([int(f["material"]), float(f["value"])])
+	return BarricadeLogic.bang_material(parts)
+
+
+## Zombie, které u otvoru bouchají (F3, důvod bouchání).
+func bangers() -> Array[Node3D]:
+	_prune_bangers()
+	var out: Array[Node3D] = []
+	for id: int in _bangers:
+		out.append(instance_from_id(id) as Node3D)
+	return out
+
+
+## Řádek F3 (pravidlo 35).
+func debug_text() -> String:
+	var h := choke.holder() as Node
+	var reason := ""
+	for z in bangers():
+		reason = String(BarricadeLogic.Stimulus.keys()[int(z.get("bang_reason"))])
+		break
+	return BarricadeLogic.debug_text(hp(), stage(), slots_used(), slots(), String(h.name) if h != null else "", reason)
+
+
+## Kam patří popisek F3: nad horní hranu otvoru.
+func debug_anchor() -> Vector3:
+	var top := 2.0
+	if _owner_node != null:
+		top = float((_owner_node.call("barricade_frame") as Dictionary)["top"])
+	return to_global(Vector3(0.0, top + DEBUG_HEIGHT, 0.0))
 
 
 ## Počet slotů otvoru: dveře `bang_slots_door`, okno `bang_slots_window` (pravidlo 25).
@@ -180,6 +259,7 @@ func restore(p_damage: float, p_boards: int, p_glass: bool) -> void:
 	glass = p_glass
 	if is_inside_tree():
 		_apply_boards()
+		_update_stage()
 
 
 ## Přepočet blokujícího nábytku hned (po tlačení, v testu).
@@ -254,6 +334,9 @@ func _step_work(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_step_work(delta)
+	if _twitch_left > 0.0:
+		_twitch_left = maxf(_twitch_left - delta, 0.0)
+		_place_boards()
 	_refresh_left -= delta
 	if _refresh_left > 0.0:
 		return
@@ -295,10 +378,11 @@ func _refresh_furniture() -> void:
 			var half := Vector2(data.size.x, data.size.z) * 0.5
 			if BarricadeLogic.blocks_opening(c, tan, width, p, half, n3.global_rotation.y,
 					float(t["block_cover"]), float(t["block_depth"])):
-				_furniture.append({"node": n3, "value": v})
+				_furniture.append({"node": n3, "value": v, "material": int(data.material)})
 	if _furniture.size() != had or was != blocks():
 		if _owner_node.has_method("barricade_refresh"):
 			_owner_node.call("barricade_refresh")
+		_update_stage()
 
 
 ## Povolení (pravidlo 5): vlastník přejde do BROKEN / rozbitého skla, prkna odpadnou, nábytek se odsune
@@ -307,6 +391,8 @@ func _break(t: Dictionary) -> void:
 	var fallen := boards
 	boards = 0
 	damage = 0.0
+	# Nové díly po povolení začínají „drží“, dokud se do nich znovu nezačne bouchat.
+	hp_at_bang_start = 0.0
 	glass = false
 	var shove := float(t["break_shove"])
 	var n := global_transform.basis.z
@@ -335,7 +421,49 @@ func _break(t: Dictionary) -> void:
 
 
 func _emit_changed() -> void:
+	_update_stage()
 	Events.barricade_changed.emit(_owner_node, opening_id, damage, boards, glass)
+
+
+## Stupeň čitelnosti (pravidlo 33): prkna podle stupně, vlastník dostane `barricade_stage` při změně.
+func _update_stage() -> void:
+	var s := stage()
+	if s == _stage:
+		return
+	_stage = s
+	_place_boards()
+	if _owner_node != null and _owner_node.has_method("barricade_stage"):
+		_owner_node.call("barricade_stage", s)
+
+
+## Cuknutí prken a blokujícího nábytku při úderu (pravidlo 33, stupeň „praská“ a horší).
+func _twitch() -> void:
+	_twitch_left = TWITCH_TIME
+	_place_boards()
+	for node in blocking_items():
+		if node.has_method("twitch"):
+			node.call("twitch")
+
+
+## Zástupný zvuk úderu ze syntézy (pravidlo 34): dřevo nebo kov, praskání se šumem navíc.
+func _play_bang(material: int, cracking: bool) -> void:
+	if not is_inside_tree():
+		return
+	if _bang_player == null:
+		_bang_player = AudioStreamPlayer3D.new()
+		_bang_player.name = "BangSound"
+		_bang_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		_bang_player.unit_size = BANG_UNIT_SIZE
+		_bang_player.max_distance = BANG_MAX_DISTANCE
+		_bang_player.volume_db = BANG_VOLUME_DB
+		add_child(_bang_player)
+		_bang_player.position = Vector3(0.0, 1.0, 0.0)
+	var noise := CRACK_NOISE_SCALE if cracking else 1.0
+	var key := "%d_%s" % [material, noise]
+	if not _bang_streams.has(key):
+		_bang_streams[key] = Synth.to_wav(Synth.hit_samples(material, BANG_ENERGY, 0.0, BANG_RATE, noise), BANG_RATE)
+	_bang_player.stream = _bang_streams[key]
+	_bang_player.play()
 
 
 ## Kolize prken: jeden kvádr přes celý otvor ve vrstvě světa a zdí (zatlučené okno blokuje zrak, pravidlo 10).
@@ -374,14 +502,32 @@ func _apply_boards() -> void:
 		mi.material_override = mat
 		add_child(mi)
 		_board_meshes.append(mi)
+	_place_boards()
+	if _owner_node.has_method("barricade_refresh"):
+		_owner_node.call("barricade_refresh")
+
+
+## Poloha, natočení a barva prken podle stupně (pravidlo 33) a cuknutí po úderu.
+func _place_boards() -> void:
+	if _owner_node == null or _board_meshes.is_empty():
+		return
+	var frame: Dictionary = _owner_node.call("barricade_frame")
+	var bottom := float(frame["bottom"])
+	var top := float(frame["top"])
+	var z := float(frame.get("board_z", 0.08))
+	var giving := _stage == BarricadeLogic.Stage.GIVING
+	var color: Color = STAGE_BOARD_COLORS[clampi(_stage, 0, STAGE_BOARD_COLORS.size() - 1)]
+	var jolt := 0.0
+	if _twitch_left > 0.0:
+		jolt = sin(_twitch_left * 70.0) * TWITCH_AMOUNT * (_twitch_left / TWITCH_TIME)
 	for i in _board_meshes.size():
 		var mi := _board_meshes[i]
 		mi.visible = i < boards
+		var side := 1.0 if i % 2 == 0 else -1.0
 		var k := (float(i) + 1.0) / (float(maxi(int(tune()["boards_max"]), boards)) + 1.0)
-		mi.position = Vector3(0.0, lerpf(bottom, top, k), z)
-		mi.rotation = Vector3(0.0, 0.0, 0.12 * (1.0 if i % 2 == 0 else -1.0))
-	if _owner_node.has_method("barricade_refresh"):
-		_owner_node.call("barricade_refresh")
+		mi.position = Vector3(jolt * side, lerpf(bottom, top, k) + jolt, z)
+		mi.rotation = Vector3(0.0, 0.0, (GIVING_BOARD_TILT if giving else 0.12) * side)
+		(mi.material_override as StandardMaterial3D).albedo_color = color
 
 
 ## Odpadlá prkna (pravidlo 5): nepoužitelné kvádry na zemi uvnitř (jen vzhled, greybox).

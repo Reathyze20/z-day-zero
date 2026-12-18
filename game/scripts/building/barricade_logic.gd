@@ -6,6 +6,7 @@ extends RefCounted
 
 const DoorLogic := preload("res://scripts/building/door_logic.gd")
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
+const Item := preload("res://scripts/items/item_data.gd")
 ## Pravidlo 15: počáteční stav časovače šoupání, první pohyb hned vydá pulz hluku.
 const PUSH_NOISE_START: float = INF
 
@@ -14,6 +15,13 @@ const PUSH_NOISE_START: float = INF
 enum Stimulus { NONE, PLAYER_SENSED, PLAYER_NOISE, BARRIER_NOISE, LIGHT, ZOMBIE_NOISE, WORLD_NOISE }
 ## Co udělá E u otvoru (pravidla 7, 9, 11): nic (E patří dveřím nebo sebrání), zatlouct, odbít, gesto „nejde“.
 enum Work { NONE, BOARD, UNBOARD, DENY }
+## Stupně čitelnosti otvoru (pravidlo 33): drží, praská, povoluje.
+enum Stage { HOLDS, CRACKS, GIVING }
+## Hranice stupňů jako podíl z výdrže na začátku bouchání (pravidlo 33).
+const STAGE_HOLDS_ABOVE: float = 0.66
+const STAGE_CRACKS_FROM: float = 0.33
+## Stupně slovem pro F3 (pořadí jako `Stage`).
+const STAGE_NAMES: PackedStringArray = ["drží", "praská", "povoluje"]
 
 
 ## Výchozí ladění (kap. 4); uzel `BarricadeTuning` vrací stejný tvar přes `tune()`.
@@ -214,3 +222,41 @@ static func push_noise_step(timer: float, moving: bool, delta: float, interval: 
 	if timer >= interval:
 		return {"timer": delta, "emit": true}
 	return {"timer": timer + delta, "emit": false}
+
+
+## Stupeň čitelnosti (pravidlo 33) podle podílu zbývající výdrže `hp` z výdrže `hp_at_start` v okamžiku, kdy
+## začalo poslední bouchání. Bez bouchání (`hp_at_start` 0) otvor drží.
+static func stage(hp: float, hp_at_start: float) -> Stage:
+	if hp_at_start <= 0.0:
+		return Stage.HOLDS
+	# Malá rezerva, ať hranice 33 % neutne zaokrouhlení (6,6 / 20 v plovoucí čárce je o chlup pod 0,33).
+	var r := hp / hp_at_start
+	if r > STAGE_HOLDS_ABOVE + 0.000001:
+		return Stage.HOLDS
+	if r >= STAGE_CRACKS_FROM - 0.000001:
+		return Stage.CRACKS
+	return Stage.GIVING
+
+
+## Pravidlo 34: materiál zvuku úderu podle dílu s největší výdrží, `parts` = [[MaterialKind, výdrž], …].
+## Ocel a litina zní jako kov (STEEL), všechno ostatní jako dřevo (WOOD); bez dílů dřevo.
+static func bang_material(parts: Array) -> int:
+	var best := -1.0
+	var mat: int = Item.MaterialKind.WOOD
+	for p: Array in parts:
+		if float(p[1]) > best:
+			best = float(p[1])
+			mat = int(p[0])
+	if mat == Item.MaterialKind.STEEL or mat == Item.MaterialKind.CAST_IRON:
+		return Item.MaterialKind.STEEL
+	return Item.MaterialKind.WOOD
+
+
+## Pravidlo 35: text F3 u otvoru (výdrž se stupněm, obsazené sloty, držitel tokenu, důvod bouchání).
+static func debug_text(hp: float, stage_now: int, used: int, slots: int, holder: String, reason: String) -> String:
+	var label := STAGE_NAMES[clampi(stage_now, 0, STAGE_NAMES.size() - 1)]
+	var lines := PackedStringArray(["výdrž %.1f (%s)" % [hp, label],
+		"sloty %d/%d  token: %s" % [used, slots, holder if holder != "" else "-"]])
+	if reason != "":
+		lines.append("bouchá: " + reason)
+	return "\n".join(lines)

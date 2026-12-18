@@ -226,3 +226,39 @@ func test_push_noise_pulses() -> void:
 		var r := BarricadeLogic.push_noise_step(timer, false, dt, 0.5)
 		timer = float(r["timer"])
 		assert_true(not bool(r["emit"]), "stojící věc nešoupe")
+
+
+## Pravidlo 33: stupně podle podílu z výdrže na začátku bouchání (drží > 66 %, praská 33–66 %, povoluje < 33 %).
+func test_readability_stage() -> void:
+	assert_eq(BarricadeLogic.stage(20.0, 20.0), BarricadeLogic.Stage.HOLDS, "plná výdrž drží")
+	assert_eq(BarricadeLogic.stage(13.4, 20.0), BarricadeLogic.Stage.HOLDS, "67 % drží")
+	assert_eq(BarricadeLogic.stage(13.0, 20.0), BarricadeLogic.Stage.CRACKS, "65 % praská")
+	assert_eq(BarricadeLogic.stage(6.6, 20.0), BarricadeLogic.Stage.CRACKS, "33 % praská")
+	assert_eq(BarricadeLogic.stage(6.4, 20.0), BarricadeLogic.Stage.GIVING, "32 % povoluje")
+	assert_eq(BarricadeLogic.stage(0.0, 20.0), BarricadeLogic.Stage.GIVING, "nula povoluje")
+	assert_eq(BarricadeLogic.stage(5.0, 0.0), BarricadeLogic.Stage.HOLDS, "bez bouchání drží")
+	assert_eq(BarricadeLogic.stage(30.0, 20.0), BarricadeLogic.Stage.HOLDS, "přibitá prkna po začátku drží")
+
+
+## Pravidlo 34: zvuk úderu podle materiálu dílu s největší výdrží, jen dřevo nebo kov.
+func test_bang_material_from_strongest_part() -> void:
+	var W := Item.MaterialKind.WOOD
+	var S := Item.MaterialKind.STEEL
+	assert_eq(BarricadeLogic.bang_material([]), W, "bez dílů dřevo")
+	assert_eq(BarricadeLogic.bang_material([[W, 20.0], [S, 30.0]]), S, "lednice silnější než dveře")
+	assert_eq(BarricadeLogic.bang_material([[S, 10.0], [W, 24.0]]), W, "prkna silnější než kov")
+	assert_eq(BarricadeLogic.bang_material([[Item.MaterialKind.CAST_IRON, 50.0]]), S, "litina zní jako kov")
+	assert_eq(BarricadeLogic.bang_material([[Item.MaterialKind.GLASS, 4.0]]), W, "sklo zní jako dřevo")
+
+
+## Pravidlo 35: F3 u otvoru ukazuje výdrž (se stupněm), obsazené sloty, držitele tokenu a důvod bouchání.
+func test_debug_text_lists_opening_state() -> void:
+	var txt := BarricadeLogic.debug_text(12.44, BarricadeLogic.Stage.CRACKS, 2, 3, "Zombie7", "PLAYER_NOISE")
+	assert_true(txt.contains("12.4"), "výdrž na desetiny: " + txt)
+	assert_true(txt.contains("praská"), "stupeň slovem: " + txt)
+	assert_true(txt.contains("2/3"), "sloty obsazené/všechny: " + txt)
+	assert_true(txt.contains("Zombie7"), "držitel tokenu: " + txt)
+	assert_true(txt.contains("PLAYER_NOISE"), "důvod bouchání: " + txt)
+	var idle := BarricadeLogic.debug_text(20.0, BarricadeLogic.Stage.HOLDS, 0, 3, "", "")
+	assert_true(idle.contains("drží") and idle.contains("0/3"), "klid: " + idle)
+	assert_true(not idle.contains("bouchá"), "bez bouchání žádný důvod: " + idle)

@@ -38,6 +38,12 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
   přeruší a vrátí ji ven (`Events.window_climb_ended`). Když zombie u úzkého místa chytí hráče, rvačka vtáhne oba
   o `tune_grab_pull` dovnitř a token se uvolní, takže může přijít druhá. Kontroly `domov_bots.gd --scenario=D4`
   (dveře, 5 zombií, bot s latí) a `--scenario=D5` (okno, 4 zombie), `--trace` vypisuje průběh boje.
+- Krok 6: čitelnost barikád. Otvor má tři stupně podle výdrže proti výdrži na začátku bouchání
+  (`BarricadeLogic.stage`): drží (> 66 %), praská (33–66 %: prkna i blokující nábytek se při úderu cuknou, praskavý
+  zvuk), povoluje (< 33 %: dveře se pootevřou o 10° a zaseknou, u zámku světlá škvíra, prkna nakřivo a do červena).
+  Zaseknuté dveře nejdou otevřít ani zavřít. Zvuk úderu je ze syntézy podle dílu s největší výdrží (dřevo nebo kov,
+  `BarricadeLogic.bang_material`) a slyšet ho přes celý byt. F3 ukazuje nad každým otvorem do 20 m výdrž se stupněm,
+  obsazené sloty, držitele tokenu úzkého místa a důvod bouchání (`opening_debug.gd`, jen v debug buildu).
 
 ### Pilot: výkon města (BUG-37)
 
