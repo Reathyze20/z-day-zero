@@ -24,6 +24,8 @@ const CitySpread := preload("res://scripts/city/city_spread.gd")
 const CityZones := preload("res://scripts/city/city_zones.gd")
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
+const WorldSpots := preload("res://scenes/world/world_spots.gd")
+const SpotPicker := preload("res://scripts/world/spot_picker.gd")
 
 ## Výška startu hráče a zombie nad zemí (jako v aréně), m.
 const SPAWN_Y: float = 0.1
@@ -201,6 +203,8 @@ func _rebuild() -> void:
 	_overlay.set_plan(plan, resolved["ctx"], tune_open_radius)
 	if spread_mode:
 		_add_spread_markers()
+		# Levné okolí (zivy_svet D): auta s alarmem a pes u trasy domů, pod `Built` (stavba je zahodí).
+		WorldSpots.spawn(_built, SpotPicker.pick(plan), false)
 	built.emit()
 
 

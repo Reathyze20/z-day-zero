@@ -39,3 +39,10 @@ func tick(delta: float, alarm_time: float, pulse: float) -> int:
 ## Spouštěč (pravidlo 23): pád nebo sražení zombie do `radius` (m) od auta.
 static func triggers(distance: float, radius: float) -> bool:
 	return distance <= radius
+
+
+## Vzdálenost bodu od obrysu kvádru (m), 0 uvnitř. `local` = bod v půdorysu auta (x podél, y napříč),
+## `half` = poloviční rozměry půdorysu. Alarm se tak spouští od karoserie, ne od středu auta.
+static func distance_to_box(local: Vector2, half: Vector2) -> float:
+	var outside := Vector2(maxf(absf(local.x) - half.x, 0.0), maxf(absf(local.y) - half.y, 0.0))
+	return outside.length()

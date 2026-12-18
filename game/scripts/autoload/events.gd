@@ -155,6 +155,14 @@ signal zombie_body_tripped(zombie: Node3D, over: Node3D, fell: bool)
 @warning_ignore("unused_signal")
 signal zombie_shoved(zombie: Node3D, by: Node3D)
 
+# --- Živý svět, levné okolí (0.0.11, zivy_svet.md pravidla 23 až 26, 33) ---
+## Alarm auta se spustil (pád nebo sražení zombie u auta) na místě `at`.
+@warning_ignore("unused_signal")
+signal alarm_started(at: Vector3)
+## Pes na místě `at` začal sérii štěkání číslo `series` (od 1).
+@warning_ignore("unused_signal")
+signal dog_barked(at: Vector3, series: int)
+
 ## Pravidlo 93 (metrika bota H1, cíl 0): zombie znovu míří na roh cesty `at`, který před chvílí odškrtla.
 @warning_ignore("unused_signal")
 signal zombie_waypoint_returned(zombie: Node3D, at: Vector3)

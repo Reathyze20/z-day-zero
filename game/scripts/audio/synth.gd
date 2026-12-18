@@ -348,3 +348,58 @@ static func _normalized(out: PackedFloat32Array, level: float) -> PackedFloat32A
 		for i in out.size():
 			out[i] *= level / peak
 	return out
+
+
+# --- Levné okolí (zivy_svet.md D, pravidla 24 a 26, `tmp_car_alarm` a `tmp_dog_bark`) ---
+
+## Alarm auta: perioda smyčky (s), dva střídavé tóny (Hz), podíl hlasitosti vůči `PEAK`.
+const ALARM_PERIOD: float = 0.8
+const ALARM_HZ: Array[float] = [720.0, 980.0]
+const ALARM_LEVEL: float = 0.55
+## Štěknutí: délka (s), výška na začátku a na konci (Hz), podíl šumu, rychlost doznění a semínko šumu.
+const BARK_LENGTH: float = 0.28
+const BARK_HZ_START: float = 520.0
+const BARK_HZ_END: float = 300.0
+const BARK_NOISE: float = 0.35
+const BARK_DECAY_K: float = 6.0
+const BARK_SEED: int = 5151
+const BARK_LEVEL: float = 0.6
+
+
+## Jedna perioda alarmu auta (mono, -1..1) pro smyčku: dva tóny střídavě po půlperiodě, hranatá vlna
+## zjemněná druhou harmonickou. Půlperiody mají celé počty kmitů, takže smyčka nepraská.
+static func car_alarm_samples(rate: int) -> PackedFloat32Array:
+	var n := roundi(ALARM_PERIOD * float(rate))
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var half := ALARM_PERIOD * 0.5
+	for i in n:
+		var t := float(i) / float(rate)
+		var idx := 0 if t < half else 1
+		var local := t if idx == 0 else t - half
+		# Půlperioda zaokrouhlená na celé kmity daného tónu.
+		var cycles := roundf(ALARM_HZ[idx] * half)
+		var hz := cycles / half
+		var ph := TAU * hz * local
+		out[i] = (signf(sin(ph)) * 0.6 + sin(2.0 * ph) * 0.2) * PEAK * ALARM_LEVEL
+	return out
+
+
+## Jedno štěknutí psa (mono, -1..1): klesající tón s harmonickými a šumem, rychlé nasazení, doznění.
+static func dog_bark_samples(rate: int) -> PackedFloat32Array:
+	var n := roundi(BARK_LENGTH * float(rate))
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BARK_SEED
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / float(rate)
+		var f := t / BARK_LENGTH
+		var hz := lerpf(BARK_HZ_START, BARK_HZ_END, f)
+		phase += TAU * hz / float(rate)
+		var attack := minf(t / 0.01, 1.0)
+		var env := attack * exp(-BARK_DECAY_K * f)
+		var tone := sin(phase) + 0.5 * sin(2.0 * phase) + 0.25 * sin(3.0 * phase)
+		out[i] = (tone * (1.0 - BARK_NOISE) + rng.randf_range(-1.0, 1.0) * BARK_NOISE) * env
+	return _normalized(out, PEAK * BARK_LEVEL)

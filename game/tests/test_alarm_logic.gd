@@ -49,3 +49,21 @@ func test_alarm_triggers_inside_radius_only() -> void:
 	assert_true(AlarmLogic.triggers(1.4, 1.5))
 	assert_true(AlarmLogic.triggers(1.5, 1.5))
 	assert_true(not AlarmLogic.triggers(1.6, 1.5))
+
+
+func test_distance_to_box_edge_and_inside() -> void:
+	var half := Vector2(2.1, 0.9)
+	assert_almost_eq(AlarmLogic.distance_to_box(Vector2(0.0, 0.0), half), 0.0, 0.0001, "uvnitř")
+	assert_almost_eq(AlarmLogic.distance_to_box(Vector2(0.0, 2.4), half), 1.5, 0.0001, "bok")
+	assert_almost_eq(AlarmLogic.distance_to_box(Vector2(5.1, 0.9), half), 3.0, 0.0001, "čelo")
+	assert_almost_eq(AlarmLogic.distance_to_box(Vector2(5.1, 4.9), half), 5.0, 0.0001, "roh")
+
+
+## Pravidlo 27 a 15: hluk okolí jde bez zdroje (null), což zombie čte jako WORLD, a ten CHASE nespustí.
+func test_world_noise_is_world_kind_and_never_starts_chase() -> void:
+	var brain := preload("res://scripts/zombie/zombie_brain.gd")
+	var listener := Node.new()
+	var kind: int = brain.noise_source_kind(null, listener)
+	listener.free()
+	assert_eq(kind, brain.NoiseSource.WORLD)
+	assert_true(not brain.step_starts_chase(kind, true, false, 0.0, 10.0))

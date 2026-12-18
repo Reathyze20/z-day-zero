@@ -149,3 +149,17 @@ func test_evac_sounds_loop_and_fade() -> void:
 	assert_almost_eq(float(dep.size()), Synth.EVAC_DEPART_LENGTH * RATE, 1.0, "délka odjezdu")
 	assert_true(_peak(dep, 0, RATE) > 0.3, "začíná houkačkou")
 	assert_true(_peak(dep, dep.size() - RATE / 10, dep.size()) < 0.05, "dozní do ticha")
+
+
+## Levné okolí (zivy_svet D): alarm auta ve smyčce a štěknutí psa, v mezích a deterministické.
+func test_alarm_and_bark_are_bounded_and_deterministic() -> void:
+	var alarm := Synth.car_alarm_samples(RATE)
+	assert_almost_eq(float(alarm.size()), Synth.ALARM_PERIOD * RATE, 1.0, "smyčka alarmu")
+	var ap := _peak(alarm, 0, alarm.size())
+	assert_true(ap > 0.2 and ap <= Synth.PEAK * Synth.ALARM_LEVEL + 0.001, "špička alarmu: %s" % ap)
+	assert_eq(Synth.car_alarm_samples(RATE), alarm, "alarm deterministický")
+	var bark := Synth.dog_bark_samples(RATE)
+	assert_almost_eq(float(bark.size()), Synth.BARK_LENGTH * RATE, 1.0, "délka štěknutí")
+	assert_almost_eq(_peak(bark, 0, bark.size()), Synth.PEAK * Synth.BARK_LEVEL, 0.001, "štěknutí v mezích")
+	assert_true(_peak(bark, bark.size() - RATE / 50, bark.size()) < 0.1, "štěknutí doznívá")
+	assert_eq(Synth.dog_bark_samples(RATE), bark, "štěknutí deterministické")
