@@ -5,6 +5,11 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Změněno (úklid kódu, krok 1: typy místo textových volání)
+
+- `zombie.gd`, `melee.gd` a `spread_director.gd` mají `class_name` (`Zombie`, `PlayerMelee`, `SpreadDirector`). `PlayerMelee` kvůli konstantě `Melee` (preload `melee_logic.gd`) v jiných skriptech.
+- Volání `.call("…")`, `has_method` a `.get/.set` na těchto třídách a na `Player` jsou přímá, přes `as`. Chování se nemění. Dluh strážce `[zdz-arch]` 369 → 269 (`dynamic-call` 276 → 176), baseline utažena.
+
 ### Architektura: strážce `[zdz-arch]` a pravidla
 
 - `docs/architektura.md`: mapa systémů (kdo vysílá, kdo poslouchá, kdo vlastní stav), 15 pravidel s důvodem a zdrojem, checklist „Jak přidat novou funkci“ a návrh pořadí úklidu dluhu (zombie.gd, melee, spread_director) ke schválení.
