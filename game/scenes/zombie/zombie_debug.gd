@@ -411,6 +411,8 @@ func _hunt_line(hunt: Dictionary) -> String:
 				return "HLEDÁ → střed"
 			var n := mini(int(hunt["point_i"]) + 1, points.size())
 			var line := "HLEDÁ %d/%d · %.1f s" % [n, points.size(), _zombie.search_time_left()]
+			if _zombie.is_giving_up():
+				line = "VZDÁVÁ %.1f s" % float(hunt["giveup_left"])
 			if _zombie.loop_reversing():
 				line = "OBRACÍ KROUŽENÍ\n%s" % line
 			if _zombie.is_listening():

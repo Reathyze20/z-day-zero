@@ -5,6 +5,13 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Pilot: živost z knih, body 1 a 2 (zivost_z_knih.md)
+
+- Viditelné vzdání hledání: po `SEARCH_EXPIRED` zombie `tune_giveup_time` (1,2 s) stojí, otočí hlavu o `tune_giveup_head_sweep` (60°) a vzdychne (stávající growl, signál `Events.zombie_gave_up` jako háček). Během vzdání normálně vnímá. F3: „VZDÁVÁ“.
+- Hledání v okruhu kolem hluku: zombie se u hluku zastaví v bodě na navmesh v disku kolem vnímaného cíle (`tune_noise_stop_radius` 3,0, `_min` 0,6, `_ref` 8, `tune_noise_shrink` 0,65, `tune_noise_repeat_window` 12). Silnější a opakovaný hluk okruh zmenšuje, odchylka ≤ 4 m. Nová čistá logika `noise_stop_logic.gd`, testy `test_noise_stop.gd`.
+- Napětí z vnímajících zombií jen pro tým: nová `tension_logic.gd` (váha podle stavu INVESTIGATE/SEARCH/CHASE, vzdálenosti a zdi, nejvýš `tune_aware_max_count` zombií, vyhlazení `tune_tension_attack`/`_release`), `tune_aware_range` na SpreadDirector, signály `Events.tension_changed` a `tension_sampled`, řádek ve F3 a řádek `tension` v záznamu pokusů. Hráči se nic neukazuje ani nepouští, zombie ani režiséra neovlivňuje.
+- Police doma (greybox): `HomeStash` u domova; předmět položený (G) do `tune_stash_home_radius` (5 m) skončí na prvním volném slotu mřížky (`tune_stash_slots` 24), zvednutí slot uvolní, přebytek jen v počtu (štítek „Police n/24“). Logika `stash_logic.gd`. Trvalost přes BuildingDiff zatím ne.
+
 ### Pilot: šíření ve městě (sireni.md kap. 15, BUG-36)
 
 - Počet zombií podle plochy, ne podle zóny: v kruhu 50 m kolem hráče je v nervozitě 1, v chaosu 3 a v padlé zóně 5
