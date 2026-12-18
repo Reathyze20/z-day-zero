@@ -5,6 +5,7 @@ const RunRecord := preload("res://scripts/debug/run_record.gd")
 const Stamina := preload("res://scripts/player/stamina.gd")
 const Tuning := preload("res://scripts/debug/tuning.gd")
 const Buf := preload("res://scripts/player/input_buffer.gd")
+const LiveWorldRecord := preload("res://scenes/debug/run_recorder_live_world.gd")
 
 
 func test_file_name_is_sortable_date_and_time() -> void:
@@ -142,3 +143,16 @@ func test_flat_distance_and_angle_to_view() -> void:
 	assert_almost_eq(RunRecord.angle_to_view(Vector3.ZERO, 0.0, Vector3(0, 0, 5)), 180.0, 0.01, "za zády")
 	assert_almost_eq(RunRecord.angle_to_view(Vector3.ZERO, 0.0, Vector3(5, 0, 0)), 90.0, 0.01, "bokem")
 	assert_almost_eq(RunRecord.angle_to_view(Vector3.ZERO, PI * 0.5, Vector3(-5, 0, 0)), 0.0, 0.01, "yaw π/2 míří na −X")
+
+
+## BUG-45: posluchač Živého světa se odpojí, když záznamník opustí strom (F4), ať nevolá uvolněný uzel.
+func test_live_world_listener_disconnects_when_recorder_leaves_tree() -> void:
+	var rec := Node.new()
+	var source := Node.new()
+	var callback := func() -> void: pass
+	LiveWorldRecord.link(rec, source.renamed, callback)
+	assert_true(source.renamed.is_connected(callback), "napojeno")
+	rec.tree_exiting.emit()
+	assert_true(not source.renamed.is_connected(callback), "po odchodu záznamníku odpojeno")
+	rec.free()
+	source.free()

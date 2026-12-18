@@ -25,6 +25,10 @@ const CORNER_POIS: Array = [
 const PLAYER_START := Vector3(8.0, 0.1, 9.0)
 const WorldSpots := preload("res://scenes/world/world_spots.gd")
 
+## Místa auta s alarmem a psa (sourozenci arény ve scéně).
+@export var car_spot: Marker3D
+@export var dog_spot: Marker3D
+
 
 func _ready() -> void:
 	super()
@@ -80,8 +84,6 @@ func build() -> void:
 ## Auto s alarmem a pes (0.0.11 D) z markerů `CarSpot` a `DogSpot`. Auto má vlastní kvádr, jeho půdorys
 ## jde do navmeshe, ať ho zombie obcházejí.
 func _spawn_spots(source: NavigationMeshSourceGeometryData3D) -> void:
-	var car_spot := get_node("CarSpot") as Marker3D
-	var dog_spot := get_node("DogSpot") as Marker3D
 	var spots := WorldSpots.spawn(self, {
 		"alarm": [{"pos": Vector2(car_spot.position.x, car_spot.position.z), "yaw": car_spot.rotation.y}],
 		"dog": [{"pos": Vector2(dog_spot.position.x, dog_spot.position.z), "yaw": dog_spot.rotation.y}],
