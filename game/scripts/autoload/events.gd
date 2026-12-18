@@ -361,3 +361,14 @@ signal furniture_moved(furniture: Node3D, furniture_id: String, pos: Vector3, ya
 ## Zombie dolezla rozbitým oknem dovnitř (`inside`), nebo ji zásah vyhodil ven (Domov 28).
 @warning_ignore("unused_signal")
 signal window_climb_ended(zombie: Node3D, window: Node3D, inside: bool)
+
+# --- Start a finále (0.0.10) ---
+## Krátký titulek ve spodní části obrazovky (úvod, nápověda mapy); `seconds` je doba zobrazení.
+@warning_ignore("unused_signal")
+signal finale_caption(text: String, seconds: float)
+## Mapa se otevřela / zavřela (hráč při otevřené mapě stojí).
+@warning_ignore("unused_signal")
+signal map_toggled(open: bool)
+## Rozhlas poprvé ohlásil místo (`kind` = "vydejna" | "evakuace"); mapa k němu přidá značku s popiskem.
+@warning_ignore("unused_signal")
+signal place_announced(kind: String, label: String, pos: Vector2)

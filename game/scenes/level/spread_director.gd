@@ -21,6 +21,7 @@ const BROADCAST_FILE: String = "res://data/broadcast_cs.json"
 const CAPTION_SECONDS: float = 8.0
 const INTENSITY_NEAR_DIST: float = 10.0
 const INTENSITY_HUNT_DIST: float = 30.0
+const CitySeed := preload("res://scripts/city/city_seed.gd")
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
 const ZombieScript := preload("res://scenes/zombie/zombie.gd")
@@ -191,6 +192,11 @@ var _front_heard_sent: bool = false
 var _broadcast: Dictionary = {}
 var _last_said: float = -1.0
 var _said_fallen: bool = false
+var _pending: Array = []
+var _places: Dictionary = {}
+var _place_pos: Dictionary = {}
+## Budovy (id z plánu), u kterých nevzniká zombie (otevřená výdejna CO, start_a_finale.md pravidlo 23).
+var blocked_spawn_buildings: Dictionary = {}
 var _pick: int = 0
 var _caption: Label
 var _caption_left: float = 0.0
@@ -225,7 +231,11 @@ func _ready() -> void:
 ## signálu (`restart` města), takže start hráče se tu ještě nezná; zóna startu se bere ze startu plánu.
 func _on_level_built() -> void:
 	_set_graph(ZoneGraph.from_zones(_level.call("spread_zones")))
-	restart(tune_seed)
+	# Kód města určuje běh šíření (start_a_finale.md, rozhodnutí 2); `tune_seed` != 0 ho přebije (ladění).
+	var run_seed: int = tune_seed
+	if run_seed == 0 and "code" in _level:
+		run_seed = CitySeed.to_int(String(_level.get("code")))
+	restart(run_seed)
 
 
 func _set_graph(new_graph: Dictionary) -> void:
@@ -296,6 +306,7 @@ func restart(seed_arg: int = 0, source: StringName = &"") -> void:
 	_tension_sent = 0.0
 	_last_said = -1.0
 	_said_fallen = false
+	_pending.clear()
 	_player_noise_clock = -100.0
 	pulled_total = 0
 	_tick_acc = 0.0
@@ -369,6 +380,7 @@ func _physics_process(delta: float) -> void:
 	if model.is_empty():
 		return
 	_clock += delta
+	_flush_events()
 	if _caption_left > 0.0:
 		_caption_left -= delta
 		if _caption_left <= 0.0:
@@ -999,6 +1011,57 @@ func _load_broadcast() -> void:
 		_broadcast = parsed
 
 
+## Veřejné hlášení události (start_a_finale.md pravidlo 12): zařadí se do fronty, počká na mezeru
+## `tune_broadcast_gap_s` a zahodí jen stavová hlášení. `kind` je klíč šablony, `with_direction` doplní
+## `{smer}` od hráče k místu `at` (svět, x/z) v okamžiku hlášení.
+func announce(kind: String, at: Vector2 = Vector2.INF) -> void:
+	_pending.append({"kind": kind, "at": at})
+
+
+## Popisky míst z plánu úrovně pro `{vydejna}` / `{evakuace}`; mapa ukazuje tentýž popisek.
+func set_place(key: String, label: String, at: Vector2) -> void:
+	_places[key] = label
+	_place_pos[key] = at
+
+
+func _flush_events() -> void:
+	var i: int = Broadcast.next_event(_pending, _clock, _last_said, tune_broadcast_gap_s)
+	if i < 0:
+		return
+	var ev: Dictionary = _pending[i]
+	var dir_word: String = ""
+	var at: Vector2 = ev["at"]
+	var player := _primary_player()
+	if at != Vector2.INF and player != null:
+		dir_word = Broadcast.direction_word(at - Vector2(player.global_position.x, player.global_position.z))
+	var text: String = Broadcast.text_for(_broadcast, String(ev["kind"]), _pick, String(_player_zone()), dir_word, _places)
+	var templates: Array = _broadcast.get(String(ev["kind"]), [])
+	if text != "" and not templates.is_empty() and Broadcast.needs_places(String(templates[0]), _places):
+		text = ""
+	_pending.remove_at(i)
+	_pick += 1
+	if text == "":
+		return
+	_emit_said(text)
+	# Mapa (0.0.10, pravidlo 17): značka místa přibude až po prvním hlášení.
+	var place_key: String = {"vydej": "vydejna", "evakuace": "evakuace"}.get(String(ev["kind"]), "")
+	if place_key != "" and _places.has(place_key) and _place_pos.has(place_key):
+		Events.place_announced.emit(place_key, String(_places[place_key]), _place_pos[place_key])
+
+
+## Veřejné hlášení při změně stavu startovní zóny (pravidlo 8, 9). Vrací true, když nahradilo stavové.
+func _announce_start_zone(state: int) -> bool:
+	if state == 1:
+		announce("cviceni")
+		if _places.has("vydejna"):
+			announce("vydej", _place_pos["vydejna"])
+		return true
+	if state == 2 and _places.has("evakuace"):
+		announce("evakuace", _place_pos["evakuace"])
+		return true
+	return false
+
+
 func _say(kind: String, dir_word: String = "") -> void:
 	var text: String = Broadcast.text_for(_broadcast, kind, _pick, String(_player_zone()), dir_word)
 	_pick += 1
@@ -1006,6 +1069,10 @@ func _say(kind: String, dir_word: String = "") -> void:
 		return
 	if _silent:
 		return
+	_emit_said(text)
+
+
+func _emit_said(text: String) -> void:
 	_last_said = _clock
 	print("[rozhlas] %s" % text)
 	Events.broadcast_said.emit(text)
@@ -1015,8 +1082,12 @@ func _say(kind: String, dir_word: String = "") -> void:
 ## Rozhlas mluví jen při změně stavu zóny hráče, nejvýš jednou za `tune_broadcast_gap_s` (pravidlo 17).
 ## Dech v mikrofonu padlé zóny jen jednou za běh (pravidlo 15), mimo odstup.
 func _on_zone_state(zone: StringName, state: int) -> void:
+	if zone == start_zone and _announce_start_zone(state):
+		return
 	if zone != _player_zone():
 		return
+	if not _pending.is_empty():
+		return  # hlášení události má přednost, stavové se při kolizi zahodí (pravidlo 12)
 	var kind: String = Broadcast.kind_for_state(state)
 	if kind == "":
 		return
@@ -1033,7 +1104,7 @@ func _on_zone_state(zone: StringName, state: int) -> void:
 ## Rozhlas ohlásí, odkud fronta jde (pravidlo 16), když se hráč nenachází v padlé zóně.
 func _announce_front() -> void:
 	var player := _primary_player()
-	if player == null or not Broadcast.can_say(_clock, _last_said, tune_broadcast_gap_s):
+	if player == null or not _pending.is_empty() or not Broadcast.can_say(_clock, _last_said, tune_broadcast_gap_s):
 		return
 	if int(model["state"][_player_zone()]) >= 3:
 		return
@@ -1090,7 +1161,8 @@ func _free_slot() -> Node3D:
 func _find_spawn(zone: StringName, ppos: Vector3) -> Variant:
 	var cands: Array[Vector3] = []
 	for n in get_tree().get_nodes_in_group("zombie_spawn"):
-		if String(n.get_meta("zone_id", "")) == String(zone):
+		if String(n.get_meta("zone_id", "")) == String(zone) \
+				and not blocked_spawn_buildings.has(int(n.get_meta("building", -1))):
 			cands.append((n as Node3D).global_position)
 	for n in get_tree().get_nodes_in_group("wander_poi"):
 		if String(n.get_meta("zone_id", "")) == String(zone):

@@ -126,3 +126,13 @@ static func _zero_crossings(s: PackedFloat32Array) -> int:
 		if (s[i - 1] < 0.0) != (s[i] < 0.0):
 			n += 1
 	return n
+
+
+## Siréna: jedna perioda pro smyčku, v mezích hlasitosti, deterministická.
+func test_siren_is_loopable_and_bounded() -> void:
+	var s := Synth.siren_samples(RATE)
+	assert_almost_eq(float(s.size()), Synth.SIREN_PERIOD * RATE, 1.0, "délka")
+	var p := _peak(s, 0, s.size())
+	assert_true(p > 0.3 and p <= Synth.PEAK * Synth.SIREN_LEVEL + 0.001, "špička: %s" % p)
+	assert_true(absf(s[0]) < 0.1 and absf(s[s.size() - 1]) < 0.1, "okraje blízko nuly")
+	assert_eq(Synth.siren_samples(RATE), s, "deterministické")

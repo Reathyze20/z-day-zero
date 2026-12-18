@@ -38,3 +38,22 @@ func test_direction_word() -> void:
 	assert_eq(Bc.direction_word(Vector2(-1, 0)), "západu")
 	assert_eq(Bc.direction_word(Vector2(0, -1)), "severu")
 	assert_eq(Bc.direction_word(Vector2(1, 1)), "jihovýchodu")
+
+
+func test_fill_places() -> void:
+	var t: String = Bc.fill_places("Výdej: {vydejna}. Shromaždiště {evakuace}.", {"vydejna": "Konzum", "evakuace": "nádraží"})
+	assert_eq(t, "Výdej: Konzum. Shromaždiště nádraží.")
+	assert_eq(Bc.fill_places("Bez míst.", {}), "Bez míst.")
+
+
+func test_missing_places() -> void:
+	assert_true(Bc.needs_places("Shromaždiště {evakuace}.", {}))
+	assert_true(not Bc.needs_places("Shromaždiště {evakuace}.", {"evakuace": "x"}))
+	assert_true(not Bc.needs_places("Cvičení.", {}))
+
+
+func test_event_waits_for_gap_and_keeps_order() -> void:
+	var q: Array = [{"kind": "cviceni"}, {"kind": "vydej"}]
+	assert_eq(Bc.next_event(q, 20.0, 10.0, 45.0), -1, "mezera ještě neuplynula, nic se nezahodí")
+	assert_eq(Bc.next_event(q, 60.0, 10.0, 45.0), 0, "první ve frontě")
+	assert_eq(Bc.next_event([], 60.0, 10.0, 45.0), -1)

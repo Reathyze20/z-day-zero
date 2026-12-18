@@ -22,8 +22,16 @@ const KINDS: Dictionary = {
 	&"kryt_co": {"slots": 2, "mult": 2.0, "noise_mult": 1.5, "label": "skříň v krytu", "size": Vector3(1.0, 1.4, 0.6),
 		"color": Color(0.2, 0.55, 0.45),
 		"table": {"voda": 3, "bateri": 2, "kompot": 2, "kanystr": 1, "bucket": 4, "bottle": 2}},
+	&"vydej_co": {"slots": 2, "mult": 1.0, "noise_mult": 1.0, "label": "výdejní pult", "size": Vector3(1.2, 1.0, 0.7),
+		"color": Color(0.25, 0.5, 0.7), "table": {}},
 	&"obchod_police": {"slots": 0, "mult": 1.0, "noise_mult": 1.0, "label": "polici", "size": Vector3(1.4, 1.3, 0.4),
 		"color": Color(0.45, 0.45, 0.45), "obvious_empty": true, "table": {}},
+}
+
+## Pevný obsah pultů výdejny CO (start_a_finale.md pravidlo 22): nelosuje se, aby hlášení rozhlasu platilo.
+## Druh -> pole pultů, každý pult je pole id předmětů (nejvýš `slots`).
+const FIXED: Dictionary = {
+	&"vydej_co": [[&"prkna", &"prkna"], [&"hammer", &"bateri"], [&"voda"]],
 }
 
 ## Výchozí řádka pro neznámý druh (pravidlo 16): jedno místo, haraburdí.
@@ -44,6 +52,21 @@ static func kind_row(kind: StringName) -> Dictionary:
 
 static func is_obvious_empty(kind: StringName) -> bool:
 	return bool(kind_row(kind).get("obvious_empty", false))
+
+
+## Kolik pultů má druh s pevným obsahem (0 = losuje se).
+static func fixed_counter_count(kind: StringName) -> int:
+	return (FIXED.get(kind, []) as Array).size()
+
+
+## Pevný obsah `index`-tého pultu; prázdný pro druh bez pevného obsahu.
+static func fixed_contents(kind: StringName, index: int) -> Array[StringName]:
+	var out: Array[StringName] = []
+	var rows: Array = FIXED.get(kind, [])
+	if index >= 0 and index < rows.size():
+		for id: Variant in rows[index]:
+			out.append(id as StringName)
+	return out
 
 
 ## Počet míst obsahu druhu.

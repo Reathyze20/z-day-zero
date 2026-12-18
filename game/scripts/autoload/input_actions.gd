@@ -26,6 +26,9 @@ const ACTIONS: Dictionary = {
 	# Den / noc (0.0.8): baterka z opasku. T, protože E (interakce), F (loot), G (upustit), 1–8 (loot, scénáře)
 	# a Q / R (kamera) jsou obsazené.
 	"light_toggle": [KEY_T],
+	# Start a finále (0.0.10): papírová mapa výřezu a pauza s ukončením běhu.
+	"map": [KEY_M],
+	"pause_menu": [KEY_ESCAPE],
 	"debug_tuning": [KEY_F1],
 	"debug_notes": [KEY_F2],
 	"debug_overlay": [KEY_F3],

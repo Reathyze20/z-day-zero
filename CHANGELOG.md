@@ -11,6 +11,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Hledání v okruhu kolem hluku: zombie se u hluku zastaví v bodě na navmesh v disku kolem vnímaného cíle (`tune_noise_stop_radius` 3,0, `_min` 0,6, `_ref` 8, `tune_noise_shrink` 0,65, `tune_noise_repeat_window` 12). Silnější a opakovaný hluk okruh zmenšuje, odchylka ≤ 4 m. Nová čistá logika `noise_stop_logic.gd`, testy `test_noise_stop.gd`.
 - Napětí z vnímajících zombií jen pro tým: nová `tension_logic.gd` (váha podle stavu INVESTIGATE/SEARCH/CHASE, vzdálenosti a zdi, nejvýš `tune_aware_max_count` zombií, vyhlazení `tune_tension_attack`/`_release`), `tune_aware_range` na SpreadDirector, signály `Events.tension_changed` a `tension_sampled`, řádek ve F3 a řádek `tension` v záznamu pokusů. Hráči se nic neukazuje ani nepouští, zombie ani režiséra neovlivňuje.
 - Police doma (greybox): `HomeStash` u domova; předmět položený (G) do `tune_stash_home_radius` (5 m) skončí na prvním volném slotu mřížky (`tune_stash_slots` 24), zvednutí slot uvolní, přebytek jen v počtu (štítek „Police n/24“). Logika `stash_logic.gd`. Trvalost přes BuildingDiff zatím ne.
+
 ### Added
 - Zvuky proudu v bytě (procedurální, `Synth`): šustění závěsu, dutý náraz a drnčení ve tmě. Slyší je jen hráč, hluk pro zombie se nemění.
 - Scénář F6 „Proud padá“ (klávesa 0, desátý): testovací byt v noci, hráč uvnitř, síť zhasne za 60 s (posledních 8 s bliká), závěs v oknech, agregát, skříně k nárazu ve tmě, venku dvě zombie. F4 ho načte znovu. Scéna `building/proud_byt.tscn`, `UtilityDirector.schedule_blackout`, `UtilityState.forced_phase` + test, smoke ho projíždí.
@@ -27,6 +28,18 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Kohoutek bere vodu z `WaterSupply.is_on(zone, floor, run_time, ctx, forced)` podle patra hráče; syčí v posledních `tune_water_warn_s`, po vyschnutí kape. `tune_tap_off_time` zrušen (preset `default.json` upraven), místo něj `tap_always_on` pro scény bez šíření.
 - Okno nesvítí bez proudu (nelíká).
 - Simulace (`sim_spread`) vypisuje čas výpadku proudu a vyschnutí vody po patrech domova.
+
+### 0.0.10 Start a finále
+- Minimapa v rohu města se šířením (pravidlo 18a): okruh `tune_minimap_radius` (60 m), velikost `tune_minimap_size_px` (180), ulice, obrysy budov, hráč se směrem, sever podle kamery; domov a ohlášená místa jako značka, mimo okruh na okraji ve směru k nim; mimo město ji scéna nevytváří. Mapa M ukazuje polohu a směr hráče a názvy ulic (pravidlo 18); nikdy zombie, zóny, frontu, čas ani civilisty.
+- Výdejna CO (pravidla 20–24): zónu s pádem nejblíž `tune_opportunity_close_target_s` (570 s) a budovu do `tune_opportunity_max_dist` (250 m) po trase vybere z předpovědi šíření `Dispensary`, místo jde do rozhlasu a na mapu; po hlášení `vydej` vzniknou 3 greybox pulty `vydej_co` s pevným obsahem (prkna, prkna, kladivo, baterie, voda), po pádu zóny zmizí (až neviděné), rozhlas řekne `vydej_konec`, v okně u budovy nevznikají zombie.
+- Eskalace startovní zóny: greybox civilisté (kapsle) chodí po chodnících 30–60 m od startu, v nervozitě zrychlí a jdou od zdroje, v chaosu spustí jednorázovou sirénu (procedurální `Synth.siren_samples`) a běží ke dveřím nejbližší budovy mimo domov, kde zmizí (nebo po 5 s mimo záběr). Nové `tune_civilians_start`, `tune_civilian_walk_speed`, `tune_civilian_flee_speed`, `tune_siren_s` (0.0.10).
+- „Ukončit běh“ z pauzy končí výsledkem `STAYED` („Zůstal ve městě") místo `DEAD`; záznam pokusů ho nepočítá jako smrt (0.0.10).
+- Kladivo u dveří domova ve městě (město zatím nemá interiéry; prkna v bytě nejsou) (0.0.10).
+- Mapa (M) a pauza (Esc): papírová mapa výřezu s domovem, značky míst až po hlášení rozhlasu, hráč při mapě stojí, chycení mapu zavře; pauza s „Pokračovat“ / „Ukončit běh“ (0.0.10).
+
+- Start (A.3): `StartIntro` (titulek „Jdeš z práce domů.“ a nápověda „M – mapa“), `tune_intro_caption_s` 4, `tune_map_hint_s` 6; `FinaleLogic.intro_phase` + test. Akce `map` (M) a `pause_menu` (Esc) v `InputActions`, signály `finale_caption`, `map_toggled`, `place_announced`.
+- Rozhlas (C): šablony `cviceni`, `vydej`, `evakuace`, `vydej_konec`, `evakuace_probiha`; `SpreadDirector.announce(kind, at)` a `set_place(key, label, at)` (fronta událostí čeká na mezeru, stavová hlášení při kolizi zahodí), `BroadcastLogic.fill_places` / `needs_places` / `next_event` + testy. Běh šíření se odvozuje z kódu města (`tune_seed` 0).
+- Čistá logika finále `game/scripts/finale/finale_logic.gd` + `test_finale.gd` (6 testů): stav evakuace (svítání, `front_done`, pojistka), odjezd, výběr zóny a budovy výdejny, okno výdejny.
 
 ### Pilot: šíření ve městě (sireni.md kap. 15, BUG-36)
 
