@@ -208,7 +208,7 @@ func test_evaluate_attempt_waits_for_rise() -> void:
 		"chycení platí i během vstávání")
 	assert_eq(Brain.evaluate_attempt(true, false, false, false, -INF, 45.0), Brain.Outcome.CAUGHT,
 		"chycení kousačem před proměnou")
-	assert_eq(Brain.Outcome.size(), 8, "obrana (0.0.3d) přidala KILLED, rvačka (0.0.3e+) ESCAPED_GRAB, WOUNDED, DEAD")
+	assert_eq(Brain.Outcome.size(), 9, "STAYED (0.0.10), obrana (0.0.3d) přidala KILLED, rvačka (0.0.3e+) ESCAPED_GRAB, WOUNDED, DEAD")
 
 
 ## Obrana (0.0.3d, pravidlo 28): zabití zombie je výsledek; platí ten, který nastal první
@@ -428,6 +428,12 @@ func test_grab_ends_attempt_even_before_turn() -> void:
 
 ## Rvačka při chycení, pravidlo 27: nové výsledky jsou na konci výčtu a výsledek pokusu je nejhorší
 ## stav, kterého dosáhl (DEAD > WOUNDED > ESCAPED_GRAB > ostatní). DEAD končí pokus hned.
+func test_abandon_outcome_is_stayed_not_dead() -> void:
+	assert_eq(Brain.abandon_outcome(), Brain.Outcome.STAYED)
+	assert_true(Brain.abandon_outcome() != Brain.Outcome.DEAD, "ukončení běhu není smrt")
+	assert_eq(Brain.Outcome.STAYED, 8, "přidáno na konec")
+
+
 func test_grapple_outcomes_appended_and_worst_wins() -> void:
 	var O := Brain.Outcome
 	assert_eq(O.KILLED, 4, "stávající čísla se nemění")

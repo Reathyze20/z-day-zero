@@ -367,9 +367,9 @@ func _add_home_hammer() -> void:
 	_built.add_child(item)
 
 
-## Ukončení běhu z pauzy (0.0.10): pokus skončí jako neúspěch.
+## Ukončení běhu z pauzy (0.0.10): „Zůstal ve městě“, ne smrt (`Outcome.STAYED`).
 func abandon_run() -> void:
-	_finish(Brain.Outcome.DEAD)
+	_finish(Brain.abandon_outcome())
 
 
 func _finish(result: Brain.Outcome) -> void:

@@ -9,7 +9,13 @@ enum State { HEALTHY, BITTEN, DOWN, CONVULSING, COLLAPSED, TURNED }
 ## KILLED (0.0.3d Obrana) = hráč zombii zabil; přidáno na konec, ať se nemění čísla starších.
 ## ESCAPED_GRAB, WOUNDED, DEAD: rvačka při chycení (docs/design/rvacka_pri_chyceni.md, pravidlo 27),
 ## přidané na konec, čísla stávajících se nemění.
-enum Outcome { RUNNING, CAUGHT, ESCAPED, UNNOTICED, KILLED, ESCAPED_GRAB, WOUNDED, DEAD }
+## STAYED (0.0.10): hráč sám ukončil běh z pauzy („Zůstal ve městě“), není to smrt ani chycení.
+enum Outcome { RUNNING, CAUGHT, ESCAPED, UNNOTICED, KILLED, ESCAPED_GRAB, WOUNDED, DEAD, STAYED }
+
+## Výsledek pokusu ukončeného z pauzy (start_a_finale.md pravidlo 32).
+static func abandon_outcome() -> Outcome:
+	return Outcome.STAYED
+
 ## Reakce zombie po vstání z proměny (pravidlo 9).
 enum RiseReaction { CHASE, INVESTIGATE, WANDER }
 

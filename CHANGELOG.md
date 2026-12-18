@@ -6,6 +6,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ## [Unreleased]
 
 ### 0.0.10 Start a finále
+- „Ukončit běh“ z pauzy končí výsledkem `STAYED` („Zůstal ve městě") místo `DEAD`; záznam pokusů ho nepočítá jako smrt (0.0.10).
 - Kladivo u dveří domova ve městě (město zatím nemá interiéry; prkna v bytě nejsou) (0.0.10).
 - Mapa (M) a pauza (Esc): papírová mapa výřezu s domovem, značky míst až po hlášení rozhlasu, hráč při mapě stojí, chycení mapu zavře; pauza s „Pokračovat“ / „Ukončit běh“ (0.0.10).
 
