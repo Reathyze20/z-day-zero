@@ -10,6 +10,7 @@ extends Node3D
 ## populaci drží `SpreadDirector`; město mu dá zóny (`spread_zones`, `zone_of_point`), domov ve skupině
 ## `safe_home` a místa vzniku u budov ve skupině `zombie_spawn` (`CitySpread`). Po každé stavbě vyšle `built`.
 
+const HomeStashScript := preload("res://scenes/level/home_stash.gd")
 const CityData := preload("res://scripts/city/city_data.gd")
 const CitySeed := preload("res://scripts/city/city_seed.gd")
 const CityPlan := preload("res://scripts/city/city_plan.gd")
@@ -326,6 +327,10 @@ func _add_spread_markers() -> void:
 		home.set_meta("zone_id", zone_of_point(rect.get_center()))
 		home.add_to_group("safe_home")
 		_built.add_child(home)
+		var stash := HomeStashScript.new()
+		stash.name = "HomeStash"
+		stash.position = home.position
+		_built.add_child(stash)
 	var holder := Node3D.new()
 	holder.name = "ZombieSpawns"
 	_built.add_child(holder)
