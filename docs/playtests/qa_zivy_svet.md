@@ -20,3 +20,21 @@ Bot scénáře Živý roh nepodporují (`bot_runner.gd` má pevnou scénu `zombi
 - Viditelnost: presety `viditelnost_p1.json` (`tune_view_mode` 1) a `viditelnost_p2.json` (0) mají platné klíče, `test_tuning.gd` je zahrnuje. Vizuál siluet neověřen (jen člověk).
 - Logy bot běhů (12 scénářů x 5) bez SCRIPT ERROR. Chyby jen při opakovaném načtení scény (BUG-45).
 - Nevyzkoušeno: alarm a pes (D), pocit z pádů a siluet (člověk).
+
+## Kolo 2: okolí (D) a BUG-45
+Větev `exp/zivy-okoli` (39689f7), headless Godot 4.7.1 (time_scale 3 až 4, vlastní APPDATA), runnery mimo repo. Logy všech 7 běhů bez SCRIPT ERROR.
+
+- Živý roh, rozmístění: `AlarmCar1` (1,3; -3,4), otočené -90° (délka podél osy z, tedy podél východní zdi), `DogSpot1` (10,5; -10). Výchozí ladění 1,5 m / 25 s / 2 s pulz, pes 8 m / 3 série / cooldown 20 s. ✔
+- Alarm, spouštěč: `zombie_fell` 2,6 m od karoserie nespustí, 1,4 m spustí; pád 1,5 m přesně na hraně nespustil (hranice je ostrá, v pořádku). ✔
+- Alarm, průběh: 13 pulzů hluku WORLD (zdroj null) od 1,1 s do 25,1 s po startu, pak ticho, `phase` DONE, další pád ho nespustí. ✔
+- Alarm a zombie: všech 6 zombií přešlo do INVESTIGATE (stav 1), došlo k autu na 1,4 až 1,6 m od středu, pak SEARCH; za 20 s 0 ticků CHASE (pravidlo 15) i v kontrole bez alarmu 0. ✔
+- Záznam: `alarm_started` (x 1,3, z -3,4) a `dog_barked` (série 1 až 3) jsou v `user://runs/*.jsonl`. ✔
+- Auto a navmesh: 6 zombií v honu na hráče za autem (o stranu vedle) dorazilo za 2,2 až 3,4 s, 0 zaseknutí (rychlost < 0,1 v CHASE), 0 průniků do kvádru auta. ✔
+- Pes, hráč: plížení (rychlost 1,13 m/s) do 6 m neodstartovalo nic (0 sérií za 6 s); chůze odstartovala hned (série 1 po 0,2 s). ✔
+- Pes, zombie: zombie přenesená k plotu spustila sérii (vstup 30,2 s). ✔
+- Pes, série: 3 série po 25 s (5 s štěkání plus cooldown 20 s), po třetí zaleze (HIDDEN) a mlčí. ✔
+- Pilotní město, auta: 17 seedů, auta se postavila v 15 (0 až 2 na seed, CZ-12345 a CZ-00003 bez), žádné v budově, nejbližší 59 m od startu (minimum 25). ✔
+- Pilotní město, pes: ✘ 0 psů ve 17 seedech (BUG-46): plány mají 2 až 4 ploty a žádný u trasy.
+- BUG-45: 3 načtení `zivy_roh` po sobě, v každém strhnutí, pád, podráždění, odstrčení (celkem 24 strhnutí, 8 pádů): 0 chyb `zombie_id` a `Lambda capture`. Ověřeno, opravený. ✔
+- Poznámka: hlavní scéna projektu je `playground.tscn`, ne město; město s okolím se spouští přes menu F6. Neřešeno.
+- Jen člověk: zvuk alarmu a štěkotu (hlasitost, protivnost, směr), blikání oranžové plochy, zda zombie u auta čtou jako „zvědavost“, pocit z hluku ve hře.

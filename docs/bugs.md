@@ -363,10 +363,19 @@
 - Soubor `VERSION` v pilotu obsahuje 0.0.2 (nesedí s 0.0.10), ověřit, zda je to záměr.
 - Průchod evakuace: 175–291 m od domova na 42 ze 43 měřených seedů, CZ-00007 fallback 109 m.
 
-## BUG-45: Po opětovném načtení scény (F4, přepnutí scénáře) sypou záznamník a strhnutí SCRIPT ERROR  [upraveno, čeká na ověření: de25117 (exp/zivy-okoli), `LiveWorldRecord.link` odpojí lambdy při `tree_exiting` záznamníku, test `test_live_world_listener_disconnects_when_recorder_leaves_tree`. Lambdy v `run_recorder.gd` vznikají v instanci, vlastní je záznamník a Godot je odpojí sám.]
+## BUG-45: Po opětovném načtení scény (F4, přepnutí scénáře) sypou záznamník a strhnutí SCRIPT ERROR  [opravený, ověřeno QA 2026-12-18 na 39689f7: 3 načtení zivy_roh za sebou s vyslanými `zombie_pulled`, `zombie_fell`, `zombie_irritated`, `zombie_shoved` i přirozenými (24 strhnutí), v logu 0 chyb `zombie_id` / `Lambda capture`. Původně upraveno: de25117 (exp/zivy-okoli), `LiveWorldRecord.link` odpojí lambdy při `tree_exiting` záznamníku, test `test_live_world_listener_disconnects_when_recorder_leaves_tree`. Lambdy v `run_recorder.gd` vznikají v instanci, vlastní je záznamník a Godot je odpojí sám.]
 - Verze / milník: 0.0.11 (integrace `exp/zivy-svet`, 5707e81)
 - Kroky: 1. Načíst `zivy_roh.tscn` (nebo kteroukoli scénu s `RunRecorder`). 2. Znovu ji načíst (F4 = `reload_current_scene`, přepnutí scénáře klávesou). 3. Rozhonit zombie, aby došlo ke strhnutí (`Events.zombie_pulled`).
 - Očekávání: Spojení signálů starého záznamníku zaniknou s jeho scénou, nová scéna běží bez chyb.
 - Skutečnost: (naměřeno headless během 3 načtení po sobě) lambdy v `game/scenes/debug/run_recorder_live_world.gd` (`connect_events`) se připojují na autoload `Events` a drží uvolněný `rec`. Při dalším `zombie_pulled` (zakládá se i u `zombie_irritated`, `zombie_fell`, `zombie_body_tripped`, `zombie_shoved`, `noise_via_passage`) vzniká po každém předchozím načtení jedna chyba: `SCRIPT ERROR: Invalid call. Nonexistent function 'zombie_id' in base 'Nil'` (run_recorder_live_world.gd:19) a `ERROR: Lambda capture at index 0 was freed`. Při jediném načtení bez restartu 0 chyb. Ve hře to znamená spam chyb v debug buildu po F4, a hlavně rozbitý zápis pádů a strhnutí do záznamu nové scény ne (nový záznamník píše), ale u kruhu chyb je hluk v logu a při `--headless` skriptech může běh končit chybou. Stejný vzor (lambda na `Events` bez odpojení v `_exit_tree`) je i v `run_recorder.gd` u starších signálů.
 - Návrh: odpojit v `_exit_tree` (uložit `Callable`y), nebo připojovat metody s `CONNECT_REFERENCE_COUNTED`/kontrolou `is_instance_valid(rec)`.
 - Závažnost: vadí (jen debug a testování, F4 se používá často)
+
+## BUG-46: Pes se v pilotním městě nikdy nepostaví (v 17 seedech 0 psů)  [otevřený]
+- Verze / milník: 0.0.11 (část D, větev exp/zivy-okoli, 39689f7)
+- Kroky: 1. Načíst `city_spread.tscn` (spread_mode). 2. Postupně `load_seed` na CZ-7K3QX, CZ-00001, CZ-00007, CZ-12345, CZ-ABCDE, CZ-00002 až CZ-0000E (17 seedů). 3. Hledat uzly `DogSpot%d` pod `Built`.
+- Očekávání: Spec D (pravidlo 25) a CHANGELOG: pilotní město má za plotem u trasy start–domov psa (`SpotPicker`, až 1).
+- Skutečnost: `DogSpot1` neexistuje v žádném ze 17 seedů. Auta jsou (0 až 2 na seed, CZ-12345 a CZ-00003 žádné). Příčina (naměřeno na 3 seedech): plán města má jen 2 až 4 kvádry `fence` na celý výřez a žádný neleží do 15 m od trasy, takže `SpotPicker` nemá z čeho vybrat. Pes tak ve skutečné hře (město) nehraje, existuje jen v Živém rohu.
+- Závažnost: vadí (část D slibuje psa v pilotu, v pilotu není; chybí i kontrola v testech nad skutečným městem)
+- Návrh: pes u jiného typu hranice dvora (zeď `wall` kolem obytné budovy, branka), nebo uvolnit `MAX_FROM_ROUTE` pro plot, nebo rozhodnout, že pes ve městě chybí a zapsat do logu.
+
