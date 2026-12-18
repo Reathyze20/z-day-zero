@@ -275,3 +275,57 @@ Teprve potom se staví zbytek P1a.
    bez dopadu)? **Doporučuji** zatím stejný pád a rozdíl přidat, až ho v playtestu spleteš.
 4. **Pořadí P1b:** bojové akce hráče (máchnutí, kopnutí) před výpadem a chycením zombie, nebo naopak?
    **Doporučuji** nejdřív výpad a chycení, protože ukazují nebezpečí a to je pilíř 2.
+
+## 10. Dodatek 2026-12-18: přirozený pohyb bez opakování (schváleno režisérem)
+
+**Záměr režiséra:** pohyb zombie má působit profesionálně, i za cenu složitějšího řešení. Postávání,
+šourání, chůze a běh nesmí být jeden krátký pohyb dokola a každý typ zombie se má hýbat po svém
+(stavbař běží jinak než babička).
+
+**Pravidla (číslování navazuje):**
+
+38. **Povaha typu.** Každý typ zombie má v generátoru vlastní nastavení pohybu (`GaitSpec` a přepisy
+    `idle`, `shamble`, `walk`, `run`): nahrbení, délka a šířka kroku, kulhání, asymetrie paží, tuhost.
+    Kostra a jména klipů jsou společné, takže hra je čte stejně u všech typů.
+39. **Dlouhý cyklus.** Klipy pohybu nejsou jeden krok, ale 4–6 kroků, z nichž každý se trochu liší
+    (švih paže, táhnutí nohy, cuknutí hlavy, výška kroku). Variace je deterministická z jména klipu.
+    Opakování: `idle` aspoň 6 s, `shamble` a `walk` aspoň 3 s, `run` aspoň 2 s. Smyčka je bez švu
+    (poslední snímek = první).
+40. **Varianty.** Každý pohybový klip má 2 varianty (`run`, `run_b` atd.). Zombie přepne variantu
+    jen na konci cyklu, volba je deterministická z id zombie a počtu cyklů (co-op vidí totéž).
+41. **Každá zombie jinak.** Fáze klipu na startu a tempo ±`tune_anim_tempo_jitter` se odvozují
+    z id zombie. Dvě zombie vedle sebe nikdy nekráčí v kroku.
+42. **Vrstva šumu.** Přes pohyb se skládá pomalé kymácení hlavy, hrudníku a páteře ze dvou frekvencí,
+    které nejsou násobkem frekvence kroku, s fází z id zombie. Při chůzi a běhu je amplituda
+    `tune_anim_sway`, ve stoje dvojnásobná (zombie „neumí stát rovně“). Skládá se stejně jako reakce
+    na ránu (pravidla C), reakce má přednost.
+43. **Tělo podle pohybu.** Náklony z pravidla 9 jdou s modelem do kostí: náklon do zatáčky podle úhlové
+    rychlosti (`tune_lean_turn_gain`), předklon při zrychlení, zhoupnutí trupu při zastavení. Nohy
+    zůstávají na zemi.
+44. **Občasné události, jen vizuální.** Pohybující se zombie jednou za čas zakopne (krátké `stagger_fwd`
+    jen horní polovinou), škubne hlavou nebo máchne rukou, průměrně `tune_anim_event_rate` za minutu.
+    Rychlost, směr a logika zombie se nemění. Událost nikdy nenastane v honičce blíž než
+    `tune_anim_event_min_dist` od cíle, při výpadu, chycení, zapotácení ani na zemi. Výběr je
+    deterministický z id zombie a herního času.
+45. **Výkon.** S 30 zombie v testu výkonu nesmí FPS klesnout o víc než 5 % proti dnešnímu stavu.
+    Když klesne, vzdálené zombie (mimo obrazovku) přepočítávají vrstvu šumu a náklonů méně často.
+
+**Laditelná čísla navíc:**
+
+| Název | Výchozí | Jednotka | Rozmezí | Když zvětším |
+|---|---|---|---|---|
+| `tune_anim_tempo_jitter` | 0,1 | × | 0–0,25 | Zombie se víc liší tempem, při velké hodnotě kloužou nohy. |
+| `tune_anim_sway` | 0,06 | rad | 0–0,15 | Víc se kymácejí, působí mrtvěji, nad 0,12 opile. |
+| `tune_lean_turn_gain` | 0,12 | rad·s/rad | 0–0,3 | Víc se naklánějí do zatáček. |
+| `tune_anim_event_rate` | 2 | /min | 0–6 | Častější zakopnutí a cuknutí, při velké hodnotě to začne rušit. |
+| `tune_anim_event_min_dist` | 3,0 | m | 1–6 | Události se dějí jen dál od hráče, výpad zůstane čitelný. |
+
+**Jak poznáme, že to funguje:**
+5. **Žádné opakování:** ve 30 s záznamu pěti zombie (běh, šourání, postávání) Tomáš nenajde dvě,
+   které se hýbou stejně, ani místo, kde se pohyb jedné viditelně opakuje.
+6. **Typ podle pohybu:** podle záznamu siluety shora (bez barev) Tomáš pozná stavbaře od základní zombie.
+7. Pravidlo 1 platí dál: boti dají s vrstvami stejné výsledky (vše je jen vizuální).
+
+**Kdo co dělá:** pravidla 38–40 tech-artist v `zdz_rig` a generátorech (souběžně s klipy P1a),
+41–45 programátor při napojení (kola 2–3), čistá logika (fáze a tempo z id, volba varianty, plán
+událostí) v `ZombieAnimPick` s testy.
