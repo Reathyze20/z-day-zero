@@ -45,6 +45,8 @@ scéna vypadá a běží, jak má.
 - Komunikace mezi systémy přes signály (`Events`), ne přes `get_node("../../..")`.
 - Nové vstupy přidávej do `InputActions.ACTIONS`, ne do project.godot.
 - Tunable hodnoty jako `@export`, ať jdou ladit v inspektoru.
+- Architektura (mapa systémů, pravidla, pořadí úklidu dluhu) je v `docs/architektura.md`; strojově
+  ji hlídá `[zdz-arch]` v `run_tests.py` (dluh smí jen klesat, výjimka `# arch-ok: <důvod>`).
 
 ## Testy
 

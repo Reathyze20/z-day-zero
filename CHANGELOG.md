@@ -5,6 +5,13 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Architektura: strážce `[zdz-arch]` a pravidla
+
+- `docs/architektura.md`: mapa systémů (kdo vysílá, kdo poslouchá, kdo vlastní stav), 15 pravidel s důvodem a zdrojem, checklist „Jak přidat novou funkci“ a návrh pořadí úklidu dluhu (zombie.gd, melee, spread_director) ke schválení.
+- `tools/check_architecture.py` (strážce `[zdz-arch]`, spouští ho `run_tests.py`): hlídá typy, soubory nad 600 ř., cesty `../` stromem, `Input.` mimo vstupní vrstvu, dotazy na skupiny hráče a zombie, volání metod textem, nové autoloady a signály v Events bez emitenta. Ráčna: starý dluh v `tools/architecture_baseline.json` (369 položek v 53 souborech) nesmí růst, `--update-baseline` jen utahuje, výjimka `# arch-ok: <důvod>`. 22 testů v `tools/tests/test_check_architecture.py`.
+- Agenti `gameplay-programmer` a `qa-tester` a `CLAUDE.md` odkazují na `docs/architektura.md` a `[zdz-arch]`.
+- Nalezeno: signál `Events.finale_caption` má posluchače (`start_intro.gd`), ale nikdo ho nevysílá.
+
 ### Pilot: živost z knih, body 1 a 2 (zivost_z_knih.md)
 
 - Viditelné vzdání hledání: po `SEARCH_EXPIRED` zombie `tune_giveup_time` (1,2 s) stojí, otočí hlavu o `tune_giveup_head_sweep` (60°) a vzdychne (stávající growl, signál `Events.zombie_gave_up` jako háček). Během vzdání normálně vnímá. F3: „VZDÁVÁ“.

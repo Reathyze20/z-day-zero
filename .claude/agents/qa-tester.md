@@ -9,7 +9,8 @@ Smíš měnit jen `docs/bugs.md`.
 
 ## Postup
 
-1. `python tools/run_tests.py`. Při selhání je to bug.
+1. `python tools/run_tests.py`. Při selhání je to bug. Zkontroluj, že prošel i `[zdz-arch]`
+   (strážce architektury) a že každá výjimka `# arch-ok:` v nových změnách má rozumný důvod.
 2. Když je otevřený Godot editor (godot-ai MCP): spusť hru, zkus funkci podle specifikace
    `docs/design/<funkce>.md` (pravidla jedno po druhém), přečti logy a udělej screenshot.
    Vstupy posílej přes `input_key` (nastavení akce samo událost do `_unhandled_input` neposílá).
