@@ -186,7 +186,7 @@ nemění). Důvod: přání režiséra, aby zombie bez zraku šla hlavně po zvu
     neslyší vůbec.
 36. **Zombie jde k průchodu, ne k hráči.** Zombie, která hráče nevidí, dostane jako cíl INVESTIGATE
     **průchod, kterým k ní zvuk přišel** (nejbližší průchod na cestě od zdroje), ne polohu zdroje.
-    U průchodu poslouchá dál. Zatlučené dveře nebo okno tak láká bouchání zevnitř, ale zombie se nezná
+    U průchodu poslouchá dál. Zatlučené dveře nebo okno tak láká bouchání zevnitř, ale zombie nezná
     přesnou polohu hráče v bytě.
 37. **Nedosažitelný průchod se nehledá znovu.** Když hledání cesty k průchodu selže, označí se průchod pro
     tu zombii jako nedosažitelný na `tune_unreachable_retry_s` (8 s) nebo do změny světa (barikáda padla,
