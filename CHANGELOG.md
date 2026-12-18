@@ -12,6 +12,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ### Nástroje režiséra a studia
 - Sochání postav v Blenderu: šablony `art/templates/sochani_muz.blend` a `sochani_zena.blend` (Human Base Meshes, CC0) s fasetovým náhledem a herní kamerou, generátor `art/blender/setup/sculpt_template.py`, nastavení tabletu `tablet_prefs.py`, tahák `docs/sochani-tahak.md`.
 - Blender MCP (oficiální, Blender Lab, v1.0.3, GPL-3.0-or-later): tým vidí do otevřeného Blenderu (souhrny, screenshoty, náhled z herní kamery, spuštění kódu); addon v uživatelském Blenderu, server jako `uv tool`, jen localhost:9876; ADR 0007.
+- Tripo MCP (hostovaný server Tripa, HTTP, user scope): tým generuje základní tvary postav z našich konceptů přímo z Claude Code; kredity jen se souhlasem režiséra; dodatek ADR 0002.
 - Pravidlo „nejdřív zábava“ (jen greybox do 0.1.0) a milník 0.0.3c Proměna a útěk v roadmapě.
 - `tools/level_plan.py` + `/level`: 2D plán úrovně (JSON → HTML) před 3D greyboxem; vzor `docs/levels/zombie_arena.json`.
 - `tools/review_board.py` (task „ZDZ: Review board“): náhledy, screenshoty a reference vedle sebe, Schválit / Přepracovat + poznámka → `docs/review/verdicts.json`.
