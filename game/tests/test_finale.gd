@@ -21,6 +21,20 @@ func test_departed_after_wait() -> void:
 	assert_true(Fl.is_departed(1150.0, 1000.0, 150.0))
 
 
+func test_evac_next_is_one_way() -> void:
+	var A: int = Fl.EvacState.ANNOUNCED
+	var O: int = Fl.EvacState.OPEN
+	var D: int = Fl.EvacState.DEPARTED
+	assert_eq(Fl.evac_next(A, 100.0, false, true, -1.0, 1080.0, 150.0), A, "fronta bez svítání čeká")
+	assert_eq(Fl.evac_next(A, 100.0, true, false, -1.0, 1080.0, 150.0), A, "svítání bez fronty čeká")
+	assert_eq(Fl.evac_next(A, 100.0, true, true, -1.0, 1080.0, 150.0), O, "svítání + fronta otevře")
+	assert_eq(Fl.evac_next(A, 1080.0, false, false, -1.0, 1080.0, 150.0), O, "pojistka otevře")
+	assert_eq(Fl.evac_next(O, 1100.0, false, false, 1000.0, 1080.0, 150.0), O, "otevřeno ještě čeká")
+	assert_eq(Fl.evac_next(O, 1150.0, false, false, 1000.0, 1080.0, 150.0), D, "po čekání odjede")
+	assert_eq(Fl.evac_next(D, 0.0, false, false, -1.0, 1080.0, 150.0), D, "odjetí je konečné")
+	assert_eq(Fl.evac_next(O, 0.0, false, false, 0.0, 1080.0, 150.0), O, "otevřeno se nevrací zpět")
+
+
 func test_pick_zone_closest_to_target_excluding_start_and_home() -> void:
 	var t := {&"a": 100.0, &"b": 560.0, &"c": 600.0, &"d": 900.0}
 	assert_eq(Fl.pick_dispensary_zone(t, [], 570.0), &"b")

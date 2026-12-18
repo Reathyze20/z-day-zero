@@ -17,6 +17,18 @@ static func is_departed(axis_t: float, open_at: float, wait_s: float) -> bool:
 	return open_at >= 0.0 and axis_t - open_at >= wait_s
 
 
+## Pravidlo 26 jako jednosměrný automat ANNOUNCED → OPEN → DEPARTED (zpět se nevrací).
+## `dawn` je zachycený příznak (svítání už začalo), `open_at` je osa otevření (< 0 = neotevřeno).
+static func evac_next(state: int, axis_t: float, dawn: bool, front_done: bool, open_at: float,
+		latest_s: float, wait_s: float) -> int:
+	match state:
+		EvacState.ANNOUNCED:
+			return evac_state(axis_t, dawn, front_done, latest_s)
+		EvacState.OPEN:
+			return EvacState.DEPARTED if is_departed(axis_t, open_at, wait_s) else EvacState.OPEN
+	return EvacState.DEPARTED
+
+
 ## Pravidlo 20: čas prvního pádu každé zóny z událostí předpovědi (`SpreadSim.run`), zóna -> s.
 static func fall_times(events: Array, fallen_state: int) -> Dictionary:
 	var out: Dictionary = {}
