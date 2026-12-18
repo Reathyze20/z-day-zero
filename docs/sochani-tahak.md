@@ -74,6 +74,26 @@ zoom k peru, 64 kroků zpět, zálohy). Ručně zbývá ovladač Wacom:
 - **Windows Ink**: když ťuknutí s podržením otevírá kontextové menu, vypni v nastavení Windows
   „Pero a Windows Ink → stisknutí a podržení pro pravé kliknutí“. Když přítlak nefunguje vůbec,
   v Blenderu přepni Edit → Preferences → Input → Tablet API na **Wintab**.
-- **Express Keys** (jestli je tablet má): Ctrl, Shift, Alt, F, Ctrl+Z, Ctrl+R.
+- **Ovladač pro Intuos Pro PTH-651** (1. generace z roku 2013): nejnovější ovladač Wacom ho už
+  nepodporuje. Nejdřív odinstaluj současný ovladač Wacom, pak nainstaluj starší verzi
+  ze stránky podpory Wacom (*Legacy drivers*). Wacom pro tento model uvádí **6.4.4-3**,
+  uživatelé hlásí funkční i **6.4.9**. Pak zakaž automatickou aktualizaci ovladače, jinak se
+  přepíše na novou verzi a tablet zase přestane fungovat.
+- **ExpressKeys** (8 tlačítek vedle kolečka, shora dolů):
+
+  | Tlačítko | Akce | Proč |
+  |---|---|---|
+  | 1 | Ctrl+Z | zpět |
+  | 2 | Ctrl+Shift+Z | znovu |
+  | 3 | Shift (podržet) | vyhlazování |
+  | 4 | Ctrl (podržet) | obrácený štětec |
+  | 5 | F | velikost štětce |
+  | 6 | Shift+F | síla štětce |
+  | 7 | Numpad 0 | herní kamera |
+  | 8 | Ctrl+R | Remesh |
+
+- **Touch Ring** (dotykové kolečko): režim 1 = zoom (Ctrl+Alt + tah perem tím odpadne),
+  režim 2 = velikost štětce (klávesy `[` a `]`). Dotykové ovládání plochy (Touch) vypni, jinak
+  ruka položená na tabletu posouvá kurzor.
 - **Ověř přítlak**: štětec Draw a tah od jemného ke silnému. Čára se musí rozšiřovat.
   Když ne, zapni u štětce ikonu přítlaku vedle Radius a Strength.
