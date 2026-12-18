@@ -337,6 +337,23 @@ class ZDZ_PT_paint_props(bpy.types.Panel):
     draw = ZDZ_PT_paint.draw
 
 
+def zbrush_navigation() -> None:
+    """Ovládání pohledu blíž ZBrushi (přání režiséra 2026-12-18): Alt+levé = otáčení,
+    Shift+Alt+levé = posun, Ctrl+Alt+levé = zoom; otáčení kolem postavy, zoom k myši.
+    Jsou to globální předvolby Blenderu, proto se uloží natrvalo."""
+    inputs = bpy.context.preferences.inputs
+    wanted = {"use_mouse_emulate_3_button": True, "use_rotate_around_active": True,
+              "use_zoom_to_mouse": True}
+    if all(getattr(inputs, k) == v for k, v in wanted.items()):
+        return
+    for k, v in wanted.items():
+        setattr(inputs, k, v)
+    try:
+        bpy.ops.wm.save_userpref()
+    except RuntimeError as err:   # předvolby platí aspoň pro tohle spuštění
+        print(f"ZDZ: předvolby se neuložily: {err}")
+
+
 def session(asset: str, python: str) -> None:
     gen = load_generator(asset)
     colors = key_colors(gen)
@@ -355,6 +372,7 @@ def session(asset: str, python: str) -> None:
                 ZDZ_PT_paint_props):
         bpy.utils.register_class(cls)
     bpy.app.handlers.save_post.append(_on_save)
+    zbrush_navigation()
 
     def _layout():
         for win in bpy.context.window_manager.windows:
