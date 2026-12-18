@@ -5,6 +5,7 @@ extends Node3D
 ## Hluk jde z pozice agregátu jako hluk hráče (zdroj = obsluhující hráč), takže strhává frontu a nikdy nespustí CHASE.
 
 const Gen := preload("res://scripts/spread/generator_logic.gd")
+const PickupItem := preload("res://scenes/items/pickup_item.gd")
 const USE_RANGE: float = 1.8
 const STILL_SPEED: float = 0.3
 ## Interakce `INTERACT` v `InputBuffer.Action` (gesto „nejde“).
@@ -86,11 +87,11 @@ func _emit_noise(radius: float) -> void:
 
 
 func _hand_has_fuel(player: Node3D) -> bool:
-	var melee: Node = player.get("melee")
-	var item: Variant = melee.call("hand_item") if melee != null else null
-	if item == null or item.get("data") == null:
+	var melee := (player as Player).melee
+	var item: PickupItem = melee.hand_item() if melee != null else null
+	if item == null or item.data == null:
 		return false
-	return (item.get("data") as ItemData).tags.has("fuel")
+	return item.data.tags.has("fuel")
 
 
 func _physics_process(delta: float) -> void:
@@ -138,7 +139,7 @@ func _step_refuel(near: Node3D, p: Dictionary, delta: float) -> void:
 		return
 	_refuel_t += delta
 	if _refuel_t >= float(p["tune_gen_refuel_time"]):
-		(pl.get("melee") as Node).call("consume_hand")
+		(pl as Player).melee.consume_hand()
 		state = Gen.refuel(state, p)
 		_emit_noise(float(p["tune_refuel_noise"]))
 		_refueler = null

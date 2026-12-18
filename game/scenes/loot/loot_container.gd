@@ -119,8 +119,8 @@ func _physics_process(delta: float) -> void:
 		var player := node as Node3D
 		if player == null:
 			continue
-		var melee: Node = player.get("melee")
-		var radius := float(melee.get("tune_pickup_radius")) if melee != null else 1.5
+		var melee := (player as Player).melee
+		var radius := melee.tune_pickup_radius if melee != null else 1.5
 		var d := edge_distance(player.global_position)
 		if d <= radius + PROMPT_RANGE_EXTRA and d < near_d:
 			near_d = d
@@ -138,8 +138,8 @@ func _step_search(players: Array, delta: float) -> void:
 		var player := node as Node3D
 		if player == null:
 			continue
-		var melee: Node = player.get("melee")
-		var radius := float(melee.get("tune_pickup_radius")) if melee != null else 1.5
+		var melee := (player as Player).melee
+		var radius := melee.tune_pickup_radius if melee != null else 1.5
 		if edge_distance(player.global_position) > radius:
 			continue
 		# Hráč drží E; pozor, ať E nepatří zvednutí věci (`Melee` má přednost, když je blíž předmět).
@@ -149,11 +149,11 @@ func _step_search(players: Array, delta: float) -> void:
 		if Input.is_action_just_pressed("attack"):
 			# Útok hledání zruší a úder se provede (tabulka 34); postup zůstává.
 			_cancel_until_release = true
-		var blocked := _cancel_until_release or bool(player.call("is_grabbed")) or bool(player.call("is_recovering")) \
-			or bool(player.call("is_vaulting")) or _player_busy(melee)
+		var blocked := _cancel_until_release or (player as Player).is_grabbed() or (player as Player).is_recovering() \
+			or (player as Player).is_vaulting() or _player_busy(melee)
 		var velocity: Vector3 = player.get("velocity")
 		var moving := Search.moving(Vector2(velocity.x, velocity.z).length())
-		var door := melee != null and melee.has_method("door_in_use") and bool(melee.call("door_in_use"))
+		var door := melee != null and melee.door_in_use()
 		if Search.e_searches(holding, blocked, _item_nearer(player, melee, radius), door):
 			searcher = player
 			active = not moving
@@ -173,14 +173,14 @@ func _step_search(players: Array, delta: float) -> void:
 
 
 ## Je hráč zaneprázdněn úderem, sebráním nebo nápřahem (pak nehledá)?
-func _player_busy(melee: Node) -> bool:
+func _player_busy(melee: PlayerMelee) -> bool:
 	if melee == null:
 		return false
-	return bool(melee.call("is_swinging")) or bool(melee.call("is_picking_up")) or bool(melee.call("is_aiming"))
+	return melee.is_swinging() or melee.is_picking_up() or melee.is_aiming()
 
 
 ## Leží blíž než tento kontejner nějaká věc k sebrání? Pak E patří jí.
-func _item_nearer(player: Node3D, melee: Node, radius: float) -> bool:
+func _item_nearer(player: Node3D, melee: PlayerMelee, radius: float) -> bool:
 	if melee == null:
 		return false
 	var own := edge_distance(player.global_position)
