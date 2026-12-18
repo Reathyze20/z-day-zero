@@ -56,7 +56,7 @@ Popisy jsou podle náhledů konceptů. Když něco nesedí, oprav to tady.
 
 ## Hotové prompty ke zkopírování
 
-V webovém Midjourney přetáhni `<postava>_front.png` do pole promptu a v nabídce obrázku ho označ jako
+Ve webovém Midjourney přetáhni `<postava>_front.png` do pole promptu a v nabídce obrázku ho označ jako
 **Omni Reference** i **Style Reference**, takže `--oref` a `--sref` se do textu psát nemusí. Pak vlož prompt.
 `babicka_zdrava` tu chybí, protože profil už má.
 
