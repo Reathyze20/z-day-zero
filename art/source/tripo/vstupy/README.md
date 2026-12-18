@@ -11,7 +11,13 @@ Výřezy z našich konceptů v `docs/references/*_turnaround_01.png` (čtverec, 
 |---|---|---|
 | `<postava>_front.png` | zepředu | Front |
 | `<postava>_back.png` | zezadu | Back |
-| `<postava>_side.png` | čistý profil z boku (`babicka_zdrava` z turnaroundu, `stavbar_infikovany` z Midjourney, srovnaný na čtverec ve stejném měřítku jako front) | Left |
+| `<postava>_side.png` | čistý profil z boku (`babicka_zdrava` z turnaroundu, ostatní z Midjourney, srovnané na čtverec ve stejném měřítku jako front) | podle směru, viz níže |
+
+**Slot podle směru pohledu:** postava, která kouká **doleva** (v obrázku), ukazuje svůj levý bok a patří
+do slotu **Left**. Postava, která kouká **doprava**, ukazuje pravý bok a patří do slotu **Right**. Profily
+z Midjourney koukají doprava, i když prompt chce „facing left“, takže jdou do Right. Nezrcadlit (přehodily
+by se tašky a jiné nesymetrické detaily). `stavbar_infikovany_side.png` kouká doprava, ale šel do Left.
+To je nejspíš příčina otisku chrániče kolena na lokti u `stavbar_zombie_mv.glb`.
 
 Prostřední pohled v turnaroundech je **tříčtvrteční**, ne profil, a pro Multiview se nehodí.
 Profil z boku proto dogenerujeme v Midjourney (níže). Ve slotu Right nic nebude (postavy nejsou

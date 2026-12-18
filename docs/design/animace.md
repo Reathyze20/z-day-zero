@@ -385,3 +385,59 @@ v boji zajišťuje přechod z aktuální pózy, ne zdržení.
 **Kdo co dělá:** pravidla 47 (značky kroku) a 49 (styčné pózy a kontrola) tech-artist v `zdz_rig`;
 46, 48, 50, 51 a měření z kritéria 9 programátor při napojení. Čistá logika (hystereze, výběr
 místa navázání podle fáze kroku) jde do `ZombieAnimPick` s testy.
+
+## 12. Dodatek 2026-12-18: úpravy podle knih o animaci (schváleno režisérem)
+
+**Záměr režiséra:** co máme a co nesplňuje pravidla z knih o animaci, upravit podle nich. Zdroj:
+`docs/knowledge/game-anim.md` (Cooper, *Game Anim*, kapitoly 4, 5, 9, 13) a principy 28–29.
+Knihy radí, nerozhodují: pravidla níže jsou to, co z nich pro nás platí.
+
+**Hranice:** nic z toho nemění logiku boje ani časy (`tune_*` v `obrana.md` zůstávají). Mění se jen
+to, jak pohyb vypadá a jak na sebe klipy navazují.
+
+**Pravidla (číslování navazuje, některá upravují předchozí):**
+
+52. **Šev v průchozí póze (upravuje 49).** Zapotácení a výpad začínají i končí v průchozí póze nad
+    levou nohou (levá stojí, pravá prochází pod tělem, 25 % kroku), ne v dopadu levé nohy. Pohybové
+    klipy mají kromě dopadů (0 %, 50 %) označené i průchozí pózy (25 %, 75 %). V průchozí póze je
+    nejméně vidět, že se přepnul klip. Ostatní švy z pravidla 49 (pád → ležení → vstávání → `idle`,
+    smyčky) platí beze změny.
+53. **Cyklus bez výrazných prvků (upravuje 39).** Rozdíly mezi kroky dlouhého cyklu jsou plynulé
+    (švih paže, táhnutí nohy, výška kroku). Cuknutí hlavy a jiné ostré prvky z cyklu odcházejí do
+    událostí (44) a vrstvy šumu (42). Ostrý prvek, který se vrací ve stejném místě cyklu, cyklus
+    prozradí.
+54. **Idle žije a navazuje (upravuje 44).** Události z pravidla 44 platí i pro stojící zombie
+    (škubnutí hlavou, přešlápnutí, máchnutí rukou), se stejnými výjimkami. `idle` stojí
+    v asymetrickém postoji (váha na jedné noze, chodidla zhruba na šířku ramen), ze kterého pohyb
+    naváže ve fázi kroku s nejkratším přechodem. Fázi určí tech-artist měřením a zapíše ji do
+    metadat klipu.
+55. **Rána natočí trup (doplňuje 20–22).** Reakce na ránu kromě ohnutí od rány natočí páteř
+    a hrudník kolem svislé osy od strany zásahu, podíl `tune_react_twist_share`. Shora je natočení
+    vidět lépe než ohnutí.
+56. **Dosednutí po částech (doplňuje 12 a 14).** Pád nedosedne naráz: nejdřív pánev, hrudník a hlava
+    o 1–3 snímky později, ruce nakonec. Vstávání stejně: tělo dorazí do postoje `idle`, hlava a ruce
+    ho dorovnají o 1–3 snímky později. Styčná póza z pravidla 49 platí pro poslední snímek.
+57. **Místo přerušení u akcí hráče (doplňuje 36 a 48).** `swing`, `kick` a `shove` mají v klipu
+    označený snímek, od kterého je přerušení čisté (po zásahu, v sbírání). Je to okamžik, kdy logika
+    hráče uvolní. Když se hráč od té chvíle pohne, zbytek sbírání se nedohrává a pohyb naváže
+    z aktuální pózy (46). Délky nápřahu a zotavení dál určuje jen logika.
+58. **Čitelnost shora (princip 29).** Velikost pohybů se ladí a kontroluje při nejvzdálenějším
+    zoomu kamery. Hlavní akce mají výraznou vodorovnou složku: `swing_charge` drží předmět stranou
+    a vzadu, ne jen nad hlavou, `kick` točí pánví, reakce na ránu točí trupem (55). Náhledy „shora“
+    se renderují z výšky odpovídající nejvzdálenějšímu zoomu.
+
+**Laditelná čísla navíc:**
+
+| Název | Výchozí | Jednotka | Rozmezí | Když zvětším |
+|---|---|---|---|---|
+| `tune_react_twist_share` | 0,4 | × | 0–1 | Rána víc natočí trup, shora je směr rány zřetelnější, při velké hodnotě se zombie „točí jako káča“. |
+
+**Jak poznáme, že to funguje:**
+10. Při nejvzdálenějším zoomu Tomáš u každé akce (rána, zapotácení, pád, nápřah, kopnutí) pozná
+    směr, aniž by se díval na výseč nebo čísla.
+11. Ve zpomaleném záznamu (0,25×) Tomáš nenajde místo, kde celé tělo dorazí do pózy v jednom
+    snímku jako panák (pád, vstávání, konec akce).
+
+**Kdo co dělá:** tech-artist v `zdz_rig` pravidla 52–54 a 56, 58 u klipů a náhledů, značky přerušení
+z pravidla 57 a audit všech dnešních klipů (šev v póze i rychlosti, klouzání chodidel, souběh
+končetin). Programátor při napojení 54 (události v `idle`), 55, 57 a zpomalení / krokování v F1.
