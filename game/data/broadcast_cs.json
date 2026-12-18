@@ -12,6 +12,21 @@
 		"Hlášení: pohyb většího počtu osob od {smer}. Zamkněte dveře a nepřibližujte se k oknům.",
 		"Z {smer} se blíží skupina. Setrvejte uvnitř a zachovejte ticho."
 	],
+	"cviceni": [
+		"Pozor, pozor. Občanům {mesto}. Civilní obrana vyhlašuje cvičení. Zůstaňte v blízkosti svých domovů."
+	],
+	"vydej": [
+		"Výdej prostředků civilní obrany: {vydejna}. Výdej potrvá do odvolání."
+	],
+	"evakuace": [
+		"Evakuace obyvatel proběhne za rozbřesku. Shromaždiště {evakuace}, {smer}."
+	],
+	"vydej_konec": [
+		"Výdej prostředků civilní obrany byl ukončen."
+	],
+	"evakuace_probiha": [
+		"Evakuace probíhá. Shromaždiště {evakuace}. Nezdržujte se."
+	],
 	"fallen": [
 		"...(dech v mikrofonu)..."
 	]

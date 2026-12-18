@@ -58,3 +58,15 @@ static func pick_dispensary_building(buildings: Array, zone: StringName, exclude
 ## Pravidlo 21: okno výdejny je otevřené od hlášení do pádu své zóny.
 static func dispensary_open(announced: bool, zone_state: int, fallen_state: int) -> bool:
 	return announced and zone_state < fallen_state
+
+
+enum IntroPhase { CAPTION, HINT, NONE }
+
+
+## Pravidlo 3: nejdřív úvodní titulek `intro_s`, potom nápověda mapy `hint_s` (0 = bez nápovědy).
+static func intro_phase(t: float, intro_s: float, hint_s: float) -> int:
+	if t < intro_s:
+		return IntroPhase.CAPTION
+	if t < intro_s + hint_s:
+		return IntroPhase.HINT
+	return IntroPhase.NONE

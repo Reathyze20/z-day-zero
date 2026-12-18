@@ -18,12 +18,12 @@ static func kind_for_state(state: int) -> String:
 
 
 ## Šablona druhu `kind` s indexem `pick` (zalomí se) a doplněnými {mesto}, {zona}, {smer}.
-static func text_for(data: Dictionary, kind: String, pick: int, zone: String, dir_word: String) -> String:
+static func text_for(data: Dictionary, kind: String, pick: int, zone: String, dir_word: String, places: Dictionary = {}) -> String:
 	var list: Array = data.get(kind, [])
 	if list.is_empty():
 		return ""
 	var t: String = String(list[posmod(pick, list.size())])
-	return t.replace("{mesto}", String(data.get("mesto", ""))).replace("{zona}", zone).replace("{smer}", dir_word)
+	return fill_places(t.replace("{mesto}", String(data.get("mesto", ""))).replace("{zona}", zone).replace("{smer}", dir_word), places)
 
 
 ## Slovní směr (genitiv: „od severu“ by zněl „ze severu“, proto tvar po „od/z“) z vektoru na mapě (x východ, y jih).
@@ -33,3 +33,23 @@ static func direction_word(v: Vector2) -> String:
 	var a: float = fposmod(rad_to_deg(atan2(v.y, v.x)), 360.0)
 	var names: Array = ["východu", "jihovýchodu", "jihu", "jihozápadu", "západu", "severozápadu", "severu", "severovýchodu"]
 	return names[int(roundf(a / 45.0)) % 8]
+
+
+## Dosadí popisky míst z plánu úrovně (`{vydejna}`, `{evakuace}`), start_a_finale.md pravidlo 14.
+static func fill_places(text: String, places: Dictionary) -> String:
+	return text.replace("{vydejna}", String(places.get("vydejna", ""))).replace("{evakuace}", String(places.get("evakuace", "")))
+
+
+## Šablona míst se zástupným znakem, který `places` nezná (hlášení by znělo napůl).
+static func needs_places(text: String, places: Dictionary) -> bool:
+	for key: String in ["vydejna", "evakuace"]:
+		if text.contains("{%s}" % key) and not places.has(key):
+			return true
+	return false
+
+
+## Index prvního hlášení události ve frontě, které smí zaznít (pravidlo 12: čeká na mezeru, nezahazuje se). -1 = nic.
+static func next_event(pending: Array, now: float, last_said: float, gap: float) -> int:
+	if pending.is_empty() or not can_say(now, last_said, gap):
+		return -1
+	return 0

@@ -7,6 +7,8 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ### 0.0.10 Start a finále
 
+- Start (A.3): `StartIntro` (titulek „Jdeš z práce domů.“ a nápověda „M – mapa“), `tune_intro_caption_s` 4, `tune_map_hint_s` 6; `FinaleLogic.intro_phase` + test. Akce `map` (M) a `pause_menu` (Esc) v `InputActions`, signály `finale_caption`, `map_toggled`, `place_announced`.
+- Rozhlas (C): šablony `cviceni`, `vydej`, `evakuace`, `vydej_konec`, `evakuace_probiha`; `SpreadDirector.announce(kind, at)` a `set_place(key, label, at)` (fronta událostí čeká na mezeru, stavová hlášení při kolizi zahodí), `BroadcastLogic.fill_places` / `needs_places` / `next_event` + testy. Běh šíření se odvozuje z kódu města (`tune_seed` 0).
 - Čistá logika finále `game/scripts/finale/finale_logic.gd` + `test_finale.gd` (6 testů): stav evakuace (svítání, `front_done`, pojistka), odjezd, výběr zóny a budovy výdejny, okno výdejny.
 
 ### Pilot: šíření ve městě (sireni.md kap. 15, BUG-36)

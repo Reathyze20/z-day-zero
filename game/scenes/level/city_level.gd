@@ -86,6 +86,10 @@ func _ready() -> void:
 	Events.zombie_killed.connect(_on_zombie_killed)
 	_caught_label = TurnScenario.make_caught_label(self)
 	_build_hud()
+	if spread_mode:
+		var intro := StartIntro.new()
+		intro.name = "StartIntro"
+		add_child(intro)
 	city = CityData.load_file(city_file)
 	if city.is_empty():
 		push_error("Město: soubor %s nejde načíst" % city_file)

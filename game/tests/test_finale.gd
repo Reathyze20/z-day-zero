@@ -49,3 +49,12 @@ func test_dispensary_window() -> void:
 	assert_true(not Fl.dispensary_open(false, 0, 3), "před hlášením zavřeno")
 	assert_true(Fl.dispensary_open(true, 2, 3), "v chaosu ještě otevřeno")
 	assert_true(not Fl.dispensary_open(true, 3, 3), "pád zavře")
+
+
+func test_intro_phase() -> void:
+	assert_eq(Fl.intro_phase(0.0, 4.0, 6.0), Fl.IntroPhase.CAPTION)
+	assert_eq(Fl.intro_phase(3.9, 4.0, 6.0), Fl.IntroPhase.CAPTION)
+	assert_eq(Fl.intro_phase(4.0, 4.0, 6.0), Fl.IntroPhase.HINT)
+	assert_eq(Fl.intro_phase(9.9, 4.0, 6.0), Fl.IntroPhase.HINT)
+	assert_eq(Fl.intro_phase(10.0, 4.0, 6.0), Fl.IntroPhase.NONE)
+	assert_eq(Fl.intro_phase(4.0, 4.0, 0.0), Fl.IntroPhase.NONE, "nápověda vypnutá")
