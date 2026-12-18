@@ -5,6 +5,15 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### 0.0.9b Proud a voda
+
+- `UtilityState` (čisté `static func`, 8 testů): proud bliká od `grid_p` 0,75, vypne se po pádu sousední zóny (+60 s) nebo vlastním pádu, voda vyschne dřív ve vyšších patrech (rezerva 240 s, 60 s za patro). Vše se počítá z modelu šíření, nic se neukládá.
+- `UtilityDirector` (skupiny `tunable` a `utility_director`, `tune_power_flicker_p`, `tune_power_off_delay_s`, `tune_flicker_interval_s`, `tune_water_reserve_s`, `tune_water_floor_loss_s`, `tune_water_warn_s`, `tune_drip_interval_s`) vysílá `Events.power_phase_changed`, `water_changed`, `utility_cue`; řádky proudu a vody v F3 přes `SpreadDirector`. Uzel je ve scénách `city_spread` a `sireni_plocha`.
+- `UtilityLight` (stropní světlo domova s vypínačem, bliká i ve dne, bez proudu E dá „nejde“) a `UtilityCue` (procedurální zvuky přes `Synth`: cvaknutí, kapka, vyprsknutí, hučení; žádná AI).
+- Kohoutek bere vodu z `WaterSupply.is_on(zone, floor, run_time, ctx, forced)` podle patra hráče; syčí v posledních `tune_water_warn_s`, po vyschnutí kape. `tune_tap_off_time` zrušen (preset `default.json` upraven), místo něj `tap_always_on` pro scény bez šíření.
+- Okno nesvítí bez proudu (nelíká).
+- Simulace (`sim_spread`) vypisuje čas výpadku proudu a vyschnutí vody po patrech domova.
+
 ### Pilot: šíření ve městě (sireni.md kap. 15, BUG-36)
 
 - Počet zombií podle plochy, ne podle zóny: v kruhu 50 m kolem hráče je v nervozitě 1, v chaosu 3 a v padlé zóně 5

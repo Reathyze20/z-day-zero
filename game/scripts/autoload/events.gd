@@ -312,3 +312,18 @@ signal flashlight_toggled(player: Node3D, on: bool, charge: float)
 ## Zombie přešla do INVESTIGATE přilákaná světlem (`lure` = `ZombieBrain.Lure`), `distance` v m (záznam, pravidlo 32).
 @warning_ignore("unused_signal")
 signal zombie_lured(zombie: Node3D, lure: int, distance: float)
+
+# --- Proud a voda (0.0.9b) ---
+
+## Fáze proudu zóny se změnila (`UtilityState.Phase`: 0 ON, 1 FLICKER, 2 OFF). Jen přechody, nikdy zpět z OFF.
+@warning_ignore("unused_signal")
+signal power_phase_changed(zone_id: StringName, phase: int)
+
+## Voda v patře zóny začala nebo přestala téct (`on` false = vyschla; nikdy se nevrátí).
+@warning_ignore("unused_signal")
+signal water_changed(zone_id: StringName, floor_index: int, on: bool)
+
+## Zvukový háček proudu a vody: `kind` = &"blink" (cvaknutí světla), &"sputter" (vyprsknutí trubek), &"drip" (kapka),
+## &"power_off" (zhasnutí a konec hučení). `position` je místo zdroje. Zvuk přehrává `UtilityCue`.
+@warning_ignore("unused_signal")
+signal utility_cue(kind: StringName, position: Vector3)

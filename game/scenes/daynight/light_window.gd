@@ -44,7 +44,13 @@ func _refresh() -> void:
 
 
 func is_lighting() -> bool:
-	return on and not covered
+	return on and not covered and _has_power()
+
+
+## Bez proudu v zóně okna se nesvítí (0.0.9b, pravidlo 19). Bez `UtilityDirector` proud je.
+func _has_power() -> bool:
+	var d := get_tree().get_first_node_in_group("utility_director") if is_inside_tree() else null
+	return d == null or bool(d.call("has_grid_power", d.call("zone_at", global_position)))
 
 
 func _physics_process(delta: float) -> void:

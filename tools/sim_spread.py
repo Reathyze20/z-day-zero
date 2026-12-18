@@ -140,6 +140,17 @@ def build_html(data: dict, windows: bool) -> str:
         out.append(f"<tr><td>{r['seed']}</td><td>{r['source']}</td><td>{a / 60:.1f}</td><td>{b / 60:.1f}</td><td>{b - a:.0f}</td></tr>"
                    if a >= 0 and b >= 0 else f"<tr><td>{r['seed']}</td><td>{r['source']}</td><td colspan=3>fronta nedošla</td></tr>")
     out.append("</table>")
+    # Proud a voda domova (0.0.9b): čas v minutách, – = do konce simulace nenastalo.
+    out.append("<h2>Proud a voda domova (min)</h2><table><tr><th>Seed</th><th>Proud OFF</th>"
+               + "".join(f"<th>Voda {f}. patro</th>" for f in range(5)) + "</tr>")
+    def fmt(v: float) -> str:
+        return "–" if v < 0 else f"{v / 60:.1f}"
+    for r in runs:
+        u = r.get("utility")
+        if u:
+            out.append(f"<tr><td>{r['seed']}</td><td>{fmt(u['power_off'])}</td>"
+                       + "".join(f"<td>{fmt(v)}</td>" for v in u["water_off"]) + "</tr>")
+    out.append("</table>")
     for r in runs[:6]:
         out.append(f"<h3>Seed {r['seed']}, zdroj {r['source']}</h3>")
         out.append(chart(r, data["zones"], minutes))

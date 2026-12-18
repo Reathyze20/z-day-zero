@@ -230,6 +230,11 @@ func has_zone(id: StringName) -> bool:
 	return not graph.is_empty() and (graph["zones"] as Dictionary).has(id)
 
 
+## Veřejná zóna bodu (x, z) pro ostatní systémy (proud a voda, 0.0.9b).
+func zone_at(pos: Vector2) -> StringName:
+	return _zone_of(pos)
+
+
 ## Zóna bodu: na městě podle `CityZones` (hranice jako město, mimo výřez &""), jinak podle grafu.
 func _zone_of(pos: Vector2) -> StringName:
 	if _level != null and _level.has_method("zone_of_point"):
@@ -1209,7 +1214,7 @@ func _update_overlay() -> void:
 	for id: StringName in _zone_planes:
 		var mat := ((_zone_planes[id] as MeshInstance3D).material_override as StandardMaterial3D)
 		mat.albedo_color = STATE_COLORS[int(model["state"][id])]
-	_label.text = summary_text()
+	_label.text = summary_text() + _utility_text()
 	var live: bool = front_live and not (model["front"] as Dictionary).is_empty() \
 		and int(model["front"]["phase"]) == Front.Phase.MOVE
 	_head_marker.visible = live
@@ -1233,6 +1238,12 @@ func _update_overlay() -> void:
 			for pt: Vector2 in pts:
 				lines.surface_add_vertex(Vector3(pt.x, 0.6, pt.y))
 			lines.surface_end()
+
+
+## Řádky F3 o proudu a vodě (0.0.9b), prázdné bez `UtilityDirector`.
+func _utility_text() -> String:
+	var u := get_tree().get_first_node_in_group("utility_director")
+	return "\n" + String(u.call("overlay_text")) if u != null else ""
 
 
 ## Text pro F3: zóny (stav, p, cíl / kvóta / uzly) a rozpočet.
