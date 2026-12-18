@@ -275,3 +275,113 @@ Teprve potom se staví zbytek P1a.
    bez dopadu)? **Doporučuji** zatím stejný pád a rozdíl přidat, až ho v playtestu spleteš.
 4. **Pořadí P1b:** bojové akce hráče (máchnutí, kopnutí) před výpadem a chycením zombie, nebo naopak?
    **Doporučuji** nejdřív výpad a chycení, protože ukazují nebezpečí a to je pilíř 2.
+
+## 10. Dodatek 2026-12-18: přirozený pohyb bez opakování (schváleno režisérem)
+
+**Záměr režiséra:** pohyb zombie má působit profesionálně, i za cenu složitějšího řešení. Postávání,
+šourání, chůze a běh nesmí být jeden krátký pohyb dokola a každý typ zombie se má hýbat po svém
+(stavbař běží jinak než babička).
+
+**Pravidla (číslování navazuje):**
+
+38. **Povaha typu.** Každý typ zombie má v generátoru vlastní nastavení pohybu (`GaitSpec` a přepisy
+    `idle`, `shamble`, `walk`, `run`): nahrbení, délka a šířka kroku, kulhání, asymetrie paží, tuhost.
+    Kostra a jména klipů jsou společné, takže hra je čte stejně u všech typů.
+39. **Dlouhý cyklus.** Klipy pohybu nejsou jeden krok, ale 4–6 kroků, z nichž každý se trochu liší
+    (švih paže, táhnutí nohy, cuknutí hlavy, výška kroku). Variace je deterministická z jména klipu.
+    Opakování: `idle` aspoň 6 s, `shamble` a `walk` aspoň 3 s, `run` aspoň 2 s. Smyčka je bez švu
+    (poslední snímek = první).
+40. **Varianty.** Každý pohybový klip má 2 varianty (`run`, `run_b` atd.). Zombie přepne variantu
+    jen na konci cyklu, volba je deterministická z id zombie a počtu cyklů (co-op vidí totéž).
+41. **Každá zombie jinak.** Fáze klipu na startu a tempo ±`tune_anim_tempo_jitter` se odvozují
+    z id zombie. Dvě zombie vedle sebe nikdy nekráčí v kroku.
+42. **Vrstva šumu.** Přes pohyb se skládá pomalé kymácení hlavy, hrudníku a páteře ze dvou frekvencí,
+    které nejsou násobkem frekvence kroku, s fází z id zombie. Při chůzi a běhu je amplituda
+    `tune_anim_sway`, ve stoje dvojnásobná (zombie „neumí stát rovně“). Skládá se stejně jako reakce
+    na ránu (pravidla C), reakce má přednost.
+43. **Tělo podle pohybu.** Náklony z pravidla 9 jdou s modelem do kostí: náklon do zatáčky podle úhlové
+    rychlosti (`tune_lean_turn_gain`), předklon při zrychlení, zhoupnutí trupu při zastavení. Nohy
+    zůstávají na zemi.
+44. **Občasné události, jen vizuální.** Pohybující se zombie jednou za čas zakopne (krátké `stagger_fwd`
+    jen horní polovinou), škubne hlavou nebo máchne rukou, průměrně `tune_anim_event_rate` za minutu.
+    Rychlost, směr a logika zombie se nemění. Událost nikdy nenastane v honičce blíž než
+    `tune_anim_event_min_dist` od cíle, při výpadu, chycení, zapotácení ani na zemi. Výběr je
+    deterministický z id zombie a herního času.
+45. **Výkon.** S 30 zombie v testu výkonu nesmí FPS klesnout o víc než 5 % proti dnešnímu stavu.
+    Když klesne, vzdálené zombie (mimo obrazovku) přepočítávají vrstvu šumu a náklonů méně často.
+
+**Laditelná čísla navíc:**
+
+| Název | Výchozí | Jednotka | Rozmezí | Když zvětším |
+|---|---|---|---|---|
+| `tune_anim_tempo_jitter` | 0,1 | × | 0–0,25 | Zombie se víc liší tempem, při velké hodnotě kloužou nohy. |
+| `tune_anim_sway` | 0,06 | rad | 0–0,15 | Víc se kymácejí, působí mrtvěji, nad 0,12 opile. |
+| `tune_lean_turn_gain` | 0,12 | rad·s/rad | 0–0,3 | Víc se naklánějí do zatáček. |
+| `tune_anim_event_rate` | 2 | /min | 0–6 | Častější zakopnutí a cuknutí, při velké hodnotě to začne rušit. |
+| `tune_anim_event_min_dist` | 3,0 | m | 1–6 | Události se dějí jen dál od hráče, výpad zůstane čitelný. |
+
+**Jak poznáme, že to funguje:**
+5. **Žádné opakování:** ve 30 s záznamu pěti zombie (běh, šourání, postávání) Tomáš nenajde dvě,
+   které se hýbou stejně, ani místo, kde se pohyb jedné viditelně opakuje.
+6. **Typ podle pohybu:** podle záznamu siluety shora (bez barev) Tomáš pozná stavbaře od základní zombie.
+7. Pravidlo 1 platí dál: boti dají s vrstvami stejné výsledky (vše je jen vizuální).
+
+**Kdo co dělá:** pravidla 38–40 tech-artist v `zdz_rig` a generátorech (souběžně s klipy P1a),
+41–45 programátor při napojení (kola 2–3), čistá logika (fáze a tempo z id, volba varianty, plán
+událostí) v `ZombieAnimPick` s testy.
+
+## 11. Dodatek 2026-12-18: navazování animací (schváleno režisérem)
+
+**Záměr režiséra:** animace na sebe musí navazovat a nesmějí se sekat uprostřed. Režisér to
+považuje za důležité.
+
+**Hranice:** reakce v boji (pád, zapotácení, výpad, švih) dál začínají ve stejném snímku jako událost
+(pravidlo 3). Na „hezčí okamžik“ se nečeká, protože by se rozbila čitelnost boje. Plynulost
+v boji zajišťuje přechod z aktuální pózy, ne zdržení.
+
+**Pravidla (číslování navazuje):**
+
+46. **Žádný skok v póze.** Každý přechod, i přerušení vyšší prioritou (pravidlo 6), vychází z pózy,
+    kterou je právě vidět, ne ze začátku nebo konce klipu. Postava nikdy neprobleskne výchozí pózou,
+    T-pózou ani začátkem jiného klipu.
+47. **Pohyb navazuje podle kroku.** Všechny pohybové klipy (`idle`, `walk`, `shamble`, `run`, `sneak`
+    a jejich varianty) mají v generátoru označené dopady nohou: levá na zemi v 0 % kroku, pravá v 50 %.
+    Přechod mezi nimi naváže ve stejné fázi kroku, takže noha nepřeskočí a nesklouzne. Přechod trvá
+    `tune_loco_blend`.
+48. **Bez useknutí uprostřed.** Jednorázový klip doběhne do konce, pokud ho nepřebije vyšší priorita
+    (pravidlo 6) nebo konec fáze v logice (pravidlo 2). Přepnutí varianty (pravidlo 40) je jen na konci
+    cyklu. Změna pohybového klipu podle rychlosti neskáče tam a zpět: má hysterezi
+    `tune_loco_hysteresis` kolem prahů `tune_zombie_walk_threshold` a `tune_zombie_run_threshold`.
+49. **Styčné pózy.** Klipy, které jdou po sobě, mají společnou pózu na švu:
+    - konec pádu = póza ležení = začátek vstávání (podle polohy: záda nebo břicho)
+    - konec vstávání = začátek `idle`
+    - začátek a konec zapotácení a výpadu = póza pohybu v dopadu levé nohy, takže z nich pohyb
+      naváže podle pravidla 47
+    - smyčky: poslední snímek = první (pravidlo 39)
+
+    `check_characters.py` hlídá, že se pózy na švu shodují v toleranci (rotace každé kosti).
+50. **Plynulé tempo.** Rychlost přehrávání (natažení klipu na rychlost, tempo podle id z pravidla 41)
+    se mění plynule za `tune_anim_speed_smooth`, ne skokem.
+51. **Vrstvy doznívají.** Reakce na ránu, vrstva šumu, náklony a vizuální události se zapínají
+    i vypínají plynule (doznění), nikdy neskočí do nuly. Když vyšší vrstva vrstvu šumu nebo náklonů
+    potlačí (pád, vstávání), zeslabí ji za `tune_oneshot_blend`.
+
+**Laditelná čísla navíc:**
+
+| Název | Výchozí | Jednotka | Rozmezí | Když zvětším |
+|---|---|---|---|---|
+| `tune_loco_blend` | 0,25 | s | 0,1–0,5 | Přechody mezi chůzí a během jsou měkčí, ale změna tempa se projeví později. |
+| `tune_loco_hysteresis` | 0,3 | m/s | 0–0,6 | Klip se méně přepíná tam a zpět, pomalejší reakce na změnu rychlosti. |
+| `tune_anim_speed_smooth` | 0,3 | s | 0–0,6 | Tempo se mění měkčeji, při velké hodnotě nohy chvíli kloužou. |
+
+**Jak poznáme, že to funguje:**
+8. **Bez sekání:** ve zpomaleném záznamu (0,25×) boje s pěti zombie Tomáš nenajde místo, kde postava
+   cukne do jiné pózy, noha přeskočí nebo se pohyb utne. Cuknutí, které je záměrné (reakce na ránu,
+   lámané pózy), se nepočítá.
+9. Automaticky: ve hře se měří největší změna rotace kosti mezi dvěma snímky mimo zásah. Hodnota
+   nad `0,35 rad` (při 60 fps) se zapíše do záznamu jako „skok v póze“ s názvy klipů, mezi kterými
+   vznikl.
+
+**Kdo co dělá:** pravidla 47 (značky kroku) a 49 (styčné pózy a kontrola) tech-artist v `zdz_rig`;
+46, 48, 50, 51 a měření z kritéria 9 programátor při napojení. Čistá logika (hystereze, výběr
+místa navázání podle fáze kroku) jde do `ZombieAnimPick` s testy.
