@@ -20,7 +20,7 @@ func test_every_scenario_has_id_name_and_player_start() -> void:
 		assert_true(sc["player"] is Vector3, "start hráče")
 		assert_true(not ids.has(String(sc["id"])), "id se neopakuje: %s" % sc["id"])
 		ids.append(String(sc["id"]))
-	assert_true(Scenarios.LIST.size() <= 9, "vejde se na klávesy 1–9")
+	assert_true(Scenarios.LIST.size() <= 10, "vejde se na klávesy 1–9 a 0")
 
 
 func test_player_starts_are_inside_arena_and_outside_walls() -> void:
@@ -42,7 +42,8 @@ func test_is_walkable_rejects_wall_and_outside() -> void:
 func test_index_for_key_maps_digits() -> void:
 	assert_eq(Scenarios.index_for_key(KEY_1), 0)
 	assert_eq(Scenarios.index_for_key(KEY_KP_2), 1, "i numerická klávesnice")
-	assert_eq(Scenarios.index_for_key(KEY_0), -1)
+	assert_eq(Scenarios.index_for_key(KEY_0), 9, "0 = desátý scénář")
+	assert_eq(Scenarios.index_for_key(KEY_KP_0), 9)
 	assert_eq(Scenarios.index_for_key(KEY_A), -1)
 	assert_eq(Scenarios.index_for_key(KEY_1 + Scenarios.LIST.size()), -1, "za posledním scénářem nic")
 
@@ -85,3 +86,15 @@ func test_city_spread_scenario_switches_scene() -> void:
 	assert_eq(found.get("mode", -1), Scenarios.Mode.SCENE, "scénář mesto_sireni přepíná scénu")
 	assert_eq(found.get("scene", ""), Scenarios.CITY_SPREAD_SCENE)
 	assert_true(ResourceLoader.exists(Scenarios.CITY_SPREAD_SCENE), "scéna města se šířením existuje")
+
+
+## 0.0.9b: „Proud padá“ je vlastní scéna (byt v noci), F6 ji otevře klávesou 0.
+func test_proud_scenario_switches_scene() -> void:
+	var found: Dictionary = {}
+	for sc: Dictionary in Scenarios.LIST:
+		if sc["id"] == "proud":
+			found = sc
+	assert_eq(found.get("mode", -1), Scenarios.Mode.SCENE, "scénář proud přepíná scénu")
+	assert_eq(found.get("scene", ""), Scenarios.PROUD_SCENE)
+	assert_true(ResourceLoader.exists(Scenarios.PROUD_SCENE), "scéna bytu s výpadkem proudu existuje")
+	assert_eq(Scenarios.index_for_key(KEY_0), Scenarios.LIST.size() - 1, "klávesa 0 vybere poslední (desátý) scénář")

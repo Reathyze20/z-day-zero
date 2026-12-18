@@ -50,6 +50,7 @@ func _ready() -> void:
 	Events.door_state_changed.connect(_on_door_state_changed)
 	Events.door_pry_changed.connect(_on_door_pry_changed)
 	Events.barricade_changed.connect(_on_barricade_changed)
+	Events.curtain_changed.connect(_on_curtain_changed)
 	Events.furniture_moved.connect(_on_furniture_moved)
 
 
@@ -267,6 +268,12 @@ func _on_door_pry_changed(_player: Node3D, door: Node3D, _started: bool, _progre
 func _on_barricade_changed(_opening: Node3D, opening_id: String, damage: float, boards: int, glass: bool) -> void:
 	if opening_id != "":
 		diff.call("record_opening", opening_id, damage, boards, glass)
+
+
+## Závěs okna do rozdílu budov (0.0.9b, pravidlo 38).
+func _on_curtain_changed(opening_id: String, covered: bool) -> void:
+	if opening_id != "":
+		diff.call("record_curtain", opening_id, covered)
 
 
 ## Poloha nábytku do rozdílu budov (Domov, pravidlo 20).

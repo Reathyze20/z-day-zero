@@ -328,3 +328,10 @@
 - **Očekávání:** 0 úderů do domova (hráč potichu uvnitř, žádné zombie neopustí WANDER), stejný výsledek při stejném seedu.
 - **Skutečnost:** 1 z 8 běhů: 4 údery od jedné přilákané zombie (každý s platným podnětem „ano“, hluků 0); dalších 7 běhů 0 úderů. Na exp/domov 2/2.
 - **Hypotéza (neověřeno):** časování navigace nebo fyziky při startu; světlo ani sjednocení `lure_source` to být nemůže (ulice interiérů nemá DayNight).
+
+## BUG-41: Náraz ve tmě nefunguje u kontejnerů (popelnice, skříně), jen u tlačitelného nábytku  [známé omezení, otevřený]
+- Verze / milník: 0.0.9b
+- Příčina: `LootContainer` je `Node3D` bez kolize (greybox kvádr). `Player._check_dark_bump` čte `get_slide_collision`, takže bez tělesa se o kontejner nic nezaznamená. Pushable je `CharacterBody3D` ve vrstvě světa.
+- Proč ne rovnou: přidat `StaticBody3D` znamená, že kontejner začne blokovat hráče i zombie, ale navmesh (zdrojová geometrie `zombie_arena`, `interior_street`, `sireni_plocha`) o něm neví; zombie by se o něj zasekávaly a kontejnery rozložené ze seedu (`LootField`) mohou stát ve dveřích nebo na startu. Vyžaduje zahrnout těleso do navmesh a ověřit průchody botem.
+- Návrh: těleso ve vrstvě světa se skupinou `bump_prop` na tělese, přidat do zdrojové geometrie navmesh, ověřit boty H/D/S. Samostatný krok.
+- Závažnost: kosmetika

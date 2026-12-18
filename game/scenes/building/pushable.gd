@@ -32,6 +32,7 @@ var _twitch_left: float = 0.0
 
 func _ready() -> void:
 	add_to_group("pushable")
+	add_to_group("bump_prop")
 	collision_layer = WORLD_LAYER
 	collision_mask = WORLD_LAYER | WALL_LAYER | ZOMBIE_LAYER
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING

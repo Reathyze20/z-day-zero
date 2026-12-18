@@ -11,6 +11,22 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Hledání v okruhu kolem hluku: zombie se u hluku zastaví v bodě na navmesh v disku kolem vnímaného cíle (`tune_noise_stop_radius` 3,0, `_min` 0,6, `_ref` 8, `tune_noise_shrink` 0,65, `tune_noise_repeat_window` 12). Silnější a opakovaný hluk okruh zmenšuje, odchylka ≤ 4 m. Nová čistá logika `noise_stop_logic.gd`, testy `test_noise_stop.gd`.
 - Napětí z vnímajících zombií jen pro tým: nová `tension_logic.gd` (váha podle stavu INVESTIGATE/SEARCH/CHASE, vzdálenosti a zdi, nejvýš `tune_aware_max_count` zombií, vyhlazení `tune_tension_attack`/`_release`), `tune_aware_range` na SpreadDirector, signály `Events.tension_changed` a `tension_sampled`, řádek ve F3 a řádek `tension` v záznamu pokusů. Hráči se nic neukazuje ani nepouští, zombie ani režiséra neovlivňuje.
 - Police doma (greybox): `HomeStash` u domova; předmět položený (G) do `tune_stash_home_radius` (5 m) skončí na prvním volném slotu mřížky (`tune_stash_slots` 24), zvednutí slot uvolní, přebytek jen v počtu (štítek „Police n/24“). Logika `stash_logic.gd`. Trvalost přes BuildingDiff zatím ne.
+### Added
+- Zvuky proudu v bytě (procedurální, `Synth`): šustění závěsu, dutý náraz a drnčení ve tmě. Slyší je jen hráč, hluk pro zombie se nemění.
+- Scénář F6 „Proud padá“ (klávesa 0, desátý): testovací byt v noci, hráč uvnitř, síť zhasne za 60 s (posledních 8 s bliká), závěs v oknech, agregát, skříně k nárazu ve tmě, venku dvě zombie. F4 ho načte znovu. Scéna `building/proud_byt.tscn`, `UtilityDirector.schedule_blackout`, `UtilityState.forced_phase` + test, smoke ho projíždí.
+- Záznam pokusů: události `curtain` (zatažení/odhrnutí) a `dark_bump` (náraz ve tmě); souhrn `analyze_runs.py` je počítá.
+- Náraz ve tmě (0.0.9b, pravidla 42–45): v interiéru v noci mimo světlo hráč při běhu, nebo při chůzi do věci mimo pohled, narazí do nábytku (hluk 14 m, bez pádu). `tune_dark_*` na hráči, `DarkBump` + testy.
+
+### 0.0.9b Proud a voda
+
+- `UtilityState` (čisté `static func`, 8 testů): proud bliká od `grid_p` 0,75, vypne se po pádu sousední zóny (+60 s) nebo vlastním pádu, voda vyschne dřív ve vyšších patrech (rezerva 240 s, 60 s za patro). Vše se počítá z modelu šíření, nic se neukládá.
+- `UtilityDirector` (skupiny `tunable` a `utility_director`, `tune_power_flicker_p`, `tune_power_off_delay_s`, `tune_flicker_interval_s`, `tune_water_reserve_s`, `tune_water_floor_loss_s`, `tune_water_warn_s`, `tune_drip_interval_s`) vysílá `Events.power_phase_changed`, `water_changed`, `utility_cue`; řádky proudu a vody v F3 přes `SpreadDirector`. Uzel je ve scénách `city_spread` a `sireni_plocha`.
+- Agregát (`GeneratorLogic` + `UtilityGenerator`, skupina `generator`): v domově greybox kvádr, `E` s kanystrem (držet) tankuje, `E` spouští a vypíná, vrací jen světlo (stropní světlo svítí i bez sítě), hluk startu a pulzy jako hluk hráče. `tune_gen_fuel_s` 240, `tune_gen_refuel_time` 3, `tune_refuel_noise` 3, `tune_gen_start_s` 2, `tune_gen_stop_s` 0,5, `tune_gen_start_noise` 28, `tune_gen_noise` 20, `tune_gen_noise_interval_s` 1,2 (na `UtilityDirector`).
+- Závěs na oknech (`CurtainLogic` + `WindowCurtain`): držet `E` 1,5 s zakryje (pohyb ruší), stisk `E` odhrne za 0,2 s; zakryté okno nesvítí ven a blokuje zrak, hluk a vniknutí ne; stav v `BuildingDiff`. `tune_curtain_cover_s` 1,5, `tune_curtain_uncover_s` 0,2, `tune_curtain_noise` 1.
+- `UtilityLight` (stropní světlo domova s vypínačem, bliká i ve dne, bez proudu E dá „nejde“) a `UtilityCue` (procedurální zvuky přes `Synth`: cvaknutí, kapka, vyprsknutí, hučení; žádná AI).
+- Kohoutek bere vodu z `WaterSupply.is_on(zone, floor, run_time, ctx, forced)` podle patra hráče; syčí v posledních `tune_water_warn_s`, po vyschnutí kape. `tune_tap_off_time` zrušen (preset `default.json` upraven), místo něj `tap_always_on` pro scény bez šíření.
+- Okno nesvítí bez proudu (nelíká).
+- Simulace (`sim_spread`) vypisuje čas výpadku proudu a vyschnutí vody po patrech domova.
 
 ### Pilot: šíření ve městě (sireni.md kap. 15, BUG-36)
 

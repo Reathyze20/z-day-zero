@@ -75,7 +75,6 @@
 	"Loot.tune_loot_distance_bonus": 0.5,
 	"Loot.tune_zone_mult_nervous": 0.85,
 	"Loot.tune_zone_mult_chaos": 0.5,
-	"Loot.tune_tap_off_time": 480.0,
 	"Inventory.tune_pack_slots": 8,
 	"Inventory.tune_pack_max_length": 0.8,
 	"Inventory.tune_pack_max_mass": 4.0,

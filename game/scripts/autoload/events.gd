@@ -324,9 +324,30 @@ signal flashlight_toggled(player: Node3D, on: bool, charge: float)
 @warning_ignore("unused_signal")
 signal zombie_lured(zombie: Node3D, lure: int, distance: float)
 
+# --- Proud a voda (0.0.9b) ---
+
+## Fáze proudu zóny se změnila (`UtilityState.Phase`: 0 ON, 1 FLICKER, 2 OFF). Jen přechody, nikdy zpět z OFF.
+@warning_ignore("unused_signal")
+signal power_phase_changed(zone_id: StringName, phase: int)
+
+## Voda v patře zóny začala nebo přestala téct (`on` false = vyschla; nikdy se nevrátí).
+@warning_ignore("unused_signal")
+signal water_changed(zone_id: StringName, floor_index: int, on: bool)
+
+## Zvukový háček proudu a vody: `kind` = &"blink" (cvaknutí světla), &"sputter" (vyprsknutí trubek), &"drip" (kapka),
+## &"power_off" (zhasnutí a konec hučení). `position` je místo zdroje. Zvuk přehrává `UtilityCue`.
+@warning_ignore("unused_signal")
+signal utility_cue(kind: StringName, position: Vector3)
+
 ## Barikáda otvoru (0.0.7 Domov) se změnila: poškození, prkna, sklo okna. `opening_id` = id dveří nebo okna
 ## (stejné jako v `BuildingDiff`). Zapisuje se do rozdílu budov (pravidlo 4).
 @warning_ignore("unused_signal")
+## Závěs okna zakryt nebo odhrnut (0.0.9b, pravidla 31–38). `opening_id` je id okna, prázdné = bez ukládání.
+signal curtain_changed(opening_id: String, covered: bool)
+
+## Hráč narazil ve tmě do věci (0.0.9b, pravidlo 44). `angle` = úhel věci od pohledu (°). Zapisuje ho `RunRecorder`.
+@warning_ignore("unused_signal")
+signal dark_bumped(player: Node3D, prop: Node3D, angle: float)
 signal barricade_changed(opening: Node3D, opening_id: String, damage: float, boards: int, glass: bool)
 ## Otvor povolil (pravidlo 5): dveře BROKEN nebo rozbité okno, prkna odpadla, nábytek odsunutý.
 @warning_ignore("unused_signal")

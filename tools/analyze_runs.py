@@ -425,6 +425,14 @@ def _attempt_row(a: Attempt, first: bool, last: bool) -> str:
             f"{min_dist} | {loss_cell} | {search_cell} |")
 
 
+def night_stats(a: Attempt) -> dict:
+    """Závěsy (zatažení/odhrnutí) a nárazy ve tmě v pokusu (0.0.9b, události `curtain` a `dark_bump`)."""
+    drawn = sum(1 for e in a.events if e["k"] == "curtain" and e.get("covered"))
+    opened = sum(1 for e in a.events if e["k"] == "curtain" and not e.get("covered"))
+    bumps = sum(1 for e in a.events if e["k"] == "dark_bump")
+    return {"drawn": drawn, "opened": opened, "bumps": bumps}
+
+
 def render(run: Run, name: str) -> str:
     """Krátký souhrn záznamu pro AI i člověka (max MAX_LINES řádků)."""
     scene = Path(str(run.header.get("scene", ""))).stem or "?"
@@ -451,6 +459,10 @@ def render(run: Run, name: str) -> str:
         lines.append(f"| … | prvních {len(run.attempts) - MAX_ATTEMPT_ROWS} vynecháno |||||||||||")
     for a in shown:
         lines.append(_attempt_row(a, a is run.attempts[0], a is run.attempts[-1]))
+    nights = [night_stats(a) for a in run.attempts]
+    if any(n["drawn"] or n["opened"] or n["bumps"] for n in nights):
+        lines += ["", f"Závěsy: zataženo {sum(n['drawn'] for n in nights)}×, odhrnuto "
+                      f"{sum(n['opened'] for n in nights)}×; nárazů ve tmě {sum(n['bumps'] for n in nights)}×."]
     notes = [(a, e) for a in run.attempts for e in a.events if e["k"] == "note"]
     if notes:
         lines += ["", "## Poznámky F2", ""]

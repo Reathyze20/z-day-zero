@@ -9,6 +9,7 @@ extends SceneTree
 const Model := preload("res://scripts/spread/spread_model.gd")
 const Sim := preload("res://scripts/spread/spread_sim.gd")
 const Graph := preload("res://scripts/spread/zone_graph.gd")
+const Util := preload("res://scripts/spread/utility_state.gd")
 const Tests := preload("res://tests/test_zone_graph.gd")
 
 
@@ -86,8 +87,20 @@ func _run(graph: Dictionary, seed_value: int, start: StringName, home: StringNam
 			var f: Dictionary = model["front"]
 			if not f.is_empty() and f["phase"] == 1:
 				head.append([snappedf(model["t"], 0.1), snappedf(f["head"].x, 0.1), snappedf(f["head"].y, 0.1)])
-	return {"seed": seed_value, "source": String(model["source"]), "events": events, "series": series,
+	return {"seed": seed_value, "utility": _utility(model, graph, String(home)), "source": String(model["source"]), "events": events, "series": series,
 		"head": head, "milestones": _milestones(events, String(start), String(home), String(model["source"]), Graph.ids(graph).size())}
+
+
+## Proud a voda domova (0.0.9b, kap. 7 specifikace): čas výpadku proudu a vyschnutí vody v patrech 0–4 (s, -1 = do konce nenastalo).
+func _utility(model: Dictionary, graph: Dictionary, home: String) -> Dictionary:
+	var up := Util.default_params()
+	var out := {"power_off": -1.0, "water_off": []}
+	var off: float = Util.power_off_at(model, graph, StringName(home), up)
+	out["power_off"] = snappedf(off, 0.1) if off < INF else -1.0
+	for f in 5:
+		var w: float = Util.water_off_at(model, graph, StringName(home), f, up)
+		out["water_off"].append(snappedf(w, 0.1) if w < INF else -1.0)
+	return out
 
 
 ## Milníky osy (pravidlo 11) v sekundách, -1 = nenastalo.

@@ -9,6 +9,7 @@ enum WindowState { INTACT, BROKEN, BOARDED }
 
 const BarricadeLogic := preload("res://scripts/building/barricade_logic.gd")
 const OpeningBarricade := preload("res://scenes/building/opening_barricade.gd")
+const WindowCurtain := preload("res://scenes/building/window_curtain.gd")
 
 const SHAKE_TIME: float = 0.2
 const WORLD_LAYER: int = 1
@@ -21,6 +22,8 @@ var sill_offset: float = 0.0
 var width: float = 1.0
 var height: float = 1.2
 var barricade: OpeningBarricade
+## Závěs (0.0.9b): na každém okně, i rozbitém; nenabízí se na zatlučeném.
+var curtain: WindowCurtain
 var _shake_left: float = 0.0
 var _rest: Vector3 = Vector3.ZERO
 
@@ -34,7 +37,18 @@ func _ready() -> void:
 	barricade.opening_id = window_id
 	barricade.glass = state != WindowState.BROKEN
 	add_child(barricade)
+	curtain = WindowCurtain.new()
+	curtain.name = "Curtain"
+	curtain.opening_id = window_id
+	curtain.width = width
+	curtain.height = height
+	curtain.position.z = 0.02
+	add_child(curtain)
 	_sync()
+
+
+func curtain_offered() -> bool:
+	return state != WindowState.BOARDED
 
 
 ## Brání okno v průchodu a bouchání má smysl (sklo nebo prkna)?

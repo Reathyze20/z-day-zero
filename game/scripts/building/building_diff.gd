@@ -6,6 +6,8 @@ extends RefCounted
 var _doors: Dictionary = {}
 ## id otvoru (dveře nebo okno) → {damage, boards, glass}.
 var _openings: Dictionary = {}
+## id okna → zakryté závěsem (0.0.9b, pravidlo 38).
+var _curtains: Dictionary = {}
 ## id nábytku → {pos, yaw}.
 var _furniture: Dictionary = {}
 
@@ -39,6 +41,14 @@ func opening(opening_id: String) -> Dictionary:
 	return (_openings[opening_id] as Dictionary).duplicate()
 
 
+func record_curtain(window_id: String, covered: bool) -> void:
+	_curtains[window_id] = covered
+
+
+func curtain(window_id: String) -> bool:
+	return bool(_curtains.get(window_id, false))
+
+
 func record_furniture(furniture_id: String, pos: Vector3, yaw: float) -> void:
 	_furniture[furniture_id] = {"pos": pos, "yaw": yaw}
 
@@ -53,10 +63,11 @@ func furniture(furniture_id: String) -> Dictionary:
 
 func to_dict() -> Dictionary:
 	return {"doors": _doors.duplicate(true), "openings": _openings.duplicate(true),
-		"furniture": _furniture.duplicate(true)}
+		"furniture": _furniture.duplicate(true), "curtains": _curtains.duplicate(true)}
 
 
 func from_dict(data: Dictionary) -> void:
 	_doors = (data.get("doors", {}) as Dictionary).duplicate(true)
 	_openings = (data.get("openings", {}) as Dictionary).duplicate(true)
 	_furniture = (data.get("furniture", {}) as Dictionary).duplicate(true)
+	_curtains = (data.get("curtains", {}) as Dictionary).duplicate(true)

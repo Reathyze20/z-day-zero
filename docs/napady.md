@@ -51,5 +51,15 @@ nápad, proč odložený / co je otevřené. Rozhodnuté věci patří do `GDD.m
 - 2026-12-18 **Ragdoll a animace pádů.** Zamítnuto pro pilot: drahé a v greyboxu zbytečné, pád stačí jednoduchým tělem. Znovu až s finálními postavami (log 2026-12-18, vize Živá hra).
 - 2026-12-18 **Řetězový řev hordy** (jedna zařve, ostatní přeberou). Zamítnuto, spustil by lavinu (princip 15); reakce jen na nejbližší sousedku (log 2026-12-18).
 - 2026-12-18 **Bohatší živé okolí** (ptáci, světla v oknech, rádia v bytech, další spouštěče). Po 0.1.0, když levné vrstvy z 0.0.11 zaberou (log 2026-12-18).
+- 2026-12-18 **Vykouknutí škvírou** (částečně odhrnutá deka: užší výhled ven, menší únik světla). Po 0.1.0, až playtest ukáže, že plné odhrnutí je moc hrubé (`design/proud_a_voda.md` 9.4).
+- 2026-12-18 **Samostatný pohled z okna** (přiblížení nebo výřez, když pohled shora dává málo informace). Po 0.1.0, jen když vykouknutí přes zorné pole nestačí (`design/proud_a_voda.md` 9.4).
+- 2026-12-18 **Oslnění:** hráč v rozsvícené místnosti vidí ven hůř než potmě, další důvod zhasnout. Po 0.1.0 (`design/proud_a_voda.md` 9.4).
+- 2026-12-18 **Silueta za závěsem:** rozsvícená místnost se závěsem slabě prosvítá a pohyb uvnitř je zvenku vidět jako stín. Po 0.1.0, potřebuje světlo a stíny navíc (`design/proud_a_voda.md` 9.4).
+- 2026-12-18 **Zombie strhne závěs,** když leze rozbitým oknem. Po 0.1.0, v 0.0.9b závěs zůstává (`design/proud_a_voda.md` 9.4).
+- 2026-12-18 **Drobnosti na zemi** (lahve, plechovky): ve tmě do nich jde kopnout a dají se nastražit jako poplach. Další milník, navazuje na náraz ve tmě a házení věcí (`design/proud_a_voda.md` 9.4).
+- 2026-12-18 **Hluk nárazu podle hmotnosti a materiálu** (židle, plechová skříň, sklo). Po 0.1.0, v 0.0.9b jeden hluk pro všechno (`design/proud_a_voda.md` 9.4).
+- 2026-12-18 **Svíčka** jako slabé světlo: osvětlí kousek místnosti, pohyb potmě bezpečnější, láká méně než strop. Po 0.1.0, nový předmět (`design/proud_a_voda.md` 9.4).
+- 2026-12-18 **Tma i ve dne** v zakrytých a bezokenních místnostech (sklep, chodba paneláku). Po 0.1.0, potřebuje světlo po místnostech (`design/proud_a_voda.md` 9.4).
+- 2026-12-18 **Nárazy venku v noci** (auta, popelnice, ploty). Po 0.1.0, až se náraz v domě osvědčí (`design/proud_a_voda.md` 9.4).
 - 2026-12-18 **Vizuální milník „živá miniatura“.** Světlo a tilt-shift → procedurální povrch materiálů → hustota drobností → postavy ze ZBrushe. Až po 0.1.0 (pravidlo „nejdřív zábava“), plán v `docs/design/vizual_miniatura.md`, reference `docs/references/miniatura_vesnice_01.png`.
 - 2026-12-18 **Proměna ve fázích viditelná na postavě** (obvaz → chytá se za hlavu → shrbení a šedá kůže → výpad). Póza, animace, parametr nákazy v materiálu a roztržené oblečení. Až s finálními postavami po 0.1.0, reference `docs/references/miniatura_promena_01.png`.

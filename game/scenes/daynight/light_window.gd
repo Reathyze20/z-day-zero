@@ -8,6 +8,8 @@ extends Node3D
 const LURE_INTERVAL: float = 0.5
 const SWITCH_RANGE: float = 2.0
 const NIGHT_MIN: float = 0.3
+const Curtain := preload("res://scenes/building/window_curtain.gd")
+const CurtainLogic := preload("res://scripts/building/curtain_logic.gd")
 
 var on: bool = true
 var covered: bool = false
@@ -32,7 +34,21 @@ func _ready() -> void:
 	_mat.emission_enabled = true
 	mi.material_override = _mat
 	add_child(mi)
+	# Závěs (0.0.9b, pravidla 31–37): E drženě zakryje, stisk odhrne. Vypínač světla je stropní `UtilityLight`.
+	var curtain := Curtain.new()
+	curtain.name = "Curtain"
+	curtain.width = 1.4
+	curtain.height = 1.0
+	curtain.center_y = 1.5
+	curtain.position.z = 0.06
+	add_child(curtain)
 	_refresh()
+
+
+func curtain_changed(value: bool) -> void:
+	covered = value
+	if _mat != null:
+		_refresh()
 
 
 func _refresh() -> void:
@@ -44,18 +60,28 @@ func _refresh() -> void:
 
 
 func is_lighting() -> bool:
-	return on and not covered
+	return CurtainLogic.lets_light_out(on and _has_power() and _room_lit(), covered)
+
+
+## Svítí stropní světlo v domově (pravidlo 19)? Bez `UtilityLight` (playground) platí jen `on`.
+func _room_lit() -> bool:
+	var lights := get_tree().get_nodes_in_group("utility_light") if is_inside_tree() else []
+	if lights.is_empty():
+		return true
+	for l in lights:
+		if bool(l.call("is_steady")):
+			return true
+	return false
+
+
+## Bez proudu v zóně okna se nesvítí (0.0.9b, pravidlo 19). Bez `UtilityDirector` proud je.
+func _has_power() -> bool:
+	var d := get_tree().get_first_node_in_group("utility_director") if is_inside_tree() else null
+	return d == null or bool(d.call("has_power_at", global_position))
 
 
 func _physics_process(delta: float) -> void:
 	set_meta("light_radius", tune_window_light_radius if is_lighting() else 0.0)
-	if Input.is_action_just_pressed("interact"):
-		for n in get_tree().get_nodes_in_group("player"):
-			var pl := n as Node3D
-			if pl != null and Vector2(pl.global_position.x - global_position.x, pl.global_position.z - global_position.z).length() <= SWITCH_RANGE:
-				on = not on
-				_refresh()
-				break
 	_lure_left -= delta
 	if is_lighting() and _lure_left <= 0.0 and DayClock.light_lures(Events.daylight, NIGHT_MIN, true):
 		_lure_left = LURE_INTERVAL

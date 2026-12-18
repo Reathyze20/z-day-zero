@@ -229,6 +229,8 @@ func _glass(node: Node3D, f: int, a: Vector2, dir: Vector2, o: Dictionary) -> vo
 	pane.add_child(shape)
 	node.add_child(pane)
 	_restore_barricade(pane.barricade, pane.window_id)
+	if diff != null and diff.has_method("curtain"):
+		pane.curtain.restore(bool(diff.call("curtain", pane.window_id)))
 	pane.barricade_refresh()
 
 

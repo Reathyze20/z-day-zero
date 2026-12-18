@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://scenes/debug/playtest_notes_panel.gd" id="6_notes"]
 [ext_resource type="Script" path="res://scenes/debug/capture_hotkey.gd" id="8_capture"]
 [ext_resource type="Script" path="res://scenes/debug/checklist_panel.gd" id="20_checklist"]
+[ext_resource type="Script" path="res://scenes/level/utility_director.gd" id="90_utility"]
 [ext_resource type="Script" path="res://scenes/level/spread_director.gd" id="10_director"]
 [ext_resource type="Script" path="res://scenes/level/spread_scenarios.gd" id="13_scen"]
 [ext_resource type="Script" path="res://scenes/main/hit_feel.gd" id="11_hitfeel"]
@@ -91,4 +92,8 @@ far = 300.0
 
 [node name="DayNight" type="Node" parent="."]
 script = ExtResource("30_daynight")
+director_path = NodePath("../SpreadDirector")
+
+[node name="UtilityDirector" type="Node" parent="."]
+script = ExtResource("90_utility")
 director_path = NodePath("../SpreadDirector")

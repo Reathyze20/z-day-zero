@@ -19,8 +19,8 @@ const WATER_TAP_POSITION := Vector2(11.5, 13.5)
 @export_range(0.0, 1.0, 0.05) var tune_zone_mult_chaos: float = 0.5
 ## Pevný seed obsahu (0 = nový náhodný při každém pokusu, pravidlo 21).
 @export var loot_seed: int = 0
-## Do kolika sekund od začátku pokusu teče kohoutek (pravidlo 29); 0 = nikdy, 99999 = vždy.
-@export_range(0.0, 99999.0, 10.0) var tune_tap_off_time: float = 480.0
+## Scéna bez šíření (aréna, bez `UtilityDirector`): true = kohoutek teče vždy, false = nikdy (0.0.9b).
+@export var tap_always_on: bool = true
 
 ## Seed právě běžícího pokusu.
 var loot_seed_used: int = 0
@@ -36,6 +36,8 @@ var run_time: float = 0.0
 var _containers: Array[LootContainer] = []
 var _tap: Node3D
 var _tap_label: Label3D
+var _player_floor: int = 0
+var _drip_in: float = 1.0
 
 
 func _ready() -> void:
@@ -43,6 +45,7 @@ func _ready() -> void:
 	add_to_group("loot_field")
 	_new_seed()
 	Events.attempt_started.connect(_on_attempt_started)
+	Events.player_room_changed.connect(_on_player_room_changed)
 
 
 ## Postaví kontejnery z tabulky `[X, Z, id, druh]` pod `parent` a domovskou značku v `home`.
@@ -93,11 +96,44 @@ func _build_tap(parent: Node3D) -> void:
 
 ## Teče kohoutek právě teď?
 func tap_on() -> bool:
-	return WaterSupply.is_on(0, run_time, tune_tap_off_time)
+	var d := _utility()
+	var zone: StringName = d.call("zone_at", _tap_world()) if d != null else &""
+	return WaterSupply.is_on(zone, _player_floor, run_time, d.call("ctx") if d != null else {}, tap_always_on)
+
+
+func _utility() -> Node:
+	return get_tree().get_first_node_in_group("utility_director") if is_inside_tree() else null
+
+
+func _tap_world() -> Vector3:
+	return _tap.global_position if _tap != null else Vector3(WATER_TAP_POSITION.x, 0.0, WATER_TAP_POSITION.y)
+
+
+## Patro hráče (venku −1 = přízemí) určuje, kterému patru patří kohoutek (pravidlo 14).
+func _on_player_room_changed(_player: Node3D, _building_id: String, floor_index: int, _room_id: String) -> void:
+	_player_floor = maxi(floor_index, 0)
+
+
+## Kapání při vyschlém kohoutku a syčení v posledních vteřinách vody (pravidla 12, 13).
+func _tap_sounds(delta: float) -> void:
+	var d := _utility()
+	if d == null or _tap == null:
+		return
+	var zone: StringName = d.call("zone_at", _tap_world())
+	_drip_in -= delta
+	if _drip_in > 0.0:
+		return
+	var interval: float = float(d.call("params").get("tune_drip_interval_s", 2.5))
+	_drip_in = interval
+	if bool(d.call("water_warning", zone, _player_floor)):
+		Events.utility_cue.emit(&"sputter", _tap_world())
+	elif not tap_on():
+		Events.utility_cue.emit(&"drip", _tap_world())
 
 
 func _physics_process(delta: float) -> void:
 	run_time += delta
+	_tap_sounds(delta)
 	if _tap_label == null:
 		return
 	var near := false

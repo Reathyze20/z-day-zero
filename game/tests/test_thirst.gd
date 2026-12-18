@@ -3,6 +3,10 @@ extends "res://tests/test_case.gd"
 
 const Thirst := preload("res://scripts/loot/thirst.gd")
 const Supply := preload("res://scripts/loot/water_supply.gd")
+const Graph := preload("res://scripts/spread/zone_graph.gd")
+const Model := preload("res://scripts/spread/spread_model.gd")
+const Util := preload("res://scripts/spread/utility_state.gd")
+const GridTest := preload("res://tests/test_zone_graph.gd")
 const Inv := preload("res://scripts/loot/inventory_logic.gd")
 const Search := preload("res://scripts/loot/search_logic.gd")
 const LootState := preload("res://scripts/loot/loot_state.gd")
@@ -86,12 +90,20 @@ func test_cough_step_only_when_parched_and_telegraphs() -> void:
 	assert_true(not bool(r["telegraph"]) and not bool(r["cough"]))
 
 
-func test_water_supply_is_on_until_off_time() -> void:
-	assert_true(Supply.is_on(0, 0.0))
-	assert_true(Supply.is_on(0, 479.9))
-	assert_true(not Supply.is_on(0, 480.0), "po 480 s kape")
-	assert_true(not Supply.is_on(0, 10.0, 0.0), "0 = nikdy")
-	assert_true(Supply.is_on(0, 5000.0, 99999.0), "99999 = vždy")
+func test_water_supply_follows_zone_state() -> void:
+	# Bez šíření rozhoduje příznak (aréna), s šířením stav zóny a patro (0.0.9b).
+	assert_true(Supply.is_on(&"x", 0, 9999.0), "bez modelu teče vždy")
+	assert_true(not Supply.is_on(&"x", 0, 0.0, {}, false), "příznak „neteče“")
+	var g := Graph.from_zones(GridTest.grid_zones(2, 1, 100.0))
+	var up := Util.default_params()
+	var m := Model.new_model(g, 1, &"z_1_0", Model.default_params(), &"z_0_0", &"z_1_0")
+	m["t"] = 100.0
+	Model.force_fall(m, &"z_0_0")  # proud v z_1_0 padne ve 160 s
+	var ctx := {"model": m, "graph": g, "params": up}
+	assert_true(Supply.is_on(&"z_1_0", 0, 399.0, ctx))
+	assert_true(not Supply.is_on(&"z_1_0", 0, 400.0, ctx), "přízemí vyschne 160 + 240")
+	assert_true(not Supply.is_on(&"z_1_0", 4, 160.0, ctx), "4. patro bez rezervy")
+	assert_true(not Supply.is_on(&"z_0_0", 0, 100.0, ctx), "padlá zóna bez vody ihned")
 
 
 func test_inventory_pickup_routes() -> void:

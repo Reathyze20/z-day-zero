@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://scenes/level/city_level.gd" id="10_city"]
 [ext_resource type="Script" path="res://scenes/main/hit_feel.gd" id="11_hitfeel"]
 [ext_resource type="Script" path="res://scenes/debug/run_recorder.gd" id="12_recorder"]
+[ext_resource type="Script" path="res://scenes/level/utility_director.gd" id="90_utility"]
 [ext_resource type="Script" path="res://scenes/level/spread_director.gd" id="13_director"]
 [ext_resource type="Script" path="res://scenes/level/spread_scenarios.gd" id="14_scen"]
 [ext_resource type="Script" path="res://scenes/daynight/day_night.gd" id="30_daynight"]
@@ -94,4 +95,8 @@ far = 300.0
 
 [node name="DayNight" type="Node" parent="."]
 script = ExtResource("30_daynight")
+director_path = NodePath("../SpreadDirector")
+
+[node name="UtilityDirector" type="Node" parent="."]
+script = ExtResource("90_utility")
 director_path = NodePath("../SpreadDirector")

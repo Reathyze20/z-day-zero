@@ -17,6 +17,7 @@ const PlayerBodySound := preload("res://scenes/player/player_body_sound.gd")
 const Buf := preload("res://scripts/player/input_buffer.gd")
 const MoveMetrics := preload("res://scripts/player/move_metrics.gd")
 const View := preload("res://scripts/player/view_logic.gd")
+const DarkBump := preload("res://scripts/player/dark_bump.gd")
 ## Výška dechu nad zemí (m), u hlavy.
 const BREATH_HEIGHT: float = 1.5
 
@@ -117,6 +118,17 @@ const BREATH_HEIGHT: float = 1.5
 ## Odezva na každý stisk (pravidla 65, 66): gesto „nejde“ = cuk vizuálu do strany (m) na dobu (s);
 ## buffer vstupu (s), stisk, jehož zámek skončí do té doby, se provede později (0 = bez bufferu).
 @export_range(0.0, 0.15, 0.005) var tune_deny_shake: float = 0.06
+# Náraz ve tmě (0.0.9b, proud_a_voda.md pravidla 42–45).
+## Od jaké míry noci `n` platí tma pro náraz (za soumraku se nenaráží).
+@export_range(0.3, 0.8, 0.05) var tune_dark_min_n: float = 0.5
+## Nejmenší rychlost do věci (m/s), aby se narazilo.
+@export_range(2.0, 4.0, 0.1) var tune_dark_bump_speed: float = 3.0
+## Polovina kuželu pohledu (°), kde hráč věc „cítí“ a při chůzi do ní nenarazí.
+@export_range(30.0, 90.0, 1.0) var tune_dark_feel_angle: float = 50.0
+## Dosah hluku nárazu (m).
+@export_range(8.0, 20.0, 0.5) var tune_dark_bump_noise: float = 14.0
+## Odstup nárazů na tutéž věc (s).
+@export_range(0.5, 4.0, 0.1) var tune_dark_bump_cooldown_s: float = 1.5
 @export_range(0.05, 0.25, 0.01) var tune_deny_time: float = 0.12
 @export_range(0.0, 0.3, 0.01) var tune_input_buffer: float = 0.15
 ## Pravidlo 94: buffer jen pro přeskok (s), ať hráč, kterému hrana blikla, k ní stihne doběhnout.
@@ -151,6 +163,10 @@ var flashlight: Flashlight = null
 var concealment: float = 0.0
 var sight_factor: float = 1.0
 var lit: bool = false
+## Je hráč uvnitř budovy (z `Events.player_room_changed`)? Pro náraz ve tmě.
+var indoors: bool = false
+var _bump_cooldowns: Dictionary = {}
+var _dark_hint_said: bool = false
 ## Poslední směr vstupu z kláves vůči kameře (vodorovně, délka 0–1), pro záznam pokusů.
 var input_dir: Vector3 = Vector3.ZERO
 ## Kam postava hledí (yaw ve světě, 0 = do -Z). Čte ho budoucí kužel výhledu / světlo / zbraň.
@@ -223,6 +239,7 @@ var _vault_pressed_now: bool = false
 func _ready() -> void:
 	add_to_group("player")
 	add_to_group("tunable")
+	Events.player_room_changed.connect(_on_dark_room_changed)
 	# Výdrž u postavy (pravidlo 59), i mimo debug build.
 	_ring = StaminaRing.new()
 	_ring.name = "StaminaRing"
@@ -310,7 +327,9 @@ func _physics_process(delta: float) -> void:
 	if melee != null:
 		# Domov 16: tlačená věc se posune dřív, hráč pak dojde do uvolněného místa.
 		melee.call("push_step", delta)
+	var pre_slide := velocity
 	move_and_slide()
+	_check_dark_bump(pre_slide, delta)
 	if melee != null:
 		# Dokročení po zásahu (pravidlo 102): posun k zombii navíc ke klávesám, zastaví ho překážka.
 		var follow: Vector3 = melee.call("followup_motion", delta)
@@ -338,6 +357,40 @@ func _physics_process(delta: float) -> void:
 	if target_yaw != null:
 		_visual.rotation.y = lerp_angle(_visual.rotation.y, target_yaw, tune_turn_speed * delta)
 		facing_yaw = _visual.rotation.y
+
+
+func _on_dark_room_changed(player: Node3D, building_id: String, floor_index: int, _room_id: String) -> void:
+	if player == self:
+		indoors = building_id != "" and floor_index >= 0
+
+
+## Tma pro náraz (pravidlo 42) tohoto hráče.
+func is_dark_here() -> bool:
+	return DarkBump.is_dark(indoors, DayClock.night(Events.daylight), tune_dark_min_n, lit)
+
+
+## Náraz ve tmě (pravidla 43–45): dotyk `bump_prop` po pohybu. Hluk, ne pád; rychlost hráče se nemění.
+func _check_dark_bump(pre_slide: Vector3, delta: float) -> void:
+	_bump_cooldowns = DarkBump.tick_cooldowns(_bump_cooldowns, delta)
+	var dark := is_dark_here()
+	if dark and not _dark_hint_said:
+		_dark_hint_said = true
+		Events.item_label_shown.emit(self, "Potmě opatrně.")
+	if not dark:
+		return
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		var prop := hit.get_collider() as Node3D
+		if prop == null or not prop.is_in_group("bump_prop") or _bump_cooldowns.has(prop.get_instance_id()):
+			continue
+		var into := maxf(-hit.get_normal().dot(Vector3(pre_slide.x, 0.0, pre_slide.z)), 0.0)
+		var angle := DarkBump.angle_to_view_deg(view_yaw, global_position, prop.global_position)
+		if not DarkBump.should_bump(true, current_mode, into, angle, tune_dark_bump_speed, tune_dark_feel_angle):
+			continue
+		_bump_cooldowns[prop.get_instance_id()] = tune_dark_bump_cooldown_s
+		Events.noise_emitted.emit(prop.global_position, tune_dark_bump_noise, self)
+		Events.dark_bumped.emit(self, prop, angle)
+		break
 
 
 ## Požadovaný směr pohybu z kláves vůči kameře (chycený hráč stojí). Poslední hodnotu drží `input_dir`
