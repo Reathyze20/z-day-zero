@@ -11,7 +11,7 @@ Výřezy z našich konceptů v `docs/references/*_turnaround_01.png` (čtverec, 
 |---|---|---|
 | `<postava>_front.png` | zepředu | Front |
 | `<postava>_back.png` | zezadu | Back |
-| `<postava>_side.png` | čistý profil z boku (zatím jen `babicka_zdrava`) | Left |
+| `<postava>_side.png` | čistý profil z boku (`babicka_zdrava` z turnaroundu, `stavbar_infikovany` z Midjourney, srovnaný na čtverec ve stejném měřítku jako front) | Left |
 
 Prostřední pohled v turnaroundech je **tříčtvrteční**, ne profil, a pro Multiview se nehodí.
 Profil z boku proto dogenerujeme v Midjourney (níže). Ve slotu Right nic nebude (postavy nejsou
