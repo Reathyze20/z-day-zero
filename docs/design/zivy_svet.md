@@ -359,3 +359,28 @@ jako chyba. Teprve potom ladit čísla na městě. Boti ověří jen meze: rozlo
 **Rozhodnutí režiséra (2026-12-18): vše podle doporučení.** (1) Silueta jen v režimu 1, režim 0 zůstává
 čisté jádro GDD. (2) Pes štěká i na zombie. (3) Krok hráče do 6 m rozhoní podrážděnou zombii i bez zraku.
 (4) Když se 0.0.11 nevejde do týdne, odkládá se P2 (alarm, pes) až za 0.1.0, P1 se nezmenšuje.
+
+## Návrh z knih (čeká na schválení režiséra)
+
+Z rešerše výtahů 2026-12-18 (rozhodnutí režiséra v `docs/decisions/log.md`): jde do této specifikace
+jako návrh, ne do pilotu.
+
+**(5) Svět si pamatuje změny hráče** (Darkwood, This War of Mine)
+- Cíl: otevřené dveře, rozbité okno, posunutý nábytek jsou stopa, kterou zombie může najít.
+- Pravidla: jedna změna = jeden podnět pro nejvýš jednu zombii (nejbližší bloudící do `tune_trace_range`,
+  pak příznak „spotřebováno“). Podnět je slabý INVESTIGATE (`Lure.NOISE`), ne CHASE. Zombie hledá místo,
+  ne hráče.
+- Navázání: `BuildingDiff` už ukládá dveře, otvory a nábytek (`record`, `record_opening`,
+  `record_furniture`); přibude příznak `trace_used` u položky, přežije zahození interiéru.
+- Rizika: zaplavení mapy a „trik“ s rozbíjením oken jako návnadou. Pojistky: příznak, globální
+  cooldown, podnět jen pro jednu zombii.
+- Odhad: 1 kolo AI týmu.
+
+**(6) Zvuky skutečných událostí mimo dohled** (Alien: Isolation, L4D)
+- Cíl: hráč slyší proměnu souseda nebo rozbité okno jinde ze správného směru.
+- Pravidla: zdroj je jen událost simulace (`zombie_fell`, proměna, rozbité okno), nikdy fejk. Hlasitost
+  klesá se vzdáleností a zdí, směr podle skutečné polohy. Nejvýš 1 takový zvuk za
+  `tune_far_event_cooldown` s.
+- Rizika: každý zvuk musí mít v záznamu pokusu svou událost (test). Nesmí prozradit přesnou polohu
+  neviděné zombie. Souvisí s větví `exp/zvuky`.
+- Odhad: 1–2 kola AI týmu.
