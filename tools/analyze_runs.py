@@ -433,6 +433,20 @@ def night_stats(a: Attempt) -> dict:
     return {"drawn": drawn, "opened": opened, "bumps": bumps}
 
 
+def body_stats(a: Attempt) -> dict:
+    """Živý svět, tělo (0.0.11, F34): pády zombií celkem, podle příčiny a ve výhledu, zakopnutí, odstrčení.
+
+    Pád z plotu je událost `climb` s `fell`; ta výhled hráče nenese, `in_view` počítá jen `zombie_fell`.
+    """
+    fell = [e for e in a.events if e["k"] == "zombie_fell"]
+    fence = sum(1 for e in a.events if e["k"] == "climb" and e.get("fell"))
+    return {"falls": len(fell) + fence, "wall": sum(1 for e in fell if e.get("cause") == "wall"),
+            "trip_falls": sum(1 for e in fell if e.get("cause") == "trip"), "fence": fence,
+            "in_view": sum(1 for e in fell if e.get("in_view")),
+            "trips": sum(1 for e in a.events if e["k"] == "zombie_tripped"),
+            "shoves": sum(1 for e in a.events if e["k"] == "zombie_shoved")}
+
+
 def render(run: Run, name: str) -> str:
     """Krátký souhrn záznamu pro AI i člověka (max MAX_LINES řádků)."""
     scene = Path(str(run.header.get("scene", ""))).stem or "?"
@@ -463,6 +477,12 @@ def render(run: Run, name: str) -> str:
     if any(n["drawn"] or n["opened"] or n["bumps"] for n in nights):
         lines += ["", f"Závěsy: zataženo {sum(n['drawn'] for n in nights)}×, odhrnuto "
                       f"{sum(n['opened'] for n in nights)}×; nárazů ve tmě {sum(n['bumps'] for n in nights)}×."]
+    body = [body_stats(a) for a in run.attempts]
+    if any(any(b.values()) for b in body):
+        tot = {k: sum(b[k] for b in body) for k in body[0]}
+        lines += ["", f"Pády zombií: {tot['falls']} (o zeď {tot['wall']}, zakopnutím {tot['trip_falls']}, "
+                      f"z plotu {tot['fence']}), ve výhledu {tot['in_view']} (u plotu se výhled nezapisuje); "
+                      f"zakopnutí {tot['trips']}×, odstrčení {tot['shoves']}×."]
     notes = [(a, e) for a in run.attempts for e in a.events if e["k"] == "note"]
     if notes:
         lines += ["", "## Poznámky F2", ""]

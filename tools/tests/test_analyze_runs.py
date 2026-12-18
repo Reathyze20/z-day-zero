@@ -228,6 +228,20 @@ class Render(unittest.TestCase):
         self.assertIn("dalších", md)
 
 
+    def test_body_falls_split_by_cause_view_and_fence(self) -> None:
+        """Živý svět F34: pády celkem, ve výhledu, z plotu (climb s fell) a zakopnutí a odstrčení."""
+        rows = [ev(1, "zombie_fell", zid=1, cause="wall", x=0, z=0, speed=4, turn=70, crowd=2, in_view=True),
+                ev(2, "zombie_fell", zid=2, cause="trip", x=0, z=0, speed=3, turn=0, crowd=0, in_view=False),
+                ev(3, "climb", zid=3, fell=True), ev(4, "climb", zid=3, fell=False),
+                ev(5, "zombie_tripped", zid=4, over=1, fell=False, x=0, z=0),
+                ev(6, "zombie_shoved", zid=5, by=6, x=0, z=0), ev(7, "zombie_shoved", zid=6, by=5, x=0, z=0)]
+        b = ar.body_stats(attempt(rows))
+        self.assertEqual(b, {"falls": 3, "wall": 1, "trip_falls": 1, "fence": 1, "in_view": 1,
+                             "trips": 1, "shoves": 2})
+        md = ar.render(ar.parse([HEADER, ev(0, "attempt", quick=False), *rows]), "telo")
+        self.assertIn("Pády zombií: 3 (o zeď 1, zakopnutím 1, z plotu 1), ve výhledu 1", md)
+        self.assertNotIn("Pády zombií", ar.render(ar.parse([HEADER, ev(0, "attempt", quick=False)]), "nic"))
+
 
 def bot_attempt(a: int, scenario: str, sid: str, start: float, rows: list[dict]) -> list[dict]:
     return [ev(start, "attempt", a=a, quick=True, scenario=scenario, sid=sid, seed=1000 + a, rep=a)] + \

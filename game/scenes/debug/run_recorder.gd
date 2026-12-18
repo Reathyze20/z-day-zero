@@ -201,6 +201,18 @@ func _connect_events() -> void:
 	Events.zombie_lured.connect(func(zombie: Node3D, lure: int, distance: float) -> void:
 		_write("lure", {"zid": _zombie_id(zombie), "source": ZombieBrain.lure_name(lure),
 			"dist": RunRecord.r2(distance)}))
+	# Živý svět, tělo (0.0.11, pravidlo 33): pád o zeď / zakopnutím, zakopnutí o ležící, odstrčení.
+	Events.zombie_fell.connect(func(zombie: Node3D, cause: StringName, info: Dictionary) -> void:
+		_write("zombie_fell", {"zid": _zombie_id(zombie), "cause": String(cause),
+			"x": RunRecord.r2(zombie.global_position.x), "z": RunRecord.r2(zombie.global_position.z),
+			"speed": RunRecord.r2(float(info.get("speed", 0.0))), "turn": RunRecord.r2(float(info.get("turn", 0.0))),
+			"crowd": int(info.get("crowd", 0)), "in_view": bool(info.get("in_view", false))}))
+	Events.zombie_body_tripped.connect(func(zombie: Node3D, over: Node3D, fell: bool) -> void:
+		_write("zombie_tripped", {"zid": _zombie_id(zombie), "over": _zombie_id(over), "fell": fell,
+			"x": RunRecord.r2(zombie.global_position.x), "z": RunRecord.r2(zombie.global_position.z)}))
+	Events.zombie_shoved.connect(func(zombie: Node3D, by: Node3D) -> void:
+		_write("zombie_shoved", {"zid": _zombie_id(zombie), "by": _zombie_id(by),
+			"x": RunRecord.r2(zombie.global_position.x), "z": RunRecord.r2(zombie.global_position.z)}))
 
 
 func _write(kind: String, data: Dictionary) -> void:
