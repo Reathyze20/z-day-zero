@@ -223,9 +223,9 @@ func _write_sample() -> void:
 		var held := ""
 		var swinging := false
 		if p.melee != null:
-			held = _item_id(p.melee.call("hand_item") as Node3D)
+			held = _item_id(p.melee.hand_item())
 			# Boj jako volba (pravidlo 104): pole `swinging` = úder drží hráče zpomaleného (po odrazu je volný).
-			swinging = p.melee.call("is_move_slowed")
+			swinging = p.melee.is_move_slowed()
 		prows.append(RunRecord.player_row(_player_id(p), p.global_position, p.facing_yaw,
 			RunRecord.move_mode(p.current_mode, p.sneak_held), float(p.stamina_state["value"]), held,
 			p.is_grabbed(), swinging, p.velocity, p.input_dir))
@@ -354,9 +354,10 @@ func _flush_noise(src: String = "") -> void:
 func _on_swing_started(player: Node3D, item: Node3D) -> void:
 	var fields := {"pid": _player_id(player), "item": _item_or_null(item)}
 	# Pravidlo 102: plánované dokročení úderu (m, 0 = žádné).
-	var melee: Node = player.get("melee") if player != null else null
+	var pl := player as Player
+	var melee: PlayerMelee = pl.melee if pl != null else null
 	if melee != null:
-		fields["fu"] = RunRecord.r2(float(melee.get("followup_plan")))
+		fields["fu"] = RunRecord.r2(melee.followup_plan)
 	_write("swing_start", fields)
 
 
@@ -496,8 +497,9 @@ func _on_player_vaulted(player: Node3D, tired: bool) -> void:
 
 ## Pravidlo 89: osud stisku s časem, řádkem tabulky 67 a zbývajícím zámkem (počty za pokus nese `move`).
 func _on_press_resolved(player: Node3D, kind: int, outcome: int) -> void:
-	var state := int(player.call("buffer_state")) if player != null and player.has_method("buffer_state") else -1
-	var lock := float(player.call("lock_left")) if player != null and player.has_method("lock_left") else 0.0
+	var pl := player as Player
+	var state: int = pl.buffer_state() if pl != null else -1
+	var lock: float = pl.lock_left() if pl != null else 0.0
 	_write("press", RunRecord.press_fields(_player_id(player), kind, outcome, state, lock))
 
 
@@ -574,7 +576,7 @@ func _write_loot_summary() -> void:
 			for it: Variant in p.inventory.slots:
 				if it != null:
 					carried.append(_item_id(it as Node3D))
-		var hand := p.melee.call("hand_item") as Node3D if p.melee != null else null
+		var hand: Node3D = p.melee.hand_item() if p.melee != null else null
 		if hand != null:
 			carried.append(_item_id(hand))
 		var home_dist := Vector2(p.global_position.x - home.x, p.global_position.z - home.z).length()
@@ -615,8 +617,9 @@ func _on_player_grabbed(player: Node3D, zombie: Node3D) -> void:
 ## `near0` / `near1` = nejbližší další zombie na začátku / konci (m, null = žádná), `second` = druhá zombie.
 func _on_grapple_ended(player: Node3D, zombie: Node3D, outcome: int, info: Dictionary) -> void:
 	_flush_noise()
-	var melee: Node = player.get("melee") if player != null else null
-	if melee != null and melee.call("hand_item") != null:
+	var pl := player as Player
+	var melee: PlayerMelee = pl.melee if pl != null else null
+	if melee != null and melee.hand_item() != null:
 		_wounded_with_load += 1
 	var dur := float(info.get("duration", 0.0))
 	var react := float(info.get("reaction", -1.0))

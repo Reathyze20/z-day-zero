@@ -43,8 +43,8 @@ func _process(_delta: float) -> void:
 	_label.text = "%s%s  chycení: %d  přeskoky: %d" % [mode, flag, player.grab_count, player.vault_count]
 	# Obrana (0.0.3d, pravidlo 33): držený předmět a jeho vypočtené statistiky.
 	if player.melee != null:
-		_label.text += "\n" + String(player.melee.call("debug_text"))
-		_label.text += "\n" + String(player.melee.call("loot_debug_text"))
+		_label.text += "\n" + player.melee.debug_text()
+		_label.text += "\n" + player.melee.loot_debug_text()
 	if player.needs != null:
 		_label.text += "\n" + player.needs.debug_text()
 	# Den / noc (0.0.8, pravidlo 31): čas, fáze, daylight a skrytost hráče.
