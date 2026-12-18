@@ -13,3 +13,4 @@ a napojí na `zdz_rig`. Výsledek jde do hry jen přes pipeline.
 
 | Soubor | Koncept | Datum | Poznámka |
 |---|---|---|---|
+| `stavbar_zombie.glb` (mimo git, 120 MB) | `docs/references/stavbar_infikovany_turnaround_01.png` | 2026-12-18 | 3 figury bez barev a UV, použita přední (`part_1`); zdroj do gitu `stavbar_zombie_base.npz` přes `art/blender/setup/prep_tripo.py` |

@@ -5,6 +5,10 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Grafika (postavy souběžně s hrou)
+- Zombie stavbař z Tripa (ADR 0002, změna 2026-12-18), zatím bez kostry: nový generátor `stavbar_zombie.py` (asset `stavbar_zombie`, 1 998 trojúhelníků, fasety, flat shading). Zdroj tvaru je přední figura z Tripa zjednodušená na 40 000 trojúhelníků (`art/source/tripo/stavbar_zombie_base.npz`, skript `art/blender/setup/prep_tripo.py`). Tripo nedal barvy, generátor je promítá z konceptu `stavbar_infikovany_turnaround_01.png` do palety (zóny těla, jemná síť → hrubé fasety, většinové vyhlazení) a reflexní pruhy vesty dořezává geometricky. Vlasy, dlaně a podrážky určuje poloha. Build je deterministický.
+- Paleta: 9 nových barev stavbaře na konci (`kuze_stavbar`, `kuze_stavbar_tmava`, `vesta_oranz`, `reflex_seda`, `bunda_modra`, `tricko_bezove`, `kalhoty_seda`, `chranic_okr`, `boty_hnede`).
+
 ### Nástroje režiséra a studia
 - Sochání postav v Blenderu: šablony `art/templates/sochani_muz.blend` a `sochani_zena.blend` (Human Base Meshes, CC0) s fasetovým náhledem a herní kamerou, generátor `art/blender/setup/sculpt_template.py`, nastavení tabletu `tablet_prefs.py`, tahák `docs/sochani-tahak.md`.
 - Blender MCP (oficiální, Blender Lab, v1.0.3, GPL-3.0-or-later): tým vidí do otevřeného Blenderu (souhrny, screenshoty, náhled z herní kamery, spuštění kódu); addon v uživatelském Blenderu, server jako `uv tool`, jen localhost:9876; ADR 0007.

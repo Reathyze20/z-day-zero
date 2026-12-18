@@ -65,3 +65,9 @@ params = {}
 name = "zombie_zakladni"
 generator = "zombie_zakladni.py"
 params = {}
+
+# Zombie stavbař: tvar z Tripa (ADR 0002, změna 2026-12-18), barvy z konceptu. Zatím bez kostry.
+[[asset]]
+name = "stavbar_zombie"
+generator = "stavbar_zombie.py"
+params = { tris = 2000 }

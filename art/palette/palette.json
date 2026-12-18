@@ -51,6 +51,15 @@
     ["kuze_svetla",      "#e6bf9f"],
     ["mikina_zombie",    "#7f8878"],
     ["mikina_zombie_tmava","#59614f"],
-    ["dziny_zombie",     "#24303a"]
+    ["dziny_zombie",     "#24303a"],
+    ["kuze_stavbar",     "#a7b89d"],
+    ["kuze_stavbar_tmava","#7c8a76"],
+    ["vesta_oranz",      "#ec8634"],
+    ["reflex_seda",      "#aeb0a5"],
+    ["bunda_modra",      "#3b4552"],
+    ["tricko_bezove",    "#d3d6c4"],
+    ["kalhoty_seda",     "#727369"],
+    ["chranic_okr",      "#c09a52"],
+    ["boty_hnede",       "#5d4f40"]
   ]
 }
