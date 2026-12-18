@@ -24,6 +24,7 @@ const Body := preload("res://scripts/zombie/zombie_body.gd")
 const DoorLogic := preload("res://scripts/building/door_logic.gd")
 const BarricadeLogic := preload("res://scripts/building/barricade_logic.gd")
 const ChokeToken := preload("res://scripts/building/choke_token.gd")
+const LiveBody := preload("res://scenes/zombie/zombie_live_body.gd")
 
 ## Podstavy procházení (0.0.3b) uvnitř WANDER; automat `next_state` je nezná.
 ## BACK není samostatný podstav: je to WALK na úseku zpět na předchozí POI.
@@ -381,6 +382,25 @@ func _on_light(light_pos: Vector3, radius: float, _source: Node = null) -> void:
 ## Dosah zachrčení (m, 0 = bez zvuku) a nejkratší doba mezi dvěma signály (s).
 @export_range(0.0, 20.0, 0.5) var tune_alert_sound_range: float = 8.0
 @export_range(0.0, 6.0, 0.1) var tune_alert_cooldown: float = 2.0
+## Živý svět, tělo (zivy_svet.md §4, pravidla 1–7, 20, 21): pád o zeď nebo roh, zakopnutí o ležící a
+## odstrčení v hloučku. Stav a vyhodnocení drží `zombie_live_body.gd`, tady jen čísla pro F1.
+@export_range(0.0, 0.5, 0.01) var tune_wall_fall_base: float = 0.15
+@export_range(0.1, 0.6, 0.01) var tune_wall_fall_max_chance: float = 0.35
+@export_range(2.2, 4.5, 0.1) var tune_wall_fall_min_speed: float = 3.0
+@export_range(0.0, 2.0, 0.1) var tune_wall_fall_turn_weight: float = 1.0
+@export_range(0.0, 2.0, 0.1) var tune_wall_fall_crowd_weight: float = 1.0
+@export_range(0.2, 1.0, 0.05) var tune_wall_fall_wall_margin: float = 0.5
+@export_range(0.6, 2.0, 0.1) var tune_wall_fall_lie: float = 1.2
+@export_range(10.0, 90.0, 1.0) var tune_wall_fall_cooldown: float = 30.0
+@export_range(20.0, 180.0, 5.0) var tune_wall_fall_global_cooldown: float = 60.0
+@export_range(15.0, 40.0, 1.0) var tune_wall_fall_radius: float = 25.0
+@export_range(0.0, 12.0, 0.5) var tune_wall_fall_noise: float = 6.0
+@export_range(0.3, 1.2, 0.05) var tune_body_trip_radius: float = 0.7
+@export_range(0.15, 0.8, 0.05) var tune_body_trip_stagger: float = 0.35
+@export_range(0.0, 0.4, 0.01) var tune_body_trip_fall_chance: float = 0.1
+@export_range(0.1, 1.0, 0.05) var tune_shove_block_time: float = 0.4
+@export_range(1.0, 5.0, 0.1) var tune_shove_speed: float = 2.5
+@export_range(1.0, 10.0, 0.5) var tune_shove_cooldown: float = 3.0
 
 var state: Brain.State = Brain.State.WANDER
 ## Důvod posledního přechodu stavu (Brain.Reason, pravidlo 88), F3 ho ukáže.
@@ -439,6 +459,8 @@ var _scripted_arrived_sent: bool = false
 var _feed_victim: Vector3 = Vector3.ZERO
 var _feed_elapsed: float = 0.0
 
+## Živý svět, tělo (0.0.11): pád o zeď, zakopnutí, odstrčení (`zombie_live_body.gd`).
+var live_body: LiveBody = null
 var _home: Vector3
 var _rng := RandomNumberGenerator.new()
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -760,6 +782,10 @@ func _ready() -> void:
 	add_child(_voice)
 	_collision_layer_on = collision_layer
 	_collision_mask_on = collision_mask
+	live_body = LiveBody.new()
+	live_body.name = "LiveBody"
+	live_body.zombie = self
+	add_child(live_body)
 	health = tune_health
 	if not start_active:
 		deactivate()
@@ -977,8 +1003,10 @@ func _physics_process(frame_delta: float) -> void:
 			return
 	Probe.add(&"z_move", t_move)
 	var t_slide := Probe.now()
+	var pre_slide := velocity
 	_apply_gravity_and_slide(frame_delta)
 	Probe.add(&"z_slide", t_slide)
+	live_body.after_slide(pre_slide, delta, false)  # napojí se po sloučení exp/zivy-drazdeni
 	Probe.add(&"z_all", t_all)
 	_lean_prev_velocity = Vector3(velocity.x, 0.0, velocity.z)
 	if state == Brain.State.FEEDING:
@@ -3604,6 +3632,48 @@ func _fall_from_climb() -> void:
 ## Přelézá právě překážku (F3, záznam)?
 func is_climbing() -> bool:
 	return bool(_bt["climbing"])
+
+
+# --- Živý svět, tělo (0.0.11): vstupy a projevy pro `zombie_live_body.gd` ------------------------
+
+## Seed RNG zombie (bot ho nastaví ze seedu běhu); hody pádu z něj odvozuje `FallLogic.roll`.
+func rng_seed() -> int:
+	return _rng.seed
+
+
+## Vodorovná rychlost, kterou chce mozek (m/s): v CHASE požadovaná (setrvačnost), jinak `fallback`.
+func wanted_speed(fallback: float) -> float:
+	return Vector2(_desired_velocity.x, _desired_velocity.z).length() if state == Brain.State.CHASE else fallback
+
+
+## Volné tělo: nestojí v hit-stopu, nepotácí se, neleží, nevstává a nepřelézá.
+func body_free() -> bool:
+	return Body.state_of(_bt) == Body.State.FREE and float(_bt["freeze"]) <= 0.0
+
+
+## Pád o zeď nebo po zakopnutí (pravidla 6 a 20): sražení jako `_fall_from_climb`, leží `lie` s.
+func live_fall(lie: float) -> void:
+	_bt = Body.knock_down(_bt, lie)
+	_ticked_since = _clock
+	_down_zone = Melee.Zone.LEGS
+	_knockback_left = 0.0
+	_lunge_left = 0.0
+	_pose_tilt = 0.0
+	if _visual != null:
+		_visual.position.z = 0.0
+
+
+## Zakopnutí o ležící (pravidlo 20): zapotácení na `t` s, bez odhozu a výpadu.
+func live_stagger(t: float) -> void:
+	_bt["stagger"] = maxf(float(_bt["stagger"]), t)
+	_pose_tilt = STAGGER_TILT
+	_knockback_left = 0.0
+	_lunge_left = 0.0
+
+
+## Odstrčení (pravidlo 21): jen projev SWAY, boční posun dělá `zombie_live_body.gd`.
+func live_sway() -> void:
+	_play_cue(Body.Cue.SWAY)
 
 
 # --- Úzké místo a lezení oknem (Domov 27–29) -----------------------------------

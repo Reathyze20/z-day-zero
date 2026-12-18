@@ -10,7 +10,7 @@
     "scenes/level/spread_director.gd": 1412,
     "scenes/player/melee.gd": 1649,
     "scenes/player/player.gd": 1038,
-    "scenes/zombie/zombie.gd": 3907,
+    "scenes/zombie/zombie.gd": 3978,
     "scenes/zombie/zombie_debug.gd": 635,
     "scripts/building/building_plan.gd": 1023,
     "scripts/city/seed_report.gd": 864,

@@ -143,6 +143,18 @@ signal zombie_burst_ended(zombie: Node3D, missed: bool)
 @warning_ignore("unused_signal")
 signal zombie_climbed(zombie: Node3D, fell: bool)
 
+# --- Živý svět, tělo (0.0.11, zivy_svet.md pravidla 6, 20, 21, 33) ---
+## Zombie spadla o zeď nebo roh (`cause` &"wall") nebo po zakopnutí (&"trip").
+## `info`: speed (m/s), turn (°), crowd (zombie do 1,5 m), in_view (vidí ji hráč).
+@warning_ignore("unused_signal")
+signal zombie_fell(zombie: Node3D, cause: StringName, info: Dictionary)
+## Zombie zakopla o ležící `over`; `fell` = spadla (jinak se zapotácela). Podražení ranou je `zombie_tripped`.
+@warning_ignore("unused_signal")
+signal zombie_body_tripped(zombie: Node3D, over: Node3D, fell: bool)
+## Zablokovanou zombii odstrčila rychlejší sousedka `by`.
+@warning_ignore("unused_signal")
+signal zombie_shoved(zombie: Node3D, by: Node3D)
+
 ## Pravidlo 93 (metrika bota H1, cíl 0): zombie znovu míří na roh cesty `at`, který před chvílí odškrtla.
 @warning_ignore("unused_signal")
 signal zombie_waypoint_returned(zombie: Node3D, at: Vector3)
