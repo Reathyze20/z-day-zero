@@ -19,6 +19,8 @@ const Vault := preload("res://scripts/level/vault_logic.gd")
 const BodyLean := preload("res://scripts/anim/body_lean.gd")
 const Body := preload("res://scripts/zombie/zombie_body.gd")
 const DoorLogic := preload("res://scripts/building/door_logic.gd")
+const BarricadeLogic := preload("res://scripts/building/barricade_logic.gd")
+const ChokeToken := preload("res://scripts/building/choke_token.gd")
 
 ## Podstavy procházení (0.0.3b) uvnitř WANDER; automat `next_state` je nezná.
 ## BACK není samostatný podstav: je to WALK na úseku zpět na předchozí POI.
@@ -138,10 +140,21 @@ const TRACK_RECENT: float = 2.0
 const BANG_CHECK: float = 0.2
 const BANG_REACH: float = 2.0
 const BANG_START_DISTANCE: float = 1.2
+## Domov 25: přilákaná zombie, která má k otvoru s plnými sloty blíž než tohle (konec cesty), zastaví a čeká.
+const BANG_WAIT_DISTANCE: float = 3.0
 const BANG_UNREACHED: float = 1.0
 ## Odbočka k zavřené překážce (pravidlo 37): jen překážky do tohoto okruhu od cíle a místo před nimi.
 const DETOUR_RADIUS: float = 15.0
 const BANG_SPOT_OFFSET: float = 0.6
+## Úzké místo (Domov 27–29): „v otvoru“ = do CHOKE_DEPTH m od roviny povolených dveří (obě strany) a do půlky
+## šířky + CHOKE_SIDE od osy; token potřebuje i zombie do CHOKE_APPROACH m před rovinou s cestou skrz (čeká
+## tam za držitelem). U rozbitého okna začne lézt do WINDOW_CLIMB_START m od středu, přistane WINDOW_LAND m
+## za oknem.
+const CHOKE_DEPTH: float = 1.0
+const CHOKE_SIDE: float = 0.3
+const CHOKE_APPROACH: float = 1.4
+const WINDOW_CLIMB_START: float = 1.0
+const WINDOW_LAND: float = 0.6
 
 ## Pevný domov procházení (BUG-8): úroveň ho nastaví (aréna = střed), jinak je domovem místo startu
 ## nebo aktivace. Po SEARCH platí dál pravidlo 10 (domov = aktuální pozice). Nejsou to `tune_*`.
@@ -298,6 +311,8 @@ func _on_light(light_pos: Vector3, radius: float, _source: Node = null) -> void:
 @export_range(0.0, 1.0, 0.05) var tune_grab_windup: float = 0.4
 ## O kolik dál než `tune_attack_distance` může být hráč na konci výpadu, aby ho chytila (m).
 @export_range(0.0, 1.0, 0.05) var tune_grab_lunge_reach: float = 0.3
+## Domov: dosah chycení zombie v otvoru (token dveří, lezení oknem), m. Nevrhá se, jen natáhne ruce.
+@export_range(0.2, 1.0, 0.05) var tune_opening_grab_reach: float = 0.6
 # Obrana (0.0.3d, docs/design/obrana.md, pravidla 17–22).
 ## Zdraví; neobnovuje se, F4 a aktivace ho vrátí na plné.
 @export_range(40.0, 250.0, 5.0) var tune_health: float = 100.0
@@ -426,6 +441,7 @@ var _has_follow_wp: bool = false
 var _ticked_since: float = -INF
 var _pending_noise_valid: bool = false
 ## Co přilákalo čekající INVESTIGATE (noční světlo), a co zombii přilákalo naposledy; maže se při návratu do bloudění.
+## `lure_source` čte i bouchání (Domov 22): INVESTIGATE od světla je podnět „ano“ `Stimulus.LIGHT`.
 var _pending_lure: int = Brain.Lure.NOISE
 var lure_source: int = Brain.Lure.NONE
 var _pending_noise: Vector3 = Vector3.ZERO
@@ -451,6 +467,14 @@ var _climb_to: Vector3 = Vector3.ZERO
 var _climb_t: float = 0.0
 var _climb_chasing: bool = false
 var _climb_will_fall: bool = false
+## Délka a výška oblouku běžícího přelézání (překážka `tune_climb_time` a CLIMB_HOP, okno podle Domov 28).
+var _climb_dur: float = 1.0
+var _climb_hop: float = CLIMB_HOP
+## Domov 28: okno, kterým zombie právě leze (drží jeho token), jinak null.
+var _climb_window: Node3D = null
+## Domov 27: povolené dveře, jejichž token zombie drží, a zda teď čeká za držitelem (F3).
+var _choke_node: Node3D = null
+var choke_waiting: bool = false
 ## Fáze opakovaného výpadu (`Brain.burst_step`).
 var _burst: Dictionary = Brain.burst_initial()
 ## Setrvačnost (F3, pravidlo 17): požadovaná rychlost v CHASE, rozběhnuté a poslední dokončené přestřelení (m).
@@ -541,8 +565,18 @@ var _bang_node: Node3D = null
 var _bang_pos: Vector3 = Vector3.ZERO
 var _bang_hits: bool = true
 var _bang_check_left: float = 0.0
+## Seed osobního násobiče úderu do barikády (Domov 23, `BarricadeLogic.bang_multiplier`).
+var bang_seed: int = 0
+## Domov 22: poslední podnět „ano“ z tabulky 22 a kdy přišel (hodiny `_clock`). Čím je zombie
+## přilákaná do INVESTIGATE, drží `lure_source` (`Brain.Lure`, světlo z 0.0.8).
+var bang_reason: int = BarricadeLogic.Stimulus.NONE
+var _lure_clock: float = -1000.0
+## Má slot u otvoru (bouchá); bez slotu jen čeká (pravidlo 25).
+var _bang_slot: bool = false
 ## Iterace navigační mapy, ze které je spočítaná `_path` (zavřené dveře mění síť, pravidlo 36).
 var _path_map_iter: int = -1
+## Počet dotazů `map_get_path` této zombie (bot D6: čekající u otvoru cestu nepřepočítává, Domov 25).
+var path_queries: int = 0
 ## Jen pro řidiče bota (P6, sekce 9), ne `tune_*`: `debug_hold` = WANDER bez chůze, pauz, pohledů
 ## a GLANCE (končí odchodem z WANDER), `debug_deaf` = neslyší hluk.
 var debug_hold: bool = false
@@ -687,6 +721,7 @@ func _ready() -> void:
 	add_to_group("viewable")
 	add_to_group("tunable")
 	_rng.randomize()
+	bang_seed = _rng.randi()
 	_home = Wander.wander_home(global_position, fixed_wander_home, wander_home)
 	_material = StandardMaterial3D.new()
 	_body.material_override = _material
@@ -795,6 +830,10 @@ func _physics_process(frame_delta: float) -> void:
 	_tick_state_timers(delta)
 	if state == Brain.State.CHASE:
 		_update_last_known(target, heard, tracked)
+		if sees:
+			_note_lure(BarricadeLogic.Stimulus.PLAYER_SENSED)
+	elif state == Brain.State.INVESTIGATE and lure_source == Brain.Lure.LIGHT:
+		_note_lure(BarricadeLogic.Stimulus.LIGHT)
 	_tick_loop(delta)
 
 	var distance := INF
@@ -813,8 +852,10 @@ func _physics_process(frame_delta: float) -> void:
 	# Výpad (BUG-17): do mozku jde „v dosahu chycení“ až na jeho konci. Zapotácení ho ruší
 	# (zásah se vyhodnotí dřív, Melee má vyšší prioritu, pravidlo 13).
 	# Ležící a vstávající zombie nechytá, rozběhnutý výpad se zruší (pravidlo 58).
-	var lunge := Brain.lunge_step(_lunge_left, state == Brain.State.CHASE, distance, tune_attack_distance,
-		tune_grab_lunge_reach, tune_grab_windup, is_staggered() or is_down() or bool(_bt["climbing"]), delta)
+	var in_opening := _choke_node != null or _climb_window != null
+	var lunge := Brain.lunge_step(_lunge_left, state == Brain.State.CHASE, distance,
+		Brain.grab_reach(in_opening, tune_attack_distance, tune_opening_grab_reach),
+		Brain.grab_bonus(in_opening, tune_grab_lunge_reach), tune_grab_windup, is_staggered() or is_down() or bool(_bt["climbing"]), delta)
 	if _lunge_left <= 0.0 and float(lunge["lunge_left"]) > 0.0:
 		Events.zombie_lunge_started.emit(self)
 	_lunge_left = lunge["lunge_left"]
@@ -898,6 +939,11 @@ func _physics_process(frame_delta: float) -> void:
 		if state != Brain.State.CHASE:
 			velocity.x *= limp
 			velocity.z *= limp
+		if _choke_gate():
+			# Domov 27: před povolenými dveřmi čeká za zombií, která v nich je.
+			velocity.x = 0.0
+			velocity.z = 0.0
+			_desired_velocity = Vector3.ZERO
 		_tick_limp_sway(delta)
 		_tick_lean(delta)
 		_apply_lunge_pose()
@@ -946,19 +992,30 @@ func _nearest_player_distance() -> float:
 func _tick_bang(delta: float) -> void:
 	if _bang_left > 0.0:
 		var blocked := is_instance_valid(_bang_node) and bool(_bang_node.call("blocks"))
-		if (state != Brain.State.CHASE and state != Brain.State.SEARCH) or not blocked:
+		if (state != Brain.State.CHASE and state != Brain.State.SEARCH and state != Brain.State.INVESTIGATE) \
+				or not blocked:
 			# Někdo dveře otevřel, nebo zombie přešla jinam: bouchání končí bez hledání.
-			_bang_left = 0.0
-			_bang_node = null
+			_stop_bang()
 			return
-		_bang_left -= delta
-		_bang_tick_left -= delta
-		if _bang_tick_left <= 0.0:
+		# Domov 24: odpočet běží od posledního podnětu „ano“, nový podnět ho obnoví.
+		_bang_left = BarricadeLogic.bang_time_left(_clock, _lure_clock, tune_door_bang_time)
+		if not _bang_slot:
+			# Domov 25: čeká za bouchajícími, cestu nepřepočítává; slot zkouší každý krok.
+			_bang_slot = _claim_bang_slot(_bang_node)
+			_bang_tick_left = 0.0
+		else:
+			_bang_tick_left -= delta
+		if _bang_slot and _bang_tick_left <= 0.0:
 			_bang_tick_left += tune_door_bang_interval
 			if _bang_hits:
-				_bang_node.call("bang", self)
+				var node := _bang_node
+				var broke := bool(node.call("bang", self))
 				Events.noise_emitted.emit(_bang_pos, tune_door_bang_noise, self)
-				Events.zombie_banged.emit(self, _bang_node)
+				Events.zombie_banged.emit(self, node)
+				if broke:
+					# Domov 5: otvor povolil, cesta je volná (navigace se přepočítá sama), bouchání končí.
+					_stop_bang()
+					return
 			else:
 				# Pravidlo 27: okno mimo dosah, jen vrčí.
 				_voice.growl(tune_alert_sound_range)
@@ -973,15 +1030,23 @@ func _tick_bang(delta: float) -> void:
 
 
 ## Pravidla 37 a 26: zombie došla na konec cesty, cíl (poslední známé místo, nebo hráč za oknem)
-## je za zavřenými dveřmi nebo oknem u konce cesty → bouchá.
+## je za zavřenými dveřmi nebo oknem u konce cesty → bouchá. Domov 22–25: jen přilákaná (podnět „ano“
+## z tabulky 22 ne starší než `tune_door_bang_time`), nejvýš tolik, kolik má otvor slotů; ostatní čekají.
 func _try_start_bang() -> void:
-	if not _hunting() or is_down() or is_staggered() or not _has_target or not _path_ready or _path.is_empty():
+	if not (_hunting() or state == Brain.State.INVESTIGATE) or is_down() or is_staggered() or not _has_target \
+			or not _path_ready or _path.is_empty():
 		return
 	var end := _path[_path.size() - 1]
 	var goal := _target_pos
 	if _flat_distance(end, goal) <= BANG_UNREACHED and absf(end.y - goal.y) < 1.5:
 		return
-	if _flat_distance(global_position, end) > BANG_START_DISTANCE:
+	if _try_window_climb(end, goal):
+		return
+	var left := BarricadeLogic.bang_time_left(_clock, _lure_clock, tune_door_bang_time)
+	if left <= 0.0:
+		return
+	var dist_end := _flat_distance(global_position, end)
+	if dist_end > BANG_WAIT_DISTANCE:
 		return
 	var nodes: Array[Node3D] = []
 	var infos: Array = []
@@ -994,15 +1059,72 @@ func _try_start_bang() -> void:
 	if i < 0:
 		return
 	var info: Dictionary = infos[i]
+	var slot := _claim_bang_slot(nodes[i])
+	if dist_end > BANG_START_DISTANCE:
+		if slot:
+			# Slot je volný: dojde až ke dveřím (čeká jen ten, komu slot chybí).
+			_release_bang_slot(nodes[i])
+			return
 	_bang_node = nodes[i]
+	_bang_slot = slot
 	_bang_pos = info["pos"]
 	_bang_hits = DoorLogic.window_reachable(float(info["sill"]), global_position.y)
-	_bang_left = tune_door_bang_time
+	_bang_left = left
 	_bang_tick_left = 0.0
+
+
+## Domov 25: slot u otvoru (barikáda otvoru drží seznam bouchajících). Otvor bez barikády = vždy.
+func _claim_bang_slot(node: Node3D) -> bool:
+	var b: Object = node.get("barricade") if is_instance_valid(node) else null
+	return bool(b.call("claim", self)) if b != null else true
+
+
+func _release_bang_slot(node: Node3D) -> void:
+	var b: Object = node.get("barricade") if is_instance_valid(node) else null
+	if b != null:
+		b.call("release", self)
+
+
+## Konec bouchání bez hledání (otvor povolil nebo se otevřel, zombie přešla jinam): uvolní slot.
+func _stop_bang() -> void:
+	# Otvor mohl zmizet (přestavba interiéru): uvolní jen platný (uvolněný uzel do typovaného parametru nesmí).
+	if is_instance_valid(_bang_node):
+		_release_bang_slot(_bang_node)
+	_bang_left = 0.0
+	_bang_node = null
+	_bang_slot = false
+
+
+## Domov 22: podnět `stim` (vidí hráče, hluk) zaznamená jako „ano“, když podle tabulky přiláká k bouchání.
+## Mimo CHASE se hodnotí jako INVESTIGATE (hluk zombii do INVESTIGATE přivede); rvačka a žraní ne.
+func _note_lure(stim: int) -> void:
+	if state == Brain.State.ATTACK or state == Brain.State.FEEDING:
+		return
+	var as_state := state if state == Brain.State.CHASE else Brain.State.INVESTIGATE
+	if BarricadeLogic.should_bang(as_state, stim):
+		_lure_clock = _clock
+		bang_reason = stim
+
+
+## Domov F3 a boti: odkdy (s) trvá poslední podnět „ano“ a jestli zombie u otvoru jen čeká bez slotu.
+func bang_lure_age() -> float:
+	return _clock - _lure_clock
+
+
+func is_bang_waiting() -> bool:
+	return _bang_left > 0.0 and not _bang_slot
+
+
+## Otvor, u kterého zombie bouchá nebo čeká (null = žádný).
+func bang_target() -> Node3D:
+	return _bang_node if _bang_left > 0.0 else null
 
 
 ## Pravidlo 38: po bouchání SEARCH od dveří (střed = místo zombie, směr od dveří).
 func _end_bang() -> void:
+	if is_instance_valid(_bang_node):
+		_release_bang_slot(_bang_node)
+	_bang_slot = false
 	_bang_left = 0.0
 	_bang_node = null
 	last_known = global_position
@@ -1092,6 +1214,24 @@ func _night_pause_mult() -> float:
 func _wall_between(from: Vector3, to: Vector3) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(from, to, WALL_MASK)
 	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## Zeď pro hluk: jako `_wall_between`, ale prkna zatlučeného okna (skupina `sound_transparent`) hluk
+## propouští jako celé okno (Domov 10), zrak ne.
+func _noise_wall_between(from: Vector3, to: Vector3) -> bool:
+	var space := get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(from, to, WALL_MASK)
+	for i in 4:
+		var hit := space.intersect_ray(query)
+		if hit.is_empty():
+			return false
+		var body := hit["collider"] as Node
+		if body == null or not body.is_in_group("sound_transparent"):
+			return true
+		var ex := query.exclude
+		ex.append(hit["rid"])
+		query.exclude = ex
+	return true
 
 
 ## Periferní vidění (pravidla 1–7, 13–18): měřič zahlédnutí pro každého hráče. Po dosažení prahu
@@ -1232,7 +1372,7 @@ func _hear_noise(noise_pos: Vector3, radius: float, source: Node = null) -> void
 			tune_distant_noise_factor if glance else 1.0):
 		return
 	var eye := global_position + Vector3(0.0, SENSE_HEIGHT, 0.0)
-	var wall := _wall_between(eye, Vector3(noise_pos.x, global_position.y + SENSE_HEIGHT, noise_pos.z))
+	var wall := _noise_wall_between(eye, Vector3(noise_pos.x, global_position.y + SENSE_HEIGHT, noise_pos.z))
 	var effective := radius * factor * (tune_wall_muffle if wall else 1.0)
 	if not Brain.can_hear(global_position, noise_pos, radius, factor, wall, tune_wall_muffle):
 		# Pásmo „tuší“ (pravidlo 20) se vyhodnotí před návratem a `_pending_noise` nemění.
@@ -1242,6 +1382,7 @@ func _hear_noise(noise_pos: Vector3, radius: float, source: Node = null) -> void
 	last_noise_pos = noise_pos
 	last_noise_radius = effective
 	last_noise_age = 0.0
+	_note_lure(BarricadeLogic.stimulus_of_noise(kind))
 	var perceived := Brain.noisy_target(noise_pos, global_position, tune_hearing_error, _rng)
 	# Pravidlo 10 (P2): rychlost ze dvou posledních slyšených kroků.
 	var vel := Hunt.noise_velocity(_heard_prev_pos, _heard_prev_t, noise_pos, _clock, NOISE_VEL_GAP, NOISE_VEL_CAP)
@@ -1385,6 +1526,10 @@ func _tick_track(target: Node3D, delta: float) -> bool:
 	if not _track_armed or not is_instance_valid(_track_target):
 		_track_armed = false
 		return false
+	if not Hunt.track_allowed_at_barrier(_bang_left > 0.0, false):
+		# U otvoru bez zraku řídí zombii zvuk, ne poloha hráče (žádné přepočty cesty).
+		_track_armed = false
+		return false
 	_track_elapsed += delta
 	_track_sample_left -= delta
 	if _track_sample_left <= 0.0:
@@ -1411,6 +1556,7 @@ func _path_length_to(pos: Vector3) -> float:
 	var map := get_world_3d().navigation_map
 	if NavigationServer3D.map_get_iteration_id(map) <= 0:
 		return INF
+	path_queries += 1
 	var path := NavigationServer3D.map_get_path(map, global_position, pos, true)
 	if path.is_empty() or _flat_distance(path[path.size() - 1], pos) > TRACK_REACH_TOLERANCE:
 		return INF
@@ -1649,6 +1795,8 @@ func _grab(target: Node3D) -> void:
 		if player.is_held() or player.is_dead():
 			# Obrana 12.5, pravidlo 98: druhé chycení drženého hráče se nepočítá. Mrtvého taky ne.
 			return
+		# Domov 29: chycení opustí úzké místo, rvačka vtáhne oba dovnitř a další zombie může projít.
+		_leave_choke(target)
 		if player.grab_mode == Player.GRAB_GRAPPLE:
 			# Rvačka (0.0.3e+): drží, dokud ji `Grapple` neukončí (`grapple_end`). Chycení během
 			# běžící rvačky je smrt (pravidlo 17); tahle zombie pak zůstane nad mrtvým.
@@ -1863,6 +2011,7 @@ func _search_points_step(delta: float) -> void:
 	var map := get_world_3d().navigation_map
 	for k in n:
 		var i: int = todo[k]
+		path_queries += 1
 		var path := NavigationServer3D.map_get_path(map, _sp_center, _sp_candidates[i], true)
 		_sp_lengths[i] = Hunt.search_path_length(_sp_candidates[i], _sp_center, path, SEARCH_SNAP_TOLERANCE,
 			tune_search_radius)
@@ -2128,6 +2277,7 @@ func _begin_leg_now() -> bool:
 		_plan_paths.clear()
 		_plan_from = global_position
 	for _k in _take_paths(_poi_pos.size() - _plan_paths.size()):
+		path_queries += 1
 		_plan_paths.append(NavigationServer3D.map_get_path(map, global_position, _poi_pos[_plan_paths.size()], true))
 	if _plan_paths.size() < _poi_pos.size():
 		return false
@@ -2168,6 +2318,7 @@ func _begin_leg_now() -> bool:
 			return false
 		for _attempt in tries:
 			var goal := Wander.pick_fallback_target(_home, _home_radius(), global_position, tune_leg_min, _rng)
+			path_queries += 1
 			path = NavigationServer3D.map_get_path(map, global_position, goal, true)
 			if Wander.path_length(path) > tune_arrive_distance:
 				break
@@ -2207,6 +2358,7 @@ func _begin_front_leg(map: RID) -> bool:
 		return false  # už stojí na místě, cestu nehledá (každý snímek)
 	if _take_paths(1) == 0:
 		return false  # fronta cest: zkusí se další snímek
+	path_queries += 1
 	var path := NavigationServer3D.map_get_path(map, global_position, front_target, true)
 	if path.size() < 2:
 		return false
@@ -2326,8 +2478,7 @@ func _tick_wander_stats(delta: float, target: Node3D) -> void:
 ## Vynuluje stopu, předpověď, body hledání, naslouchání a dohledávání
 ## (zombie_honicka, sekce 10: nový život po proměně a rychlý reset Shift+F4).
 func _reset_hunt() -> void:
-	_bang_left = 0.0
-	_bang_node = null
+	_stop_bang()
 	_track_target = null
 	_track_armed = false
 	_tracking = false
@@ -2464,10 +2615,14 @@ func _set_target(pos: Vector3) -> void:
 func _ensure_path() -> void:
 	if _path_ready or not _has_target:
 		return
+	if _bang_left > 0.0:
+		# Domov 25: bouchající i čekající zombie stojí a cestu nepřepočítává (až po bouchání).
+		return
 	var map := get_world_3d().navigation_map
 	if NavigationServer3D.map_get_iteration_id(map) <= 0:
 		return
 	var t_p := Probe.now()
+	path_queries += 1
 	_path = NavigationServer3D.map_get_path(map, global_position, _target_pos, true)
 	Probe.add(&"zp_ensure_path", t_p)
 	_path_i = 0
@@ -2488,7 +2643,8 @@ func _detour_to_barrier(map: RID) -> void:
 	var reach: Array = []
 	var paths: Array[PackedVector3Array] = []
 	for node in get_tree().get_nodes_in_group("bang_barrier"):
-		if not bool(node.call("blocks")):
+		# Domov 28: k rozbitému oknu na dosah taky (zombie jím poleze).
+		if not bool(node.call("blocks")) and not _can_climb_window(node as Node3D):
 			continue
 		var info: Dictionary = node.call("bang_info")
 		var pos: Vector3 = info["pos"]
@@ -2497,6 +2653,7 @@ func _detour_to_barrier(map: RID) -> void:
 		var n: Vector3 = info["normal"]
 		var away := pos - n * signf((_target_pos - pos).dot(n))
 		var spot := DoorLogic.bang_spot(pos, n, Vector3(away.x, global_position.y, away.z), BANG_SPOT_OFFSET)
+		path_queries += 1
 		var p := NavigationServer3D.map_get_path(map, global_position, spot, true)
 		var length := INF
 		if not p.is_empty() and _flat_distance(p[p.size() - 1], spot) <= BANG_SPOT_OFFSET:
@@ -2679,6 +2836,7 @@ static func _flat_distance(a: Vector3, b: Vector3) -> float:
 
 ## Uspí zombii: skrytá, bez kolize, smyslů a pohybu, mimo skupinu `zombie` (zůstává `tunable`).
 func deactivate() -> void:
+	_drop_chokes()
 	_set_dead_look(false)
 	dead = false
 	active = false
@@ -2816,6 +2974,7 @@ func _finish_rise() -> void:
 ## Čistý start mozku po probuzení: WANDER kolem `_home`, žádné staré stopy, hluky ani časovače.
 func _reset_brain() -> void:
 	var previous := state
+	_drop_chokes()
 	_grab_hold = false
 	in_grapple = false
 	_grapple_k = -1.0
@@ -2845,6 +3004,10 @@ func _reset_brain() -> void:
 	_sp_pending = false
 	_attack_time_left = 0.0
 	_reset_hunt()
+	# Domov 22: nový život bez přilákání.
+	lure_source = Brain.Lure.NONE
+	bang_reason = BarricadeLogic.Stimulus.NONE
+	_lure_clock = -1000.0
 	_burst = Brain.burst_initial()
 	_daze_left = 0.0
 	scripted = false
@@ -3024,6 +3187,9 @@ func _apply_feed_pose() -> void:
 func take_hit(hit: HitInfo) -> float:
 	if dead or not active:
 		return 0.0
+	if _climb_window != null:
+		# Domov 28: každý zásah lezení oknem přeruší a vrátí zombii ven.
+		_abort_window_climb()
 	var attacker := hit.attacker
 	var rising := float(_bt["rise"]) > 0.0
 	var down := is_down()
@@ -3294,6 +3460,8 @@ func _try_start_climb() -> bool:
 		_climb_to = c["landing"]
 		_climb_to.y = global_position.y
 		_climb_t = 0.0
+		_climb_dur = tune_climb_time
+		_climb_hop = CLIMB_HOP
 		_climb_chasing = state == Brain.State.CHASE
 		# Pravidlo 85: los jednou, na začátku, z generátoru zombie; F3 ho ukáže dopředu.
 		_climb_will_fall = Vault.climb_fall_roll(_rng, _climb_chasing, tune_climb_fall_chance)
@@ -3307,12 +3475,20 @@ func _try_start_climb() -> bool:
 ## `tune_climb_fall_chance` pád na `tune_climb_fall_time` (pravidlo 24) a `Events.zombie_climbed`.
 func _tick_climb(delta: float) -> void:
 	_climb_t += delta
-	var k := _climb_t / maxf(tune_climb_time, 0.01)
-	global_position = Vault.arc(_climb_from, _climb_to, k, CLIMB_HOP)
+	var k := _climb_t / maxf(_climb_dur, 0.01)
+	global_position = Vault.arc(_climb_from, _climb_to, k, _climb_hop)
 	velocity = Vector3.ZERO
 	if k < 1.0:
 		return
 	_bt["climbing"] = false
+	if _climb_window != null:
+		# Domov 28: prolezla oknem, uvolní ho a honí dál zevnitř (cesta se přepočítá).
+		var w := _climb_window
+		_climb_window = null
+		_release_token(w)
+		_path_ready = false
+		Events.window_climb_ended.emit(self, w, true)
+		return
 	# Los padl na začátku (`_try_start_climb`); spadne jen ta, která je na konci pořád v CHASE.
 	var fell := _climb_will_fall and state == Brain.State.CHASE
 	_climb_will_fall = false
@@ -3335,6 +3511,183 @@ func _fall_from_climb() -> void:
 ## Přelézá právě překážku (F3, záznam)?
 func is_climbing() -> bool:
 	return bool(_bt["climbing"])
+
+
+# --- Úzké místo a lezení oknem (Domov 27–29) -----------------------------------
+
+## Token úzkého místa otvoru `node` (z jeho barikády), nebo null.
+func _choke_token(node: Node3D) -> ChokeToken:
+	var b: Object = node.get("barricade") if is_instance_valid(node) else null
+	return b.get("choke") as ChokeToken if b != null else null
+
+
+func _release_token(node: Node3D) -> void:
+	var token := _choke_token(node)
+	if token != null:
+		token.release(self)
+
+
+## Pustí všechny tokeny (smrt, deaktivace, reset). Lezení oknem skončí bez přesunu.
+func _drop_chokes() -> void:
+	_release_token(_choke_node)
+	_choke_node = null
+	choke_waiting = false
+	if _climb_window != null:
+		_release_token(_climb_window)
+		_climb_window = null
+		_bt["climbing"] = false
+
+
+## Domov 27: brána povolených dveří. Zombie v otvoru nebo těsně před ním s cestou skrz potřebuje token;
+## má-li ho, drží ho, dokud otvor neopustí; nemá-li, čeká (vrací true). Viz `ChokeToken.needs` a `gate`.
+func _choke_gate() -> bool:
+	var keep: Node3D = null
+	var wait := false
+	if get_tree().has_group("walk_choke"):
+		var pts := _choke_points()
+		for node in get_tree().get_nodes_in_group("walk_choke"):
+			var o := node as Node3D
+			if o == null:
+				continue
+			var info: Dictionary = o.call("choke_info")
+			var c: Vector3 = info["pos"]
+			var n: Vector3 = info["normal"]
+			var hw := float(info["half_width"]) + CHOKE_SIDE
+			var dist := absf(Vector2(global_position.x - c.x, global_position.z - c.z).dot(Vector2(n.x, n.z)))
+			if dist > CHOKE_APPROACH or _flat_distance(global_position, c) > CHOKE_APPROACH + hw:
+				continue
+			var zone := ChokeToken.in_zone(global_position, c, n, hw, CHOKE_DEPTH)
+			var need := ChokeToken.needs(zone, dist, CHOKE_APPROACH, ChokeToken.crosses(pts, c, n, hw), _grab_hold)
+			var token := _choke_token(o)
+			var got := need and token != null and token.take(self)
+			match ChokeToken.gate(need, got, zone):
+				ChokeToken.Gate.HOLD:
+					keep = o
+				ChokeToken.Gate.WAIT:
+					wait = true
+	if _choke_node != keep:
+		_release_token(_choke_node)
+		_choke_node = keep
+	choke_waiting = wait
+	return wait
+
+
+## Lomená čára pohybu pro bránu: poloha a nejbližší body cesty (bez cesty cíl).
+func _choke_points() -> Array:
+	var pts: Array = [global_position]
+	if _path_ready and not _path.is_empty():
+		for k in range(_path_i, mini(_path_i + 3, _path.size())):
+			pts.append(_path[k])
+	elif _has_target:
+		pts.append(_target_pos)
+	return pts
+
+
+## Domov 29: chycení v úzkém místě. Rvačka vtáhne hráče i zombii o `tune_grab_pull` na stranu hráče (kolize
+## zdí platí, nejdřív hráč, ať zombie má kam) a token se uvolní.
+func _leave_choke(target: Node3D) -> void:
+	if not is_instance_valid(_choke_node):
+		_choke_node = null
+		return
+	var node := _choke_node
+	var info: Dictionary = node.call("choke_info")
+	var c: Vector3 = info["pos"]
+	var n: Vector3 = info["normal"]
+	var side := signf((target.global_position - c).dot(n))
+	if side == 0.0:
+		side = -signf((global_position - c).dot(n))
+	var b: Object = node.get("barricade")
+	var pull := float((b.call("tune") as Dictionary)["grab_pull"]) if b != null else 0.6
+	var shift := n * side * pull
+	var body := target as CharacterBody3D
+	if body != null:
+		body.move_and_collide(shift)
+	move_and_collide(shift)
+	_release_token(node)
+	_choke_node = null
+
+
+## Jde rozbitým oknem `node` lézt (Domov 28): bez skla a prken a spodní hrana na dosah zombie.
+func _can_climb_window(node: Node3D) -> bool:
+	if node == null or not node.is_in_group("climbable_window"):
+		return false
+	var info: Dictionary = node.call("bang_info")
+	return DoorLogic.window_reachable(float(info["sill"]), global_position.y)
+
+
+## Domov 28: konec cesty u rozbitého okna a cíl za ním. Blízko okna leze, drží-li jeho token, jinak čeká za
+## lezoucí; dál od okna k němu jde. Vrací true, když okno platí (nebouchá ani nemíří jinam).
+func _try_window_climb(end: Vector3, goal: Vector3) -> bool:
+	if not get_tree().has_group("climbable_window"):
+		return false
+	for node in get_tree().get_nodes_in_group("climbable_window"):
+		var w := node as Node3D
+		if not _can_climb_window(w):
+			continue
+		var info: Dictionary = w.call("bang_info")
+		if DoorLogic.bang_barrier(end, goal, [info], BANG_REACH) != 0:
+			continue
+		if _flat_distance(global_position, info["pos"]) > WINDOW_CLIMB_START:
+			return true
+		var token := _choke_token(w)
+		if token != null and not token.take(self):
+			return true
+		_start_window_climb(w, info)
+		return true
+	return false
+
+
+func _start_window_climb(w: Node3D, info: Dictionary) -> void:
+	var pos: Vector3 = info["pos"]
+	var n: Vector3 = info["normal"]
+	var side := signf((global_position - pos).dot(n))
+	if side == 0.0:
+		side = 1.0
+	var b: Object = w.get("barricade")
+	_bt["climbing"] = true
+	_ticked_since = _clock
+	_climb_window = w
+	_climb_from = global_position
+	_climb_to = _window_landing(pos - n * side * WINDOW_LAND)
+	_climb_t = 0.0
+	_climb_dur = float((b.call("tune") as Dictionary)["window_climb_time"]) if b != null else 1.2
+	_climb_hop = maxf(CLIMB_HOP, float(info["sill"]) - global_position.y + 0.25)
+	_climb_chasing = state == Brain.State.CHASE
+	_climb_will_fall = false
+	_lunge_left = 0.0
+	velocity = Vector3.ZERO
+	facing_yaw = _yaw_to(pos)
+	rotation.y = facing_yaw
+
+
+## Místo přistání za oknem: podlaha pod bodem `p` (paprsek do světa, hráči se nepočítají).
+func _window_landing(p: Vector3) -> Vector3:
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.5, p + Vector3.DOWN * 3.0, 1)
+	var ex: Array[RID] = [get_rid()]
+	for node in get_tree().get_nodes_in_group("player"):
+		var co := node as CollisionObject3D
+		if co != null:
+			ex.append(co.get_rid())
+	q.exclude = ex
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return Vector3(p.x, (hit["position"] as Vector3).y if not hit.is_empty() else global_position.y, p.z)
+
+
+## Domov 28: zásah lezení přeruší, zombie je zase venku (příští lezení trvá celé `tune_window_climb_time`).
+func _abort_window_climb() -> void:
+	var w := _climb_window
+	_climb_window = null
+	_bt["climbing"] = false
+	global_position = _climb_from
+	velocity = Vector3.ZERO
+	_path_ready = false
+	_release_token(w)
+	Events.window_climb_ended.emit(self, w, false)
+
+
+## Leze právě oknem (F3, boti)?
+func climbing_window() -> Node3D:
+	return _climb_window
 
 
 ## Spadne po tomhle přelezení (los dopředu, pravidlo 85; F3)? Na konci platí jen dál v CHASE.
@@ -3412,6 +3765,7 @@ func _chase_attacker() -> void:
 
 ## Smrt (pravidlo 22): lehne si, zešedne, bez kolize, smyslů a skupiny `zombie`. Leží do resetu.
 func _die(attacker: Node3D) -> void:
+	_drop_chokes()
 	dead = true
 	health = 0.0
 	_bt["stagger"] = 0.0

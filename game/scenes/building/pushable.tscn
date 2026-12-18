@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/building/pushable.gd" id="1_push"]
+[ext_resource type="Resource" path="res://data/furniture/skrin.tres" id="2_data"]
+
+[node name="Pushable" type="CharacterBody3D"]
+script = ExtResource("1_push")
+data = ExtResource("2_data")

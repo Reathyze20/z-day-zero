@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://scenes/debug/run_recorder.gd" id="12_recorder"]
 [ext_resource type="PackedScene" path="res://scenes/building/door_rules.tscn" id="13_door"]
 [ext_resource type="Script" path="res://scenes/building/interiors.gd" id="14_interiors"]
+[ext_resource type="PackedScene" path="res://scenes/building/barricade_tuning.tscn" id="15_barricade"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.45, 0.55, 0.68, 1)
@@ -51,6 +52,8 @@ script = ExtResource("14_interiors")
 script = ExtResource("1_street")
 
 [node name="Door" parent="." instance=ExtResource("13_door")]
+
+[node name="Barricade" parent="." instance=ExtResource("15_barricade")]
 
 [node name="Player" parent="." instance=ExtResource("2_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 6)

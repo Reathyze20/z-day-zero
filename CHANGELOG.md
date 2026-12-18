@@ -32,6 +32,61 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
   Odcházející přebytek nezabírá kvótu zóny, takže se kruh doplní rezidenty. G5 ve městě ani po kole 2
   splněno není (B1 průchod 2/5, zvuk → průchod 181 s, B2 1 platný z 5, B4 1/5), otevřené v BUG-36.
 
+### 0.0.7 Domov (barikády)
+
+- Sloučení s pilotem (0.0.8 Den / noc): zdroj lákání je jeden, `Zombie.lure_source` s hodnotami `ZombieBrain.Lure`
+  (vlastní `LureSource` domova zrušen). INVESTIGATE od světla (baterka, rozsvícené okno) je pro bouchání podnět
+  „ano“ `Stimulus.LIGHT` (tabulka 22), do CHASE světlo dál nevede.
+- Oprava (a): zombie u otvoru (bouchá nebo čeká na slot), která hráče nevidí, nesleduje jeho polohu stopou
+  po navmesh (`Hunt.track_allowed_at_barrier`), řídí ji zvuk. Venku a při zrakovém kontaktu platí honička dál.
+- D4 (BUG-39): zombie v otvoru (drží token dveří nebo leze oknem) nechytá výpadem, jen na dosah `tune_opening_grab_reach` (0,6 m, bez přídavku výpadu); venku beze změny (`ZombieBrain.grab_reach/grab_bonus`).
+- Oprava (d): E u zatlučených nebo zaseklených dveří přehraje gesto a hlášku „Blokováno“.
+- Bot D4: za hráčem leží 3 náhradní latě, se zlomenou latí (7 zásahů) se bot otočí a sebere další (E); D4 5/5.
+
+- Krok 0: simulace výdrže `tools/sim_barricade.py` (cíle botů D1/D2), `tune_bang_damage` 0,5 → 0,35.
+- Krok 1: výdrž otvoru (dveře 20, vypáčené × 0,4, sklo 4, prkno 12, nábytek `BarricadeValue.of` z hmotnosti
+  a materiálu), údery zombie ji ubírají a otvor povolí: dveře `BROKEN` (průchozí), sklo se rozbije, prkna
+  odpadnou, nábytek se odsune, hluk bariéry. Výdrž, prkna, sklo a poloha nábytku jsou v `BuildingDiff`.
+  Laditelný uzel `Barricade` (F1). Testy `test_barricade.gd`.
+- Krok 2: do otvoru bouchá jen přilákaná zombie (tabulka 22, `BarricadeLogic.should_bang`: vidí nebo slyší
+  hráče, hluk bariéry, světlo; hluk zombie ani bloudění ne). Bouchání trvá `tune_door_bang_time` od posledního
+  takového podnětu a nový ho obnoví, takže tichý hráč barikádu neztrácí. U dveří bouchají nejvýš 3 zombie, u okna 2,
+  ostatní stojí za nimi a cestu nepřepočítávají. Háček `lure_source` pro světlo z 0.0.8. Boti `domov_bots.gd`
+  D1 (tichý domov, fronta) a D3 (10 min bloudění).
+- Krok 3: zatloukání a odbíjení prken. S prknem v ruce a kladivem v batohu drží hráč E u okna nebo zavřených
+  dveří (`tune_board_time`, 4 údery, první hned): prkno zmizí z ruky a přibude na otvor, puštění E, pohyb, útok
+  nebo kop úkon zruší. U zatlučených dveří E s kladivem a prázdnou rukou prkno odbije (`tune_unboard_time`) a vrátí
+  ho do ruky (jinak k nohám). Údery jsou hlučné (`tune_board_noise`), signál `Events.barricade_hammered`. Bez
+  kladiva nebo s plným otvorem gesto „nejde“. Zatlučené okno blokuje zrak oběma směry, hluk ale propouští jako
+  celé okno (zombie ho slyší netlumený). Kladivo má tag `hammer`. Kontrola `domov_bots.gd --scenario=DZ`.
+- Krok 4: tlačení nábytku. Nový `Pushable` (scéna `scenes/building/pushable.tscn`, greybox skříň 60 kg
+  `data/furniture/skrin.tres`) jde tlačit držením E u něj: jede jen ve směru od hráče k jeho boku, hráč nejde rychleji
+  než `tune_push_speed × min(1, tune_push_ref_mass / hmotnost)` (nejméně `tune_push_min_speed`), nesprintuje,
+  neútočí a nekope, šoupání je hluk hráče (`tune_push_noise` po `tune_push_noise_interval`). Těžší než
+  `tune_push_max_mass` = „moc těžké“. Pohyb je kinematický (`move_and_collide`): skříň nikdy neprojde zdí, po zdi
+  se sveze, o zombii se zastaví a nepostrčí ji. Blokuje hráče i zombie, poloha jde do `BuildingDiff`. V ulici
+  interiérů stojí skříň v `dum1` u vstupní stěny vedle dveří. Smoke `tests/push_smoke.gd` v kouřovém testu,
+  kontrola `domov_bots.gd --scenario=DP`; boti D1/D3 používají tuto skříň.
+- Krok 5: úzké místo a lezení oknem. Povolené dveře a rozbité okno mají kapacitu 1 (`ChokeToken` v
+  `OpeningBarricade`, čistá logika v `scripts/building/choke_token.gd`, testy `test_choke.gd`): zombie, jejíž cesta
+  vede otvorem, si token vezme v zóně u něj, ostatní čekají venku a cestu nepřepočítávají (F3 `choke_waiting`).
+  Rozbitým oknem v dosahu parapetu zombie leze `tune_window_climb_time` a během lezení nechytá; každý zásah lezení
+  přeruší a vrátí ji ven (`Events.window_climb_ended`). Když zombie u úzkého místa chytí hráče, rvačka vtáhne oba
+  o `tune_grab_pull` dovnitř a token se uvolní, takže může přijít druhá. Kontroly `domov_bots.gd --scenario=D4`
+  (dveře, 5 zombií, bot s latí) a `--scenario=D5` (okno, 4 zombie), `--trace` vypisuje průběh boje.
+- Krok 6: čitelnost barikád. Otvor má tři stupně podle výdrže proti výdrži na začátku bouchání
+  (`BarricadeLogic.stage`): drží (> 66 %), praská (33–66 %: prkna i blokující nábytek se při úderu cuknou, praskavý
+  zvuk), povoluje (< 33 %: dveře se pootevřou o 10° a zaseknou, u zámku světlá škvíra, prkna nakřivo a do červena).
+  Zaseknuté dveře nejdou otevřít ani zavřít. Zvuk úderu je ze syntézy podle dílu s největší výdrží (dřevo nebo kov,
+  `BarricadeLogic.bang_material`) a slyšet ho přes celý byt. F3 ukazuje nad každým otvorem do 20 m výdrž se stupněm,
+  obsazené sloty, držitele tokenu úzkého místa a důvod bouchání (`opening_debug.gd`, jen v debug buildu).
+- Krok 7: testovací byt (pravidlo 38, plán `docs/levels/domov_byt.json` + `.html`, čeká na schválení producentem).
+  Domov `dum1` v ulici interiérů má hlavní dveře do ulice a zadní dveře do dvora (hráč oknem nelézá), skříň 60 kg,
+  stůl (`data/furniture/stul.tres`, náklad v rukou, blokuje otvor), 8 oken v přízemí a v bytě 4 prkna a kladivo.
+  `InteriorStreet.main_entry` vybere dveře do ulice. Boti `domov_bots.gd`: D2 Hlučný (švih do vzduchu + hluk boje
+  každé 2 s, povolení 38–55 s, 5/5) a D6 Výkon (30 zombií u domova, okenně se zámkem, vsync vypnutý: 318 a 332 FPS,
+  AI `z_all` 2,8 a 3,2 ms na fyzikální krok, fronty čekajících až 25). Čítač `Zombie.path_queries` pro D6.
+
 ### Pilot: výkon města (BUG-37)
 
 - Honička přepočítá cestu (`map_get_path`) až po posunu cíle o víc než 1 m nebo po 0,1 s

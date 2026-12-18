@@ -1,0 +1,327 @@
+{
+  "name": "domov_byt",
+  "title": "Testovací byt Domov (greybox 0.0.7, ulice interiérů 90 × 50 m)",
+  "note": "Pravidlo 38 (domov.md): domov = dum1 (rodinný dům, 1 patro, 4 místnosti, 8 oken v přízemí). Dva východy: vstupní dveře k ulici (jih) a zadní dveře do dvora (sever). Skříň 60 kg u vstupních dveří (≈ 23 výdrže), stůl 20 kg v pokoji JV (≈ 7,6, nosí se v rukou), 4 prkna a kladivo v pokoji SV. Jedna situace = tři řešení: zatlouct okna a dveře, zatarasit nábytkem, utéct zadem do dvora (nebo odlákat hodem). Zóny a proměna jsou jen formální, v ulici interiérů se proměna nespouští. dum2 a byty3 zůstávají z 0.0.5a beze změny.",
+  "size": [
+    90,
+    50
+  ],
+  "zones": [
+    {
+      "id": "z_ulice",
+      "name": "Ulice interiérů (formální)",
+      "rect": [
+        -45,
+        -25,
+        90,
+        50
+      ],
+      "spread_order": 1
+    }
+  ],
+  "passages": [
+    {
+      "id": "p_ulice",
+      "name": "ulice před domy (odtud přichází fronta)",
+      "from": [
+        -45,
+        6
+      ],
+      "to": [
+        45,
+        6
+      ],
+      "width": 8
+    },
+    {
+      "id": "p_dvur",
+      "name": "dvůr za domovem (únik zadem)",
+      "from": [
+        -30,
+        -18
+      ],
+      "to": [
+        -12,
+        -18
+      ],
+      "width": 10
+    },
+    {
+      "id": "p_obejiti",
+      "name": "obejití domova (dvůr ↔ ulice)",
+      "from": [
+        -29,
+        -18
+      ],
+      "to": [
+        -29,
+        6
+      ],
+      "width": 4
+    }
+  ],
+  "buildings": [
+    {
+      "id": "dum1",
+      "name": "Domov: dum1 (4 místnosti, 8 oken v přízemí)",
+      "rect": [
+        -26,
+        -11,
+        10,
+        8
+      ],
+      "access": "open"
+    },
+    {
+      "id": "dum2",
+      "name": "dum2 (2 patra)",
+      "rect": [
+        -8,
+        -12,
+        12,
+        9
+      ],
+      "access": "open"
+    },
+    {
+      "id": "byty3",
+      "name": "byty3 (3 patra)",
+      "rect": [
+        12,
+        -13,
+        16,
+        10
+      ],
+      "access": "open"
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "o_pricka_sz_jz",
+      "name": "příčka SZ | JZ",
+      "rect": [
+        -26,
+        -7.1,
+        5,
+        0.2
+      ],
+      "height": 2.7
+    },
+    {
+      "id": "o_pricka_z_v",
+      "name": "příčka západ | východ",
+      "rect": [
+        -21.1,
+        -11,
+        0.2,
+        8
+      ],
+      "height": 2.7
+    },
+    {
+      "id": "o_pricka_sv_jv",
+      "name": "příčka SV | JV",
+      "rect": [
+        -21,
+        -6.6,
+        5,
+        0.2
+      ],
+      "height": 2.7
+    }
+  ],
+  "doors": [
+    {
+      "id": "d_vstup",
+      "name": "vstupní dveře (ulice)",
+      "building": "dum1",
+      "at": [
+        -22,
+        -3
+      ],
+      "state": "closed"
+    },
+    {
+      "id": "d_zadni",
+      "name": "zadní dveře (dvůr)",
+      "building": "dum1",
+      "at": [
+        -22,
+        -11
+      ],
+      "state": "closed"
+    }
+  ],
+  "loot": [
+    {
+      "id": "skrin",
+      "at": [
+        -23.6,
+        -3.4
+      ],
+      "kind": "skříň 60 kg dřevo (tlačí se, ≈ 23)"
+    },
+    {
+      "id": "stul",
+      "at": [
+        -18.5,
+        -5.0
+      ],
+      "kind": "stůl 20 kg dřevo (v rukou, ≈ 7,6)"
+    },
+    {
+      "id": "prkno_1",
+      "at": [
+        -19.6,
+        -8.6
+      ],
+      "kind": "prkno"
+    },
+    {
+      "id": "prkno_2",
+      "at": [
+        -19.2,
+        -8.6
+      ],
+      "kind": "prkno"
+    },
+    {
+      "id": "prkno_3",
+      "at": [
+        -18.8,
+        -8.6
+      ],
+      "kind": "prkno"
+    },
+    {
+      "id": "prkno_4",
+      "at": [
+        -18.4,
+        -8.6
+      ],
+      "kind": "prkno"
+    },
+    {
+      "id": "kladivo",
+      "at": [
+        -18.0,
+        -7.6
+      ],
+      "kind": "kladivo"
+    }
+  ],
+  "player_start": {
+    "at": [
+      0,
+      6
+    ]
+  },
+  "first_turn": [
+    {
+      "id": "f_formalni",
+      "at": [
+        30,
+        14
+      ],
+      "note": "formální: proměna se v ulici interiérů nespouští, zombie přicházejí botem nebo F6"
+    }
+  ],
+  "markers": [
+    {
+      "id": "d_sz_jz",
+      "at": [
+        -23.5,
+        -7
+      ],
+      "note": "vnitřní SZ–JZ (otevřené)"
+    },
+    {
+      "id": "d_jz_jv",
+      "at": [
+        -21,
+        -4.75
+      ],
+      "note": "vnitřní JZ–JV (otevřené)"
+    },
+    {
+      "id": "d_sz_sv",
+      "at": [
+        -21,
+        -9
+      ],
+      "note": "vnitřní SZ–SV (otevřené)"
+    },
+    {
+      "id": "w_sz_sever",
+      "at": [
+        -23.5,
+        -11
+      ],
+      "note": "okno SZ do dvora"
+    },
+    {
+      "id": "w_sz_zapad",
+      "at": [
+        -26,
+        -9
+      ],
+      "note": "okno SZ západ"
+    },
+    {
+      "id": "w_jz_jih",
+      "at": [
+        -23.5,
+        -3
+      ],
+      "note": "okno JZ k ulici"
+    },
+    {
+      "id": "w_jz_zapad",
+      "at": [
+        -26,
+        -5
+      ],
+      "note": "okno JZ západ"
+    },
+    {
+      "id": "w_sv_sever",
+      "at": [
+        -18.5,
+        -11
+      ],
+      "note": "okno SV do dvora"
+    },
+    {
+      "id": "w_sv_vychod",
+      "at": [
+        -16,
+        -8.75
+      ],
+      "note": "okno SV východ"
+    },
+    {
+      "id": "w_jv_jih",
+      "at": [
+        -18.5,
+        -3
+      ],
+      "note": "okno JV k ulici"
+    },
+    {
+      "id": "w_jv_vychod",
+      "at": [
+        -16,
+        -4.75
+      ],
+      "note": "okno JV východ"
+    },
+    {
+      "id": "m_fronta",
+      "at": [
+        -22,
+        4
+      ],
+      "note": "D2/D6: zombie před vstupem (ulice)"
+    }
+  ]
+}
