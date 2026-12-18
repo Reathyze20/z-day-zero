@@ -12,7 +12,8 @@ Všechno greybox (kvádry, kapsle). Žádná finální grafika.
 > reference k novým assetům). Nové věci jsou jen greybox: kvádry, kapsle, barevné
 > plochy. Výjimky, které už existují a platí jen pro ně: **look-dev scéna**
 > (`game/scenes/lookdev/`) a **postavy z 0.0.3a** (schváleno 2026-12-15). Na ně se smějí
-> dělat jen opravy chyb, ne rozšiřování. Cokoli dalšího vyžaduje výslovné rozhodnutí
+> dělat jen opravy chyb, ne rozšiřování. Výjimka 2026-12-18: **finální postavy a zombie**
+> vznikají souběžně s prací na hře (začíná se zombie stavbařem); nesmějí brzdit milníky. Cokoli dalšího vyžaduje výslovné rozhodnutí
 > režiséra zapsané v `docs/decisions/log.md`.
 
 Spojení 0.0.2 (hráč) a 0.0.3 (infikovaný) do jednoho prototypu už nedává smysl:
@@ -66,8 +67,9 @@ a velké mapy z dlaždic.
 
 ## Odložená rozhodnutí
 
-- **NEROZHODNUTO – neimplementovat:** finální postavy a zombie (ZBrush / Blender / Tripo).
-  Do 0.1.0 platí pravidlo „nejdřív zábava“, ADR 0002 platí beze změny.
+- **ROZHODNUTO 2026-12-18:** finální postavy a zombie mají základ z Tripa (z našich konceptů),
+  tým je dodělá v Blenderu (ADR 0002, změna); vznikají souběžně s milníky, první je zombie stavbař.
+  Otevřené: rozpočet trojúhelníků a textury, rozhodne se po zkoušce stavbaře ve hře.
 - **NEROZHODNUTO – neimplementovat:** gamepad a přemapování kláves. Řeší se s menu
   ve vertical slice.
 

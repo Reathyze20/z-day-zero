@@ -10,7 +10,8 @@ upload ani odeslání. Výstup je jen soubor v repu.
 
 Příběh (rámec všech příspěvků): **tester, který s týmem AI staví zombie hru z českého městečka
 (Dobříš)**. Tomáš je režisér a hráč, AI tým kóduje a modeluje. Piš poctivě, bez nafukování;
-o AI mluv otevřeně (viz ADR 0002: viditelné modely vznikají ručně od nuly, AI jen jako reference a tým).
+o AI mluv otevřeně (viz ADR 0002: prostředí z generátorů a ruční práce, postavy a zombie mají základ z Tripa
+z našich konceptů a tým je dodělává; nepiš, že postavy vznikají ručně od nuly).
 
 1. **Od kdy.** Najdi nejnovější `docs/devlog/*.md` (mimo README a šablonu); jeho datum je „od“.
    Když žádný není, bereš od prvního commitu. Zjisti také, co už bylo oznámeno (sekce „Hotovo“ minulého záznamu).

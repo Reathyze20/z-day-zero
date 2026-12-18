@@ -1,0 +1,15 @@
+# Výstupy z Tripa (základní tvary postav a zombie)
+
+Podle ADR 0002 (změna 2026-12-18) sem patří surové exporty z Tripa, vytvořené
+**z našich konceptů** v `docs/references/`. Do hry se nedostávají přímo: tým je
+zjednoduší na herní rozpočet, sjednotí fasety, převede barvy na paletu
+a napojí na `zdz_rig`. Výsledek jde do hry jen přes pipeline.
+
+- Název: `<postava>.glb`, např. `stavbar_zombie.glb`. Pokud to jde, exportuj
+  i s texturou.
+- K souboru připiš do tabulky níže, z jakého konceptu vznikl a kdy.
+- `.glb` jde do gitu přes LFS. U velmi velkých souborů (stovky MB) se nejdřív
+  domluvíme, jestli je nechat mimo git.
+
+| Soubor | Koncept | Datum | Poznámka |
+|---|---|---|---|

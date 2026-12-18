@@ -61,7 +61,8 @@ scéna vypadá a běží, jak má.
 3. Zapiš asset do `art/assets.toml`, spusť build s `--preview` a **podívej se na
    náhled** v `art/previews/<jméno>.png`, než prohlásíš hotovo.
 4. Hlídej rozpočet trojúhelníků (build ho vypisuje) podle `art-style.md`.
-5. Generativní AI na viditelné assety nepoužívej (ADR 0002). Výjimka: placeholder `tmp_*`.
+5. Generativní AI na viditelné assety nepoužívej (ADR 0002). Výjimky: placeholder `tmp_*` a postavy
+   a zombie se základem z Tripa z našich konceptů (`art/source/tripo/`), vždy s úpravou týmem.
 
 ## Studio: kdo je kdo
 
@@ -131,7 +132,8 @@ ukazuje na výstup `tools/prepare_city.py` (stejné souřadnice v metrech).
 Dokud milník **0.1.0** nepotvrdí, že je hra zábavná, **nevzniká žádná nová finální grafika
 ani koncepty**. Nové věci jsou jen greybox (kvádry, kapsle, barevné plochy). Výjimky platí
 jen pro to, co už existuje: look-dev scéna a postavy z 0.0.3a (jen opravy, žádné rozšiřování).
-Další výjimku smí udělat jen režisér a zapíše se do `docs/decisions/log.md`.
+Další výjimku smí udělat jen režisér a zapíše se do `docs/decisions/log.md`. Výjimka 2026-12-18:
+finální postavy a zombie vznikají souběžně s hrou (nesmějí brzdit milníky).
 Detail a pořadí milníků: `docs/roadmap.md`.
 
 ## Nedělej

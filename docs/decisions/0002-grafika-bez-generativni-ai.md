@@ -1,6 +1,6 @@
 # ADR 0002: Grafika vlastní, generativní AI jen na placeholdery
 
-- **Stav:** navrženo (potvrdit do 0.1.0)
+- **Stav:** přijato se změnou 2026-12-18 (Tripo jako základní tvar postav, viz níže)
 - **Datum:** 2026-12-15
 
 ## Kontext
@@ -21,3 +21,39 @@ nepomáhá odlišit se. Zároveň je low-poly styl naučitelný a velkou část
 
 - Pomalejší výroba grafiky, ale jednotný a vlastní vzhled.
 - Před Steam stránkou zkontrolovat, že ve hře nezůstal žádný `tmp_` asset.
+
+## Změna 2026-12-18: Tripo jako základní tvar postav
+
+Rozhodl režisér. Tým v Blenderu udělal zkušebního zombie stavbaře a výsledek byl
+nepoužitelný: rozbitá silueta, nafouklé tvary, nesourodé fasety. Tripo z našeho
+konceptu (`docs/references/stavbar_infikovany_turnaround_01.png`) vytvořil
+správnou siluetu i fasetový vzhled. Ruční sochání by u desítek druhů postav
+a zombie bylo pro sólo vývojáře úzkým hrdlem.
+
+- **Postavy a zombie** smějí mít jako základní tvar (base mesh) výstup z Tripa
+  vytvořený **z našich vlastních konceptů**. Platí to pro finální assety, ne jen
+  pro `tmp_*`.
+- Každý takový model projde naší úpravou, než se dostane do hry: zjednodušení
+  na herní rozpočet se stejnoměrnými fasetami, barvy podle palety, napojení
+  na `zdz_rig` a doplnění chybějících prvků (např. vesta). Surový výstup z Tripa
+  do hry nejde.
+- Zdrojové soubory z Tripa leží v `art/source/tripo/`. Do hry se dostanou jen
+  přes pipeline (`game/assets/models/` se dál ručně needituje).
+- Ostatní assety (budovy, prostředí, předměty) dál vznikají z generátorů a ruční
+  práce. Pro ně platí původní pravidlo.
+
+Podmínky:
+
+- Před prvním finálním assetem ověřit **licenci Tripa** pro komerční použití
+  u placeného plánu, který používáme, a zapsat ji sem.
+- Na Steamu **uvést použití AI** v prohlášení o obsahu, např.: „Základní tvary
+  postav vznikly v Tripu z našich konceptů, model, barvy a animace dodělal tým.“
+  Patří to do kontrolního seznamu `/release` a před Steam stránku.
+- Devlog mluví o AI otevřeně a nepíše, že postavy vznikají ručně od nuly.
+
+Vědomý kompromis: původní obava (označení AI na Steamu, menší odlišení vzhledu)
+platí dál. Režisér ji bere jako přijatelnou cenu, protože AI obsah je v odvětví
+běžný a nejde o hratelnost.
+
+Otevřené: rozpočet trojúhelníků a textury u nových postav (art-style dnes říká
+flat shading a pod 2 000 tri). Rozhodne se po zkoušce stavbaře ve hře.

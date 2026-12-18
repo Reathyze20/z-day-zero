@@ -50,4 +50,5 @@ slunce s dlouhými měkkými stíny, chladnější stíny, jemný bloom.
 
 1. Co jde popsat parametry (budovy, ploty, regály, silnice), dělá **generátor** v Pythonu.
 2. Co je organické nebo jedinečné (postavy, nábytek s charakterem), se **modeluje ručně** v Blenderu.
-3. Generativní AI modely (Tripo apod.) jen jako dočasné placeholdery – viz ADR 0002.
+3. Generativní AI modely (Tripo apod.): u **postav a zombie** jako základní tvar z našich konceptů,
+   vždy s úpravou týmem; jinak jen dočasné placeholdery `tmp_*` – viz ADR 0002 (změna 2026-12-18).
