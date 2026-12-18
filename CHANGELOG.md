@@ -6,6 +6,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ## [Unreleased]
 
 ### 0.0.10 Start a finále
+- Kladivo u dveří domova ve městě (město zatím nemá interiéry; prkna v bytě nejsou) (0.0.10).
 - Mapa (M) a pauza (Esc): papírová mapa výřezu s domovem, značky míst až po hlášení rozhlasu, hráč při mapě stojí, chycení mapu zavře; pauza s „Pokračovat“ / „Ukončit běh“ (0.0.10).
 
 - Start (A.3): `StartIntro` (titulek „Jdeš z práce domů.“ a nápověda „M – mapa“), `tune_intro_caption_s` 4, `tune_map_hint_s` 6; `FinaleLogic.intro_phase` + test. Akce `map` (M) a `pause_menu` (Esc) v `InputActions`, signály `finale_caption`, `map_toggled`, `place_announced`.

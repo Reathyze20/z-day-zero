@@ -339,6 +339,7 @@ func _add_spread_markers() -> void:
 		home.set_meta("zone_id", zone_of_point(rect.get_center()))
 		home.add_to_group("safe_home")
 		_built.add_child(home)
+		_add_home_hammer()
 	var holder := Node3D.new()
 	holder.name = "ZombieSpawns"
 	_built.add_child(holder)
@@ -353,6 +354,17 @@ func _add_spread_markers() -> void:
 		marker.add_to_group("zombie_spawn")
 		holder.add_child(marker)
 		i += 1
+
+
+## Kladivo „v bytě“ (0.0.10, start_a_finale.md A.5). Město zatím nemá interiéry, takže leží u dveří domova;
+## prkna v bytě nejsou (jen výdejna a loot).
+func _add_home_hammer() -> void:
+	var item := (load("res://scenes/items/pickup_item.tscn") as PackedScene).instantiate() as Node3D
+	item.name = "HomeHammer"
+	item.set("data", load("res://data/items/hammer.tres"))
+	var door: Vector2 = plan["home"]
+	item.position = Vector3(door.x, 0.0, door.y)
+	_built.add_child(item)
 
 
 ## Ukončení běhu z pauzy (0.0.10): pokus skončí jako neúspěch.
