@@ -136,3 +136,16 @@ func test_siren_is_loopable_and_bounded() -> void:
 	assert_true(p > 0.3 and p <= Synth.PEAK * Synth.SIREN_LEVEL + 0.001, "špička: %s" % p)
 	assert_true(absf(s[0]) < 0.1 and absf(s[s.size() - 1]) < 0.1, "okraje blízko nuly")
 	assert_eq(Synth.siren_samples(RATE), s, "deterministické")
+
+
+## Evakuace (start_a_finale.md 27, 30): běh motoru ve smyčce a odjezd s houkačkou, který dozní do ticha.
+func test_evac_sounds_loop_and_fade() -> void:
+	var idle := Synth.evac_idle_samples(RATE)
+	assert_almost_eq(float(idle.size()), Synth.EVAC_IDLE_PERIOD * RATE, 1.0, "smyčka motoru")
+	assert_true(_peak(idle, 0, idle.size()) <= Synth.PEAK + 0.001, "v mezích")
+	assert_true(absf(idle[0] - idle[idle.size() - 1]) < 0.2, "smyčka nepraská")
+	assert_eq(Synth.evac_idle_samples(RATE), idle, "deterministické")
+	var dep := Synth.evac_depart_samples(RATE)
+	assert_almost_eq(float(dep.size()), Synth.EVAC_DEPART_LENGTH * RATE, 1.0, "délka odjezdu")
+	assert_true(_peak(dep, 0, RATE) > 0.3, "začíná houkačkou")
+	assert_true(_peak(dep, dep.size() - RATE / 10, dep.size()) < 0.05, "dozní do ticha")

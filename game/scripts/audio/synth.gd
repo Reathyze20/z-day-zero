@@ -288,3 +288,63 @@ static func siren_samples(rate: int) -> PackedFloat32Array:
 		phase += TAU * hz / float(rate)
 		out[i] = sin(phase) * PEAK * SIREN_LEVEL
 	return out
+
+
+# --- Evakuace (start_a_finale.md pravidla 27 a 30, `tmp_evac_idle` a `tmp_evac_depart`) ---
+
+## Běh motoru: perioda smyčky (s), základní tón a tep válců (Hz). Celé násobky periody, smyčka nepraská.
+const EVAC_IDLE_PERIOD: float = 1.0
+const EVAC_ENGINE_HZ: float = 32.0
+const EVAC_PULSE_HZ: float = 8.0
+## Odjezd: délka (s), houkačka (dvě troubení, dvojzvuk) a stoupající motor, který dozní do ticha.
+const EVAC_DEPART_LENGTH: float = 6.0
+const EVAC_HORN_HZ: Array[float] = [350.0, 440.0]
+const EVAC_HORN_ON: Array[Vector2] = [Vector2(0.0, 0.45), Vector2(0.6, 1.3)]
+const EVAC_REV_HZ_END: float = 70.0
+
+
+## Tón motoru v čase `t` s fází `phase`: základní tón, harmonické a tep válců.
+static func _engine(phase: float, t: float) -> float:
+	var pulse := 0.6 + 0.4 * sin(TAU * EVAC_PULSE_HZ * t)
+	return (sin(phase) + 0.5 * sin(2.0 * phase) + 0.3 * sin(3.0 * phase)) * pulse
+
+
+## Vzorky smyčky motoru na shromaždišti (mono, -1..1), deterministické.
+static func evac_idle_samples(rate: int) -> PackedFloat32Array:
+	var n := roundi(EVAC_IDLE_PERIOD * float(rate))
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var t := float(i) / float(rate)
+		out[i] = _engine(TAU * EVAC_ENGINE_HZ * t, t)
+	return _normalized(out, PEAK * 0.6)
+
+
+## Vzorky odjezdu (mono, -1..1): houkačka na začátku, motor stoupá a odjíždí do ticha.
+static func evac_depart_samples(rate: int) -> PackedFloat32Array:
+	var n := roundi(EVAC_DEPART_LENGTH * float(rate))
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / float(rate)
+		var k := t / EVAC_DEPART_LENGTH
+		phase += TAU * lerpf(EVAC_ENGINE_HZ, EVAC_REV_HZ_END, k) / float(rate)
+		var v := _engine(phase, t) * minf(t / 0.5, 1.0) * pow(1.0 - k, 2.0) * 0.6
+		for on: Vector2 in EVAC_HORN_ON:
+			if t >= on.x and t < on.y:
+				for hz: float in EVAC_HORN_HZ:
+					# Hranatější tón: základ a třetí harmonická.
+					v += 0.35 * (sin(TAU * hz * t) + 0.33 * sin(TAU * 3.0 * hz * t))
+		out[i] = v
+	return _normalized(out, PEAK)
+
+
+static func _normalized(out: PackedFloat32Array, level: float) -> PackedFloat32Array:
+	var peak := 0.0
+	for v in out:
+		peak = maxf(peak, absf(v))
+	if peak > 0.0:
+		for i in out.size():
+			out[i] *= level / peak
+	return out
