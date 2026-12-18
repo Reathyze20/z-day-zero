@@ -22,6 +22,15 @@ Ostatní hodnoty jsou v obou stejné a výchozí (pravidla 102 a 103 zapnutá). 
 `runs/2026-12-18_13-09-05.jsonl` (běh 0 % času, couvání ~20 % času na 0,72–0,79 rychlosti,
 chůze 3,5 pod honící zombie 4,5). Hrát na hřišti pohybu (F6) i ve městě.
 
+## Aktuální srovnání: viditelnost, Živý svět 0.0.11 (od 2026-12-18, na playtest 0.1.0)
+
+| Preset | Soubor | Obsah |
+|---|---|---|
+| P1 | `game/presets/viditelnost_p1.json` | **NORMÁLNÍ**: `Player.tune_view_mode` 1, zombie mimo zorné pole jako tmavá silueta (jas 0,2, alfa 0,6) |
+| P2 | `game/presets/viditelnost_p2.json` | **ZORNÉ POLE**: `Player.tune_view_mode` 0, dnešní stav (zombie mimo pole skryté) |
+
+Vlastní řádek tlačítek v F1, jde kombinovat s presety pocitu. Výchozí hodnota hry je do verdiktu 0.1.0 režim 0 (pravidlo 32).
+
 ## Ukončená srovnání
 
 | Od | Preset | Obsah |
