@@ -6,10 +6,9 @@ extends Node3D
 const GROUND_SIZE := 160.0
 
 ## [střed X, střed Z, šířka, hloubka, výška]
+## Kvádry „rodinný dům“ a „bytovka“ u hráče nahradily vygenerované rodinné domy (pokus „živá miniatura“).
 const BUILDINGS: Array = [
-	[-14.0, -10.0, 10.0, 8.0, 6.0],   # rodinný dům
 	[-14.0, 10.0, 12.0, 10.0, 4.0],   # obchod
-	[14.0, -14.0, 8.0, 8.0, 9.0],     # bytovka
 	[16.0, 6.0, 10.0, 6.0, 3.5],      # garáže
 	[-30.0, -2.0, 6.0, 6.0, 5.0],     # trafika / hospoda
 	[30.0, 22.0, 14.0, 10.0, 7.0],    # škola
@@ -20,6 +19,19 @@ const GENERATED: Array = [
 	["res://assets/models/panelak_8p.glb", Vector3(0.0, 0.0, -38.0), 0.0],
 	["res://assets/models/panelak_4p_zeleny.glb", Vector3(-36.0, 0.0, -30.0), 90.0],
 	["res://assets/models/panelak_12p_vezak.glb", Vector3(34.0, 0.0, -36.0), 0.0],
+	# Ulice rodinných domů podél silnice S–J, vchodem k silnici (model má vchod na +Z).
+	["res://assets/models/rodinny_dum_b.glb", Vector3(-10.0, 0.0, -13.0), 90.0],
+	["res://assets/models/rodinny_dum_a.glb", Vector3(-10.0, 0.0, -27.0), 90.0],
+	["res://assets/models/rodinny_dum_c.glb", Vector3(10.5, 0.0, -11.0), -90.0],
+	["res://assets/models/rodinny_dum_e.glb", Vector3(10.5, 0.0, -25.0), -90.0],
+]
+
+## Postavy bez AI jen na pohled (bližší záběr): [cesta, pozice, natočení Y, klip, posun klipu v s]
+const FIGURES: Array = [
+	# Řada napříč obrazem vedle hráče (0, -22), čelem ke kameře (model má předek na -Z, proto yaw ~225°), jako reference proměny.
+	["res://assets/models/postava_hrac.glb", Vector3(-1.6, 0.0, -20.4), 230.0, "idle", 0.7],
+	["res://assets/models/zombie_zakladni.glb", Vector3(1.6, 0.0, -23.6), 215.0, "idle", 0.4],
+	["res://assets/models/zombie_zakladni.glb", Vector3(3.2, 0.0, -25.4), 240.0, "shamble", 0.0],
 ]
 
 var _mat_ground := _flat(Color(0.38, 0.40, 0.24))
@@ -36,6 +48,8 @@ func _ready() -> void:
 		_add_box("Building%d" % i, Vector3(b[0], b[4] * 0.5, b[1]), Vector3(b[2], b[4], b[3]), _mat_building)
 	for g: Array in GENERATED:
 		_place_generated(g[0], g[1], g[2])
+	for f: Array in FIGURES:
+		_place_figure(f[0], f[1], f[2], f[3], f[4])
 
 
 func _add_box(node_name: String, pos: Vector3, size: Vector3, mat: Material, collide := true) -> void:
@@ -83,6 +97,23 @@ func _place_generated(path: String, pos: Vector3, yaw_deg: float) -> void:
 		shape.position = aabb.get_center()
 		body.add_child(shape)
 		inst.add_child(body)
+
+
+func _place_figure(path: String, pos: Vector3, yaw_deg: float, clip: String, offset: float) -> void:
+	if not ResourceLoader.exists(path):
+		return
+	var inst := (load(path) as PackedScene).instantiate() as Node3D
+	inst.position = pos
+	inst.rotation_degrees.y = yaw_deg
+	add_child(inst)
+	var players := inst.find_children("*", "AnimationPlayer", true, false)
+	if players.is_empty():
+		return
+	var anim := players[0] as AnimationPlayer
+	if anim.has_animation(clip):
+		anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+		anim.play(clip)
+		anim.seek(offset, true)
 
 
 func _combined_aabb(root: Node3D) -> AABB:

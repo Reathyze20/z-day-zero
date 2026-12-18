@@ -140,6 +140,7 @@ func _step_shot(delta: float) -> void:
 	_shot_time += delta
 	if _shot_frame == 3:
 		_apply_shot_overrides()
+		_hide_hud()
 	var fps_wait := float(_shot["fps"])
 	if fps_wait > 0.0 and _shot_time < fps_wait:
 		return
@@ -156,6 +157,13 @@ func _step_shot(delta: float) -> void:
 		print("[lookdev] snímek %s (%dx%d) %s" % [path, img.get_width(), img.get_height(), error_string(err)])
 	_shot = {}
 	get_tree().quit()
+
+
+## Snímek pro srovnání s referencí je bez HUD a ladicích panelů (vlastní vrstvy look-dev zůstávají).
+func _hide_hud() -> void:
+	for layer: Node in get_tree().root.find_children("*", "CanvasLayer", true, false):
+		if not is_ancestor_of(layer):
+			(layer as CanvasLayer).visible = false
 
 
 func _apply_shot_overrides() -> void:
