@@ -41,6 +41,11 @@ NAVOD = """Přemalba barev postavy
 3. Ctrl+S (nebo tlačítko Uložit do hry). Přemalba se zapíše, model pro hru se
    postaví znovu a dole se ukáže nový náhled. Nic dalšího není potřeba.
 
+Díly jako polygroupy v ZBrushi: Ctrl+Shift+klik na díl (bunda, kalhoty, bota…) ho označí,
+další Ctrl+Shift+klik přidá další díl, klik na označený díl ho odebere. Totéž tlačítko
+„Vybírat díly klikáním“ v panelu ZDZ (pravé tlačítko / Esc = konec). Díl je souvislá oblast
+stejné barvy; „Zlom“ v panelu ho rozdělí i na ostrých hranách. „Jen označené“ schová zbytek.
+
 Maska: v panelu ZDZ je u každé barvy šipka „označit“, která vybere všechny její plochy
 (Shift = přidat k výběru). Štětec pak maluje jen na označené, Shift+K je vyplní celé.
 C / B = výběr štětcem / obdélníkem, L = souvislý kus pod myší, Alt+A = nic, Ctrl+I = obrátit,
@@ -174,6 +179,57 @@ def face_keys(colors: dict[str, np.ndarray], mesh) -> tuple[np.ndarray, list[str
     corners = np.stack([nearest[starts + i] for i in range(3)], 1)
     # Většina rohů plochy; když se všechny tři liší, rozhodne první.
     return np.where(corners[:, 1] == corners[:, 2], corners[:, 1], corners[:, 0]), names
+
+
+def face_pairs(mesh) -> np.ndarray:
+    """Dvojice sousedních ploch (sdílejí hranu), tvar (E, 2). Topologie se při malování nemění."""
+    n = len(mesh.polygons)
+    edge_of_loop = np.zeros(len(mesh.loops), np.int64)
+    mesh.loops.foreach_get("edge_index", edge_of_loop)
+    starts = np.zeros(n, np.int64)
+    totals = np.zeros(n, np.int64)
+    mesh.polygons.foreach_get("loop_start", starts)
+    mesh.polygons.foreach_get("loop_total", totals)
+    by_start = np.argsort(starts)
+    face_of_loop = np.repeat(by_start, totals[by_start])
+    order = np.argsort(edge_of_loop, kind="stable")
+    edges, faces = edge_of_loop[order], face_of_loop[order]
+    same = edges[1:] == edges[:-1]
+    return np.stack([faces[:-1][same], faces[1:][same]], 1)
+
+
+def part_faces(seed: int, pairs: np.ndarray, face_key, normals: np.ndarray, max_angle: float,
+               visible: np.ndarray) -> np.ndarray:
+    """Díl jako polygroupa v ZBrushi: souvislá oblast viditelných ploch od `seed`, která
+    nepřekročí změnu barvy (když je `face_key`) ani zlom povrchu ostřejší než `max_angle`."""
+    a, b = pairs[:, 0], pairs[:, 1]
+    ok = visible[a] & visible[b]
+    if face_key is not None:
+        ok &= face_key[a] == face_key[b]
+    if max_angle < np.pi - 1e-3:
+        ok &= (normals[a] * normals[b]).sum(1) >= np.cos(max_angle)
+    n = len(normals)
+    src = np.concatenate([a[ok], b[ok]])
+    order = np.argsort(src, kind="stable")
+    dst = np.concatenate([b[ok], a[ok]])[order]
+    start = np.searchsorted(src[order], np.arange(n + 1))
+    part = np.zeros(n, bool)
+    if not visible[seed]:
+        return part
+    part[seed] = True
+    frontier = np.array([seed])
+    while frontier.size:   # rozlévání po vlnách, každá vlna najednou v numpy
+        lo, lens = start[frontier], start[frontier + 1] - start[frontier]
+        idx = np.repeat(lo - np.cumsum(lens) + lens, lens) + np.arange(lens.sum())
+        nb = np.unique(dst[idx])
+        frontier = nb[~part[nb]]
+        part[frontier] = True
+    return part
+
+
+def toggle_part(selected: np.ndarray, part: np.ndarray, seed: int) -> np.ndarray:
+    """Klik na neoznačený díl ho přidá k výběru, klik na označený ho odebere."""
+    return selected & ~part if selected[seed] else selected | part
 
 
 def paint_from_mesh(gen, mesh) -> tuple[np.ndarray, list[str], int]:
@@ -335,6 +391,123 @@ class ZDZ_OT_select_key(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def _view3d_under_mouse(context, event):
+    """Oblast 3D pohledu pod myší: (region, region_3d, souřadnice v regionu) nebo None."""
+    for area in context.window.screen.areas:
+        if area.type != "VIEW_3D":
+            continue
+        for region in area.regions:
+            if (region.type == "WINDOW" and region.x <= event.mouse_x < region.x + region.width
+                    and region.y <= event.mouse_y < region.y + region.height):
+                return region, region.data, (event.mouse_x - region.x, event.mouse_y - region.y)
+    return None
+
+
+def _face_under_mouse(obj, mesh, region, rv3d, coord, visible: np.ndarray):
+    """Index viditelné plochy pod myší, nebo None (paprsek z pohledu proti modelu)."""
+    from bpy_extras import view3d_utils
+    from mathutils.bvhtree import BVHTree
+    key = (len(mesh.polygons), hash(visible.tobytes()))
+    if STATE.get("bvh_key") != key:   # strom se staví znovu jen po schování / ukázání ploch
+        co = np.zeros(len(mesh.vertices) * 3)
+        mesh.vertices.foreach_get("co", co)
+        ids = np.flatnonzero(visible)
+        polys = [tuple(mesh.polygons[i].vertices) for i in ids]
+        STATE.update(bvh_key=key, bvh_ids=ids,
+                     bvh=BVHTree.FromPolygons(co.reshape(-1, 3).tolist(), polys))
+    origin = view3d_utils.region_2d_to_origin_3d(region, rv3d, coord)
+    direction = view3d_utils.region_2d_to_vector_3d(region, rv3d, coord)
+    inv = obj.matrix_world.inverted()
+    hit = STATE["bvh"].ray_cast(inv @ origin, (inv.to_3x3() @ direction).normalized())
+    return None if hit[2] is None else int(STATE["bvh_ids"][hit[2]])
+
+
+def pick_part(context, event) -> bool:
+    """Označí / odznačí díl pod myší a zapne masku. Vrací, jestli myš byla nad modelem."""
+    obj = bpy.data.objects.get(OBJ)
+    where = _view3d_under_mouse(context, event)
+    if obj is None or where is None:
+        return False
+    mesh = obj.data
+    n = len(mesh.polygons)
+    hidden = np.zeros(n, bool)
+    mesh.polygons.foreach_get("hide", hidden)
+    seed = _face_under_mouse(obj, mesh, *where, ~hidden)
+    if seed is None:
+        _status("Pod myší není model. Výběr zruší Alt+A.")
+        return False
+    if STATE.get("pairs_n") != n:
+        STATE.update(pairs=face_pairs(mesh), pairs_n=n)
+    normals = np.zeros(n * 3)
+    mesh.polygons.foreach_get("normal", normals)
+    sc = context.scene
+    face_key, names = face_keys(STATE["colors"], mesh)
+    part = part_faces(seed, STATE["pairs"], face_key if sc.zdz_part_by_color else None,
+                      normals.reshape(-1, 3), sc.zdz_part_angle, ~hidden)
+    selected = np.zeros(n, bool)
+    mesh.polygons.foreach_get("select", selected)
+    removing = bool(selected[seed])
+    selected = toggle_part(selected, part, seed)
+    mesh.polygons.foreach_set("select", selected)
+    mesh.use_paint_mask = True
+    mesh.update()
+    label = STATE["labels"][names[face_key[seed]]]
+    _status(f"{'Odebrán' if removing else 'Označen'} díl {label} ({int(part.sum())} ploch), "
+            f"označeno celkem {int(selected.sum())}.")
+    return True
+
+
+class ZDZ_OT_select_part(bpy.types.Operator):
+    """Označí díl pod myší jako polygroupu v ZBrushi: souvislou oblast stejné barvy
+    (Ctrl+Shift+klik; klik na označený díl ho odebere)"""
+    bl_idname = "zdz.select_part"
+    bl_label = "Označit díl pod myší"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def invoke(self, context, event):
+        if context.mode != "PAINT_VERTEX":
+            bpy.ops.object.mode_set(mode="VERTEX_PAINT")
+        return {"FINISHED"} if pick_part(context, event) else {"CANCELLED"}
+
+
+class ZDZ_OT_part_mode(bpy.types.Operator):
+    """Vybírání dílů klikáním: levé tlačítko označí / odebere díl, pravé tlačítko nebo Esc
+    režim ukončí. Otáčení a zoom fungují dál"""
+    bl_idname = "zdz.part_mode"
+    bl_label = "Vybírat díly klikáním"
+
+    def invoke(self, context, event):
+        if STATE.get("part_mode"):
+            STATE["part_mode"] = False   # druhý klik na tlačítko režim vypne
+            return {"CANCELLED"}
+        if context.mode != "PAINT_VERTEX":
+            bpy.ops.object.mode_set(mode="VERTEX_PAINT")
+        STATE["part_mode"] = True
+        context.window_manager.modal_handler_add(self)
+        context.workspace.status_text_set("Díly: levé = označit / odebrat díl, "
+                                          "pravé nebo Esc = konec")
+        _status("Klikej na díly. Pravé tlačítko nebo Esc = konec.")
+        return {"RUNNING_MODAL"}
+
+    def _end(self, context):
+        STATE["part_mode"] = False
+        context.workspace.status_text_set(None)
+        _status("Maluj: štětec teď maluje jen na označené díly.")
+        return {"FINISHED"}
+
+    def modal(self, context, event):
+        if not STATE.get("part_mode"):
+            return self._end(context)
+        if event.type in {"RIGHTMOUSE", "ESC"} and event.value == "PRESS":
+            return self._end(context)
+        if (event.type == "LEFTMOUSE" and event.value == "PRESS" and not event.alt
+                and _view3d_under_mouse(context, event) is not None):
+            if pick_part(context, event):
+                bpy.ops.ed.undo_push(message="Označit díl")
+            return {"RUNNING_MODAL"}   # levé tlačítko v režimu nemaluje
+        return {"PASS_THROUGH"}         # navigace, panel, klávesy fungují dál
+
+
 class ZDZ_OT_save_to_game(bpy.types.Operator):
     """Uloží .blend, zapíše přemalbu a postaví model pro hru s náhledem"""
     bl_idname = "zdz.save_to_game"
@@ -382,6 +555,15 @@ class ZDZ_PT_paint(bpy.types.Panel):
         if obj is not None:
             box = lay.box()
             box.prop(obj.data, "use_paint_mask", text="Maska: malovat jen označené")
+            box.operator("zdz.part_mode", icon="RESTRICT_SELECT_OFF",
+                         depress=bool(STATE.get("part_mode")))
+            box.label(text="nebo Ctrl+Shift+klik na díl")
+            row = box.row(align=True)
+            row.prop(context.scene, "zdz_part_by_color", text="Podle barvy")
+            row.prop(context.scene, "zdz_part_angle", text="Zlom")
+            row = box.row(align=True)
+            row.operator("paint.face_select_hide", text="Jen označené").unselected = True
+            row.operator("paint.face_vert_reveal", text="Ukázat vše")
             row = box.row(align=True)
             row.operator("paint.face_select_all", text="Vše").action = "SELECT"
             row.operator("paint.face_select_all", text="Nic").action = "DESELECT"
@@ -438,9 +620,23 @@ def session(asset: str, python: str) -> None:
     obj = bpy.data.objects.get(OBJ)
     if obj is not None:
         obj.data.use_paint_mask = True   # i u .blend připravených dřív bez masky
-    for cls in (ZDZ_OT_pick_color, ZDZ_OT_select_key, ZDZ_OT_save_to_game, ZDZ_OT_open_preview, ZDZ_PT_paint,
-                ZDZ_PT_paint_props):
+    text = bpy.data.texts.get("NAVOD")
+    if text is not None and text.as_string() != NAVOD.replace("<asset>", asset):
+        text.from_string(NAVOD.replace("<asset>", asset))   # návod podle aktuální verze nástroje
+    for cls in (ZDZ_OT_pick_color, ZDZ_OT_select_key, ZDZ_OT_select_part, ZDZ_OT_part_mode,
+                ZDZ_OT_save_to_game, ZDZ_OT_open_preview, ZDZ_PT_paint, ZDZ_PT_paint_props):
         bpy.utils.register_class(cls)
+    import math
+    bpy.types.Scene.zdz_part_by_color = bpy.props.BoolProperty(
+        default=True, description="Díl končí tam, kde se mění barva")
+    bpy.types.Scene.zdz_part_angle = bpy.props.FloatProperty(
+        subtype="ANGLE", default=math.pi, min=math.radians(5), max=math.pi,
+        description="Díl končí i na ostřejším zlomu povrchu; 180° = zlom nerozhoduje")
+    # Ctrl+Shift+klik = díl pod myší (jako polygroupy v ZBrushi); ve Vertex Paint je volné
+    kc = bpy.context.window_manager.keyconfigs.addon
+    if kc is not None:
+        km = kc.keymaps.new("Vertex Paint", space_type="EMPTY")
+        km.keymap_items.new("zdz.select_part", "LEFTMOUSE", "PRESS", ctrl=True, shift=True)
     if _on_save not in bpy.app.handlers.save_post:
         bpy.app.handlers.save_post.append(_on_save)
     print("[paint] session běží: Ctrl+S uloží přemalbu a postaví model")
@@ -451,6 +647,13 @@ def session(asset: str, python: str) -> None:
             for area in win.screen.areas:
                 if area.type == "PROPERTIES":
                     area.spaces.active.context = "TOOL"
+        # Krok undo po nastavení session, jinak by první Ctrl+Z vrátil i masku a návod
+        win = bpy.context.window_manager.windows[0]
+        with bpy.context.temp_override(window=win):
+            try:
+                bpy.ops.ed.undo_push(message="ZDZ přemalba")
+            except RuntimeError as err:
+                print(f"[paint] undo krok po startu nejde: {err}")
         _show_preview()
         return None
     bpy.app.timers.register(_layout, first_interval=0.3)
@@ -469,4 +672,5 @@ def main() -> None:
                          "-- session <asset> <python>")
 
 
-main()
+if __name__ == "__main__":   # Blender spouští --python skript jako __main__; testy jen importují
+    main()
