@@ -5,6 +5,16 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### 0.0.10 Evakuace a konec (start_a_finale.md, pravidla 25–32)
+
+- Shromaždiště: město vybere jeden průchod v zátarasu ve vzdálenosti `tune_evac_min_dist` 150 až `tune_evac_max_dist` 300 m od domova (`EvacGate`, `FinaleLogic.pick_evac_gate`), vyřízne v zátarasu mezeru a zapíše místo „evakuace“ do mapy a popisku.
+- Uzel `Evacuation` (skupiny `tunable`, `evacuation`): automat ANNOUNCED → OPEN → DEPARTED (`FinaleLogic.evac_next`, testy). Otevře se za úsvitu, nejpozději v `tune_evac_open_latest_s` 1080 s, a odjede po `tune_evac_wait_s` 150 s. Za soumraku se ohlásí rozhlasem (pr. 13).
+- OPEN: reflektor jako greybox stožár s emisní hlavicí, bez světla. K tomu zvuk `tmp_evac_idle` ze směru reflektoru (procedurální `Synth`), hlášení `evakuace_probiha` a bezpečný okruh `tune_evac_clear_radius` 25 m (`SafeAreas`, platí jako domov). Vstup do mezery ukončí běh výsledkem Evakuován (`Outcome.EVACUATED`, přidaný na konec výčtu).
+- DEPARTED: zvuk `tmp_evac_depart` v celém výřezu a kvádr, který zavře průchod. `SpreadDirector.mute()` umlčí rozhlas.
+- Konečná obrazovka (Evakuován / Kousnut / Zůstal ve městě) ukazuje seed, dobu běhu, jestli hráč byl ve výdejně a jestli frontu přečkal doma. Tlačítka „Další seed“ a „Znovu stejný seed“. Souhrn jde přes `Events.run_summary` do záznamu pokusu (řádek `summary`).
+- `Events.finale_caption` je zrušený i s posluchačem v `start_intro.gd` (neměl emitenta). Baseline `[zdz-arch]` je utažená.
+- Ladění: scénář F6 č. 8 „Evakuace“ (úsvit, otevřené shromaždiště, hráč 6 m před mezerou). Kouřový test `--smoke-evac` projde celou cestu až ke konečné obrazovce.
+
 ### Změněno (úklid kódu, krok 1: typy místo textových volání)
 
 - `zombie.gd`, `melee.gd` a `spread_director.gd` mají `class_name` (`Zombie`, `PlayerMelee`, `SpreadDirector`). `PlayerMelee` kvůli konstantě `Melee` (preload `melee_logic.gd`) v jiných skriptech.
