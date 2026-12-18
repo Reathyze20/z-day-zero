@@ -11,6 +11,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - `tools/check_architecture.py` (strážce `[zdz-arch]`, spouští ho `run_tests.py`): hlídá typy, soubory nad 600 ř., cesty `../` stromem, `Input.` mimo vstupní vrstvu, dotazy na skupiny hráče a zombie, volání metod textem, nové autoloady a signály v Events bez emitenta. Ráčna: starý dluh v `tools/architecture_baseline.json` (369 položek v 53 souborech) nesmí růst, `--update-baseline` jen utahuje, výjimka `# arch-ok: <důvod>`. 22 testů v `tools/tests/test_check_architecture.py`.
 - Agenti `gameplay-programmer` a `qa-tester` a `CLAUDE.md` odkazují na `docs/architektura.md` a `[zdz-arch]`.
 - Nalezeno: signál `Events.finale_caption` má posluchače (`start_intro.gd`), ale nikdo ho nevysílá.
+- Úklid krok 2: hráče a zombie hledá jedno místo, `scripts/level/actors.gd` (`Actors.players/zombies/nearest_player/nearest_player_distance/first_player`, čistá logika `nearest_index/nearest_distance`, 3 testy v `test_actors.gd`). Přepsáno 33 souborů, dotazy na skupiny 53 → 0. Strážce povolí dotazy jen v `actors.gd`. Bez změny chování, kromě dvou míst, kde se místo prvního hráče bere nejbližší (ladicí zombie v aréně, záložní zdroj hluku generátoru); s jedním hráčem je to totéž.
 
 ### Pilot: živost z knih, body 1 a 2 (zivost_z_knih.md)
 
