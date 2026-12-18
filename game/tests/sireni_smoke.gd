@@ -4,14 +4,18 @@ extends SceneTree
 ## Pustí `sireni_plocha.tscn`, hráč stojí. Přetočí šíření na `SKIP_S` s (zóny kolem zdroje jsou v chaosu a
 ## padlé), nechá běžet `DURATION` s a ověří: aspoň jedna zombie vznikla, každá nová vznikla aspoň
 ## `tune_spawn_min_dist` od hráče a mimo domov, nikdy víc než `tune_max_active` uzlů a každý uzel má zónu.
-## Pak scénář „fronta za 60 s“ (`SpreadScenarios`): hlava je ~60 m od hráče, za `FRONT_S` s fronta zónu hráče
-## shodí, členové vzniknou jako uzly (ne blíž než `tune_spawn_min_dist`) a fronta projde kolem hráče.
+## Pak scénář „fronta za 60 s“ (`SpreadScenarios`, hráč je v domově): hlava je ~60 m od hráče, za `FRONT_S` s
+## fronta zónu hráče shodí, členové vzniknou jako uzly (ne blíž než `tune_spawn_min_dist`), fronta projde
+## kolem domova (hlava ≤ `tune_front_pass_dist` od kotvy) a nahlásí průchod. Trasa vede přes kotvu
+## a `tune_front_overshoot` dál, pak k výstupnímu přechodu (sireni.md 55), proto 200 s.
+## `-- --city` totéž na městě (`city_spread.tscn`, seed CZ-7K3QX): F6 „fronta za 60 s“ projde kolem domova.
 ## Konec: „[sireni-smoke] OK“, jinak „[sireni-smoke] FAIL …“ a kód 1.
 
 const SCENE := "res://scenes/level/sireni_plocha.tscn"
+const CITY_SCENE := "res://scenes/level/city_spread.tscn"
 const DURATION := 20.0
 const SKIP_S := 600.0
-const FRONT_S := 110.0
+const FRONT_S := 200.0
 
 var _scene: Node
 var _player: Node3D
@@ -26,10 +30,12 @@ var _max_seen: int = 0
 var _phase: int = 0
 var _passed: bool = false
 var _members_seen: int = 0
+var _anchor_min: float = INF
 
 
 func _initialize() -> void:
-	_scene = (load(SCENE) as PackedScene).instantiate()
+	var city: bool = OS.get_cmdline_user_args().has("--city")
+	_scene = (load(CITY_SCENE if city else SCENE) as PackedScene).instantiate()
 	_scene.get_node("RunRecorder").set("output_dir", "user://runs_smoke")
 	root.add_child(_scene)
 	current_scene = _scene
@@ -42,6 +48,8 @@ func _physics_process(delta: float) -> bool:
 	if _done:
 		return false
 	if not _started:
+		if (_director.get("model") as Dictionary).is_empty():
+			return false  # město se ještě staví (plocha má model hned)
 		_started = true
 		_director.call("restart", 3)
 		_director.call("fast_forward", SKIP_S)
@@ -79,11 +87,17 @@ func _physics_process(delta: float) -> bool:
 			return false
 		if _t < FRONT_S:
 			_members_seen = maxi(_members_seen, _count_members())
+			var m: Dictionary = _director.get("model")
+			var f: Dictionary = m["front"]
+			if m.has("anchor") and not f.is_empty():
+				_anchor_min = minf(_anchor_min, (f["head"] as Vector2).distance_to(m["anchor"]))
 			return false
 		_check(_members_seen > 0, "žádný člen fronty nevznikl jako uzel")
 		_check(_passed, "fronta nenahlásila průchod kolem hráče")
-		_check(int(_director.get("model")["state"][&"z_1_0"]) == 3, "zóna hráče nepadla")
-		print("[sireni-smoke] fronta: členů uzlů nejvíc %d" % _members_seen)
+		_check(_anchor_min <= float(_director.get("tune_front_pass_dist")), "hlava minula kotvu o %.1f m" % _anchor_min)
+		var home_zone: StringName = _director.get("home_zone")
+		_check(int(_director.get("model")["state"][home_zone]) == 3, "zóna hráče %s nepadla" % home_zone)
+		print("[sireni-smoke] fronta: členů uzlů nejvíc %d, hlava nejblíž kotvě %.1f m" % [_members_seen, _anchor_min])
 		print(_director.call("summary_text"))
 		_done = true
 		if _failed.is_empty():

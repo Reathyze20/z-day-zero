@@ -407,3 +407,36 @@ static func prune_ticked(ticked: PackedVector3Array, now: float, window: float,
 		if now - t.z < window and t.z >= since:
 			kept.append(t)
 	return kept
+
+
+## Délka cesty ze středu hledání ke kandidátovi (pravidlo 14), nebo -1, když kandidát neplatí (BUG-37).
+## Kandidát se zvlášť nepřichytává: konec `path` (map_get_path ho přichytí na navmesh) musí ležet do
+## `snap` m od kandidáta a do `radius` m od středu `center`.
+static func search_path_length(candidate: Vector3, center: Vector3, path: PackedVector3Array, snap: float,
+		radius: float) -> float:
+	if path.is_empty():
+		return -1.0
+	var end := path[path.size() - 1]
+	if flat_distance(end, candidate) > snap or flat_distance(end, center) > radius + 0.01:
+		return -1.0
+	var length := 0.0
+	for i in range(1, path.size()):
+		length += path[i - 1].distance_to(path[i])
+	return length
+
+
+## Má honička přepočítat cestu k novému cíli (BUG-37, kolo 2)? Bez cíle hned; jinak až když se cíl posunul
+## o víc než `min_move` m, nebo když je cesta stará `max_age` s. Reakce na hráče se tak zpozdí nejvýš o `max_age`.
+static func chase_repath_due(has_target: bool, moved: float, age: float, min_move: float, max_age: float) -> bool:
+	return not has_target or moved > min_move or age >= max_age - 0.0001
+
+
+## Kolik cest k bodům hledání spočítat tento snímek (BUG-37): zbylé (`pending`) rovnoměrně do snímků, které
+## do `max_wait` s zbývají (snímek trvá `step` s), takže v `max_wait` jsou hotové všechny a žádný snímek nenese
+## špičku. Hledající zombie hráče nevidí ani neslyší, vjem a přechod stavu jdou mimo, takže reakce na hráče se
+## nezpozdí vůbec, výběr bodů nejvýš o `max_wait`.
+static func search_paths_now(pending: int, waited: float, max_wait: float, step: float) -> int:
+	if waited >= max_wait - 0.0001 or step <= 0.0:
+		return pending
+	var frames_left: int = int(floorf((max_wait - waited) / step + 0.0001)) + 1
+	return mini(ceili(float(pending) / float(frames_left)), pending)

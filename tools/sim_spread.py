@@ -26,7 +26,9 @@ WINDOWS = [
     ("start_nervous", "Startovní zóna v nervozitě", 0.0, 1.0),
     ("start_chaos", "Startovní zóna v chaosu", 2.0, 4.0),
     ("source_fall", "Zdroj padne", 8.0, 10.0),
-    ("front_at_start_zone", "Fronta vstoupí do hráčovy zóny", 12.0, 16.0),
+    ("front_at_start_zone", "Fronta vstoupí do startovní zóny", 12.0, 16.0),
+    # Zóna hráče = domov (pravidlo 53); diagonální domov má okno prodloužené na 12–18 min (sireni.md 15.8).
+    ("front_at_home_zone", "Fronta vstoupí do zóny domova", 12.0, 18.0),
     ("all_fallen", "Padne všechno", 0.0, 19.0),
 ]
 
@@ -34,7 +36,7 @@ WINDOWS = [
 def run_sim(args: argparse.Namespace) -> dict:
     cmd = [godot(), "--headless", "--path", str(GAME), "-s", "res://tools/sim_spread.gd", "--",
            "--seeds", args.seeds, "--minutes", str(args.minutes)]
-    for key in ("preset", "plan", "grid", "start"):
+    for key in ("preset", "plan", "grid", "start", "home"):
         value = getattr(args, key)
         if value:
             cmd += [f"--{key}", value]
@@ -51,7 +53,7 @@ def milestone_rows(data: dict) -> list[dict]:
     """Řádky tabulky milníků: okno, hodnoty po seedech (minuty), zda všechny v okně."""
     rows = []
     for key, label, lo, hi in WINDOWS:
-        values = [r["milestones"][key] / 60.0 if r["milestones"][key] >= 0 else None for r in data["runs"]]
+        values = [r["milestones"].get(key, -1) / 60.0 if r["milestones"].get(key, -1) >= 0 else None for r in data["runs"]]
         ok = all(v is not None and lo <= v <= hi for v in values)
         rows.append({"key": key, "label": label, "lo": lo, "hi": hi, "values": values, "ok": ok})
     return rows
@@ -122,7 +124,7 @@ def build_html(data: dict, windows: bool) -> str:
     for key, label, lo, hi in WINDOWS:
         cells = []
         for r in runs:
-            v = r["milestones"][key]
+            v = r["milestones"].get(key, -1)
             minute = v / 60.0 if v >= 0 else None
             ok = minute is not None and lo <= minute <= hi
             cls = ("ok" if ok else "bad") if windows else ""
@@ -131,10 +133,10 @@ def build_html(data: dict, windows: bool) -> str:
         out.append(f"<tr><td>{label}</td><td>{window}</td>{''.join(cells)}</tr>")
     out.append("</table>")
     # Předzvěst: čas od vyražení fronty do vstupu do zóny hráče.
-    out.append("<h2>Předzvěst fronty</h2><table><tr><th>Seed</th><th>Zdroj</th><th>Fronta vyrazí</th><th>Vstoupí do zóny hráče</th><th>Cesta (s)</th></tr>")
+    out.append("<h2>Předzvěst fronty</h2><table><tr><th>Seed</th><th>Zdroj</th><th>Fronta vyrazí</th><th>Vstoupí do zóny domova</th><th>Cesta (s)</th></tr>")
     for r in runs:
         m = r["milestones"]
-        a, b = m["front_start"], m["front_at_start_zone"]
+        a, b = m["front_start"], m.get("front_at_home_zone", m["front_at_start_zone"])
         out.append(f"<tr><td>{r['seed']}</td><td>{r['source']}</td><td>{a / 60:.1f}</td><td>{b / 60:.1f}</td><td>{b - a:.0f}</td></tr>"
                    if a >= 0 and b >= 0 else f"<tr><td>{r['seed']}</td><td>{r['source']}</td><td colspan=3>fronta nedošla</td></tr>")
     out.append("</table>")
@@ -156,6 +158,7 @@ def main() -> None:
     parser.add_argument("--plan", help="plán úrovně v docs/levels (bez .json), jinak mřížka")
     parser.add_argument("--grid", help="mřížka SLOUPCExŘÁDKYxVELIKOST, výchozí 2x2x200")
     parser.add_argument("--start", help="startovní zóna (výchozí první)")
+    parser.add_argument("--home", help="zóna domova = zóna hráče pro volbu cíle fronty (výchozí safe_home z plánu, jinak start)")
     parser.add_argument("--minutes", type=float, default=22.0)
     parser.add_argument("--set", help="přepis tune hodnot: spread_speed=2,front_speed=1.5")
     parser.add_argument("--out", default=str(OUT))

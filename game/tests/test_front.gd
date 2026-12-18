@@ -54,6 +54,7 @@ func test_target_prefers_highest_p_and_ties_follow_seed_order() -> void:
 	var g := Graph.from_zones(ZoneTests.grid_zones(3, 1, 100.0))
 	var p := Model.default_params()
 	var m := Model.new_model(g, 1, &"z_0_0", p, &"z_1_0")
+	m["passed"] = true  # pravidlo 28 samotné: zóna hráče už cíl neurčuje (pravidlo 53)
 	m["p"][&"z_0_0"] = 0.2
 	m["p"][&"z_2_0"] = 0.5
 	assert_eq(Front.pick_target(g, m, &"z_1_0"), &"z_2_0")
@@ -62,6 +63,46 @@ func test_target_prefers_highest_p_and_ties_follow_seed_order() -> void:
 	assert_eq(Front.pick_target(g, m, &"z_1_0"), first, "shoda = pořadí ze seedu")
 	Model.force_fall(m, &"z_2_0")
 	assert_eq(Front.pick_target(g, m, &"z_1_0"), &"z_0_0", "padlý soused se přeskočí")
+
+
+func test_target_heads_to_player_zone_until_passed() -> void:
+	var g := Graph.from_zones(ZoneTests.grid_zones(3, 1, 100.0))
+	var p := Model.default_params()
+	var m := Model.new_model(g, 1, &"z_0_0", p, &"z_1_0", &"z_2_0")
+	assert_eq(m["player_zone"], &"z_2_0", "bez hráče je zónou hráče domov (sim_spread)")
+	m["p"][&"z_0_0"] = 0.5
+	m["p"][&"z_2_0"] = 0.1
+	assert_eq(Front.pick_target(g, m, &"z_1_0"), &"z_2_0", "méně kroků k zóně hráče má přednost před p")
+	m["passed"] = true
+	assert_eq(Front.pick_target(g, m, &"z_1_0"), &"z_0_0", "po průchodu kolem hráče jen podle p")
+
+
+func test_pass_at_street_then_passed_once() -> void:
+	var p := Model.default_params()
+	var m := {"passed": false}
+	var near: float = float(p["tune_front_pass_dist"])
+	assert_eq(Front.pass_event(m, near + 15.0, p), &"", "daleko nic")
+	assert_eq(Front.pass_event(m, near - 1.0, p), &"at_street", "hlava ≤ tune_front_pass_dist")
+	assert_eq(Front.pass_event(m, near - 10.0, p), &"", "at_street jen jednou")
+	assert_eq(Front.pass_event(m, near + 19.0, p), &"", "ještě ne + 20 m")
+	assert_eq(Front.pass_event(m, near + 21.0, p), &"passed", "vzdálila se na víc než pass_dist + 20")
+	assert_true(bool(m["passed"]))
+	assert_eq(Front.pass_event(m, 10.0, p), &"", "průchod jednou za běh")
+
+
+func test_front_reaches_home_zone_in_2x2_for_every_home() -> void:
+	var g := Graph.from_zones(ZoneTests.grid_zones(2, 2, 200.0))
+	var p := Model.default_params()
+	# Výchozí čísla včetně pojistky: zónu domova, kam fronta míří, nesmí shodit pojistka dřív (diagonální domov).
+	for home: StringName in Graph.ids(g):
+		for s in range(1, 6):
+			var run := Sim.run(g, s, &"z_0_0", p, 40.0, &"", home)
+			assert_true(run["model"]["source"] != home, "zdroj není domov %s, seed %d" % [home, s])
+			var reached: bool = false
+			for e: Dictionary in run["events"]:
+				if e["type"] == "front_entered" and e["zone"] == home:
+					reached = true
+			assert_true(reached, "fronta došla do zóny domova %s, seed %d" % [home, s])
 
 
 func test_zombie_noise_does_not_pull_front() -> void:
@@ -101,3 +142,19 @@ func test_keep_out_moves_target_out_of_home() -> void:
 	assert_true(not Front.inside_any(Front.keep_out(Vector2(5, 4), home, 1.5), home), "výsledek je venku")
 	assert_true(Front.inside_any(Vector2(5, 4), home))
 
+
+
+## Kolo 2 (rozhodnutí producenta): člen, kterého fronta nechá (pád zóny, odpadnutí, konec fronty), zůstane
+## rezidentem jen do kvóty zóny; přebytek jde dál trasou a mizí mimo dohled.
+func test_member_stays_resident_only_below_zone_quota() -> void:
+	assert_true(Front.stays_resident(2, 3), "v zóně 2 rezidenti z kvóty 3: zůstane")
+	assert_true(not Front.stays_resident(3, 3), "kvóta plná: odejde")
+	assert_true(not Front.stays_resident(0, 0), "zóna mimo aktivní oblast (kvóta 0): odejde")
+
+
+## Čísla (virtuální členové) zvednou bonus zóny nejvýš na číslo z hustoty, číslo zóny tedy přes hustotu nepřeroste.
+func test_capped_bonus_never_above_density_target() -> void:
+	assert_eq(Front.capped_bonus(0, 4, 10.0), 4, "pod hustotou celé")
+	assert_eq(Front.capped_bonus(8, 5, 10.0), 10, "nad hustotu ne")
+	assert_eq(Front.capped_bonus(12, 3, 10.0), 12, "dřívější bonus se nesnižuje")
+	assert_eq(Front.capped_bonus(0, 3, 6.4), 3, "necelá hustota se zaokrouhlí nahoru")

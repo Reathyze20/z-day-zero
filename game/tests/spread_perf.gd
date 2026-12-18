@@ -10,11 +10,15 @@ extends SceneTree
 ##   se přepočítávají jako při hraní). Bez něj hráč stojí.
 ## `-- --measure=S`: délka měření v s (výchozí 60).
 ## `-- --ring=R`: zombie začínají R až R + 12 m od hráče (výchozí 12; 60 = mimo doslech a dohled, bloumají).
+## `-- --immortal`: jen pro měření (BUG-37) hráč nezemře: každá rvačka hned skončí vyproštěním (zombie
+##   odskočí a honí dál), takže se měří honička se živým hráčem, ne zombie, které žerou a hledají.
+## `-- --seed=N`: globální náhoda (body chůze `--walk`), ať jdou běhy před a po změně srovnat.
 ## Úseky zombie a pole zraku měří `PerfProbe` (zapne se jen tady), výsledek je řádek `[perf] PROBE`.
 const SCENE := "res://scenes/level/sireni_plocha.tscn"
 const CITY_SCENE := "res://scenes/level/city_spread.tscn"
 const Probe := preload("res://scripts/debug/perf_probe.gd")
 const BotPlan := preload("res://scripts/debug/bot_plan.gd")
+const NB := preload("res://scripts/neighbour/neighbour_brain.gd")
 const Marker := preload("res://tests/perf_marker.gd")
 const ZOMBIES := 30
 const WARMUP_S := 5.0
@@ -38,6 +42,8 @@ var _last_us: int = 0
 var _city: bool = false
 var _vsync: bool = true
 var _walk: bool = false
+var _immortal: bool = false
+var _escapes: int = 0
 var _path: PackedVector3Array = PackedVector3Array()
 var _path_i: int = 0
 
@@ -47,11 +53,14 @@ func _initialize() -> void:
 	_city = args.has("--scene=city")
 	_walk = args.has("--walk")
 	_vsync = not args.has("--vsync=off")
+	_immortal = args.has("--immortal")
 	for arg in args:
 		if arg.begins_with("--zombies="):
 			_zombies = arg.trim_prefix("--zombies=").to_int()
 		if arg.begins_with("--ring="):
 			_ring = arg.trim_prefix("--ring=").to_float()
+		if arg.begins_with("--seed="):
+			seed(arg.trim_prefix("--seed=").to_int())
 		if arg.begins_with("--measure="):
 			_measure_s = arg.trim_prefix("--measure=").to_float()
 	if not _vsync:
@@ -61,6 +70,8 @@ func _initialize() -> void:
 	_scene.get_node("RunRecorder").set("output_dir", "user://runs_perf")
 	root.add_child(_scene)
 	current_scene = _scene
+	if _immortal:
+		root.get_node("Events").connect("grapple_started", func(_p: Node3D, _z: Node3D) -> void: _escape.call_deferred())
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	for first in [true, false]:
 		var m := Node.new()
@@ -99,6 +110,8 @@ func _process(delta: float) -> bool:
 		return false
 	if _walk:
 		_steer()
+	if _immortal and _player.get("grab_time_left") > 0.0:
+		_player.set("grab_time_left", 0.0)  # starší chycení bez rvačky
 	var now_us := Time.get_ticks_usec()
 	if _t < WARMUP_S:
 		_last_us = now_us
@@ -122,6 +135,14 @@ func _process(delta: float) -> bool:
 		_report()
 		quit(0)
 	return false
+
+
+## `--immortal`: rvačka skončí vyproštěním hned po začátku (jen měření, mimo hru).
+func _escape() -> void:
+	var g: Node = _player.get("grapple")
+	if g != null and bool(g.call("is_active")):
+		g.call("_finish", NB.Outcome.ESCAPED_GRAB, null)
+		_escapes += 1
 
 
 func _pipelines() -> float:
@@ -194,6 +215,8 @@ func _report() -> void:
 	print("[perf] SNÍMEK p99 %.2f ms, max %.2f ms, >16,7 ms: %d, >33,4 ms: %d; proces průměr %.2f ms; render CPU %.2f ms, GPU %.2f ms (p99 %.2f); draw calls %.0f; nové pipeline za měření %.0f" % [
 		_pct(f, 0.99), float(f[-1]), over16, over33, _mean(_proc), _mean(_cpu), _mean(_gpu), _pct(_gpu, 0.99),
 		_mean(_draws), _pipelines() - _pipelines_start])
+	if _immortal:
+		print("[perf] nesmrtelný hráč: rvaček ukončených vyproštěním %d" % _escapes)
 	for s: String in _spikes:
 		print("[perf] ŠPIČKA " + s)
 	var tot := Probe.totals()

@@ -62,6 +62,20 @@ static func level_plan() -> Dictionary:
 	return {"zones": zones}
 
 
+## Osy ulic (x, z) pro trasu fronty (sireni.md pravidla 54–56); stejné jako plochy `Street_*`.
+static func streets() -> Array:
+	var hx: float = SIZE.x * 0.5
+	var hz: float = SIZE.y * 0.5
+	return [PackedVector2Array([Vector2(-hx, -30.0), Vector2(hx, -30.0)]),
+		PackedVector2Array([Vector2(0.0, -hz), Vector2(0.0, hz)]),
+		PackedVector2Array([Vector2(-hx, 30.0), Vector2(hx, 30.0)])]
+
+
+## Stejné rozhraní jako město (`SpreadDirector` ho čte pro graf).
+func spread_streets() -> Array:
+	return streets()
+
+
 ## Stěny budovy: čtyři zdi, na hraně s dveřmi mezera `DOOR_WIDTH`. Řádky `[střed X, střed Z, š, h]`.
 static func building_walls(b: Array) -> Array:
 	var x: float = b[1]
@@ -188,12 +202,22 @@ func _add_plane(node_name: String, pos: Vector3, size: Vector2, color: Color) ->
 	add_child(mi)
 
 
+## Místo uvnitř domova: roh mimo osu dveří (dveře jsou uprostřed jižní stěny), ne na očích z ulice.
+## Používá F6 „fronta za 60 s“ a bot B1.
+func home_position() -> Vector3:
+	for b: Array in BUILDINGS:
+		if bool(b[7]):
+			return Vector3(float(b[1]) + 1.5, 0.1, float(b[2]) + 1.5)
+	return Vector3.INF
+
+
 ## Domov hráče: obdélník ve skupině `safe_home` (SpreadDirector tam nikdy nevytvoří zombie).
 func _add_home_marker(b: Array) -> void:
 	var marker := Marker3D.new()
 	marker.name = "SafeHome_%s" % b[0]
 	marker.position = Vector3(float(b[1]) + float(b[3]) * 0.5, 0.0, float(b[2]) + float(b[4]) * 0.5)
 	marker.set_meta("rect", Rect2(b[1], b[2], b[3], b[4]))
+	marker.set_meta("door", Vector2(float(b[5]), float(b[6])))
 	marker.set_meta("zone_id", String(zone_at(Vector2(marker.position.x, marker.position.z))))
 	marker.add_to_group("safe_home")
 	add_child(marker)

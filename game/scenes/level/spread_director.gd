@@ -15,6 +15,7 @@ const Budget := preload("res://scripts/spread/spawn_budget.gd")
 const Front := preload("res://scripts/spread/front_logic.gd")
 const Intensity := preload("res://scripts/spread/intensity_logic.gd")
 const Broadcast := preload("res://scripts/spread/broadcast_logic.gd")
+const Stats := preload("res://scripts/spread/spread_stats.gd")
 const BROADCAST_FILE: String = "res://data/broadcast_cs.json"
 const CAPTION_SECONDS: float = 8.0
 const INTENSITY_NEAR_DIST: float = 10.0
@@ -25,10 +26,10 @@ const ZombieScript := preload("res://scenes/zombie/zombie.gd")
 
 ## Jak často se vyhodnocuje aktivní oblast (s).
 const MANAGE_INTERVAL: float = 0.25
+## Jak často jde průměr rezidentů v kruhu do záznamu pokusů (s).
+const STATS_EMIT_S: float = 30.0
 ## Zorné pole pro pravidlo 22 (výseč kamery při pohledu shora), stupně.
 const VIEW_FOV_DEG: float = 120.0
-const PASS_NEAR: float = 40.0
-const PASS_AWAY: float = 15.0
 const EYE_HEIGHT: float = 1.0
 const WALL_MASK: int = 2
 ## Nejvýš takhle daleko od bodu smí ležet nejbližší bod navmesh, m.
@@ -69,18 +70,22 @@ const HUNTING_STATES: Array = [Brain.State.CHASE, Brain.State.INVESTIGATE, Brain
 @export_range(10.0, 60.0, 1.0) var tune_signal_min_s: float = 20.0
 ## Krok modelu šíření.
 @export_range(0.5, 5.0, 0.5) var tune_spread_tick_s: float = 1.0
-## Zombií na byt.
-@export_range(0.02, 0.2, 0.005) var tune_capacity_per_dwelling: float = 0.05
-## Nejmenší kapacita zóny.
-@export_range(0.0, 10.0, 1.0) var tune_capacity_min: float = 6.0
-## Největší kapacita zóny.
-@export_range(20.0, 80.0, 1.0) var tune_capacity_max: float = 40.0
-## Podíl kapacity v nervozitě.
-@export_range(0.0, 0.1, 0.01) var tune_share_nervous: float = 0.0
-## Podíl kapacity v chaosu.
-@export_range(0.1, 0.5, 0.01) var tune_share_chaos: float = 0.25
-## Podíl kapacity v padlé zóně.
-@export_range(0.2, 1.0, 0.01) var tune_share_fallen: float = 0.5
+## Rezidentů v kruhu 50 m v nervozitě při referenční zástavbě (pravidlo 47; dočasně 1, otázka záměru 2).
+@export_range(0.0, 2.0, 0.5) var tune_circle_nervous: float = 1.0
+## Rezidentů v kruhu 50 m v chaosu.
+@export_range(1.0, 5.0, 0.5) var tune_circle_chaos: float = 3.0
+## Rezidentů v kruhu 50 m v padlé zóně (dočasně 5, otázka záměru 1).
+@export_range(3.0, 8.0, 0.5) var tune_circle_fallen: float = 5.0
+## Referenční zástavba, bytů na ha (f = 1). 20 = medián zón Dobříše (spec 40, log 2026-12-17); preset plochy ~360.
+@export_range(15.0, 500.0, 5.0) var tune_ref_dwellings_ha: float = 20.0
+## Dolní mez zástavby f (řídká zástavba, zóna bez bytů).
+@export_range(0.25, 1.0, 0.05) var tune_density_min: float = 0.5
+## Horní mez zástavby f (sídliště, centrum).
+@export_range(1.0, 2.0, 0.05) var tune_density_max: float = 1.5
+## Hlava blíž než tolik od hráče = fronta je v jeho ulici (`front_at_street`), m (pravidlo 57).
+@export_range(15.0, 50.0, 1.0) var tune_front_pass_dist: float = 20.0
+## Jak daleko jde fronta za kotvou dál po téže ulici, m (pravidlo 55).
+@export_range(20.0, 80.0, 1.0) var tune_front_overshoot: float = 60.0
 ## Poloměr aktivní oblasti kolem hráče, m.
 @export_range(30.0, 90.0, 1.0) var tune_active_radius: float = 50.0
 ## Hystereze mizení na okraji aktivní oblasti, m.
@@ -137,8 +142,9 @@ var start_zone: StringName = &""
 ## Zombie zabité v zóně (snižují cílový počet, pravidlo 18).
 var killed: Dictionary = {}
 var pool: Array[Node3D] = []
-## Pro F3 a testy: cílový počet, kvóta a počet uzlů zóny.
+## Pro F3 a testy: číslo zóny (zombie celkem), zástavba f, kvóta a počet uzlů zóny.
 var targets: Dictionary = {}
+var zone_fs: Dictionary = {}
 var quotas: Dictionary = {}
 var node_counts: Dictionary = {}
 
@@ -159,10 +165,15 @@ var front_n: int = 0
 var front_live: bool = false
 var bonus: Dictionary = {}
 var _front_cursor: int = 0
-var _front_near: bool = false
-var _front_min_d: float = INF
-var _front_passed_sent: bool = false
+## Měření pravidla 58 (`SpreadStats`): nejbližší hlava a člen, průměr rezidentů v kruhu podle stavu zóny hráče.
+var stats: Dictionary = Stats.new_stats()
+var _anchor_sent: bool = false
+var _stats_emit_at: float = 0.0
+## Zóna domova (pravidla 52–53), &"" bez `safe_home`.
+var home_zone: StringName = &""
 var _head_marker: MeshInstance3D
+var _anchor_marker: MeshInstance3D
+var _route_line: MeshInstance3D
 var intensity: Dictionary = Intensity.new_state()
 var _intensity_sec: float = 0.0
 var _front_heard_sent: bool = false
@@ -208,6 +219,9 @@ func _on_level_built() -> void:
 
 func _set_graph(new_graph: Dictionary) -> void:
 	graph = new_graph
+	# Osy ulic pro přechody a kotvu fronty (pravidla 54–56); domov se doplní při `restart`.
+	graph["streets"] = _level.call("spread_streets") if _level != null and _level.has_method("spread_streets") else []
+	graph["homes"] = []
 	_build_zone_planes()
 
 
@@ -246,16 +260,18 @@ func restart(seed_arg: int = 0, source: StringName = &"") -> void:
 		start_pos = player.global_position
 	start_zone = _zone_of(Vector2(start_pos.x, start_pos.z)) if start_pos != Vector3.INF \
 		else (ZoneGraph.ids(graph)[0] as StringName)
-	source = ZoneGraph.fit_source(graph, start_zone, source)
+	graph["homes"] = _homes()
+	home_zone = _home_zone()
+	source = ZoneGraph.fit_source(graph, start_zone, source, home_zone)
 	_source_override = source
-	model = Model.new_model(graph, seed_value, start_zone, _p, source)
+	model = Model.new_model(graph, seed_value, start_zone, _p, source, home_zone)
 	killed.clear()
 	bonus.clear()
 	front_n = 0
 	front_live = false
-	_front_near = false
-	_front_min_d = INF
-	_front_passed_sent = false
+	stats = Stats.new_stats()
+	_anchor_sent = false
+	_stats_emit_at = STATS_EMIT_S
 	_front_heard_sent = false
 	intensity = Intensity.new_state()
 	_intensity_sec = 0.0
@@ -269,7 +285,7 @@ func restart(seed_arg: int = 0, source: StringName = &"") -> void:
 	_ensure_pool()
 	for z in pool:
 		_release(z)
-	print("[šíření] seed %d, zdroj %s, start %s" % [seed_value, model["source"], start_zone])
+	print("[šíření] seed %d, zdroj %s, start %s, domov %s" % [seed_value, model["source"], start_zone, home_zone])
 
 
 ## Posune šíření o `seconds` bez zombií ve scéně (scénáře F6). Události se vyšlou, rozhlas mlčí.
@@ -300,7 +316,7 @@ func _ff_plain(seconds: float) -> void:
 	var t: float = 0.0
 	while t < seconds:
 		t += step
-		_apply_events(Sim.tick(model, graph, step, _p))
+		_apply_events(_tick(step))
 
 
 ## Vnitřek `fast_forward_until_front`; končí i když fronta nevznikne (limit 4000 kroků).
@@ -313,7 +329,7 @@ func _ff_until_front(seconds: float) -> void:
 	var want: float = seconds * float(_p["tune_front_speed"])
 	var p2 := Vector2(player.global_position.x, player.global_position.z)
 	for _i in 4000:
-		_apply_events(Sim.tick(model, graph, step, _p))
+		_apply_events(_tick(step))
 		var f: Dictionary = model["front"]
 		if not f.is_empty() and int(f["phase"]) == Front.Phase.MOVE and (f["head"] as Vector2).distance_to(p2) <= want:
 			return
@@ -326,7 +342,7 @@ func _ff_until_state(zone: StringName, state: int) -> void:
 	for _i in 4000:
 		if int(model["state"][zone]) >= state:
 			return
-		_apply_events(Sim.tick(model, graph, step, _p))
+		_apply_events(_tick(step))
 
 
 func _physics_process(delta: float) -> void:
@@ -344,15 +360,87 @@ func _physics_process(delta: float) -> void:
 		_refresh_params()
 		while _tick_acc >= step:
 			_tick_acc -= step
-			_apply_events(Sim.tick(model, graph, step, _p))
+			_apply_events(_tick(step))
 	_manage_acc += delta
 	if _manage_acc >= MANAGE_INTERVAL:
 		_manage_acc = 0.0
 		_refresh_params()
 		_manage_nodes()
 		_tick_intensity(MANAGE_INTERVAL)
+		_sample_stats()
 		if _overlay_on:
 			_update_overlay()
+
+
+## Měření pravidla 58 (každých `MANAGE_INTERVAL` s): vzdálenost hlavy a nejbližšího člena-uzlu od hráče,
+## rezidenti (uzly mimo frontu) v kruhu `SpreadModel.REF_RADIUS` podle stavu zóny hráče, kotva do záznamu.
+func _sample_stats() -> void:
+	var player := _primary_player()
+	if player == null:
+		return
+	var pp := Vector2(player.global_position.x, player.global_position.z)
+	var residents := PackedVector2Array()
+	var member_d: float = INF
+	for z in pool:
+		if not _is_active_node(z):
+			continue
+		var zp := Vector2(z.global_position.x, z.global_position.z)
+		if bool(z.get("front_member")):
+			member_d = minf(member_d, zp.distance_to(pp))
+		else:
+			residents.append(zp)
+	var head_d: float = INF
+	var f: Dictionary = model["front"]
+	if front_live and not f.is_empty() and int(f["phase"]) == Front.Phase.MOVE:
+		head_d = (f["head"] as Vector2).distance_to(pp)
+	Stats.add_closest(stats, head_d, member_d)
+	var pz: StringName = model.get("player_zone", &"")
+	if (model["state"] as Dictionary).has(pz):
+		Stats.add_circle(stats, int(model["state"][pz]), Stats.count_in_circle(residents, pp, Model.REF_RADIUS))
+	if model.has("anchor") and not _anchor_sent:
+		_anchor_sent = true
+		var a: Vector2 = model["anchor"]
+		Events.front_anchor_set.emit(Vector3(a.x, 0.0, a.y))
+	if _clock >= _stats_emit_at:
+		_stats_emit_at = _clock + STATS_EMIT_S
+		Events.circle_residents_sampled.emit(Stats.averages(stats))
+
+
+## Tik modelu; zónu hráče čte fronta při každé volbě cíle (pravidlo 53).
+func _tick(step: float) -> Array:
+	var pz := _player_zone()
+	if pz != &"":
+		model["player_zone"] = pz
+	var player := _primary_player()
+	if player != null:
+		model["player_pos"] = Vector2(player.global_position.x, player.global_position.z)
+	return Sim.tick(model, graph, step, _p)
+
+
+## Domovy pro kotvu fronty: `[{rect, door}]` ze skupiny `safe_home` (dveře = meta `door`, jinak střed obdélníku).
+func _homes() -> Array:
+	var out: Array = []
+	for n in get_tree().get_nodes_in_group("safe_home"):
+		if n.is_queued_for_deletion():
+			continue
+		var rect: Rect2 = n.get_meta("rect", Rect2())
+		if rect.has_area():
+			out.append({"rect": rect, "door": n.get_meta("door", rect.get_center())})
+	return out
+
+
+## Zóna domova: meta `zone_id` markeru `safe_home`, jinak zóna středu jeho obdélníku.
+func _home_zone() -> StringName:
+	for n in get_tree().get_nodes_in_group("safe_home"):
+		if n.is_queued_for_deletion():
+			continue
+		var id := StringName(String(n.get_meta("zone_id", "")))
+		if (graph["zones"] as Dictionary).has(id):
+			return id
+		var rect: Rect2 = n.get_meta("rect", Rect2())
+		if rect.has_area():
+			return _zone_of(rect.get_center())
+	return &""
 
 
 ## Hodnoty `tune_*` jako Dictionary pro čistou logiku (`SpreadModel`, `SpawnBudget`, …).
@@ -387,8 +475,6 @@ func _apply_events(events: Array) -> void:
 			"front_entered":
 				print("[šíření %.0f s] fronta vstoupila do zóny %s" % [model["t"], e["zone"]])
 				Events.front_entered_zone.emit(e["zone"])
-				if e["zone"] == _player_zone():
-					Events.front_at_street.emit()
 				_drop_members(e["zone"])
 			"front_done":
 				print("[šíření %.0f s] fronta se rozplynula v zóně %s" % [model["t"], e["from"]])
@@ -480,11 +566,14 @@ func _active_count() -> int:
 	return n
 
 
-## Cílový počet zombie zóny (pravidlo 18) bez zabitých.
-func zone_target(id: StringName) -> int:
-	var cap: int = Model.capacity(int(graph["zones"][id]["dwellings"]), _p)
-	var share: float = Model.state_share(int(model["state"][id]), _p)
-	return maxi(0, int(roundf(float(cap) * share)) - int(killed.get(id, 0)) + int(bonus.get(id, 0)))
+## Číslo zóny (pravidla 48 a 50): hustota × plocha polygonu bez zabitých. Rezidenti, které nechala fronta,
+## se do něj počítají; když jich je víc, číslo je jejich počet (nic se nedoplňuje).
+## Necelé číslo, ať se hustota malé zóny (plocha 0,36 ha) zaokrouhlením neztratí; zaokrouhlí se až kvóty.
+func zone_target(id: StringName) -> float:
+	var poly: PackedVector2Array = graph["zones"][id]["polygon"]
+	var area: float = ZoneGraph.polygon_area(poly)
+	var base: float = Model.zone_density(int(model["state"][id]), int(graph["zones"][id]["dwellings"]), area, _p) * area
+	return maxf(0.0, maxf(base, float(bonus.get(id, 0))) - float(killed.get(id, 0)))
 
 
 func _manage_nodes() -> void:
@@ -494,14 +583,18 @@ func _manage_nodes() -> void:
 	var ppos: Vector3 = player.global_position
 	var radius: float = float(_p["tune_active_radius"])
 	var p2 := Vector2(ppos.x, ppos.z)
-	var raw: Dictionary = {}
+	var expected: Dictionary = {}
 	targets.clear()
 	for id: StringName in ZoneGraph.ids(graph):
+		var poly: PackedVector2Array = graph["zones"][id]["polygon"]
+		var area: float = ZoneGraph.polygon_area(poly)
 		targets[id] = zone_target(id)
-		var share: float = ZoneGraph.area_share_in_circle(graph["zones"][id]["polygon"], p2, radius)
-		raw[id] = Budget.zone_quota(int(targets[id]), share)
+		zone_fs[id] = Model.zone_f(int(graph["zones"][id]["dwellings"]), area, _p)
+		# Kvóta = hustota (číslo / plocha) × plocha průniku s aktivní oblastí (pravidlo 49).
+		expected[id] = float(targets[id]) / maxf(1.0, area) * ZoneGraph.area_in_circle(poly, p2, radius)
+		targets[id] = roundi(float(targets[id]))
 	var max_active: int = mini(tune_max_active, pool.size())
-	quotas = Budget.fit_quotas(raw, max_active)
+	quotas = Budget.fit_quotas(Budget.circle_quotas(expected), max_active)
 	node_counts.clear()
 	for id: StringName in ZoneGraph.ids(graph):
 		node_counts[id] = 0
@@ -516,9 +609,15 @@ func _manage_nodes() -> void:
 				_release(z)
 			continue
 		var hunting: bool = HUNTING_STATES.has(z.get("state"))
+		# Přebytek nad kvótou zóny, který fronta nechala, mizí mimo dohled (kolo 2).
+		if bool(z.get_meta("leaving", false)) and not hunting and not _seen(z.global_position):
+			_release(z)
+			continue
 		if Budget.should_despawn(d, _seen(z.global_position), hunting, _p):
 			_release(z)
 			continue
+		if bool(z.get_meta("leaving", false)):
+			continue  # odcházející přebytek nezabírá kvótu zóny (doplní se rezidenti, kruh nespadne pod cíl)
 		var zid := StringName(String(z.get("zone_id")))
 		node_counts[zid] = int(node_counts.get(zid, 0)) + 1
 	_manage_front(ppos, max_active)
@@ -530,7 +629,7 @@ func _manage_nodes() -> void:
 func _member_nodes() -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	for z in pool:
-		if _is_active_node(z) and bool(z.get("front_member")):
+		if _is_active_node(z) and bool(z.get("front_member")) and not bool(z.get_meta("leaving", false)):
 			out.append(z)
 	return out
 
@@ -556,16 +655,17 @@ func _manage_front(ppos: Vector3, max_active: int) -> void:
 	var dir: Vector2 = f["dir"]
 	var width: float = float(_p["tune_front_width"])
 	var d: float = head.distance_to(Vector2(ppos.x, ppos.z))
-	# „Prošla kolem“: hlava se přiblížila aspoň na `PASS_NEAR` m a pak se od nejbližšího bodu vzdálila o `PASS_AWAY` m.
-	_front_min_d = minf(_front_min_d, d)
-	if d < PASS_NEAR:
-		_front_near = true
-	if _front_near and not _front_passed_sent and d > _front_min_d + PASS_AWAY:
-		_front_passed_sent = true
-		if Intensity.relax_after_front(intensity, _p):
-			Events.intensity_phase_changed.emit(int(intensity["phase"]))
-		print("[šíření %.0f s] fronta prošla kolem hráče" % float(model["t"]))
-		Events.front_passed_player.emit()
+	# Průchod kolem hráče (pravidlo 57): poprvé ≤ `tune_front_pass_dist`, potom dál než pass_dist + 20 m.
+	match Front.pass_event(model, d, _p):
+		&"at_street":
+			print("[šíření %.0f s] fronta v ulici hráče (hlava %.0f m)" % [float(model["t"]), d])
+			Events.front_at_street.emit()
+		&"passed":
+			if Intensity.relax_after_front(intensity, _p):
+				Events.intensity_phase_changed.emit(int(intensity["phase"]))
+			print("[šíření %.0f s] fronta prošla kolem hráče" % float(model["t"]))
+			Events.front_passed_player.emit()
+			Events.front_closest.emit(float(stats["head_min"]), float(stats["member_min"]))
 	var used: Dictionary = {}
 	var members := _member_nodes()
 	var updates: int = tune_paths_per_frame
@@ -582,7 +682,7 @@ func _manage_front(ppos: Vector3, max_active: int) -> void:
 			if Front.should_rejoin(head_dist, _p):
 				z.call("set_front_target", _member_target3(head, dir, idx, width), _member_speed(z, idx))
 			else:
-				_make_resident(z)
+				_leave_front(z)
 				used.erase(idx)
 			continue
 		if updates <= 0:
@@ -674,14 +774,70 @@ func _spawn_member(idx: int, at: Vector3, head: Vector2, dir: Vector2, width: fl
 	z.call("set_front_target", _member_target3(head, dir, idx, width), _member_speed(z, idx))
 
 
-## Člen se stane rezidentem zóny, kde stojí (odpadl nebo ho fronta nechala).
+## Člen, kterého fronta nechá (odpadl, pád zóny, konec fronty): rezidentem zóny, kde stojí, jen do kvóty
+## zóny; přebytek jde dál trasou a mizí mimo dohled (rozhodnutí producenta, kolo 2).
+func _leave_front(z: Node3D) -> void:
+	var zid := _zone_of(Vector2(z.global_position.x, z.global_position.z))
+	if Front.stays_resident(_zone_residents(zid), int(quotas.get(zid, 0))):
+		_make_resident(z)
+	else:
+		_make_leaver(z)
+
+
+## Člen se stane rezidentem zóny, kde stojí. Bonus zóny nepřeroste číslo z hustoty.
 func _make_resident(z: Node3D) -> void:
 	z.call("clear_front")
 	z.set("zone_id", String(_zone_of(Vector2(z.global_position.x, z.global_position.z))))
 	z.set_meta("lost", false)
+	z.set_meta("leaving", false)
 	front_n = maxi(0, front_n - 1)
 	var zid := StringName(String(z.get("zone_id")))
-	bonus[zid] = int(bonus.get(zid, 0)) + 1
+	bonus[zid] = Front.capped_bonus(int(bonus.get(zid, 0)), 1, _zone_base(zid))
+
+
+## Přebytečný člen: z fronty odejde (už není jejím členem pro formaci ani počet), jde dál směrem trasy
+## a `_manage_nodes` ho vrátí do poolu, jakmile ho hráč nevidí.
+func _make_leaver(z: Node3D) -> void:
+	front_n = maxi(0, front_n - 1)
+	z.set_meta("lost", false)
+	z.set_meta("leaving", true)
+	var goal := _leave_goal(z)
+	z.call("set_front_target", goal, float(_p["tune_front_speed"]))
+
+
+## Kam přebytečný člen odchází: konec trasy fronty, jinak 40 m před hlavou, bez fronty 40 m od hráče.
+func _leave_goal(z: Node3D) -> Vector3:
+	var f: Dictionary = model.get("front", {})
+	if not f.is_empty():
+		var route: PackedVector2Array = f.get("route", PackedVector2Array())
+		var end: Vector2 = route[route.size() - 1] if route.size() > 0 else Vector2.INF
+		if end == Vector2.INF or end.distance_to(Vector2(z.global_position.x, z.global_position.z)) < 10.0:
+			end = (f["head"] as Vector2) + (f["dir"] as Vector2) * 40.0
+		return Vector3(end.x, 0.0, end.y)
+	var away := Vector3.FORWARD
+	var player := _primary_player()
+	if player != null:
+		away = (z.global_position - player.global_position) * Vector3(1.0, 0.0, 1.0)
+		away = away.normalized() if away.length() > 0.01 else Vector3.FORWARD
+	return z.global_position + away * 40.0
+
+
+## Rezidenti (uzly mimo frontu) zóny `zid` v aktivní oblasti.
+func _zone_residents(zid: StringName) -> int:
+	var n: int = 0
+	for z in pool:
+		if _is_active_node(z) and not bool(z.get("front_member")) and StringName(String(z.get("zone_id"))) == zid:
+			n += 1
+	return n
+
+
+## Číslo zóny jen z hustoty (bez bonusu a zabitých).
+func _zone_base(id: StringName) -> float:
+	if not (graph["zones"] as Dictionary).has(id):
+		return 0.0
+	var poly: PackedVector2Array = graph["zones"][id]["polygon"]
+	var area: float = ZoneGraph.polygon_area(poly)
+	return Model.zone_density(int(model["state"][id]), int(graph["zones"][id]["dwellings"]), area, _p) * area
 
 
 ## Fronta nechá v zóně podíl členů jako rezidenty (pravidlo 36): nejdřív uzly, zbytek jako čísla.
@@ -690,21 +846,20 @@ func _drop_members(zone: StringName) -> void:
 	for z in _member_nodes():
 		if n <= 0:
 			break
-		_make_resident(z)
+		_leave_front(z)
 		n -= 1
 	if n > 0:
 		front_n -= n
-		bonus[zone] = int(bonus.get(zone, 0)) + n
+		bonus[zone] = Front.capped_bonus(int(bonus.get(zone, 0)), n, _zone_base(zone))
 
 
 func _end_front(zone: StringName) -> void:
 	for z in _member_nodes():
-		_make_resident(z)
+		_leave_front(z)
 	if front_n > 0:
-		bonus[zone] = int(bonus.get(zone, 0)) + front_n
+		bonus[zone] = Front.capped_bonus(int(bonus.get(zone, 0)), front_n, _zone_base(zone))
 	front_n = 0
 	front_live = false
-	_front_near = false
 
 
 ## Doplní nejvýš jednu zombie za vyhodnocení (pravidla 20–23); při plném rozpočtu uvolní místo (21).
@@ -853,6 +1008,7 @@ func _evict_one(ppos: Vector3) -> void:
 
 func _release(z: Node3D) -> void:
 	z.set("front_member", false)
+	z.set_meta("leaving", false)
 	z.set("slow_speed", 0.0)
 	z.call("deactivate")
 
@@ -988,6 +1144,27 @@ func _build_overlay() -> void:
 	_head_marker.material_override = hmat
 	_head_marker.visible = false
 	add_child(_head_marker)
+	# Kotva (modrý sloup) a trasa hlavy (žlutá čára) pro F3 (pravidlo 58).
+	_anchor_marker = MeshInstance3D.new()
+	_anchor_marker.name = "FrontAnchor"
+	var abox := BoxMesh.new()
+	abox.size = Vector3(1.0, 6.0, 1.0)
+	var amat := hmat.duplicate() as StandardMaterial3D
+	amat.albedo_color = Color(0.2, 0.5, 1.0, 0.8)
+	_anchor_marker.mesh = abox
+	_anchor_marker.material_override = amat
+	_anchor_marker.visible = false
+	add_child(_anchor_marker)
+	_route_line = MeshInstance3D.new()
+	_route_line.name = "FrontRoute"
+	_route_line.mesh = ImmediateMesh.new()
+	var rmat := StandardMaterial3D.new()
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rmat.albedo_color = Color(1.0, 0.85, 0.1)
+	rmat.no_depth_test = true
+	_route_line.material_override = rmat
+	_route_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_route_line)
 	var cap_layer := CanvasLayer.new()
 	cap_layer.layer = 20
 	add_child(cap_layer)
@@ -1020,6 +1197,8 @@ func _set_overlay(on: bool) -> void:
 		(_zone_planes[id] as Node3D).visible = on
 	if not on:
 		_head_marker.visible = false
+		_anchor_marker.visible = false
+		_route_line.visible = false
 	if on:
 		_update_overlay()
 
@@ -1037,17 +1216,38 @@ func _update_overlay() -> void:
 	if live:
 		var h: Vector2 = _front_head()
 		_head_marker.position = Vector3(h.x, 2.0, h.y)
+	_anchor_marker.visible = model.has("anchor")
+	if model.has("anchor"):
+		var a: Vector2 = model["anchor"]
+		_anchor_marker.position = Vector3(a.x, 3.0, a.y)
+	var lines := _route_line.mesh as ImmediateMesh
+	lines.clear_surfaces()
+	_route_line.visible = live
+	if live:
+		var route: PackedVector2Array = model["front"]["route"]
+		var seg: int = int(model["front"]["seg"])
+		var pts := PackedVector2Array([_front_head()])
+		pts.append_array(route.slice(seg + 1))
+		if pts.size() >= 2:
+			lines.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
+			for pt: Vector2 in pts:
+				lines.surface_add_vertex(Vector3(pt.x, 0.6, pt.y))
+			lines.surface_end()
 
 
 ## Text pro F3: zóny (stav, p, cíl / kvóta / uzly) a rozpočet.
+static func _m_text(d: float) -> String:
+	return "–" if d == INF else "%.0f m" % d
+
+
 func summary_text() -> String:
 	var lines: PackedStringArray = []
 	lines.append("šíření t=%.0f s, seed %d, zdroj %s" % [float(model["t"]), seed_value, model["source"]])
 	for id: StringName in ZoneGraph.ids(graph):
 		var mark := "*" if id == start_zone else " "
-		lines.append("%s%s %-9s p %3d %%  cíl %d  kvóta %d  uzlů %d" % [mark, id,
+		lines.append("%s%s %-9s p %3d %%  f %.2f  číslo %d  kvóta %d  uzlů %d" % [mark, id,
 			STATE_NAMES[int(model["state"][id])], int(roundf(float(model["p"][id]) * 100.0)),
-			int(targets.get(id, 0)), int(quotas.get(id, 0)), int(node_counts.get(id, 0))])
+			float(zone_fs.get(id, 1.0)), int(targets.get(id, 0)), int(quotas.get(id, 0)), int(node_counts.get(id, 0))])
 	if front_live and not (model["front"] as Dictionary).is_empty():
 		var fr: Dictionary = model["front"]
 		var h: Vector2 = fr["head"]
@@ -1056,9 +1256,18 @@ func summary_text() -> String:
 		lines.append("fronta %s → %s  hlava (%.0f, %.0f) směr (%.1f, %.1f)  členů %d, uzlů %d%s" % [fr["from"], fr["to"],
 			h.x, h.y, dir.x, dir.y, front_n, _member_nodes().size(),
 			("  %.0f m od hráče" % front_distance(pl.global_position)) if pl != null else ""])
+		var anchor_text: String = "kotva (%.0f, %.0f)" % [model["anchor"].x, model["anchor"].y] if model.has("anchor") else "kotva –"
+		lines.append("%s, zóna hráče %s, domov %s, %s" % [anchor_text, model.get("player_zone", &""), home_zone,
+			"prošla kolem" if bool(model.get("passed", false)) else ("v ulici" if bool(model.get("at_street", false)) else "míří k hráči")])
 	elif not (model["front"] as Dictionary).is_empty():
 		lines.append("fronta se sbírá (%.0f s)" % float(model["front"]["gather_left"]))
 	lines.append("intenzita %.2f, fáze %s%s" % [float(intensity["intensity"]), Intensity.phase_name(int(intensity["phase"])),
 		(", oddech %.0f s" % float(intensity["relax_left"])) if int(intensity["phase"]) == Intensity.Phase.RELAX else ""])
 	lines.append("rozpočet %d / %d" % [_active_count(), tune_max_active])
+	var avg := Stats.averages(stats)
+	var avg_parts: PackedStringArray = []
+	for st: int in avg:
+		avg_parts.append("%s %.1f" % [STATE_NAMES[st] if st < STATE_NAMES.size() else str(st), float(avg[st])])
+	lines.append("v kruhu 50 m průměrně: %s  |  nejblíž hlava %s, člen %s" % [", ".join(avg_parts) if not avg_parts.is_empty() else "–",
+		_m_text(float(stats["head_min"])), _m_text(float(stats["member_min"]))])
 	return "\n".join(lines)

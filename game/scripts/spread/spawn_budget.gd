@@ -31,9 +31,40 @@ static func in_view(to: Vector2, view_dir: Vector2, fov_deg: float) -> bool:
 	return rad_to_deg(absf(view_dir.angle_to(to))) <= fov_deg * 0.5
 
 
-## Počet uzlů zóny: cílový počet × podíl plochy v aktivní oblasti, zaokrouhleno (pravidlo 20).
-static func zone_quota(target: int, area_share_active: float) -> int:
-	return int(roundf(float(target) * clampf(area_share_active, 0.0, 1.0)))
+## Kvóty uzlů zón z očekávaného počtu v aktivní oblasti (hustota × plocha průniku, pravidlo 49).
+## Zaokrouhlí se společně metodou největších zbytků: součet = zaokrouhlený součet, shodu zbytků rozhodne
+## nižší id zóny. Vstup `{zone: float}`, výstup `{zone: int}`.
+static func circle_quotas(expected: Dictionary) -> Dictionary:
+	var result: Dictionary = {}
+	var total: float = 0.0
+	var given: int = 0
+	var keys: Array = expected.keys()
+	keys.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
+	for k: Variant in keys:
+		var v: float = maxf(0.0, float(expected[k]))
+		total += v
+		# Malá tolerance: 1,9999999 z plochy 64úhelníku je 2, ne 1 se zbytkem.
+		result[k] = int(floorf(v + 0.000001))
+		given += int(result[k])
+	var left: int = int(roundf(total)) - given
+	var order: Array = keys.duplicate()
+	order.sort_custom(func(a: Variant, b: Variant) -> bool:
+		var ra: float = _remainder(float(expected[a]))
+		var rb: float = _remainder(float(expected[b]))
+		if absf(ra - rb) > 0.000001:
+			return ra > rb
+		return String(a) < String(b))
+	for k: Variant in order:
+		if left <= 0:
+			break
+		result[k] = int(result[k]) + 1
+		left -= 1
+	return result
+
+
+static func _remainder(v: float) -> float:
+	var x: float = maxf(0.0, v)
+	return x - floorf(x + 0.000001)
 
 
 ## Sníží kvóty zón, aby součet nepřekročil `max_active` (pravidlo 21): bere vždy ze zóny s největší

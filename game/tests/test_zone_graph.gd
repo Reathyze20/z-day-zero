@@ -63,6 +63,23 @@ func test_edge_zone_and_source_candidates() -> void:
 	assert_eq(Graph.source_candidates(g3, &"z_0_1").size(), 2, "z_0_0 a z_0_2, střed vypadne")
 
 
+func test_source_is_neither_start_nor_home_zone() -> void:
+	var g := Graph.from_zones(grid_zones(2, 2))
+	for home: StringName in Graph.ids(g):
+		var cand := Graph.source_candidates(g, &"z_0_0", home)
+		assert_true(not cand.is_empty(), "v 2 × 2 zbude kandidát, domov %s" % home)
+		assert_true(not cand.has(&"z_0_0") and not cand.has(home), "zdroj není start ani domov %s" % home)
+	assert_eq(Graph.source_candidates(g, &"z_0_0", &"z_1_0"), [&"z_0_1"] as Array[StringName])
+
+
+func test_hops_between_zones() -> void:
+	var g := Graph.from_zones(grid_zones(3, 2))
+	assert_eq(Graph.hops(g, &"z_0_0", &"z_0_0"), 0)
+	assert_eq(Graph.hops(g, &"z_0_0", &"z_1_0"), 1)
+	assert_eq(Graph.hops(g, &"z_0_0", &"z_2_1"), 3, "diagonála přes dva kroky vodorovně a jeden svisle")
+	assert_true(Graph.hops(g, &"z_0_0", &"z_9_9") > 100, "neznámá zóna = nedosažitelná")
+
+
 func test_fit_source_keeps_valid_and_replaces_start_or_missing() -> void:
 	var g := Graph.from_zones(grid_zones(2, 2))
 	assert_eq(Graph.fit_source(g, &"z_1_1", &"z_0_0"), &"z_0_0", "platný vynucený zdroj zůstane (plocha)")
@@ -70,6 +87,7 @@ func test_fit_source_keeps_valid_and_replaces_start_or_missing() -> void:
 	var first: StringName = Graph.source_candidates(g, &"z_0_0")[0]
 	assert_eq(Graph.fit_source(g, &"z_0_0", &"z_0_0"), first, "zdroj = start: první kandidát (město)")
 	assert_eq(Graph.fit_source(g, &"z_0_0", &"z_9_9"), first, "zóna, kterou úroveň nemá")
+	assert_eq(Graph.fit_source(g, &"z_0_0", &"z_1_0", &"z_1_0"), &"z_0_1", "vynucený zdroj = zóna domova se nahradí (pravidlo 52)")
 
 
 func test_shared_edge_mid_and_from_level() -> void:
@@ -84,8 +102,10 @@ func test_shared_edge_mid_and_from_level() -> void:
 	assert_true(not Graph.neighbors(gl, &"z_0_0").has(&"z_1_1"), "diagonála nesousedí")
 
 
-func test_area_share_in_circle() -> void:
-	var poly := PackedVector2Array([Vector2(0, 0), Vector2(100, 0), Vector2(100, 100), Vector2(0, 100)])
-	assert_almost_eq(Graph.area_share_in_circle(poly, Vector2(50, 50), 500.0), 1.0, 0.001)
-	assert_almost_eq(Graph.area_share_in_circle(poly, Vector2(-500, 50), 10.0), 0.0, 0.001)
-	assert_almost_eq(Graph.area_share_in_circle(poly, Vector2(0, 50), 1000.0 * 0 + 50.0), 0.39, 0.05, "půlkruh ~ 0,39")
+func test_area_in_circle_exact() -> void:
+	var poly := PackedVector2Array([Vector2(0, 0), Vector2(200, 0), Vector2(200, 200), Vector2(0, 200)])
+	var full: float = PI * 50.0 * 50.0
+	assert_almost_eq(Graph.area_in_circle(poly, Vector2(100, 100), 50.0), full, full * 0.001, "celý kruh uvnitř")
+	assert_almost_eq(Graph.area_in_circle(poly, Vector2(0, 100), 50.0), full * 0.5, full * 0.002, "půlkruh")
+	assert_almost_eq(Graph.area_in_circle(poly, Vector2(0, 0), 50.0), full * 0.25, full * 0.002, "čtvrtkruh v rohu")
+	assert_almost_eq(Graph.area_in_circle(poly, Vector2(-100, 0), 50.0), 0.0, 0.0001, "mimo")

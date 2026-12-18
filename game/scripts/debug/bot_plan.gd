@@ -231,3 +231,21 @@ static func heavy_step(charge: float, dist: float, closing: float, down: bool, r
 ## `kick_reach` dřív, než se nápřah nabije za `charge_time` s. Jako hráč, který vidí, že nápřah nestihne.
 static func kick_first(dist: float, closing: float, down: bool, charge_time: float, kick_reach: float) -> bool:
 	return not down and should_swing(dist, closing, charge_time, kick_reach)
+
+
+## Kam se B1 schová v domově (sireni.md 15.8): body mřížky po `step` m uvnitř `rect` (okraj `step` / 2),
+## seřazené od nejvzdálenějšího od `away_from` (kotva). Bot vezme první, který leží na navmeshi.
+## Neprázdný `zone` (polygon zóny domova) vyřadí body mimo zónu: obálka diagonálního domova sahá do sousední zóny.
+static func hide_candidates(rect: Rect2, away_from: Vector2, step: float,
+		zone: PackedVector2Array = PackedVector2Array()) -> PackedVector2Array:
+	var pts: Array[Vector2] = []
+	var y: float = rect.position.y + step * 0.5
+	while y < rect.end.y:
+		var x: float = rect.position.x + step * 0.5
+		while x < rect.end.x:
+			if zone.is_empty() or Geometry2D.is_point_in_polygon(Vector2(x, y), zone):
+				pts.append(Vector2(x, y))
+			x += step
+		y += step
+	pts.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_squared_to(away_from) > b.distance_squared_to(away_from))
+	return PackedVector2Array(pts)

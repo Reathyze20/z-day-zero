@@ -5,14 +5,47 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Pilot: šíření ve městě (sireni.md kap. 15, BUG-36)
+
+- Počet zombií podle plochy, ne podle zóny: v kruhu 50 m kolem hráče je v nervozitě 1, v chaosu 3 a v padlé zóně 5
+  rezidentů (`tune_circle_*`) × zástavba f 0,5–1,5 z bytů na ha (`tune_ref_dwellings_ha` 20, `tune_density_min/_max`).
+  Stejné číslo na zónách 200 m i 60 m. Kvóty kruhu největšími zbytky. F3 ukazuje f a číslo zóny.
+- Fronta míří do zóny hráče (nejméně kroků grafu), dokud neprojde kolem něj. Zdroj vypuknutí není zóna startu
+  ani domova. `front_at_street` = hlava ≤ `tune_front_pass_dist` (30 m) od hráče, průchod = potom dál než 50 m.
+  `sim_spread --home` a milník „Fronta vstoupí do zóny domova“ (okno 12–18 min).
+- Fronta chodí po ulicích: mezi zónami přes přechod (osa ulice na sdílené hraně, jinak střed hrany), v zóně
+  hráče přes kotvu (bod ulice u dveří domova, jinak u hráče, do 30 m) a `tune_front_overshoot` (40 m) dál po
+  téže ulici. Kotva se určí jednou při vstupu do zóny hráče, útěk ji nezmění. Do domova trasa nevede.
+  F3 ukazuje kotvu (modrý sloup) a trasu hlavy (žlutá čára). F6 „fronta za 60 s“ dá hráče do domova.
+- Měření šíření (pravidlo 58): F3 a záznam pokusů ukazují kotvu, nejbližší hlavu a člena fronty a průměr
+  rezidentů v kruhu 50 m podle stavu zóny hráče (`front_anchor`, `front_closest`, `circle_avg`).
+  Boti šíření podle kritérií 15.8: B1 se schová v domově nejdál od kotvy, B2 dělá hluk na odvrácené straně
+  hlavy, tabulka má průchod (hlava / člen), uzly fronty ve 40 m a průměr v kruhu pro B4.
+  B1 se schová jen v zóně domova (obálka diagonálního domova sahá do sousední zóny), B2 na ploše stojí
+  opravdu u domova (dřív v bodě 0,0).
+- Kolo 2 (rozhodnutí producenta): `tune_front_overshoot` 40 → 60 m a `tune_front_pass_dist` 30 → 20 m
+  (průchod nastane v téže etapě, fronta jde blíž domovu). Člen, kterého fronta nechá (pád zóny, odpadnutí,
+  konec fronty), zůstane rezidentem jen do kvóty zóny, přebytek jde dál trasou a zmizí, až ho hráč nevidí.
+  Čísla fronty zvednou bonus zóny nejvýš na číslo z hustoty. Boti: B2 platí při ≥ 8 členech fronty v dosahu
+  hluku v okamžiku hluku. Seedy vybírá `spread_bots.py --seeds distinct` (výchozí) podle různého pořadí pádu
+  zón (`SpreadSim.distinct_seeds`); město 2 × 2 má jen 2 různá pořadí, zbytek se doplní střídavě.
+  Odcházející přebytek nezabírá kvótu zóny, takže se kruh doplní rezidenty. G5 ve městě ani po kole 2
+  splněno není (B1 průchod 2/5, zvuk → průchod 181 s, B2 1 platný z 5, B4 1/5), otevřené v BUG-36.
+
 ### Pilot: výkon města (BUG-37)
 
+- Honička přepočítá cestu (`map_get_path`) až po posunu cíle o víc než 1 m nebo po 0,1 s
+  (`HuntLogic.chase_repath_due`), ne při každém posunu hráče o 1 cm.
 - LOD AI zombií: klidná bloudící zombie dál než `tune_ai_lod_radius` (35 m) od hráčů přemýšlí jen každý
   `tune_ai_lod_every`-tý fyzikální krok (3), mezi tím jde dál. 30 vzdálených zombií na městě: AI 2,6 → 1,4 ms za krok.
   Test `test_ai_lod.gd`.
 - Měření `spread_perf.gd`: `--vsync=off`, `--walk` (hráč chodí po navmesh), `--ring=R`, délka snímku p99 a max,
   render CPU/GPU, draw calls, nové pipeline a úseky `PerfProbe` (zombie, pole zraku, skripty fyziky).
 - 1% low 47 FPS na prázdném městě je artefakt vsync (bez vsync 954 FPS, 1% low 421), viz `docs/bugs.md`.
+- Body hledání zombie bez špičky: kandidáti se nepřichytávají zvlášť (platnost dává konec cesty) a cesty k nim
+  se rozloží do 0,1 s. Výběr bodů na městě 6,4–8,2 → 0,8 ms na volání, nejhůř ~9 → ≤ 3 ms. Testy v `test_zombie_hunt.gd`.
+- `spread_perf.gd`: `--immortal` (rvačka hned skončí vyproštěním, měří se honička se živým hráčem) a `--seed=N`.
+  `tools/spread_bots.py` před každým Godotem čeká na < 3 běžící a na zámek výhradního měření.
 
 ### Pilot: sloučení interiérů (kroky 0–4)
 

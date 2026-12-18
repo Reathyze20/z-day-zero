@@ -6,6 +6,7 @@ extends RefCounted
 ## Souřadnice 2D = (x, z) světa. Geometrie se čte jen z polygonu, na obdélník se nespoléhá.
 
 const EDGE_EPS: float = 0.05
+const UNREACHABLE: int = 1 << 20
 
 
 ## Z pole zón ve formátu města (`polygon` jako [[x, z], …], `center` [x, z], `neighbors` ids).
@@ -105,22 +106,49 @@ static func is_edge_zone(graph: Dictionary, id: StringName, bounds_rect: Rect2) 
 
 ## Kandidáti na zdroj (pravidlo 3): okrajové zóny, které nejsou startovní a sousedí s ní.
 ## Pořadí podle `order`, aby seed vybíral stabilně.
-static func source_candidates(graph: Dictionary, start_zone: StringName) -> Array[StringName]:
+static func source_candidates(graph: Dictionary, start_zone: StringName, home_zone: StringName = &"") -> Array[StringName]:
 	var result: Array[StringName] = []
 	var b := bounds(graph)
 	for id: StringName in graph["order"]:
-		if id != start_zone and neighbors(graph, start_zone).has(id) and is_edge_zone(graph, id, b):
+		# Pravidlo 52: ani zóna domova, ať fronta má kam přijít.
+		if id != start_zone and id != home_zone and neighbors(graph, start_zone).has(id) and is_edge_zone(graph, id, b):
 			result.append(id)
 	return result
 
 
+## Počet kroků grafu mezi zónami (BFS po sousedech, pravidlo 53); nedosažitelná = `UNREACHABLE`.
+static func hops(graph: Dictionary, from_id: StringName, to_id: StringName) -> int:
+	if from_id == to_id:
+		return 0
+	var dist: Dictionary = {from_id: 0}
+	var queue: Array[StringName] = [from_id]
+	while not queue.is_empty():
+		var id: StringName = queue.pop_front()
+		if not (graph["zones"] as Dictionary).has(id):
+			continue
+		for n: StringName in neighbors(graph, id):
+			if dist.has(n):
+				continue
+			dist[n] = int(dist[id]) + 1
+			if n == to_id:
+				return int(dist[n])
+			queue.append(n)
+	return UNREACHABLE
+
+
 ## Vynucený zdroj (scénáře F6 mají `z_0_0` z plochy): když ho graf nemá nebo je zónou startu, nahradí ho
 ## první kandidát (`source_candidates`), ať scénář na městě dává pokaždé stejnou situaci. &"" = podle seedu.
-static func fit_source(graph: Dictionary, start_zone: StringName, source: StringName) -> StringName:
-	if source == &"" or ((graph["zones"] as Dictionary).has(source) and source != start_zone):
+## Zdroj nesmí být ani zóna domova (pravidlo 52).
+static func fit_source(graph: Dictionary, start_zone: StringName, source: StringName, home_zone: StringName = &"") -> StringName:
+	if source == &"" or ((graph["zones"] as Dictionary).has(source) and source != start_zone and source != home_zone):
 		return source
-	var cand := source_candidates(graph, start_zone)
+	var cand := source_candidates(graph, start_zone, home_zone)
 	return cand[0] if not cand.is_empty() else &""
+
+
+## Sdílený úsek hran zón `a` a `b` (2 body), prázdné pole bez sdílené hrany.
+static func shared_edge(graph: Dictionary, a: StringName, b: StringName) -> PackedVector2Array:
+	return _shared_edge(graph["zones"][a]["polygon"], graph["zones"][b]["polygon"])
 
 
 ## Střed sdílené hrany dvou polygonů; bez sdílené hrany střed mezi `center`y.
@@ -148,24 +176,22 @@ static func polygon_centroid(poly: PackedVector2Array) -> Vector2:
 	return sum / maxf(1.0, float(poly.size()))
 
 
-## Podíl plochy polygonu uvnitř kruhu (pravidlo 20). Vzorkování mřížkou 32 × 32 přes obal polygonu.
-static func area_share_in_circle(poly: PackedVector2Array, c: Vector2, radius: float) -> float:
-	var lo := poly[0]
-	var hi := poly[0]
-	for p in poly:
-		lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.y))
-		hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.y))
-	var total: int = 0
-	var inside: int = 0
-	var n: int = 32
-	for iy in n:
-		for ix in n:
-			var pt := Vector2(lerpf(lo.x, hi.x, (ix + 0.5) / n), lerpf(lo.y, hi.y, (iy + 0.5) / n))
-			if Geometry2D.is_point_in_polygon(pt, poly):
-				total += 1
-				if pt.distance_to(c) <= radius:
-					inside += 1
-	return float(inside) / float(total) if total > 0 else 0.0
+## Plocha průniku polygonu s kruhem, m² (pravidlo 49). Kruh je 64úhelník se stejnou plochou jako kruh,
+## takže celý kruh uvnitř polygonu dá přesně πr².
+static func area_in_circle(poly: PackedVector2Array, c: Vector2, radius: float) -> float:
+	if poly.size() < 3 or radius <= 0.0:
+		return 0.0
+	var n: int = 64
+	var r: float = radius * sqrt(PI / (0.5 * float(n) * sin(TAU / float(n))))
+	var circle := PackedVector2Array()
+	for i in n:
+		var a: float = TAU * float(i) / float(n)
+		circle.append(c + Vector2(cos(a), sin(a)) * r)
+	var total: float = 0.0
+	# Průnik jednoduchého polygonu s konvexním kruhem nemá díry, části se jen sečtou.
+	for part: PackedVector2Array in Geometry2D.intersect_polygons(poly, circle):
+		total += polygon_area(part)
+	return total
 
 
 ## Sdílený úsek hran (2 body) nebo prázdné pole.

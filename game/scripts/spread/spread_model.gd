@@ -6,6 +6,8 @@ extends RefCounted
 enum ZoneState { CALM, NERVOUS, CHAOS, FALLEN }
 
 const LONG_AGO: float = -1.0e9
+## Referenční kruh hustoty, m (pravidlo 47). Na `tune_active_radius` nezávisí.
+const REF_RADIUS: float = 50.0
 
 
 ## Výchozí laditelné hodnoty (sireni.md kap. 4). Klíče = názvy `tune_*` na SpreadDirectoru.
@@ -15,30 +17,41 @@ static func default_params() -> Dictionary:
 		"tune_seed_start": 0.35, "tune_spread_cap": 0.75, "tune_fall_timeout_s": 360.0,
 		"tune_th_nervous": 0.05, "tune_th_chaos": 0.3, "tune_th_fallen": 0.8,
 		"tune_state_band": 0.02, "tune_signal_min_s": 20.0, "tune_spread_tick_s": 1.0,
-		"tune_capacity_per_dwelling": 0.05, "tune_capacity_min": 6.0, "tune_capacity_max": 40.0,
-		"tune_share_nervous": 0.0, "tune_share_chaos": 0.25, "tune_share_fallen": 0.5,
+		"tune_circle_nervous": 1.0, "tune_circle_chaos": 3.0, "tune_circle_fallen": 5.0,
+		"tune_ref_dwellings_ha": 20.0, "tune_density_min": 0.5, "tune_density_max": 1.5,
+		"tune_front_pass_dist": 20.0, "tune_front_overshoot": 60.0,
 		"tune_front_gather_s": 90.0, "tune_front_size": 14.0, "tune_front_speed": 1.0,
 		"tune_front_width": 8.0, "tune_front_pull_radius": 15.0, "tune_front_rejoin_dist": 25.0,
 		"tune_front_drop_share": 0.3, "tune_front_audio_radius": 120.0, "tune_front_warn_dist": 80.0,
 	}
 
 
-## Kapacita zóny (pravidlo 1, kap. 10).
-static func capacity(dwellings: int, params: Dictionary) -> int:
-	var raw: float = roundf(float(dwellings) * float(params["tune_capacity_per_dwelling"]))
-	return int(clampf(raw, float(params["tune_capacity_min"]), float(params["tune_capacity_max"])))
-
-
-## Podíl kapacity v daném stavu (pravidlo 18).
-static func state_share(state: int, params: Dictionary) -> float:
+## Cíl stavu: rezidentů v referenčním kruhu 50 m při referenční zástavbě (pravidlo 47).
+static func circle_target(state: int, params: Dictionary) -> float:
 	match state:
 		ZoneState.NERVOUS:
-			return float(params["tune_share_nervous"])
+			return float(params["tune_circle_nervous"])
 		ZoneState.CHAOS:
-			return float(params["tune_share_chaos"])
+			return float(params["tune_circle_chaos"])
 		ZoneState.FALLEN:
-			return float(params["tune_share_fallen"])
+			return float(params["tune_circle_fallen"])
 	return 0.0
+
+
+## Zástavba zóny `f` z bytů na hektar proti `tune_ref_dwellings_ha`, v mezích `tune_density_*` (pravidlo 48).
+## Zóna bez bytů (náměstí, průmysl) dostane dolní mez.
+static func zone_f(dwellings: int, area_m2: float, params: Dictionary) -> float:
+	var lo: float = float(params["tune_density_min"])
+	var hi: float = float(params["tune_density_max"])
+	if area_m2 <= 0.0 or float(params["tune_ref_dwellings_ha"]) <= 0.0:
+		return lo
+	var per_ha: float = float(dwellings) / (area_m2 / 10000.0)
+	return clampf(per_ha / float(params["tune_ref_dwellings_ha"]), lo, hi)
+
+
+## Hustota zóny v zombiích na m² (pravidlo 48): cíl stavu × f / plocha referenčního kruhu.
+static func zone_density(state: int, dwellings: int, area_m2: float, params: Dictionary) -> float:
+	return circle_target(state, params) * zone_f(dwellings, area_m2, params) / (PI * REF_RADIUS * REF_RADIUS)
 
 
 ## Další stav automatu: nejvýš o stupeň výš, až když `p` přesáhne práh o pásmo hystereze a od poslední
@@ -52,14 +65,17 @@ static func next_state(p: float, state: int, since_change: float, params: Dictio
 	return state
 
 
-## Nový model. `start_zone` = zóna hráče. Zdroj vybere seed z kandidátů (pravidlo 3), když `source` není zadán.
+## Nový model. `start_zone` = zóna hráče. Zdroj vybere seed z kandidátů (pravidla 3 a 52), když `source` není zadán.
+## `player_zone` je zóna domova, jinak startu; ve hře ji ředitel přepisuje před každým tikem (pravidlo 53).
 static func new_model(graph: Dictionary, seed_value: int, start_zone: StringName, params: Dictionary,
-		source: StringName = &"") -> Dictionary:
+		source: StringName = &"", home_zone: StringName = &"") -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var src: StringName = source
 	if src == &"":
-		var cand := ZoneGraph.source_candidates(graph, start_zone)
+		var cand := ZoneGraph.source_candidates(graph, start_zone, home_zone)
+		if cand.is_empty():
+			cand.assign(ZoneGraph.ids(graph).filter(func(i: StringName) -> bool: return i != start_zone and i != home_zone))
 		if cand.is_empty():
 			cand.assign(ZoneGraph.ids(graph).filter(func(i: StringName) -> bool: return i != start_zone))
 		src = cand[rng.randi() % cand.size()]
@@ -73,7 +89,8 @@ static func new_model(graph: Dictionary, seed_value: int, start_zone: StringName
 	order.erase(start_zone)
 	order.push_front(start_zone)
 	var m := {"t": 0.0, "seed": seed_value, "start": start_zone, "source": src, "order_seed": order,
-		"p": {}, "state": {}, "changed_at": {}, "at_cap": {}, "front": {}}
+		"p": {}, "state": {}, "changed_at": {}, "at_cap": {}, "front": {},
+		"home": home_zone, "player_zone": home_zone if home_zone != &"" else start_zone, "passed": false}
 	for id: StringName in ZoneGraph.ids(graph):
 		m["p"][id] = 0.0
 		m["state"][id] = ZoneState.CALM
@@ -102,7 +119,8 @@ static func step(model: Dictionary, graph: Dictionary, dt: float, params: Dictio
 				sum += float(old_p[n])
 			p = minf(p + float(params["tune_spread_neighbour"]) * speed * sum * dt / 60.0, cap)
 			# Pojistka běží až od vyražení fronty: zóna, kam fronta nedojde, padne `tune_fall_timeout_s` po ní.
-			if p >= cap - 0.0001 and not (model["front"] as Dictionary).is_empty():
+			# Zónu hráče, kam fronta ještě míří (pravidlo 53), pojistka nepředběhne: shodí ji fronta.
+			if p >= cap - 0.0001 and not (model["front"] as Dictionary).is_empty() and not _front_heading_to(model, id):
 				model["at_cap"][id] = float(model["at_cap"][id]) + dt
 		model["p"][id] = maxf(p, old_p[id])
 		var ns := next_state(model["p"][id], model["state"][id], float(model["t"]) - float(model["changed_at"][id]), params)
@@ -113,6 +131,13 @@ static func step(model: Dictionary, graph: Dictionary, dt: float, params: Dictio
 			if force_fall(model, id):
 				events.append({"zone": id, "state": ZoneState.FALLEN})
 	return events
+
+
+## Míří živá fronta ještě do zóny `id` jako do zóny hráče (pravidlo 53)? Fáze 2 = `FrontLogic.Phase.DONE`.
+static func _front_heading_to(model: Dictionary, id: StringName) -> bool:
+	var front: Dictionary = model["front"]
+	return not bool(model.get("passed", false)) and id == StringName(model.get("player_zone", &"")) \
+		and not front.is_empty() and int(front["phase"]) != 2
 
 
 ## Zóna padne hned (vstup fronty, pojistka). Vrátí false, když už padlá byla.
