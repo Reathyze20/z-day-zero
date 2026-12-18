@@ -535,7 +535,7 @@ func _ready_decision(stats: Dictionary, yaw: float, waited: float) -> int:
 func _nearest_in_arc(yaw: float, max_dist: float) -> Dictionary:
 	var origin := _player.global_position
 	var best := {"d": INF, "v_c": 0.0, "node": null}
-	for node in get_tree().get_nodes_in_group("zombie"):
+	for node in Actors.zombies(get_tree()):
 		var z := node as Node3D
 		if z == null or not z.has_method("take_hit") or z.get("dead") == true or z.get("active") == false:
 			continue
@@ -760,7 +760,7 @@ func _resolve_hit(p: Dictionary) -> void:
 	var zombies: Array[Node3D] = []
 	var positions: Array[Vector3] = []
 	var blocked: Array = []
-	for node in get_tree().get_nodes_in_group("zombie"):
+	for node in Actors.zombies(get_tree()):
 		var z := node as Node3D
 		if z == null or not z.has_method("take_hit"):
 			continue
@@ -1547,7 +1547,7 @@ func _show_pickup_label(p: Dictionary) -> void:
 
 ## `tune_health` první zombie ve scéně (všechny mají stejné), jinak `DEFAULT_ZOMBIE_HEALTH`.
 func _zombie_health() -> float:
-	for node in get_tree().get_nodes_in_group("zombie"):
+	for node in Actors.zombies(get_tree()):
 		var health: Variant = node.get("tune_health")
 		if health != null:
 			return float(health)

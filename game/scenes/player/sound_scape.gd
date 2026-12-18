@@ -117,7 +117,7 @@ func heard_ago(zombie: Node3D) -> float:
 
 func _evaluate(player: Node3D) -> void:
 	var alive: Dictionary = {}
-	for node in get_tree().get_nodes_in_group("zombie"):
+	for node in Actors.zombies(get_tree()):
 		var z := node as Node3D
 		if z == null or not z.is_visible_in_tree():
 			continue
@@ -139,7 +139,7 @@ func _evaluate(player: Node3D) -> void:
 
 
 func _tick_steps(player: Node3D, delta: float) -> void:
-	for node in get_tree().get_nodes_in_group("zombie"):
+	for node in Actors.zombies(get_tree()):
 		var z := node as CharacterBody3D
 		if z == null:
 			continue

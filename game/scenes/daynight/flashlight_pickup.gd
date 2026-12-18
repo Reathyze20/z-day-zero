@@ -7,7 +7,7 @@ const PICK_RANGE: float = 1.5
 func _physics_process(_delta: float) -> void:
 	if not Input.is_action_just_pressed("interact"):
 		return
-	for n in get_tree().get_nodes_in_group("player"):
+	for n in Actors.players(get_tree()):
 		var pl := n as Player
 		if pl == null or Vector2(pl.global_position.x - global_position.x, pl.global_position.z - global_position.z).length() > PICK_RANGE:
 			continue
