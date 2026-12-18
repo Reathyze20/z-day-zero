@@ -28,6 +28,10 @@ static func connect_events(rec: RunRecorder) -> void:
 	Events.zombie_body_tripped.connect(func(zombie: Node3D, over: Node3D, fell: bool) -> void:
 		rec.write_event("zombie_tripped", {"zid": rec.zombie_id(zombie), "over": rec.zombie_id(over), "fell": fell,
 			"x": RunRecord.r2(zombie.global_position.x), "z": RunRecord.r2(zombie.global_position.z)}))
+	Events.alarm_started.connect(func(at: Vector3) -> void:
+		rec.write_event("alarm_started", {"x": RunRecord.r2(at.x), "z": RunRecord.r2(at.z)}))
+	Events.dog_barked.connect(func(at: Vector3, series: int) -> void:
+		rec.write_event("dog_barked", {"x": RunRecord.r2(at.x), "z": RunRecord.r2(at.z), "series": series}))
 	Events.zombie_shoved.connect(func(zombie: Node3D, by: Node3D) -> void:
 		rec.write_event("zombie_shoved", {"zid": rec.zombie_id(zombie), "by": rec.zombie_id(by),
 			"x": RunRecord.r2(zombie.global_position.x), "z": RunRecord.r2(zombie.global_position.z)}))

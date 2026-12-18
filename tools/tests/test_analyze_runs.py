@@ -284,6 +284,15 @@ class Render(unittest.TestCase):
         self.assertIn("Pády zombií: 3 (o zeď 1, zakopnutím 1, z plotu 1), ve výhledu 1", md)
         self.assertNotIn("Pády zombií", ar.render(ar.parse([HEADER, ev(0, "attempt", quick=False)]), "nic"))
 
+    def test_surroundings_alarms_and_dog_series(self) -> None:
+        """Živý svět D: souhrn spuštěných alarmů a sérií štěkání psa."""
+        rows = [ev(1, "alarm_started", x=1, z=2), ev(2, "dog_barked", x=3, z=4, series=1),
+                ev(3, "dog_barked", x=3, z=4, series=2)]
+        self.assertEqual(ar.surroundings_stats(attempt(rows)), {"alarms": 1, "dog_series": 2})
+        md = ar.render(ar.parse([HEADER, ev(0, "attempt", quick=False), *rows]), "okoli")
+        self.assertIn("alarmy aut 1×, série štěkání psa 2×", md)
+        self.assertNotIn("Levné okolí", ar.render(ar.parse([HEADER, ev(0, "attempt", quick=False)]), "nic"))
+
 
 def bot_attempt(a: int, scenario: str, sid: str, start: float, rows: list[dict]) -> list[dict]:
     return [ev(start, "attempt", a=a, quick=True, scenario=scenario, sid=sid, seed=1000 + a, rep=a)] + \

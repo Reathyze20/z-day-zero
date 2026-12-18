@@ -6,6 +6,7 @@ extends RefCounted
 const CityMetrics := preload("res://scripts/city/city_metrics.gd")
 const CitySeed := preload("res://scripts/city/city_seed.gd")
 const CityZones := preload("res://scripts/city/city_zones.gd")
+const SpotPicker := preload("res://scripts/world/spot_picker.gd")
 
 ## Výchozí laditelné hodnoty (sekce 7); ve hře je drží uzel City jako `tune_*`.
 const DEFAULTS: Dictionary = {
@@ -831,6 +832,16 @@ static func level_plan(plan: Dictionary, report: Dictionary, ctx: Dictionary, ci
 	for z: Dictionary in plan["zombies"]:
 		zi += 1
 		markers.append({"id": "zombie%d" % zi, "at": _rel(z["pos"], c), "note": "zombie"})
+	# Levné okolí (zivy_svet D): stejná místa, která do pilotního města postaví SpotPicker.
+	var picks: Dictionary = SpotPicker.pick(plan)
+	var ai := 0
+	for a: Dictionary in picks["alarm"]:
+		ai += 1
+		markers.append({"id": "alarm%d" % ai, "at": _rel(a["pos"], c), "note": "alarm auta"})
+	ai = 0
+	for d: Dictionary in picks["dog"]:
+		ai += 1
+		markers.append({"id": "pes%d" % ai, "at": _rel(d["pos"], c), "note": "pes"})
 	var grid: Dictionary = ctx["grid"]
 	var factor := roundi(OVERLAY_CELL / float(grid["cell"]))
 	var overlays: Array = []

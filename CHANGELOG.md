@@ -5,6 +5,11 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### 0.0.11 Živý svět – levné okolí (část D)
+- Auto s alarmem (`AlarmCar`, greybox kvádr s blikající oranžovou plochou): spustí ho pád zombie (`zombie_fell`), sražení ranou (`zombie_tripped`) nebo pád ze šplhu v dosahu `tune_alarm_trigger_radius` od karoserie. Pak `tune_alarm_time` s pulsy hluku typu WORLD (`tune_alarm_noise` m každých `tune_alarm_pulse` s), zvuk `tmp_car_alarm`; potom umlkne. Hluk okolí nikdy nespustí CHASE (pravidlo 15, test).
+- Pes (`DogSpot`, greybox kapsle): štěká `tune_dog_bark_time` s, když se v `tune_dog_trigger_radius` m hýbe zombie nebo neplížící se hráč; hluk `tune_dog_noise` m, po sérii `tune_dog_cooldown` s pauza, po `tune_dog_max_series` sériích zmizí. Zvuk `tmp_dog_bark`.
+- Signály `Events.alarm_started(at)` a `Events.dog_barked(at, series)`, záznam pokusu `alarm_started` a `dog_barked`, souhrn „Levné okolí“ v `export_runs --analyze`.
+- Pilotní město: `SpotPicker` vybere z plánu až 2 auta u přímé trasy start–domov (≥ 25 m od startu) a 1 psa za plotem u trasy; místa jsou i markery `alarm auta` a `pes` v plánu `docs/levels/seed_*.json`.
 ### 0.0.11 Živý svět – vnímání
 - Režim viditelnosti `tune_view_mode` na hráči: 0 = zorné pole (výchozí), 1 = normální viditelnost, kdy se postavy mimo zorné pole kreslí jako tmavá silueta (`tune_view_silhouette_luma`, `tune_view_silhouette_alpha`) bez štítku a záblesku. Průhled budov a ztmavení platí dál. Presety `viditelnost_p1.json` / `viditelnost_p2.json` pro srovnání naslepo, v F1 na vlastním řádku.
 - Zombie slyší hluk z jiné místnosti nebo zvenku po průchodech (dveře, okna, schodiště): vzdálenost se měří po cestě přes průchody, zavřený nebo zatlučený průchod (i neporušené okno) zkracuje dosah (`tune_hear_closed_passage_factor`), prostor bez průchodu neslyší. Zombie jde k průchodu a poslouchá u něj. Nedosažitelný průchod znovu nehledá po dobu `tune_unreachable_retry_s` nebo do změny světa. Záznam pokusu má události `noise_via_passage` a `unreach_repeat`, souhrn `export_runs --analyze` ukáže počet opakovaných hledání nedosažitelného cíle (cíl 0).

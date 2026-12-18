@@ -477,6 +477,12 @@ def body_stats(a: Attempt) -> dict:
             "shoves": sum(1 for e in a.events if e["k"] == "zombie_shoved")}
 
 
+def surroundings_stats(a: Attempt) -> dict:
+    """Živý svět, levné okolí (0.0.11, D): spuštěné alarmy aut a série štěkání psa."""
+    return {"alarms": sum(1 for e in a.events if e["k"] == "alarm_started"),
+            "dog_series": sum(1 for e in a.events if e["k"] == "dog_barked")}
+
+
 def render(run: Run, name: str) -> str:
     """Krátký souhrn záznamu pro AI i člověka (max MAX_LINES řádků)."""
     scene = Path(str(run.header.get("scene", ""))).stem or "?"
@@ -522,6 +528,10 @@ def render(run: Run, name: str) -> str:
         lines += ["", f"Pády zombií: {tot['falls']} (o zeď {tot['wall']}, zakopnutím {tot['trip_falls']}, "
                       f"z plotu {tot['fence']}), ve výhledu {tot['in_view']} (u plotu se výhled nezapisuje); "
                       f"zakopnutí {tot['trips']}×, odstrčení {tot['shoves']}×."]
+    around = [surroundings_stats(a) for a in run.attempts]
+    if any(r["alarms"] or r["dog_series"] for r in around):
+        lines += ["", f"Levné okolí: spuštěné alarmy aut {sum(r['alarms'] for r in around)}×, "
+                      f"série štěkání psa {sum(r['dog_series'] for r in around)}×."]
     notes = [(a, e) for a in run.attempts for e in a.events if e["k"] == "note"]
     if notes:
         lines += ["", "## Poznámky F2", ""]
