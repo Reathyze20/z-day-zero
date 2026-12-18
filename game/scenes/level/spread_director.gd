@@ -14,6 +14,7 @@ const Sim := preload("res://scripts/spread/spread_sim.gd")
 const Budget := preload("res://scripts/spread/spawn_budget.gd")
 const Front := preload("res://scripts/spread/front_logic.gd")
 const Intensity := preload("res://scripts/spread/intensity_logic.gd")
+const Tension := preload("res://scripts/spread/tension_logic.gd")
 const Broadcast := preload("res://scripts/spread/broadcast_logic.gd")
 const Stats := preload("res://scripts/spread/spread_stats.gd")
 const BROADCAST_FILE: String = "res://data/broadcast_cs.json"
@@ -44,6 +45,11 @@ const HUNTING_STATES: Array = [Brain.State.CHASE, Brain.State.INVESTIGATE, Brain
 
 ## Uzel úrovně s metodou `level_plan()` (zóny jako v plánu JSON) nebo `spread_zones()` (město).
 @export var level_path: NodePath
+# Napětí z vnímajících zombií (zivost_z_knih, bod 4): jen pro tým (F3, záznam), hráči se nic neukazuje.
+@export_range(8.0, 30.0, 0.5) var tune_aware_range: float = 16.0
+@export_range(1, 6, 1) var tune_aware_max_count: int = 3
+@export_range(0.5, 5.0, 0.1) var tune_tension_attack: float = 2.0
+@export_range(2.0, 15.0, 0.5) var tune_tension_release: float = 6.0
 ## Seed šíření (0 = náhodný při každém startu). Zdroj vypuknutí i pořadí zón se řídí jím.
 @export var tune_seed: int = 0
 ## Šíření: násobek rychlosti celé osy (hlavní knoflík obtížnosti).
@@ -176,6 +182,11 @@ var _anchor_marker: MeshInstance3D
 var _route_line: MeshInstance3D
 var intensity: Dictionary = Intensity.new_state()
 var _intensity_sec: float = 0.0
+## Vyhlazené napětí 0–1, počet započtených vnímajících zombií a čas do dalšího vzorku.
+var tension: float = 0.0
+var tension_aware: int = 0
+var _tension_sec: float = 0.0
+var _tension_sent: float = 0.0
 var _front_heard_sent: bool = false
 var _broadcast: Dictionary = {}
 var _last_said: float = -1.0
@@ -275,6 +286,9 @@ func restart(seed_arg: int = 0, source: StringName = &"") -> void:
 	_front_heard_sent = false
 	intensity = Intensity.new_state()
 	_intensity_sec = 0.0
+	tension = 0.0
+	tension_aware = 0
+	_tension_sent = 0.0
 	_last_said = -1.0
 	_said_fallen = false
 	_player_noise_clock = -100.0
@@ -367,6 +381,7 @@ func _physics_process(delta: float) -> void:
 		_refresh_params()
 		_manage_nodes()
 		_tick_intensity(MANAGE_INTERVAL)
+		_tick_tension(MANAGE_INTERVAL)
 		_sample_stats()
 		if _overlay_on:
 			_update_overlay()
@@ -902,6 +917,52 @@ func _intensity_inputs() -> Dictionary:
 	return {"hunted": hunted, "grabbed": grabbed, "near": near}
 
 
+## Napětí (zivost_z_knih 11–14): váhy vnímajících zombií v dosahu, nejvýš `tune_aware_max_count`,
+## vyhlazené. Viditelnost zombie na výsledek nemá vliv (jen stav, vzdálenost a zeď). Nic nezpětně neovlivňuje.
+func _tick_tension(dt: float) -> void:
+	var weights: Array[float] = []
+	var space := get_viewport().world_3d.direct_space_state if get_viewport() != null else null
+	for z in pool:
+		if not bool(z.get("active")) or bool(z.get("dead")):
+			continue
+		var st: int = int(z.get("state"))
+		var pl := _nearest_player(z.global_position)
+		if pl == null:
+			continue
+		var d: float = flat_distance(z.global_position, pl.global_position)
+		if d >= tune_aware_range:
+			continue
+		var wall := false
+		if space != null and (st == Brain.State.INVESTIGATE or st == Brain.State.SEARCH or st == Brain.State.CHASE):
+			var q := PhysicsRayQueryParameters3D.create(z.global_position + Vector3(0.0, 1.5, 0.0),
+				pl.global_position + Vector3(0.0, 1.5, 0.0), ZombieScript.WALL_MASK)
+			wall = not space.intersect_ray(q).is_empty()
+		var w := Tension.aware_weight(st, d, tune_aware_range, wall)
+		if w > 0.0:
+			weights.append(w)
+	tension_aware = mini(weights.size(), tune_aware_max_count)
+	tension = Tension.tension_step(tension, Tension.target(weights, tune_aware_max_count), dt,
+		tune_tension_attack, tune_tension_release)
+	if absf(tension - _tension_sent) >= 0.02:
+		_tension_sent = tension
+		Events.tension_changed.emit(tension)
+	_tension_sec += dt
+	if _tension_sec >= 1.0:
+		_tension_sec -= 1.0
+		Events.tension_sampled.emit(tension, tension_aware)
+
+
+func _nearest_player(pos: Vector3) -> Node3D:
+	var best: Node3D = null
+	var best_d := INF
+	for pl in _players():
+		var d := flat_distance(pos, pl.global_position)
+		if d < best_d:
+			best_d = d
+			best = pl
+	return best
+
+
 func _tick_intensity(dt: float) -> void:
 	if Intensity.step(intensity, _intensity_inputs(), dt, _p):
 		print("[šíření %.0f s] intenzita: %s" % [float(model["t"]), Intensity.phase_name(int(intensity["phase"]))])
@@ -1263,6 +1324,7 @@ func summary_text() -> String:
 		lines.append("fronta se sbírá (%.0f s)" % float(model["front"]["gather_left"]))
 	lines.append("intenzita %.2f, fáze %s%s" % [float(intensity["intensity"]), Intensity.phase_name(int(intensity["phase"])),
 		(", oddech %.0f s" % float(intensity["relax_left"])) if int(intensity["phase"]) == Intensity.Phase.RELAX else ""])
+	lines.append("napětí %.2f (vnímá %d)" % [tension, tension_aware])
 	lines.append("rozpočet %d / %d" % [_active_count(), tune_max_active])
 	var avg := Stats.averages(stats)
 	var avg_parts: PackedStringArray = []

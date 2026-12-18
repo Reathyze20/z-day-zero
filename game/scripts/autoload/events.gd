@@ -221,6 +221,13 @@ signal front_done()
 signal intensity_phase_changed(phase: int)
 ## Intenzita a fáze, jednou za sekundu (záznam pokusů, graf `export_runs --intensity`).
 signal intensity_sampled(intensity: float, phase: int)
+## Napětí z vnímajících zombií 0–1 (zivost_z_knih, bod 4): jen pro tým a ambient po sloučení `exp/zvuky`,
+## nikdy kamera ani UI. Vyšle se při změně o 0,02.
+@warning_ignore("unused_signal")
+signal tension_changed(value: float)
+## Napětí a počet započtených vnímajících zombií, jednou za sekundu (záznam pokusů).
+@warning_ignore("unused_signal")
+signal tension_sampled(value: float, aware: int)
 ## Rozhlas řekl hlášení (titulek; zvuk je zástupný, doplní se později).
 signal broadcast_said(text: String)
 ## Hráč poprvé slyší frontu (je v dosahu `tune_front_audible_dist`).

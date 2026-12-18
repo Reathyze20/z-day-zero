@@ -175,6 +175,8 @@ func _connect_events() -> void:
 		_write("circle_avg", out))
 	Events.intensity_sampled.connect(func(value: float, phase: int) -> void:
 		_write("intensity", {"i": RunRecord.r2(value), "phase": phase}))
+	Events.tension_sampled.connect(func(value: float, aware: int) -> void:
+		_write("tension", {"v": RunRecord.r2(value), "aware": aware}))
 	Events.broadcast_said.connect(func(text: String) -> void: _write("broadcast", {"text": text}))
 	Events.container_search.connect(_on_container_search)
 	Events.container_spilled.connect(_on_container_spilled)
