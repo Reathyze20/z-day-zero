@@ -371,7 +371,7 @@
 - Návrh: odpojit v `_exit_tree` (uložit `Callable`y), nebo připojovat metody s `CONNECT_REFERENCE_COUNTED`/kontrolou `is_instance_valid(rec)`.
 - Závažnost: vadí (jen debug a testování, F4 se používá často)
 
-## BUG-46: Pes se v pilotním městě nikdy nepostaví (v 17 seedech 0 psů)  [upraveno, čeká na ověření: 433b1b0, záložní pes na dvoře obytné budovy; 17 z 17 QA seedů a 54 z 60 seedů má psa]
+## BUG-46: Pes se v pilotním městě nikdy nepostaví (v 17 seedech 0 psů)  [opravený, ověřeno QA 2026-12-18 na b4f4c37: 17 z 17 QA seedů a 54 z 60 prvních seedů má psa; bez psa CZ-0000F, CZ-00013, CZ-00018, CZ-0001K, CZ-0001N, CZ-0001S (zbytkové omezení, pravidlo 25 říká „až 1“)]
 - Verze / milník: 0.0.11 (část D, větev exp/zivy-okoli, 39689f7)
 - Kroky: 1. Načíst `city_spread.tscn` (spread_mode). 2. Postupně `load_seed` na CZ-7K3QX, CZ-00001, CZ-00007, CZ-12345, CZ-ABCDE, CZ-00002 až CZ-0000E (17 seedů). 3. Hledat uzly `DogSpot%d` pod `Built`.
 - Očekávání: Spec D (pravidlo 25) a CHANGELOG: pilotní město má za plotem u trasy start–domov psa (`SpotPicker`, až 1).

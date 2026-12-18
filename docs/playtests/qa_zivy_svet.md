@@ -38,3 +38,16 @@ Větev `exp/zivy-okoli` (39689f7), headless Godot 4.7.1 (time_scale 3 až 4, vla
 - BUG-45: 3 načtení `zivy_roh` po sobě, v každém strhnutí, pád, podráždění, odstrčení (celkem 24 strhnutí, 8 pádů): 0 chyb `zombie_id` a `Lambda capture`. Ověřeno, opravený. ✔
 - Poznámka: hlavní scéna projektu je `playground.tscn`, ne město; město s okolím se spouští přes menu F6. Neřešeno.
 - Jen člověk: zvuk alarmu a štěkotu (hlasitost, protivnost, směr), blikání oranžové plochy, zda zombie u auta čtou jako „zvědavost“, pocit z hluku ve hře.
+
+## Kolo 3: ověření BUG-46 (pes na dvoře obytné budovy)
+Větev `exp/zivy-okoli` (b4f4c37), headless Godot 4.7.1, vlastní APPDATA, runnery mimo repo (`C:/Users/reath/zdz_tmp/qa_okoli/dog46_runner.gd`, `roh_dog.gd`). Logy bez SCRIPT ERROR.
+
+- `dog_scan.gd`, 17 QA seedů: pes ve 17 z 17, 0 chyb, vzdálenost od trasy 2,0 až 5,2 m (nejdál CZ-00003 5,2 m, CZ-00009 4,4 m, CZ-0000E 4,2 m), od startu 57 až 201 m, žádný v budově. Shoduje se s programátorem. ✔
+- `dog_scan.gd --count=60`: pes v 54 z 60, bez psa CZ-0000F, CZ-00013, CZ-00018, CZ-0001K, CZ-0001N, CZ-0001S (přesně jako hlásil programátor). Zbytkové omezení, ne chyba (pravidlo 25 je „až 1 pes“). ✔
+- Město `city_spread`, `load_seed` na CZ-00003, CZ-00009, CZ-0000E: `DogSpot1` pod `Built` existuje, mimo budovy, kvádry i silnice, od trasy 5,2 / 4,4 / 4,2 m. ✔
+- Průchod hráče po trase (4 m/s, zombie vypnuté, posledních 22 m trasy): plížení = 0 štěků ve všech 3 seedech; chůze = série 1 (`dog_barked`) při vzdálenosti hráče 7,9 / 7,5 / 7,8 m od psa (do 8 m). ✔
+- Marker `pes1` ze `SeedReport.level_plan` odpovídá poloze psa (po přičtení středu výřezu) ve 4 seedech (i CZ-7K3QX). ✔
+- Živý roh: `DogSpot1` (10,5; -10) za plotem (z -6), plížení do 5 m 0 štěků, chůze série 1. Bez SCRIPT ERROR. ✔
+- Rychlé GDScript testy: 948 testů, 0 selhalo, exit 0, bez SCRIPT ERROR. ✔
+- Poznámka k měření: při prvním pokusu s živými zombiemi pes štěkal na zombie u psa (hráč 17 až 25 m daleko), správně podle spec (zombie ho spouští). V `-s` skriptu se autoloady nedají použít v `preload`/identifikátorech (jen přes `root.get_node`).
+- Jen člověk: zda je pes na dvoře (2 až 6 m od trasy) čitelný a štěká uprostřed trasy jako „na trase“ a ne vedle ní; zvuk.
