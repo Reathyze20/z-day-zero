@@ -13,3 +13,4 @@ a napojí na `zdz_rig`. Výsledek jde do hry jen přes pipeline.
 
 | Soubor | Koncept | Datum | Poznámka |
 |---|---|---|---|
+| `stavbar_zombie_mv.glb` | Multiview z `vstupy/stavbar_infikovany_{front,back,side}.png` | 2026-12-18 | Web Tripa, Smart Mesh, 5 279 tri, 1 mesh, textura JPEG 2k. Silueta sedí; vada textury: chránič kolena otištěný na zadní straně pravého lokte. Hlavní základ pro stavbaře. |
