@@ -550,7 +550,7 @@ func _ensure_pool() -> void:
 		pool.append(z)
 
 
-## Dočasně místní hráč (co-op), viz `Actors.first_player`; kde jde o místo ve světě, ber `_nearest_player`.
+## Dočasně místní hráč (co-op), viz `Actors.first_player`; kde jde o místo ve světě, ber `Actors.nearest_player`.
 func _primary_player() -> Node3D:
 	return Actors.first_player(get_tree())
 
@@ -560,14 +560,6 @@ func _players() -> Array[Node3D]:
 	for n in Actors.players(get_tree()):
 		out.append(n as Node3D)
 	return out
-
-
-static func flat_distance(a: Vector3, b: Vector3) -> float:
-	return Vector2(a.x - b.x, a.z - b.z).length()
-
-
-func _nearest_dist(pos: Vector3) -> float:
-	return Actors.nearest_player_distance(get_tree(), pos)
 
 
 func _camera() -> Camera3D:
@@ -651,7 +643,7 @@ func _manage_nodes() -> void:
 	for z in pool:
 		if not z.active:
 			continue
-		var d: float = _nearest_dist(z.global_position)
+		var d: float = Actors.nearest_player_distance(get_tree(), z.global_position)
 		var far: bool = d > radius + float(_p["tune_active_hysteresis"])
 		if z.dead:
 			if far and not _seen(z.global_position):
@@ -725,7 +717,7 @@ func _manage_front(ppos: Vector3, max_active: int) -> void:
 		if hunting:
 			z.set_meta("lost", true)  # pravidlo 34: odpadl, vrátí se, až se uklidní a je-li hlava blízko
 			continue
-		var head_dist: float = flat_distance(z.global_position, Vector3(head.x, 0.0, head.y))
+		var head_dist: float = Actors.flat_distance(z.global_position, Vector3(head.x, 0.0, head.y))
 		if bool(z.get_meta("lost", false)):
 			z.set_meta("lost", false)
 			if Front.should_rejoin(head_dist, _p):
@@ -737,7 +729,7 @@ func _manage_front(ppos: Vector3, max_active: int) -> void:
 		if updates <= 0:
 			continue
 		var want := _member_target3(head, dir, idx, width)
-		if flat_distance(want, z.front_target) > 3.0:
+		if Actors.flat_distance(want, z.front_target) > 3.0:
 			z.set_front_target(want, _member_speed(z, idx))
 			updates -= 1
 	_pull_residents(head, dir, width, used, max_active)
@@ -751,8 +743,8 @@ func _manage_front(ppos: Vector3, max_active: int) -> void:
 			continue
 		var at := _member_target3(head, dir, idx2, width)
 		var snapped := NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, at)
-		if Budget.can_spawn(_active_count(), max_active) and flat_distance(snapped, at) <= NAV_SNAP \
-				and flat_distance(snapped, ppos) <= float(_p["tune_active_radius"]) and _spawn_ok(snapped):
+		if Budget.can_spawn(_active_count(), max_active) and Actors.flat_distance(snapped, at) <= NAV_SNAP \
+				and Actors.flat_distance(snapped, ppos) <= float(_p["tune_active_radius"]) and _spawn_ok(snapped):
 			_spawn_member(idx2, snapped, head, dir, width)
 			used[idx2] = true
 			virtual_left -= 1
@@ -776,7 +768,7 @@ func _pull_residents(head: Vector2, dir: Vector2, width: float, used: Dictionary
 			continue
 		if int(z.state) != Brain.State.INVESTIGATE or float(z.last_noise_age) > 1.5:
 			continue
-		var hd: float = flat_distance(z.global_position, Vector3(head.x, 0.0, head.y))
+		var hd: float = Actors.flat_distance(z.global_position, Vector3(head.x, 0.0, head.y))
 		if not Front.should_pull(hd, front_n, max_active, _p):
 			continue
 		var idx: int = 0
@@ -807,7 +799,7 @@ func _member_target3(head: Vector2, dir: Vector2, idx: int, width: float) -> Vec
 func _member_speed(z: Zombie, idx: int) -> float:
 	var base: float = float(_p["tune_front_speed"]) * Front.member_speed_factor(idx)
 	var t: Vector3 = z.front_target
-	return base * (1.5 if flat_distance(z.global_position, t) > 6.0 else 1.0)
+	return base * (1.5 if Actors.flat_distance(z.global_position, t) > 6.0 else 1.0)
 
 
 func _spawn_member(idx: int, at: Vector3, head: Vector2, dir: Vector2, width: float) -> void:
@@ -938,7 +930,7 @@ func _intensity_inputs() -> Dictionary:
 	for z in pool:
 		if not z.active or z.dead:
 			continue
-		var d: float = _nearest_dist(z.global_position)
+		var d: float = Actors.nearest_player_distance(get_tree(), z.global_position)
 		var st: int = int(z.state)
 		if d < INTENSITY_NEAR_DIST:
 			near = true
@@ -961,10 +953,10 @@ func _tick_tension(dt: float) -> void:
 		if not z.active or z.dead:
 			continue
 		var st: int = int(z.state)
-		var pl := _nearest_player(z.global_position)
+		var pl := Actors.nearest_player(get_tree(), z.global_position)
 		if pl == null:
 			continue
-		var d: float = flat_distance(z.global_position, pl.global_position)
+		var d: float = Actors.flat_distance(z.global_position, pl.global_position)
 		if d >= tune_aware_range:
 			continue
 		var wall := false
@@ -985,10 +977,6 @@ func _tick_tension(dt: float) -> void:
 	if _tension_sec >= 1.0:
 		_tension_sec -= 1.0
 		Events.tension_sampled.emit(tension, tension_aware)
-
-
-func _nearest_player(pos: Vector3) -> Node3D:
-	return Actors.nearest_player(get_tree(), pos)
 
 
 func _tick_intensity(dt: float) -> void:
@@ -1155,7 +1143,7 @@ func _evict_one(ppos: Vector3) -> void:
 		var kind: int = Budget.Kind.HUNTING if HUNTING_STATES.has(z.state) else Budget.Kind.RESIDENT
 		if z.front_member:
 			kind = Budget.Kind.FRONT
-		nodes.append({"kind": kind, "dist": flat_distance(z.global_position, ppos), "visible": _seen(z.global_position)})
+		nodes.append({"kind": kind, "dist": Actors.flat_distance(z.global_position, ppos), "visible": _seen(z.global_position)})
 		refs.append(z)
 	var i: int = Budget.eviction_index(nodes)
 	if i >= 0:
@@ -1195,7 +1183,7 @@ func _find_spawn(zone: StringName, ppos: Vector3) -> Variant:
 		if _zone_of(Vector2(ring.x, ring.z)) != zone:
 			continue
 		var snapped := NavigationServer3D.map_get_closest_point(map, ring)
-		if flat_distance(snapped, ring) <= NAV_SNAP:
+		if Actors.flat_distance(snapped, ring) <= NAV_SNAP:
 			cands.append(snapped)
 	# Fisher–Yates se seedem (deterministický výběr).
 	for i in range(cands.size() - 1, 0, -1):
@@ -1204,7 +1192,7 @@ func _find_spawn(zone: StringName, ppos: Vector3) -> Variant:
 		cands[i] = cands[j]
 		cands[j] = tmp
 	for c in cands:
-		if flat_distance(c, ppos) <= radius and _spawn_ok(c):
+		if Actors.flat_distance(c, ppos) <= radius and _spawn_ok(c):
 			return c
 	return null
 
@@ -1220,7 +1208,7 @@ func _spawn_ok(point: Vector3) -> bool:
 		if not ok:
 			return false
 	for z in pool:
-		if _is_active_node(z) and flat_distance(z.global_position, point) < SPAWN_SPACING:
+		if _is_active_node(z) and Actors.flat_distance(z.global_position, point) < SPAWN_SPACING:
 			return false
 	return true
 
