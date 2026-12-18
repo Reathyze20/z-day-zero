@@ -53,6 +53,24 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
   zároveň prohledávalo kontejner. Test `test_e_searches_container_only_without_door_or_nearer_item`.
 - Kouřový test spouští i testovací ulici interiérů.
 
+### 0.0.8 Den / noc, kroky 1 až 4 (den_noc.md)
+
+- Hodiny dne `DayClock` (čistá logika) a uzel `DayNight`: fáze den, soumrak, noc, svítání z časových hranic, hodiny jdou
+  s šířením (`tune_spread_speed`). Ztmavení jen hodnotami světel (slunce, ambient, obloha, mlha), noc je šedomodrá a jas
+  nikdy pod `tune_night_min_luma`. Signály `Events.day_phase_changed`, `daylight_changed`, pole `Events.daylight`.
+  F6 skoky `soumrak`, `noc`, `svitani` ve šíření a `noc` v aréně. Arény mimo šíření zůstávají den.
+- Dohled a skrytost: `view_range_factor`, `conceal`, `effective_sight`. Hráč ve tmě vidí postavy blíž (nový důvod `TMA`
+  ve F3), zombie vidí skrytého hráče blíž (zorný úhel, blízký smysl a sluch beze změny). Ve světle plný dosah.
+  Noční aktivita: bloudění rychleji a s kratšími pauzami; počty zombií na noci nezávisejí.
+- Baterka (klávesa T, akce `light_toggle`): `SpotLight3D` bez stínů z opasku, kužel `tune_flashlight_angle`, dosah,
+  baterie s blikáním pod 15 %. V noci světlo láká zombie do INVESTIGATE (`Events.light_emitted`, pole `lure_source`
+  `NONE/NOISE/LIGHT` pro barikády 0.0.7), nikdy do CHASE. Greybox: předmět baterky v domově (E), dvě pouliční lampy
+  s kalužemi (nelákají), okno s vypínačem E (láká). Ve světle hráč vidí plný dosah, zombie ho vidí na plný dosah.
+- Záznam pokusů: `phase_changed`, `light_toggle`, `lure`, u `grab` pole `daylight`, `lit`, `concealment`. Preset
+  `den_noc.json`, harnessy `tests/daynight_perf.gd`, `daynight_lure.gd`, `daynight_shot.gd`. Noční snímky v
+  `docs/review/screenshots/den_noc_*.png`.
+- Sdílená konstanta ztmavení `DayClock.SHADE_TINT` (`#1A1F2E`).
+
 ### Pilot: šíření ve městě (sireni.md kap. 10, mesto.md §6)
 
 - Nová scéna `city_spread.tscn` (F6 v aréně „Město se šířením“): výřez Dobříše CZ-7K3QX, zóny šíření jsou zóny

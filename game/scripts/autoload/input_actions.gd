@@ -23,6 +23,9 @@ const ACTIONS: Dictionary = {
 	"vault": [KEY_SPACE],
 	"camera_rotate_left": [KEY_Q],
 	"camera_rotate_right": [KEY_R],
+	# Den / noc (0.0.8): baterka z opasku. T, protože E (interakce), F (loot), G (upustit), 1–8 (loot, scénáře)
+	# a Q / R (kamera) jsou obsazené.
+	"light_toggle": [KEY_T],
 	"debug_tuning": [KEY_F1],
 	"debug_notes": [KEY_F2],
 	"debug_overlay": [KEY_F3],

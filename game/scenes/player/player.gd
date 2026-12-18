@@ -84,7 +84,7 @@ const BREATH_HEIGHT: float = 1.5
 @export_range(0.5, 8.0, 0.1) var tune_view_shade_soft: float = 3.0
 ## Barva ztmavení (ne černá, režisér 2026-12-17); alfu určuje `tune_view_shade_alpha`. Panel F1 umí jen čísla,
 ## barva se mění v inspektoru. Stejný tón má kryt místností v interiérech (0.0.5a).
-@export var tune_view_shade_color: Color = Color(0.10, 0.12, 0.18)
+@export var tune_view_shade_color: Color = DayClock.SHADE_TINT
 @export_range(0.0, 6.0, 0.1) var tune_view_memory_time: float = 2.5
 @export_range(20, 120, 1) var tune_view_memory_dots: int = 60
 ## Stín za překážkami (pravidla 37–40): náběh stínu za lícem překážky (m, 0 = ostrá hrana) a nejvyšší
@@ -143,6 +143,14 @@ var backpedaling: bool = false
 var view_yaw: float = 0.0
 ## Násobič rychlosti z ohlédnutí v posledním kroku (1 = bez ceny), pro záznam a F3.
 var look_factor: float = 1.0
+## Den / noc (0.0.8): nastavuje `DayNight` každý snímek. `view_factor` = násobič dosahu zraku hráče ve tmě,
+## `concealment` = skrytost 0–1, `sight_factor` = kolik dosahu zraku zůstane zombiím (`1 − effect · c`), `lit` = hráč
+## stojí ve světle (baterka, kaluž lampy, okno). Bez `DayNight` je den: 1, 0, 1, false.
+var view_factor: float = 1.0
+var flashlight: Flashlight = null
+var concealment: float = 0.0
+var sight_factor: float = 1.0
+var lit: bool = false
 ## Poslední směr vstupu z kláves vůči kameře (vodorovně, délka 0–1), pro záznam pokusů.
 var input_dir: Vector3 = Vector3.ZERO
 ## Kam postava hledí (yaw ve světě, 0 = do -Z). Čte ho budoucí kužel výhledu / světlo / zbraň.
@@ -228,6 +236,10 @@ func _ready() -> void:
 	var body_sound := PlayerBodySound.new()
 	body_sound.name = "BodySound"
 	add_child(body_sound)
+	# Baterka z opasku (den_noc.md 0.0.8), vlastní každému hráči; bez předmětu je nečinná.
+	flashlight = Flashlight.new()
+	flashlight.name = "Flashlight"
+	add_child(flashlight)
 	# Zorné pole hráče (smysly, pravidla 6–15), vlastní každému hráči.
 	var field := ViewField.new()
 	field.name = "ViewField"
@@ -889,6 +901,20 @@ static func moving_backward(mode: Stamina.Mode, direction: Vector3, facing: floa
 ## Hluk ani rychlost to nemění (stání je dál tiché, režim zůstává IDLE).
 static func sneak_stance(mode: Stamina.Mode, held: bool) -> bool:
 	return mode == Stamina.Mode.SNEAK or (mode == Stamina.Mode.IDLE and held)
+
+
+## Dá hráči baterku (pravidlo 23): true, když ji ještě neměl.
+func give_flashlight() -> bool:
+	if flashlight == null or flashlight.has_item:
+		return false
+	flashlight.give()
+	return true
+
+
+## Zapne / vypne baterku (boti, scénáře); bez předmětu nic.
+func set_flashlight(on: bool) -> void:
+	if flashlight != null:
+		flashlight.set_on(on)
 
 
 func is_sneaking() -> bool:

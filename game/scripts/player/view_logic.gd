@@ -6,9 +6,9 @@ extends RefCounted
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 
 ## Proč je postava vidět, nebo proč ne (F3 duchové, záznam pokusů). Pořadí: vidět první, skrytá za nimi.
-enum Reason { SEEN_CENTER, SEEN_PERIPHERAL, SEEN_TOUCH, ANGLE, RANGE, WALL }
+enum Reason { SEEN_CENTER, SEEN_PERIPHERAL, SEEN_TOUCH, ANGLE, RANGE, WALL, TMA }
 
-const REASON_NAMES: PackedStringArray = ["střed", "periferie", "dotek", "ÚHEL", "DOSAH", "ZEĎ"]
+const REASON_NAMES: PackedStringArray = ["střed", "periferie", "dotek", "ÚHEL", "DOSAH", "ZEĎ", "TMA"]
 
 ## Co hráč slyší: nic, čistě, nebo přes akustickou zeď (ztlumené).
 enum Hearing { NONE, CLEAR, MUFFLED }
@@ -73,6 +73,14 @@ static func view_zone(eye: Vector3, view_yaw: float, target: Vector3, params: Di
 	if d > float(params["range"]):
 		return Reason.RANGE
 	return Reason.ANGLE
+
+
+## Den / noc (den_noc.md pravidlo 31): postava, kterou noční zkrácení dosahu skrylo (ve dne by byla vidět), má důvod
+## TMA místo DOSAH. `zone_dark` je zóna s nočním dosahem, `zone_day` tatáž s denním.
+static func night_zone(zone_dark: int, zone_day: int) -> Reason:
+	if not is_seen(zone_dark) and is_seen(zone_day):
+		return Reason.TMA
+	return zone_dark as Reason
 
 
 ## Zda postava prošla úhlem a dosahem a má smysl pouštět paprsek zdi (pravidlo 15).

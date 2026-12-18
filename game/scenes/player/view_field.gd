@@ -44,6 +44,7 @@ const MAX_OUTLINES: int = 16
 const MAX_DOTS: int = 120
 
 var _player: Player
+var _day_night: Node = null
 ## id postavy → záznam {node, vis (View.visibility_*), sees, reason, zone, last_seen, hidden_geoms, geoms, fading}.
 var _chars: Dictionary = {}
 var _frame: int = 0
@@ -98,9 +99,10 @@ func _physics_process(delta: float) -> void:
 	var t_all := Probe.now()
 	var nodes := get_tree().get_nodes_in_group("viewable")
 	var params := view_params()
+	var base := base_view_params()
 	var eye := _player.global_position + Vector3(0.0, View.EYE_HEIGHT, 0.0)
 	var t_occ := Probe.now()
-	_update_occluders(eye, params)
+	_update_occluders(eye, base)
 	Probe.add(&"v_occluders", t_occ)
 	var every := maxi(1, roundi(float(Engine.physics_ticks_per_second) / maxf(_player.tune_view_update_rate, 1.0)))
 	var present: Dictionary = {}
@@ -118,7 +120,7 @@ func _physics_process(delta: float) -> void:
 				"forced_until": -INF, "dist": INF, "angle": 0.0, "tinted": false}
 			_chars[id] = rec
 		if (_frame + i) % every == 0:
-			_evaluate(rec, node, eye, params)
+			_evaluate(rec, node, eye, params, base)
 		_apply(rec, node, delta, ghost)
 	# Postavy, které z pole zmizely (zabité, odstraněné): vrátit vzhled.
 	for id in _chars.keys():
@@ -132,17 +134,40 @@ func _physics_process(delta: float) -> void:
 	Probe.add(&"v_all", t_all)
 
 
-## Čísla zorného pole z hráče.
+## Čísla zorného pole z hráče s nočním násobičem dosahu (den_noc.md pravidlo 14; ve dne je násobič 1).
 func view_params() -> Dictionary:
+	var f := _player.view_factor
+	return View.view_params(_player.tune_view_half_angle, _player.tune_view_peripheral_angle,
+		_player.tune_view_range * f, _player.tune_view_peripheral_range * f, _player.tune_view_sense_radius)
+
+
+## Denní čísla zorného pole bez nočního násobiče: pro postavy v osvětlené oblasti (pravidlo 15), dosah dotazu
+## překážek a důvod TMA.
+func base_view_params() -> Dictionary:
 	return View.view_params(_player.tune_view_half_angle, _player.tune_view_peripheral_angle,
 		_player.tune_view_range, _player.tune_view_peripheral_range, _player.tune_view_sense_radius)
 
 
-func _evaluate(rec: Dictionary, node: Node3D, eye: Vector3, params: Dictionary) -> void:
+func _is_lit(pos: Vector3) -> bool:
+	if _player.view_factor >= 1.0:
+		return false
+	if _day_night == null or not is_instance_valid(_day_night):
+		_day_night = get_tree().get_first_node_in_group("day_night")
+		if _day_night == null:
+			return false
+	return bool(_day_night.call("is_lit", pos))
+
+
+func _evaluate(rec: Dictionary, node: Node3D, eye: Vector3, params: Dictionary, base: Dictionary) -> void:
 	var target := node.global_position
-	var zone := View.view_zone(eye, _player.view_yaw, target, params)
+	# Světlo ruší jen dosah (pravidla 15 a 16): osvětlená postava se posuzuje s denním, zeď a úhel platí dál.
+	var zone_day := View.view_zone(eye, _player.view_yaw, target, base)
+	var lit := _is_lit(target)
+	var zone := zone_day if lit or _player.view_factor >= 1.0 else View.view_zone(eye, _player.view_yaw, target, params)
 	var wall := View.needs_wall_ray(zone) and occluded(target)
 	var reason := View.view_reason(zone, wall)
+	if reason == View.Reason.RANGE or reason == View.Reason.ANGLE:
+		reason = View.night_zone(reason, zone_day)
 	rec["reason"] = reason
 	rec["sees"] = View.is_seen(reason)
 	var to := Vector2(target.x - eye.x, target.z - eye.z)

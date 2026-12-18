@@ -87,5 +87,5 @@ func test_scenario_menu_keys() -> void:
 	var sc := preload("res://scenes/level/spread_scenarios.gd")
 	assert_eq(sc.index_for_key(KEY_1), 0)
 	assert_eq(sc.index_for_key(KEY_KP_4), 3)
-	assert_eq(sc.index_for_key(KEY_5), -1, "scénář 5 neexistuje")
-	assert_eq(sc.LIST.size(), 4)
+	assert_eq(sc.index_for_key(KEY_8), -1, "scénář 8 neexistuje")
+	assert_eq(sc.LIST.size(), 7)

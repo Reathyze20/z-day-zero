@@ -73,6 +73,12 @@ func apply(index: int) -> void:
 				neighbour.call("trigger_now")
 			Scenarios.Mode.PHASE:
 				neighbour.call("skip_to", int(sc["phase"]), float(sc["time_left"]))
+	var day_night := get_tree().get_first_node_in_group("day_night")
+	if day_night != null:
+		if sc.has("daytime"):
+			day_night.call("jump_to", int(sc["daytime"]))
+		else:
+			day_night.call("reset_clock")
 	print("[scénář %d] %s" % [index + 1, sc["name"]])
 
 

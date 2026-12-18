@@ -47,6 +47,10 @@ func _process(_delta: float) -> void:
 		_label.text += "\n" + String(player.melee.call("loot_debug_text"))
 	if player.needs != null:
 		_label.text += "\n" + player.needs.debug_text()
+	# Den / noc (0.0.8, pravidlo 31): čas, fáze, daylight a skrytost hráče.
+	var day_night := get_tree().get_first_node_in_group("day_night")
+	if day_night != null:
+		_label.text += "\n" + String(day_night.call("debug_text", player))
 
 
 ## Je F3 zapnuté? Čte ho zorné pole (duchové skrytých postav).

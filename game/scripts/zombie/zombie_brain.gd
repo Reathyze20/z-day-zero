@@ -59,6 +59,14 @@ static func reason_name(reason: int) -> String:
 	return REASON_NAMES[reason] if reason >= 0 and reason < REASON_NAMES.size() else "?"
 
 
+## Čím byla zombie přilákána do INVESTIGATE (den_noc.md pravidlo 28, háček pro barikády 0.0.7).
+enum Lure { NONE, NOISE, LIGHT }
+
+
+static func lure_name(lure: int) -> String:
+	return ["", "hluk", "světlo"][clampi(lure, 0, 2)]
+
+
 ## Zdroj hluku z pohledu posluchače (Tělo a útěk, pravidlo 87): svět (`source` = null), sama
 ## posluchačka, hráč, jiná zombie, nebo jiný uzel (dveře).
 enum NoiseSource { WORLD, SELF, PLAYER, ZOMBIE, OTHER }
