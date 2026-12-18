@@ -7,6 +7,7 @@ extends Node
 ## Po každém řádku `flush`, takže pád hry záznam nesmaže. Rozbor: `tools/analyze_runs.py`.
 
 const RunRecord := preload("res://scripts/debug/run_record.gd")
+const LiveWorldRecord := preload("res://scenes/debug/run_recorder_live_world.gd")
 const ZombieBrain := preload("res://scripts/zombie/zombie_brain.gd")
 const NeighbourBrain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieScript := preload("res://scenes/zombie/zombie.gd")
@@ -141,12 +142,6 @@ func _connect_events() -> void:
 	Events.sound_heard_changed.connect(_on_sound_heard_changed)
 	Events.zombie_climbed.connect(_on_zombie_climbed)
 	Events.zombie_waypoint_returned.connect(_on_zombie_waypoint_returned)
-	# Sluch po průchodech (zivy_svet 37, 39): hluk průchodem a opakované hledání nedosažitelného cíle.
-	Events.noise_via_passage.connect(func(z: Node3D, pid: String, graph_len: float, air: float) -> void:
-		_write("noise_via_passage", {"zid": _zombie_id(z), "id": pid, "len": RunRecord.r2(graph_len),
-			"air": RunRecord.r2(air)}))
-	Events.zombie_unreachable_repeated.connect(func(z: Node3D, at: Vector3) -> void:
-		_write("unreach_repeat", {"zid": _zombie_id(z), "x": RunRecord.r2(at.x), "z": RunRecord.r2(at.z)}))
 	Events.player_vaulted.connect(_on_player_vaulted)
 	Events.press_resolved.connect(_on_press_resolved)
 	Events.item_picked.connect(_on_item_picked)
@@ -207,11 +202,17 @@ func _connect_events() -> void:
 	Events.zombie_lured.connect(func(zombie: Node3D, lure: int, distance: float) -> void:
 		_write("lure", {"zid": _zombie_id(zombie), "source": ZombieBrain.lure_name(lure),
 			"dist": RunRecord.r2(distance)}))
-	# Podráždění a strhnutí (zivy_svet F): vzestup úrovně se zdrojem, kdo koho strhl a z jaké dálky.
-	Events.zombie_irritated.connect(func(zombie: Node3D, level: int, source_kind: StringName) -> void:
-		_write("irritated", {"zid": _zombie_id(zombie), "level": level, "src": String(source_kind)}))
-	Events.zombie_pulled.connect(func(zombie: Node3D, by: Node3D, distance: float) -> void:
-		_write("pulled", {"zid": _zombie_id(zombie), "by": _zombie_id(by), "dist": RunRecord.r2(distance)}))
+	LiveWorldRecord.connect_events(self)
+
+
+## Zápis události pro pomocníky záznamu (`run_recorder_live_world.gd`).
+func write_event(kind: String, data: Dictionary) -> void:
+	_write(kind, data)
+
+
+## Číslo zombie v záznamu pro pomocníky záznamu (null = žádná).
+func zombie_id(zombie: Node) -> Variant:
+	return _zombie_id(zombie)
 
 
 func _write(kind: String, data: Dictionary) -> void:

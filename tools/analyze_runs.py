@@ -463,6 +463,18 @@ def irritation_stats(a: Attempt) -> dict:
             depth[e.get("zid")] = depth.get(e.get("by"), 0) + 1
             chain_max = max(chain_max, depth[e.get("zid")])
     return {"irritated": len(irritated), "to_chase": to_chase, "pulls": pulls, "chain_max": chain_max}
+def body_stats(a: Attempt) -> dict:
+    """Živý svět, tělo (0.0.11, F34): pády zombií celkem, podle příčiny a ve výhledu, zakopnutí, odstrčení.
+
+    Pád z plotu je událost `climb` s `fell`; ta výhled hráče nenese, `in_view` počítá jen `zombie_fell`.
+    """
+    fell = [e for e in a.events if e["k"] == "zombie_fell"]
+    fence = sum(1 for e in a.events if e["k"] == "climb" and e.get("fell"))
+    return {"falls": len(fell) + fence, "wall": sum(1 for e in fell if e.get("cause") == "wall"),
+            "trip_falls": sum(1 for e in fell if e.get("cause") == "trip"), "fence": fence,
+            "in_view": sum(1 for e in fell if e.get("in_view")),
+            "trips": sum(1 for e in a.events if e["k"] == "zombie_tripped"),
+            "shoves": sum(1 for e in a.events if e["k"] == "zombie_shoved")}
 
 
 def render(run: Run, name: str) -> str:
@@ -504,6 +516,12 @@ def render(run: Run, name: str) -> str:
         lines += ["", f"Podráždění na úroveň 2: {sum(i['irritated'] for i in irr)}×, až do honu "
                       f"{sum(i['to_chase'] for i in irr)}×; strhnutí {sum(i['pulls'] for i in irr)}×, nejdelší řetěz "
                       f"{max(i['chain_max'] for i in irr)}."]
+    body = [body_stats(a) for a in run.attempts]
+    if any(any(b.values()) for b in body):
+        tot = {k: sum(b[k] for b in body) for k in body[0]}
+        lines += ["", f"Pády zombií: {tot['falls']} (o zeď {tot['wall']}, zakopnutím {tot['trip_falls']}, "
+                      f"z plotu {tot['fence']}), ve výhledu {tot['in_view']} (u plotu se výhled nezapisuje); "
+                      f"zakopnutí {tot['trips']}×, odstrčení {tot['shoves']}×."]
     notes = [(a, e) for a in run.attempts for e in a.events if e["k"] == "note"]
     if notes:
         lines += ["", "## Poznámky F2", ""]
