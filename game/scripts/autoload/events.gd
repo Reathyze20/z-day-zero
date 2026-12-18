@@ -333,6 +333,10 @@ signal utility_cue(kind: StringName, position: Vector3)
 @warning_ignore("unused_signal")
 ## Závěs okna zakryt nebo odhrnut (0.0.9b, pravidla 31–38). `opening_id` je id okna, prázdné = bez ukládání.
 signal curtain_changed(opening_id: String, covered: bool)
+
+## Hráč narazil ve tmě do věci (0.0.9b, pravidlo 44). `angle` = úhel věci od pohledu (°). Zapisuje ho `RunRecorder`.
+@warning_ignore("unused_signal")
+signal dark_bumped(player: Node3D, prop: Node3D, angle: float)
 signal barricade_changed(opening: Node3D, opening_id: String, damage: float, boards: int, glass: bool)
 ## Otvor povolil (pravidlo 5): dveře BROKEN nebo rozbité okno, prkna odpadla, nábytek odsunutý.
 @warning_ignore("unused_signal")

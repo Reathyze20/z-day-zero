@@ -47,6 +47,7 @@ func setup(id: String, kind_name: StringName, zone: int, owner_field: Node) -> v
 
 func _ready() -> void:
 	add_to_group("container")
+	add_to_group("bump_prop")
 	var row := Rules.kind_row(kind)
 	_size = row["size"] as Vector3
 	_material = StandardMaterial3D.new()

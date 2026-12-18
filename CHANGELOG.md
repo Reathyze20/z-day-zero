@@ -5,6 +5,9 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Added
+- Náraz ve tmě (0.0.9b, pravidla 42–45): v interiéru v noci mimo světlo hráč při běhu, nebo při chůzi do věci mimo pohled, narazí do nábytku (hluk 14 m, bez pádu). `tune_dark_*` na hráči, `DarkBump` + testy.
+
 ### 0.0.9b Proud a voda
 
 - `UtilityState` (čisté `static func`, 8 testů): proud bliká od `grid_p` 0,75, vypne se po pádu sousední zóny (+60 s) nebo vlastním pádu, voda vyschne dřív ve vyšších patrech (rezerva 240 s, 60 s za patro). Vše se počítá z modelu šíření, nic se neukládá.
