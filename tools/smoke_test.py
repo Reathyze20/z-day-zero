@@ -28,6 +28,9 @@ CITY_SEED = "CZ-7K3QX"
 SPREAD_SCENE = "res://scenes/level/sireni_plocha.tscn"
 # Město se šířením (pilot): seed CZ-7K3QX je ve scéně, ředitel šíření čeká na stavbu výřezu.
 CITY_SPREAD_SCENE = "res://scenes/level/city_spread.tscn"
+# Evakuace (0.0.10): scénář F6 „evakuace“ až ke konečné obrazovce (hráč projde průchodem).
+EVAC_ARG = "--smoke-evac"
+EVAC_MARKER = "[evac-smoke] ok"
 # Testovací ulice interiérů (0.0.5a): budovy z plánu, dveře, průhled a obrysy.
 INTERIOR_SCENE = "res://scenes/building/interior_street.tscn"
 # Proud padá (0.0.9b, F6 klávesa 0): byt v noci, výpadek za 60 s; běží přes výpadek (pevných 60 snímků/s).
@@ -92,12 +95,13 @@ def run() -> int:
                                             f"--seed={CITY_SEED}"]), None)
     code = code or _check("plocha šíření", _godot([SPREAD_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
     code = code or _check("město se šířením", _godot([CITY_SPREAD_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
+    code = code or _check("evakuace", _godot([CITY_SPREAD_SCENE, "--", EVAC_ARG]), EVAC_MARKER)
     code = code or _check("ulice interiérů", _godot([INTERIOR_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
     code = code or _check("proud padá", _godot([PROUD_SCENE, "--fixed-fps", "60", "--quit-after", str(PROUD_FRAMES)]), None)
     code = code or _check("tlačení nábytku", _godot(["--fixed-fps", "60", "-s", PUSH_SMOKE]), PUSH_MARKER)
     if code == 0:
         print("[zdz-smoke] ok: scénáře v aréně, hlavní scéna, hřiště pohybu, město, plocha šíření, město se šířením"
-              ", ulice interiérů, proud padá, tlačení nábytku"
+              ", evakuace, ulice interiérů, proud padá, tlačení nábytku"
               " proběhly bez chyby")
     return code
 

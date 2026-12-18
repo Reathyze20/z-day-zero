@@ -2,8 +2,18 @@ extends Node
 ## Scénáře šíření na ploše i ve městě (F6, jen debug build): skok rovnou do situace bez čekání na celou osu.
 ## 1 = od začátku, 2 = fronta za 60 s, 3 = zóna hráče v chaosu, 4 = zóna hráče je padlá.
 ## F4 zopakuje naposledy zvolený scénář. Hra se při otevřeném menu pozastaví.
+## 8 = evakuace otevřená (0.0.10); s `-- --smoke-evac` ji kouřový test projde až ke konečné obrazovce.
 
 const Model := preload("res://scripts/spread/spread_model.gd")
+const Evacuation := preload("res://scenes/level/evacuation.gd")
+const Fl := preload("res://scripts/finale/finale_logic.gd")
+const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
+
+const SMOKE_EVAC_ARG: String = "--smoke-evac"
+const SMOKE_EVAC_MARKER: String = "[evac-smoke] ok"
+const SMOKE_FRAMES: int = 900
+## Hráč ve scénáři evakuace stojí tolik metrů před průchodem (uvnitř výřezu).
+const EVAC_APPROACH: float = 6.0
 
 ## id, název, zdroj vypuknutí (prázdný = podle seedu).
 const LIST: Array = [
@@ -15,6 +25,9 @@ const LIST: Array = [
 	{"id": "soumrak", "name": "Soumrak (600 s): světlo mizí, fronta vyráží", "source": &"z_0_0", "daytime": DayClock.Phase.DUSK},
 	{"id": "noc", "name": "Plná noc (720 s): fronta u hráče, výhled zkrácený", "source": &"z_0_0", "daytime": DayClock.Phase.NIGHT},
 	{"id": "svitani", "name": "Svítání (960 s): noc končí", "source": &"z_0_0", "daytime": DayClock.Phase.DAWN},
+	# Evakuace (0.0.10, pravidla 27–29): svítání, evakuace hned otevřená, hráč před průchodem.
+	{"id": "evakuace", "name": "Evakuace otevřená (svítání): průchod v zátarasu je 6 m před tebou", "source": &"z_0_0",
+		"daytime": DayClock.Phase.DAWN},
 ]
 
 @export var director_path: NodePath
@@ -36,6 +49,8 @@ func _ready() -> void:
 	_director = get_node_or_null(director_path) as SpreadDirector
 	_level = get_node_or_null(level_path)
 	_build_ui()
+	if SMOKE_EVAC_ARG in OS.get_cmdline_user_args():
+		_run_evac_smoke.call_deferred()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -99,7 +114,52 @@ func apply(index: int) -> void:
 			day_night.call("jump_to", int(sc["daytime"]))
 		else:
 			day_night.call("reset_clock")
+	if String(sc["id"]) == "evakuace" and not _open_evacuation(EVAC_APPROACH):
+		push_warning("Scénář evakuace: výřez nemá průchod")
 	print("[scénář %d] %s" % [index + 1, sc["name"]])
+
+
+## Rychlá cesta k evakuaci: OPEN hned a hráč `distance` m před průchodem (záporná = v mezeře). False bez průchodu.
+func _open_evacuation(distance: float) -> bool:
+	var evac := get_tree().get_first_node_in_group(Evacuation.GROUP) as Evacuation
+	if evac == null:
+		return false
+	evac.force_open()
+	var at: Vector3 = evac.approach_point(distance)
+	if at == Vector3.INF:
+		return false
+	for node in Actors.players(get_tree()):
+		(node as Player).reset_to(at)
+	return true
+
+
+## Kouřový test evakuace: počká na výřez, scénář 8, hráč do mezery → výsledek EVACUATED a konečná obrazovka (pauza).
+func _run_evac_smoke() -> void:
+	var result: Array[int] = [-1]
+	Events.attempt_finished.connect(func(_i: int, o: int) -> void: result[0] = o)
+	var evac: Evacuation = null
+	for i in SMOKE_FRAMES:
+		await get_tree().physics_frame
+		evac = get_tree().get_first_node_in_group(Evacuation.GROUP) as Evacuation
+		if evac != null and not evac.gate.is_empty():
+			break
+	var index: int = LIST.map(func(sc: Dictionary) -> String: return String(sc["id"])).find("evakuace")
+	apply(index)
+	if evac == null or evac.state != Fl.EvacState.OPEN or not _open_evacuation(-0.2):
+		_smoke_fail("evakuace se neotevřela")
+		return
+	for i in SMOKE_FRAMES:
+		await get_tree().process_frame
+		if result[0] == Brain.Outcome.EVACUATED and get_tree().paused:
+			print(SMOKE_EVAC_MARKER)
+			get_tree().quit()
+			return
+	_smoke_fail("výsledek %d, pauza %s" % [result[0], get_tree().paused])
+
+
+func _smoke_fail(why: String) -> void:
+	push_error("[evac-smoke] %s" % why)
+	get_tree().quit(1)
 
 
 func _open(value: bool) -> void:

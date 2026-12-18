@@ -18,9 +18,7 @@
     "tests/domov_bots.gd": 1125,
     "tests/test_zombie_hunt.gd": 680
   },
-  "signals_never_emitted": [
-    "finale_caption"
-  ],
+  "signals_never_emitted": [],
   "violations": {
     "dynamic-call": {
       "scenes/building/barricade_tuning.gd": 2,

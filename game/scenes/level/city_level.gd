@@ -18,6 +18,7 @@ const CityBuilder := preload("res://scripts/city/city_builder.gd")
 const CityMetrics := preload("res://scripts/city/city_metrics.gd")
 const SeedReport := preload("res://scripts/city/seed_report.gd")
 const EvacGate := preload("res://scripts/finale/evac_gate.gd")
+const EndScreen := preload("res://scripts/finale/end_screen.gd")
 const CityOverlay := preload("res://scenes/level/city_overlay.gd")
 const CitySpread := preload("res://scripts/city/city_spread.gd")
 const CityZones := preload("res://scripts/city/city_zones.gd")
@@ -84,6 +85,7 @@ var _caught_label: Label
 var _hud: CanvasLayer
 var _seed_label: Label
 var _seed_field: LineEdit
+var _end_screen: EndScreen
 
 
 func _ready() -> void:
@@ -110,6 +112,10 @@ func _ready() -> void:
 		pause.level = self
 		add_child(pause)
 		move_child(pause, 0)  # Esc dostane až po panelech F2/F6 (0.0.10)
+		_end_screen = EndScreen.new()
+		_end_screen.name = "EndScreen"
+		_end_screen.replay_requested.connect(_on_replay_requested)
+		add_child(_end_screen)
 	city = CityData.load_file(city_file)
 	if city.is_empty():
 		push_error("Město: soubor %s nejde načíst" % city_file)
@@ -238,6 +244,8 @@ func restart() -> void:
 		recorder.set("attempt_tags", tags)
 	print("[město %d] %s, zombie %d%s" % [attempt_index, code, 0 if spread_mode else mini(zombies.size(), spots.size()),
 		", šíření" if spread_mode else ""])
+	if _end_screen != null:
+		_end_screen.seed_code = code
 	Events.attempt_started.emit(attempt_index, false)
 
 
@@ -463,6 +471,13 @@ func abandon_run() -> void:
 ## Hráč vešel do průchodu otevřené evakuace (0.0.10, pravidlo 29): „Evakuován“.
 func finish_evacuated() -> void:
 	_finish(Brain.Outcome.EVACUATED)
+
+
+## Konečná obrazovka (pravidlo 32): stejný výřez znovu, nebo nový náhodný seed (vždy s novým během šíření).
+func _on_replay_requested(same_seed: bool) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	load_seed(code if same_seed else CitySeed.from_int(rng.randi()))
 
 
 func _finish(result: Brain.Outcome) -> void:

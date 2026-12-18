@@ -127,6 +127,7 @@ func _connect_events() -> void:
 	Events.attempt_started.connect(_on_attempt_started)
 	Events.tuning_preset_applied.connect(_on_tuning_preset_applied)
 	Events.attempt_finished.connect(_on_attempt_finished)
+	Events.run_summary.connect(func(data: Dictionary) -> void: _write("summary", data))
 	Events.noise_emitted.connect(_on_noise)
 	Events.melee_swing_started.connect(_on_swing_started)
 	Events.melee_swing_interrupted.connect(_on_swing_interrupted)
