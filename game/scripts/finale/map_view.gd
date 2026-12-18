@@ -1,7 +1,8 @@
 class_name MapView
 extends CanvasLayer
 ## Papírová mapa (0.0.10, start_a_finale.md D). Greybox: ulice a obrysy budov z plánu úrovně,
-## zakroužkovaný domov, ručně psané značky míst až po hlášení. Žádná poloha hráče, zóny ani zombie.
+## zakroužkovaný domov, ručně psané značky míst až po hlášení, poloha a směr hráče, názvy ulic
+## (pravidlo 18, změna režiséra 2026-12-18). Nikdy zóny, zombie, fronta, čas ani civilisté.
 
 @export_range(10.0, 120.0, 5.0) var tune_map_margin: float = 60.0
 
@@ -10,6 +11,7 @@ var level: Node
 var _announced: Dictionary = {}
 var _canvas: Control
 var _open: bool = false
+var _player: Node3D
 
 
 func _ready() -> void:
@@ -73,6 +75,11 @@ func _draw_map() -> void:
 		if ring.size() >= 3:
 			_canvas.draw_colored_polygon(ring, Color(0.45, 0.4, 0.35))
 	var font := ThemeDB.fallback_font
+	for l: Dictionary in MapLogic.street_labels(plan.get("streets", [])):
+		var at := MapLogic.to_screen(l["pos"], f)
+		_canvas.draw_set_transform(at, float(l["angle"]), Vector2.ONE)
+		_canvas.draw_string(font, Vector2(-40, -6), String(l["name"]), HORIZONTAL_ALIGNMENT_CENTER, 80, 16, Color(0.3, 0.27, 0.22))
+		_canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for m: Dictionary in MapLogic.markers(plan.has("home"), plan.get("home", Vector2.ZERO), _announced):
 		var at := MapLogic.to_screen(m["pos"], f)
 		if m["kind"] == "domov":
@@ -81,3 +88,17 @@ func _draw_map() -> void:
 			_canvas.draw_line(at + Vector2(-10, -10), at + Vector2(10, 10), Color(0.1, 0.1, 0.6), 3.0)
 			_canvas.draw_line(at + Vector2(-10, 10), at + Vector2(10, -10), Color(0.1, 0.1, 0.6), 3.0)
 		_canvas.draw_string(font, at + Vector2(26, 6), String(m["label"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.1, 0.1, 0.4))
+	_draw_player(f)
+
+
+## Poloha a směr hráče (trojúhelník ve směru pohledu, sever nahoře jako zbytek mapy).
+func _draw_player(f: Dictionary) -> void:
+	if _player == null or not is_instance_valid(_player):
+		var players := get_tree().get_nodes_in_group("player")
+		_player = players[0] as Node3D if not players.is_empty() else null
+	if _player == null:
+		return
+	var at := MapLogic.to_screen(Vector2(_player.global_position.x, _player.global_position.z), f)
+	var h := MapLogic.heading_world(float(_player.get("facing_yaw")))
+	var side := Vector2(-h.y, h.x)
+	_canvas.draw_colored_polygon(PackedVector2Array([at + h * 18.0, at - h * 12.0 + side * 11.0, at - h * 12.0 - side * 11.0]), Color(0.1, 0.45, 0.15))

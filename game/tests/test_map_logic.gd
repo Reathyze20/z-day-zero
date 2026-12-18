@@ -25,3 +25,21 @@ func test_markers_places_only_when_announced() -> void:
 func test_cannot_open_when_grabbed() -> void:
 	assert_true(MapLogic.can_open(false))
 	assert_true(not MapLogic.can_open(true))
+
+
+func test_heading_world_matches_player_yaw() -> void:
+	# Yaw 0 = pohled k -z (na mapě nahoru), yaw PI/2 = k -x (doleva).
+	assert_almost_eq(MapLogic.heading_world(0.0).distance_to(Vector2(0, -1)), 0.0, 0.001)
+	assert_almost_eq(MapLogic.heading_world(PI * 0.5).distance_to(Vector2(-1, 0)), 0.0, 0.001)
+
+
+func test_street_labels_one_per_name_at_longest_segment() -> void:
+	var streets: Array = [
+		{"pts": PackedVector2Array([Vector2(0, 0), Vector2(10, 0), Vector2(10, 40)]), "name": "Hlavní"},
+		{"pts": PackedVector2Array([Vector2(50, 0), Vector2(60, 0)]), "name": "Hlavní"},
+		{"pts": PackedVector2Array([Vector2(0, 5), Vector2(8, 5)]), "name": ""},
+	]
+	var l := MapLogic.street_labels(streets)
+	assert_eq(l.size(), 1, "bez jména se nepopisuje, stejné jméno jednou")
+	assert_eq(String(l[0]["name"]), "Hlavní")
+	assert_almost_eq((l[0]["pos"] as Vector2).distance_to(Vector2(10, 20)), 0.0, 0.001)
