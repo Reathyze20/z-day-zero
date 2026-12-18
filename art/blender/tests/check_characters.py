@@ -34,9 +34,24 @@ LOOP_MIN_S = {"idle": 6.0, "shamble": 3.0, "walk": 3.0, "run": 2.0}
 SEAM_ROT_TOL = 0.05   # rad na kost (pravidlo 49)
 SEAM_LOC_TOL = 0.02   # m, posun pánve
 # Fáze kroku (pravidlo 47): levá noha dopadá v 0, pravá v 0,5 (zdz_rig.LEFT_STRIKE, RIGHT_STRIKE).
-# V dopadu levé (u = 0 smyčky shamble) začíná i končí zapotácení.
-LEFT_STRIKE_SHAMBLE = 0.0
+# Zapotácení začíná i končí v průchozí póze nad levou nohou (pravidlo 52), fáze dvojkroku je
+# v extras kostry `zdz_pass_phase_<klip>`.
 STEP_PHASE = {"left": 0.0, "right": 0.5}
+FPS = 60
+# Skok úhlové rychlosti kosti na švu (rad za snímek, rozdíl rychlostí před a za švem).
+# Šev smyčky nesmí být ostřejší než nejostřejší místo uvnitř téhož klipu (+ SEAM_VEL_TOL):
+# chůze má v dopadu a odrazu záměrné změny rychlosti 0,2–0,8, šev nemá vyčnívat.
+SEAM_VEL_TOL = 0.05
+# Napojení klipů (konec vstávání → idle, konec zapotácení → shamble): pevný strop.
+SEAM_VEL_MAX = 0.2
+# Uvnitř nesmyčkových klipů: dopad a vymrštění jsou záměrně rychlé (0,6–0,7 rad za snímek),
+# hlídá se jen přetočení kosti (IK flip, úhel přes 2π), které dává skoky přes 1 rad.
+MAX_ONESHOT_STEP = 0.8
+# Zásah na začátku zapotácení (Key 0.12 „snap“): záměrné cuknutí, kritérium 9 ho vyjímá.
+STAGGER_HIT = 0.12
+# Klouzání chodidla v opoře: kotník do výšky ANKLE_STANCE nad zemí, posun ve světě za jednu oporu.
+ANKLE_STANCE = 0.085
+MAX_FOOT_SLIDE = 0.15  # m na krok
 MAX_TRIS = 4000  # art-style.md, rozhodnutí režiséra 2026-12-18
 EXPECTED_BONES = 16
 
@@ -200,8 +215,14 @@ def check_oneshots_are_not_loops():
             assert rot > 0.5 or loc > 0.3, f"{name}: {clip} končí skoro v počáteční póze"
 
 
+def _pass_u(extras: dict, clip: str) -> float:
+    """Poměrný čas klipu průchozí pózy nad levou nohou v prvním dvojkroku (pravidlo 52)."""
+    return extras[f"zdz_pass_phase_{clip}"] / extras[f"zdz_cycles_{clip}"]
+
+
 def check_contact_poses_match():
-    """Styčné pózy (pravidlo 49): pád → vstávání → idle, zapotácení ↔ shamble v dopadu levé."""
+    """Styčné pózy (pravidla 49 a 52): pád → vstávání → idle, zapotácení ↔ shamble v průchozí
+    póze nad levou nohou."""
     for name, gltf in load_models().items():
         if not _animated(name, gltf):
             continue
@@ -212,8 +233,9 @@ def check_contact_poses_match():
         for getup in ("getup_back", "getup_belly"):
             for idle in ("idle", "idle_b"):
                 _seam(name, f"{getup} konec → {idle} 0", sample(tr[getup], 1.0), sample(tr[idle], 0.0))
+        extras = _armature_extras(gltf)
         for shamble in ("shamble", "shamble_b"):
-            contact = sample(tr[shamble], LEFT_STRIKE_SHAMBLE)
+            contact = sample(tr[shamble], _pass_u(extras, shamble))
             for st in ("stagger_back", "stagger_fwd"):
                 _seam(name, f"{shamble} kontakt → {st} začátek", contact, sample(tr[st], 0.0))
                 _seam(name, f"{st} konec → {shamble} kontakt", sample(tr[st], 1.0), contact)
@@ -284,6 +306,219 @@ def check_strides_differ():
                     rot, _b, _l = pose_diff(sample(tr, phase / cycles), sample(tr, (k + phase) / cycles))
                     worst = max(worst, rot)
             assert worst > 0.1, f"{name}: {clip} má dvojkroky skoro stejné (max {worst:.3f} rad)"
+
+
+# --- dopředná kinematika z glb (kvaterniony glTF: x, y, z, w) ---------------------------------
+
+def _qmul(a, b):
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return (aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
+            aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz)
+
+
+def _qrot(q, v):
+    x, y, z, w = _qmul(_qmul(q, (*v, 0.0)), (-q[0], -q[1], -q[2], q[3]))
+    return (x, y, z)
+
+
+def _rotvec(a, b):
+    """Rotační vektor z kvaternionu a do b (lokálně), rad."""
+    q = _qmul((-a[0], -a[1], -a[2], a[3]), b)
+    if q[3] < 0:
+        q = tuple(-c for c in q)
+    s = math.sqrt(q[0] ** 2 + q[1] ** 2 + q[2] ** 2)
+    if s < 1e-9:
+        return (0.0, 0.0, 0.0)
+    ang = 2 * math.atan2(s, q[3])
+    return tuple(c / s * ang for c in q[:3])
+
+
+def fk(gltf: dict, pose: dict) -> dict:
+    """{kost: světová poloha hlavy kosti} (glTF: Y nahoru, postava kouká do -Z)."""
+    parent = {c: i for i, n in enumerate(gltf["nodes"]) for c in n.get("children", [])}
+    joints = gltf["skins"][0]["joints"]
+    out_p, out_q = {}, {}
+
+    def world(i):
+        if i in out_p:
+            return out_p[i], out_q[i]
+        node = gltf["nodes"][i]
+        name = node.get("name")
+        t = pose.get((name, "translation"), node.get("translation", (0.0, 0.0, 0.0)))
+        r = pose.get((name, "rotation"), node.get("rotation", (0.0, 0.0, 0.0, 1.0)))
+        if i in parent:
+            pp, pq = world(parent[i])
+            rt = _qrot(pq, t)
+            p, q = tuple(a + b for a, b in zip(pp, rt)), _qmul(pq, r)
+        else:
+            p, q = tuple(t), tuple(r)
+        out_p[i], out_q[i] = p, q
+        return p, q
+
+    return {gltf["nodes"][j]["name"]: world(j)[0] for j in joints}
+
+
+def _frames(tracks: dict) -> int:
+    return round(_clip_seconds(tracks) * FPS)
+
+
+def _frame_poses(tracks: dict, start: int = 0, count: int | None = None) -> list[dict]:
+    n = _frames(tracks)
+    count = n + 1 if count is None else count
+    return [sample(tracks, min(1.0, max(0.0, (start + k) / n))) for k in range(count)]
+
+
+def _velocity(a: dict, b: dict) -> dict:
+    return {key[0]: _rotvec(a[key], b[key]) for key in a if key[1] == "rotation" and key in b}
+
+
+def _vel_jump(before: tuple[dict, dict], after: tuple[dict, dict]) -> tuple[float, str]:
+    """Největší rozdíl úhlové rychlosti kosti (rad za snímek) mezi dvojicemi snímků."""
+    va, vb = _velocity(*before), _velocity(*after)
+    worst, bone = 0.0, ""
+    for k in va.keys() & vb.keys():
+        d = math.dist(va[k], vb[k])
+        if d > worst:
+            worst, bone = d, k
+    return worst, bone
+
+
+def check_seams_keep_angular_velocity():
+    """Šev bez cuknutí (pravidlo 46, kritérium 9): úhlová rychlost kosti se na švu nezmění skokem.
+    Smyčky (konec → začátek) proti nejostřejšímu místu uvnitř klipu, konec vstávání → idle
+    a konec zapotácení → shamble proti SEAM_VEL_MAX. Pád → vstávání ve hře neběží hned po sobě
+    (zombie mezi tím leží, vstávání začíná záměrným cuknutím), tam stačí styčná póza
+    (check_contact_poses_match). Začátek zapotácení je zásah, ten se nekontroluje."""
+    for name, gltf in load_models().items():
+        if "_bin" not in gltf:
+            continue
+        for clip in sorted(CLIPS[name] & LOOPS):
+            tr = clip_tracks(gltf, clip)
+            n = _frames(tr)
+            fr = _frame_poses(tr)
+            inner = max(_vel_jump((fr[f - 1], fr[f]), (fr[f], fr[f + 1]))[0] for f in range(1, n))
+            jump, bone = _vel_jump((fr[n - 1], fr[n]), (fr[0], fr[1]))
+            assert jump <= inner + SEAM_VEL_TOL, (
+                f"{name}: {clip} šev smyčky, skok rychlosti {jump:.3f} rad/snímek ({bone}), "
+                f"uvnitř klipu nejvýš {inner:.3f}")
+        if not _animated(name, gltf):
+            continue
+        extras = _armature_extras(gltf)
+        tr = {c: clip_tracks(gltf, c) for c in ONESHOTS | {"idle", "shamble"}}
+
+        def tail(c):
+            n = _frames(tr[c])
+            return sample(tr[c], (n - 1) / n), sample(tr[c], 1.0)
+
+        def head(c, u0=0.0):
+            n = _frames(tr[c])
+            return sample(tr[c], u0), sample(tr[c], u0 + 1 / n)
+
+        pairs = [("getup_back", tail("getup_back"), head("idle")),
+                 ("getup_belly", tail("getup_belly"), head("idle"))]
+        u = _pass_u(extras, "shamble")
+        pairs += [(st, tail(st), head("shamble", u)) for st in ("stagger_back", "stagger_fwd")]
+        for label, a, b in pairs:
+            jump, bone = _vel_jump(a, b)
+            assert jump <= SEAM_VEL_MAX, f"{name}: šev za {label}, skok rychlosti {jump:.3f} rad/snímek ({bone})"
+
+
+def max_rotation_step(tracks: dict, u_from: float = 0.0) -> tuple[float, str, int]:
+    """Největší změna rotace kosti mezi dvěma snímky od `u_from` (kritérium 9: 0,35 rad)."""
+    n = _frames(tracks)
+    worst, bone, at = 0.0, "", 0
+    prev = sample(tracks, u_from)
+    for f in range(math.ceil(u_from * n) + 1, n + 1):
+        cur = sample(tracks, f / n)
+        rot, b, _loc = pose_diff(prev, cur)
+        if rot > worst:
+            worst, bone, at = rot, b, f
+        prev = cur
+    return worst, bone, at
+
+
+def check_oneshots_jump_outside_hit():
+    """Uvnitř nesmyčkových klipů se žádná kost nepřetočí: mimo zásah (u zapotácení prvních
+    STAGGER_HIT) skok rotace za snímek nejvýš MAX_ONESHOT_STEP. Kritérium 9 (0,35 rad) platí
+    pro přechody mezi klipy ve hře, ty hlídá check_seams_keep_angular_velocity."""
+    for name, gltf in load_models().items():
+        if not _animated(name, gltf):
+            continue
+        for clip in sorted(ONESHOTS):
+            u0 = STAGGER_HIT if clip.startswith("stagger") else 0.0
+            worst, bone, at = max_rotation_step(clip_tracks(gltf, clip), u0)
+            assert worst <= MAX_ONESHOT_STEP, f"{name}: {clip} skok {worst:.3f} rad ve snímku {at} ({bone})"
+
+
+def foot_slides(gltf: dict, clip: str, speed: float) -> list[float]:
+    """Posun kotníku ve světě během každé opory (kotník do ANKLE_STANCE), postava jde rychlostí
+    `speed` (m/s) dopředu (-Z). Vrací posun pro každou oporu obou nohou."""
+    tr = clip_tracks(gltf, clip)
+    n = _frames(tr)
+    pts = []
+    for f in range(n):
+        j = fk(gltf, sample(tr, f / n))
+        pts.append({s: (j[f"foot_{s}"][0], j[f"foot_{s}"][1], j[f"foot_{s}"][2] - speed * f / FPS)
+                    for s in ("l", "r")})
+    slides = []
+    for s in ("l", "r"):
+        stance = [pts[f][s][1] < ANKLE_STANCE for f in range(n)]
+        if all(stance) or not any(stance):
+            continue
+        start = stance.index(False)  # projde smyčku od švihu, ať opora není rozdělená švem
+        seg = []
+        for k in range(1, n + 1):
+            f = (start + k) % n
+            if stance[f]:
+                p = pts[f][s]
+                if f < start:  # za švem smyčky: celá smyčka posunula postavu o speed * délka
+                    p = (p[0], p[1], p[2] - speed * n / FPS)
+                seg.append(p)
+            elif seg:
+                slides.append(max(math.hypot(p[0] - seg[0][0], p[2] - seg[0][2]) for p in seg))
+                seg = []
+        if seg:
+            slides.append(max(math.hypot(p[0] - seg[0][0], p[2] - seg[0][2]) for p in seg))
+    return slides
+
+
+def check_feet_do_not_slide():
+    """Chodidlo v opoře neklouže víc než MAX_FOOT_SLIDE na krok při referenční rychlosti
+    klipu (`zdz_speed_<klip>`, pravidlo 52)."""
+    for name, gltf in load_models().items():
+        if "_bin" not in gltf:
+            continue
+        extras = _armature_extras(gltf)
+        for clip in sorted(CLIPS[name] & LOOPS):
+            if clip.removesuffix("_b") == "idle":
+                continue
+            slides = foot_slides(gltf, clip, extras[f"zdz_speed_{clip}"])
+            assert slides and max(slides) <= MAX_FOOT_SLIDE, (
+                f"{name}: {clip} chodidlo ujede {max(slides, default=0):.3f} m za oporu")
+
+
+def check_transition_metadata():
+    """Metadata navazování (pravidla 52, 54, 57): průchozí póza a rychlost u pohybových klipů,
+    fáze navázání z idle u zombie, místo přerušení zapotácení uvnitř klipu."""
+    for name, gltf in load_models().items():
+        if "_bin" not in gltf:
+            continue
+        extras = _armature_extras(gltf)
+        for clip in sorted(CLIPS[name] & LOOPS):
+            if clip.removesuffix("_b") == "idle":
+                continue
+            phase = extras.get(f"zdz_pass_phase_{clip}")
+            assert isinstance(phase, float) and 0.1 <= phase <= 0.45, f"{name}: zdz_pass_phase_{clip} = {phase}"
+            assert extras.get(f"zdz_speed_{clip}", 0) > 0, f"{name}: chybí zdz_speed_{clip}"
+            if _animated(name, gltf):
+                ex = extras.get(f"zdz_idle_exit_{clip}")
+                assert isinstance(ex, float) and 0.0 <= ex < 0.5, f"{name}: zdz_idle_exit_{clip} = {ex}"
+        if _animated(name, gltf):
+            for clip in ("stagger_back", "stagger_fwd"):
+                t = extras.get(f"zdz_interrupt_{clip}")
+                length = extras[f"zdz_len_{clip}"]
+                assert isinstance(t, float) and 0.0 < t < length, f"{name}: zdz_interrupt_{clip} = {t}"
 
 
 def main() -> int:

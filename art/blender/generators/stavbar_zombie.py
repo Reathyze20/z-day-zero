@@ -573,20 +573,23 @@ IDLE = dict(arm_fwd=0.85, elbow=0.35, arm_asym=-0.55, head_yaw=0.20, sway=0.05, 
 # Povaha stavbaře (pravidlo 38, jinak než základní zombie): těžký a tuhý, kulhá na pravou nohu
 # (kratší opora `duty_r`, propad pánve na ní, tuhé koleno = malý zdvih a zvednutý bok v přenosu,
 # špička táhne po zemi), kratší a rychlejší kroky, trup se skoro netočí, paže skoro nehoupou.
+# Kulhání musí být čitelné shora (pravidlo 58): v opoře na pravé se trup a hlava přelijí nad ni
+# (`limp_lurch`), boky se kymácí víc (`sway`, trup se proti zvednutému boku skoro nesrovnává,
+# `hike_counter`) a tuhá pravá noha v přenosu opíše oblouk do strany (`swing_out_r`).
+LIMP = dict(limp_lurch=0.13, hike_counter=0.2, swing_out_r=0.18)
 SHAMBLE = dict(arm_fwd=0.95, arm_fwd_l=0.30, elbow=0.35, period=0.56, duty_r=0.60, lift=0.035, lift_l=0.08,
                hip_hike=0.08, limp_dip=0.035, twist=0.05, arm_swing=0.06, arm_swing_l=0.14,
-               elbow_swing=0.06, sway=0.045, head_roll=0.04, bob=0.02)
+               elbow_swing=0.06, sway=0.07, head_roll=0.04, bob=0.02, **LIMP)
 WALK = dict(arm_fwd=0.85, arm_fwd_l=0.25, elbow=0.35, period=0.86, duty_r=0.62, lift=0.03, lift_l=0.07,
             hip_hike=0.09, limp_dip=0.04, twist=0.04, arm_swing=0.05, arm_swing_l=0.12,
-            elbow_swing=0.05, sway=0.05, head_roll=0.03)
+            elbow_swing=0.05, sway=0.07, head_roll=0.03, **LIMP)
 # Běh: těžký, nižší a s kratším krokem, pravá ruka natažená po kořisti, levá pumpuje, pravá
-# noha pořád kratší.
+# noha pořád kratší a kulhání napůl.
 RUN = dict(period=0.44, duty=0.36, duty_r=0.30, lean=0.50, head_down=0.06, drop=0.14, bob=-0.04,
            lift=0.13, lift_l=0.20, hip_hike=0.05, limp_dip=0.03, twist=0.16, arm_fwd=1.15,
            arm_fwd_l=0.45, arm_swing=0.12, arm_swing_l=0.55, elbow=0.25, elbow_swing=0.35,
-           sway=0.03, head_roll=0.04)
-STYLE = rig.Style(amount=0.65, events=0.3, drag=0.45, drag_side="r", twitch=0.22, flail=0.35,
-                  idle_look=0.12, idle_events=2)
+           sway=0.045, head_roll=0.04, limp_lurch=0.065, hike_counter=0.2, swing_out_r=0.09)
+STYLE = rig.Style(amount=0.65, drag=0.45, drag_side="r", idle_look=0.12, idle_events=2)
 
 
 def build(p, b: Builder):

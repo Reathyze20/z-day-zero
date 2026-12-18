@@ -382,7 +382,9 @@ def export_glb(path: Path, animated: bool = False):
 
 
 # Pohledy náhledu: název → směr kamery (od středu modelu) a typ projekce.
-# Model se dívá do +Y směrem „zepředu“ je kamera na -Y.
+# Budovy mají průčelí na -Y, takže „zepředu“ je kamera na -Y. Postavy s kostrou
+# se dívají do +Y (glTF -Z = vpřed v Godotu), u nich render_preview pohledy
+# zepředu/zezadu prohodí (front_y=+1), aby popisky seděly.
 PREVIEW_VIEWS = (
     ("zepředu", Vector((0.0, -1.0, 0.12))),
     ("zezadu", Vector((0.0, 1.0, 0.12))),
@@ -391,8 +393,11 @@ PREVIEW_VIEWS = (
 )
 
 
-def render_preview(obj: bpy.types.Object, path: Path, tile=(640, 480), samples=24):
+def render_preview(obj: bpy.types.Object, path: Path, tile=(640, 480), samples=24,
+                   front_y: float = -1.0):
     """Náhled modelu do jednoho PNG 2×2: zepředu, zezadu, shora, izometricky.
+
+    `front_y` je znaménko osy Y, kam model kouká (budovy -1, postavy +1).
 
     Cycles na CPU (funguje i bez GPU). Dílčí snímky se skládají přes bpy.data.images,
     takže nepotřebujeme Pillow.
@@ -440,6 +445,8 @@ def render_preview(obj: bpy.types.Object, path: Path, tile=(640, 480), samples=2
 
     tiles = []
     for i, (label, direction) in enumerate(PREVIEW_VIEWS):
+        if label in ("zepředu", "zezadu") and front_y > 0:
+            direction = Vector((direction.x, -direction.y, direction.z))
         cam.location = center + direction.normalized() * radius * 4
         # Při pohledu shora nesmí být „nahoru“ rovnoběžné s osou pohledu.
         cam.rotation_euler = (center - cam.location).to_track_quat("-Z", "Y").to_euler()
@@ -511,5 +518,6 @@ def run_generator(name: str, build, defaults: dict):
     if args.preview:
         if builder.before_preview:
             builder.before_preview()
-        render_preview(obj, Path(args.preview))
+        front_y = 1.0 if builder.skeleton is not None else -1.0
+        render_preview(obj, Path(args.preview), front_y=front_y)
         print(f"[zdz] náhled → {args.preview}")

@@ -51,6 +51,7 @@ def gait_clips(arm) -> None:
     for name, spec in specs.items():
         hips = rig.gait_hip_heights(spec)
         rig.add_clip(arm, name, spec.frames, lambda u, s=spec, h=hips: rig.gait_pose(u, s, h))
+        rig.gait_meta(arm, name, spec)     # průchozí póza a ref. rychlost pro navazování (pravidlo 52)
 
 
 def build(p: dict, b: Builder):
