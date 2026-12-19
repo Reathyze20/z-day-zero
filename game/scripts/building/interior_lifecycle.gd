@@ -124,3 +124,23 @@ static func entry_exits(plan: Dictionary, xform: Transform3D) -> Array[Dictionar
 		var wn := xform.basis * Vector3(n.x, 0.0, n.y)
 		out.append({"pos": xform * Vector3(p.x, 0.0, p.y), "yaw": atan2(-wn.x, -wn.z)})
 	return out
+
+
+## F3 (pravidlo 29): id budovy pod paprskem kamery (`origin`, směr `dir`). Bere nejbližší zásah střechy
+## (rovina ve výšce budovy uvnitř půdorysu), jinak budovu, do které padne paprsek na zemi; -1 = žádná.
+static func building_under_ray(buildings: Array, origin: Vector3, dir: Vector3) -> int:
+	if dir.y >= -0.0001:
+		return -1
+	var best := -1
+	var best_t := INF
+	for b: Dictionary in buildings:
+		var ring: PackedVector2Array = b["ring"]
+		for h: float in [float(b["height"]), 0.0]:
+			var t := (h - origin.y) / dir.y
+			if t < 0.0 or t >= best_t:
+				continue
+			var p := origin + dir * t
+			if Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), ring):
+				best = int(b["id"])
+				best_t = t
+	return best

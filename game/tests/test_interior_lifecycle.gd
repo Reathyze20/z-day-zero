@@ -198,3 +198,18 @@ func test_every_city_building_has_usable_entry() -> void:
 			bad.append(int(b["id"]))
 	assert_true(checked > 100, "budov s interiérem: %d" % checked)
 	assert_eq(bad, [] as Array[int], "budovy bez použitelných vstupních dveří")
+
+
+## F3 (pravidlo 29): budova pod kurzorem = první střecha na paprsku kamery, jinak půdorys na zemi.
+func test_building_under_ray_prefers_roof_hit() -> void:
+	var low := {"id": 1, "height": 3.0, "ring": PackedVector2Array([Vector2(0, 0), Vector2(10, 0), Vector2(10, 10),
+		Vector2(0, 10)])}
+	var tall := {"id": 2, "height": 12.0, "ring": PackedVector2Array([Vector2(0, 12), Vector2(10, 12),
+		Vector2(10, 22), Vector2(0, 22)])}
+	var list := [low, tall]
+	assert_eq(Life.building_under_ray(list, Vector3(5, 30, 5), Vector3.DOWN), 1, "svisle nad nízkou")
+	# Šikmý paprsek: na zemi by dopadl do nízké budovy, ale nejdřív trefí střechu vysoké.
+	var origin := Vector3(5, 30, 30)
+	var target := Vector3(5, 0, 5)
+	assert_eq(Life.building_under_ray(list, origin, (target - origin).normalized()), 2, "střecha vysoké blíž")
+	assert_eq(Life.building_under_ray(list, Vector3(30, 30, 30), Vector3.DOWN), -1, "ulice")

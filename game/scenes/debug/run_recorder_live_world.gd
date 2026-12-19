@@ -4,6 +4,8 @@ extends RefCounted
 ## souboru (docs/architektura.md §2). Další události Živého světa (alarm, pes) patří sem.
 
 const RunRecord := preload("res://scripts/debug/run_record.gd")
+## Pilot ve městě (0.0.12, pravidlo 28) se napojí odsud, ať `run_recorder.gd` nepřeroste limit (§2).
+const CityRecord := preload("res://scenes/debug/run_recorder_city.gd")
 
 
 ## Napojí `callback` na `sig` a odpojí ho, až `rec` opustí strom (BUG-45). Lambda ze statické funkce
@@ -45,3 +47,4 @@ static func connect_events(rec: RunRecorder) -> void:
 	link(rec, Events.zombie_shoved, func(zombie: Node3D, by: Node3D) -> void:
 		rec.write_event("zombie_shoved", {"zid": rec.zombie_id(zombie), "by": rec.zombie_id(by),
 			"x": RunRecord.r2(zombie.global_position.x), "z": RunRecord.r2(zombie.global_position.z)}))
+	CityRecord.connect_events(rec)

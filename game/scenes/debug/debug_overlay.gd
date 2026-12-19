@@ -52,6 +52,10 @@ func _process(_delta: float) -> void:
 	var day_night := get_tree().get_first_node_in_group("day_night") as DayNight
 	if day_night != null:
 		_label.text += "\n" + day_night.debug_text(player)
+	# Pilot ve městě (0.0.12, pravidlo 29): interiéry a budova pod kurzorem.
+	var city_interiors := get_tree().get_first_node_in_group("city_interiors") as CityInteriors
+	if city_interiors != null:
+		_label.text += "\n" + city_interiors.debug_text()
 
 
 ## Je F3 zapnuté? Čte ho zorné pole (duchové skrytých postav).

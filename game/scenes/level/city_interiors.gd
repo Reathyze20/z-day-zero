@@ -444,3 +444,20 @@ func stats() -> Dictionary:
 		if (interiors[id] as Interior).built:
 			n += 1
 	return {"alive": n, "queue": queue.size(), "last_ms": last_build_ms, "max_ms": max_build_ms}
+
+
+## Řádek pro F3 (pravidlo 29): živé interiéry, fronta stavby, čas stavby a id budovy pod kurzorem.
+func debug_text() -> String:
+	var s := stats()
+	var under := -1
+	var cam := get_viewport().get_camera_3d()
+	if cam != null and _level != null:
+		var mouse := get_viewport().get_mouse_position()
+		under = Life.building_under_ray(_level.plan.get("buildings", []), cam.project_ray_origin(mouse),
+			cam.project_ray_normal(mouse))
+	var tag := ""
+	if under >= 0:
+		tag = " (interiér)" if interiors.has(under) else (" (kulisa)" if _props.has(under) else "")
+	return "interiéry: živé %d  fronta %d  stavba %.1f / max %.1f ms  budova pod kurzorem: %s%s" % [
+		int(s["alive"]), int(s["queue"]), float(s["last_ms"]), float(s["max_ms"]),
+		str(under) if under >= 0 else "-", tag]

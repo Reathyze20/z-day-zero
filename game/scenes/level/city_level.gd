@@ -370,6 +370,7 @@ func _add_spread_markers() -> void:
 		home.position = Vector3(rect.get_center().x, 0.0, rect.get_center().y)
 		home.set_meta("rect", rect)
 		home.set_meta("door", plan["home"])
+		home.set_meta("building_id", str(plan.get("home_id", -1)))
 		home.set_meta("zone_id", zone_of_point(rect.get_center()))
 		home.add_to_group("safe_home")
 		_built.add_child(home)
