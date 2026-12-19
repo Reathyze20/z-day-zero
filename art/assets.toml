@@ -79,17 +79,17 @@ params = { tris = 4000 }
 [[asset]]
 name = "stavbar_zombie_02"
 generator = "stavbar_zombie.py"
-params = { tris = 4000, seed = "02", vest = "zluta", jacket = "mikina_hluboka", hair = "mikina_seda", limp = 0.7, limp_side = "l", height = 1.05, shoulders = 0.03 }
+params = { tris = 4000, seed = "02", vest = "zluta", jacket = "modra", hair = "mikina_seda", limp = 0.7, limp_side = "l", height = 1.05, shoulders = 0.03 }
 
 [[asset]]
 name = "stavbar_zombie_03"
 generator = "stavbar_zombie.py"
-params = { tris = 4000, seed = "03b", vest = "cervena", reflective = "cervena", jacket = "cervena", hair = "hlina", pants = "dziny_modre", limp = 1.5, limp_side = "r", height = 0.94, belly = 0.06, head = 1.08 }
+params = { tris = 4000, seed = "03b", vest = "cervena", reflective = "cervena", jacket = "strecha_taska", hair = "hlina", pants = "dziny_modre", limp = 1.5, limp_side = "r", height = 0.94, belly = 0.06, head = 1.08 }
 
 [[asset]]
 name = "stavbar_zombie_04"
 generator = "stavbar_zombie.py"
-params = { tris = 4000, seed = "04", jacket = "cerna", hair = "kuze_stavbar", pants = "dziny_zombie", limp = 1.25, limp_side = "l", shoulders = -0.02, head = 0.95 }
+params = { tris = 4000, seed = "04", vest = "pastel_modra", reflective = "bila", jacket = "cerna", hair = "kuze_stavbar", pants = "dziny_zombie", limp = 1.25, limp_side = "l", shoulders = -0.02, head = 0.95 }
 
 [[asset]]
 name = "stavbar_zombie_05"
