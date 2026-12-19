@@ -16,6 +16,12 @@ const MUFFLE_BUS: StringName = &"SoundScapeMuffled"
 ## Jak často (s) se vyhodnocuje slyšitelnost zdrojů.
 const EVAL_INTERVAL: float = 0.1
 
+## Zvuk celé hry (sběrnice Master): 0 = vypnuto, 1 = zapnuto. Režisér 2026-12-19: zástupné zvuky
+## jsou zatím strašné, výchozí je ticho; kód zvuků zůstává a jde zapnout v F1.
+@export_range(0, 1, 1) var tune_audio_on: int = 0:
+	set(value):
+		tune_audio_on = value
+		AudioServer.set_bus_mute(0, value == 0)
 @export_range(0.5, 2.5, 0.1) var tune_audio_listener_height: float = 1.5
 @export_range(1.0, 10.0, 0.5) var tune_audio_unit_size: float = 4.0
 @export_range(200.0, 8000.0, 100.0) var tune_audio_wall_cutoff_hz: float = 1200.0
@@ -42,6 +48,7 @@ var _muffled_ready: bool = false
 func _ready() -> void:
 	add_to_group("sound_scape")
 	add_to_group("tunable")
+	AudioServer.set_bus_mute(0, tune_audio_on == 0)
 	_listener = AudioListener3D.new()
 	_listener.name = "Listener"
 	add_child(_listener)
