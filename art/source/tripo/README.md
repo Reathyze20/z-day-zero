@@ -47,3 +47,28 @@ Plocha natřená zpátky barvou automatiky se z přemalby vyřadí. `--reset` p�
 3. `tripo_export_model` (glb, `pack_uv=false`) → `tripo_get_model_export` → stáhnout.
 4. Export má `EXT_meshopt_compression`. Projet Blenderem (import → export GLB), uložit sem jako
    `<postava>.glb` a zapsat do tabulky výše.
+
+## Pohyby (`motion/`)
+
+Surové klipy z Tripo text-to-motion. Jen kostra, bez sítě. Do hry jdou až po převodu na `zdz_rig`
+(`motion_clips` v `art/assets.toml`). `stavbar_tripo_motion.glb` je z webu Tripa a má kostru Mixamo
+(`mixamorig:*`). Klipy `zombie_*.glb` jsou z Tripo MCP a mají **vlastní kostru Tripa** (30 uzlů:
+`Hips, Spine1, Spine2, Chest, Neck1, Neck2, Head, Jaw, …, LeftArm, LeftForeArm, LeftHand, LeftLeg,
+LeftShin, LeftFoot, LeftToeBase, …`), jednu animaci pojmenovanou celým zadáním a 60 kanálů.
+Zadání jsou obecná pro všechny zombie, bez kulhání. Povahu typu (kulhání stavbaře) přidá převod nebo hra.
+
+| Soubor | Klip | Délka | Smyčka | Datum | Poznámka |
+|---|---|---|---|---|---|
+| `stavbar_tripo_motion.glb` | `walk_tripo`, `run_tripo` | | ano | 2026-12-19 | Web Tripa, kostra Mixamo, se sítí stavbaře |
+| `zombie_idle.glb` | stání, přešlapování | 5,97 s | ano | 2026-12-19 | Tripo: „Hunched Zombie Idle“ |
+| `zombie_look_around.glb` | rozhlížení | 5,97 s | ano | 2026-12-19 | „Hunched Zombie Searching“, otáčí hlavou a trupem, nohy na místě |
+| `zombie_sniff.glb` | slídění (pomalá chůze za hlukem, větří) | 5,97 s | ano | 2026-12-19 | „Creeping Forward and Sniffing“, kořen jde dopředu |
+| `zombie_bump.glb` | naražení do překážky | 2,97 s | ne | 2026-12-19 | „Zombie Walking Into Wall“, náraz, krok zpět, vrávorání |
+| `zombie_lunge.glb` | výpad | 1,97 s | ne | 2026-12-19 | „Zombie Lunging Forward“, velký krok, ruce natažené |
+| `zombie_attack.glb` | útok na blízko | 2,97 s | ne | 2026-12-19 | „Zombie Swiping and Biting“, máchnutí oběma rukama a kousnutí |
+| `zombie_grab.glb` | držení oběti | 4,97 s | ano | 2026-12-19 | „Zombie Biting and Grappling“, drží za ramena a kouše do krku |
+| `zombie_feed.glb` | žraní na zemi | 5,97 s | ano | 2026-12-19 | „Feeding on a Body“, klečí nad tělem |
+
+Generování: `tripo_text_to_motion` (jeden úsek, 2–6 s, idempotency key `zdz-zombie-motion-<klip>-v<n>`),
+pak `tripo_get_motion_asset` → `download_url`. Úlohy po jedné (limit souběhu). Cena podle dokumentace
+Tripa 20 kreditů za klip, generuje se jen po souhlasu režiséra. Podepsané URL nikam nezapisuj.
