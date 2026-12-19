@@ -20,7 +20,27 @@ const LIST: Array = [
 		"mode": Mode.PHASE, "phase": NeighbourBrain.State.TURNED, "time_left": 0.0},
 	{"id": "prochazeni", "name": "Zombie bloudí arénou, ty jsi na startu", "player": Vector3(8.0, 0.1, 12.0),
 		"mode": Mode.PHASE, "phase": NeighbourBrain.State.TURNED, "time_left": 0.0},
+	# Pozorování chůze a reakcí: k zombie ze souseda přibude `crowd` bloudících zombie
+	# ([X, Z, typ], domov každé je místo, kde začíná). Kousač zůstává spát, proměna se nehraje.
+	{"id": "pozorovani", "name": "Pozorování: 7 zombie bloudí arénou (stavbaři a základní)",
+		"player": Vector3(8.0, 0.1, 12.0),
+		"mode": Mode.PHASE, "phase": NeighbourBrain.State.TURNED, "time_left": 0.0,
+		"crowd": [
+			[10.0, -10.0, "stavbar"], [-10.0, -12.0, "zakladni"], [12.0, 0.0, "stavbar"],
+			[0.0, 1.0, "zakladni"], [-9.0, 5.5, "stavbar"], [5.0, -8.0, "zakladni"],
+		]},
 ]
+
+## Model podle typu zombie pro zombie vytvořené kódem (v aréně má model nastavený scéna).
+const TYPE_MODELS: Dictionary = {
+	&"zakladni": "res://assets/models/zombie_zakladni.glb",
+	&"stavbar": "res://assets/models/stavbar_zombie.glb",
+}
+
+
+## Cesta k modelu typu zombie; neznámý typ dostane model základní zombie.
+static func model_for_type(type_id: StringName) -> String:
+	return TYPE_MODELS.get(type_id, TYPE_MODELS[&"zakladni"])
 
 
 ## Číslice 1–9 (i na numerické klávesnici) → index scénáře, jinak -1.

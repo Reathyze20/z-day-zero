@@ -62,14 +62,19 @@ const ITEMS: Array = [
 ## P2 0.0.3d: pevné místo ladicí druhé zombie (F5, jen debug build), ověření „dvě = sebevražda“.
 const DEBUG_ZOMBIE_SPAWN := Vector3(8.0, 0.1, -11.0)
 const ZombieScene := preload("res://scenes/zombie/zombie.tscn")
+const Scenarios := preload("res://scripts/debug/scenarios.gd")
 
 var _region: NavigationRegion3D
 var _built: bool = false
 var _debug_zombie: Node3D
+## Zombie navíc ze scénáře Pozorování (`spawn_crowd`).
+var _crowd: Array[Node3D] = []
 
 
 func _ready() -> void:
 	build()
+	# Nový pokus (F4, Shift+F4, scénář F6) začíná bez zombie navíc z Pozorování.
+	Events.attempt_started.connect(func(_index: int, _quick: bool) -> void: remove_crowd())
 	set_process_unhandled_input(OS.is_debug_build())
 
 
@@ -101,6 +106,51 @@ func spawn_debug_zombie() -> void:
 	if not players.is_empty():
 		zombie.call("start_investigate", (players[0] as Node3D).global_position)
 	_debug_zombie = zombie
+
+
+## Pozorování (scénář F6): zombie navíc bloudí arénou od začátku, každá s domovem tam, kde začíná.
+## `spots` = [[X, Z, typ], ...]. Ladění `tune_*` převezmou od první zombie, rychlosti typu od zombie
+## stejného typu; samy v panelu F1 nejsou. Nový pokus (F4, další scénář) je odklidí.
+func spawn_crowd(spots: Array) -> void:
+	remove_crowd()
+	var source := _first_zombie()
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for i in spots.size():
+		var spot: Array = spots[i]
+		var type_id := StringName(spot[2])
+		var zombie := ZombieScene.instantiate() as Node3D
+		zombie.name = "CrowdZombie%d" % (i + 1)
+		if source != null:
+			for prop in source.get_property_list():
+				var prop_name: String = prop["name"]
+				if prop_name.begins_with("tune_"):
+					zombie.set(prop_name, source.get(prop_name))
+		zombie.set("start_active", false)
+		zombie.set("fixed_wander_home", false)
+		zombie.set("zombie_type", String(type_id))
+		var visual := zombie.get_node_or_null("Visual/ZombieVisual")
+		if visual != null:
+			visual.set("model_path", Scenarios.model_for_type(type_id))
+		add_child(zombie)
+		_untune(zombie)
+		zombie.call("activate", Vector3(float(spot[0]), 0.1, float(spot[1])), rng.randf_range(-PI, PI), 0.0)
+		_crowd.append(zombie)
+
+
+func remove_crowd() -> void:
+	for zombie in _crowd:
+		if is_instance_valid(zombie):
+			remove_child(zombie)
+			zombie.queue_free()
+	_crowd.clear()
+
+
+## Zombie a její uzel ladění typu ven z panelu F1 (ladí se na zombie ze scény).
+func _untune(zombie: Node) -> void:
+	zombie.remove_from_group("tunable")
+	for child in zombie.get_children():
+		child.remove_from_group("tunable")
 
 
 func remove_debug_zombie() -> void:

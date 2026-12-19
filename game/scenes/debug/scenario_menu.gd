@@ -68,6 +68,11 @@ func apply(index: int) -> void:
 				neighbour.call("trigger_now")
 			Scenarios.Mode.PHASE:
 				neighbour.call("skip_to", int(sc["phase"]), float(sc["time_left"]))
+	# Pozorování: zombie navíc (restart výše odklidil ty z minulého scénáře).
+	if sc.has("crowd"):
+		var arena := get_tree().current_scene
+		if arena != null and arena.has_method("spawn_crowd"):
+			arena.call("spawn_crowd", sc["crowd"])
 	print("[scénář %d] %s" % [index + 1, sc["name"]])
 
 

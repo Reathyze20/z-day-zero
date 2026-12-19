@@ -4,6 +4,7 @@ extends "res://tests/test_case.gd"
 const Scenarios := preload("res://scripts/debug/scenarios.gd")
 const NeighbourBrain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const Arena := preload("res://scenes/level/zombie_arena.gd")
+const Types := preload("res://scripts/zombie/zombie_types.gd")
 
 
 func test_first_scenario_is_the_normal_start() -> void:
@@ -59,3 +60,24 @@ func test_path_to_walks_every_phase_up_to_target() -> void:
 	assert_eq(NeighbourBrain.path_to(NeighbourBrain.State.COLLAPSED), to_collapsed,
 		"projde všemi fázemi, ať měření pokusu dostane stejné události")
 	assert_eq(NeighbourBrain.path_to(NeighbourBrain.State.TURNED).back(), NeighbourBrain.State.TURNED)
+
+
+## Pozorování: zombie navíc stojí v aréně mimo zdi, dál od hráče, s platným typem a modelem.
+func test_crowd_scenario_spots_are_walkable_typed_and_away_from_player() -> void:
+	var crowd_scenarios := 0
+	for sc: Dictionary in Scenarios.LIST:
+		if not sc.has("crowd"):
+			continue
+		crowd_scenarios += 1
+		var types: Dictionary = {}
+		for spot: Array in sc["crowd"]:
+			var pos := Vector3(float(spot[0]), 0.1, float(spot[1]))
+			var type_id := StringName(spot[2])
+			types[type_id] = true
+			assert_true(Scenarios.is_walkable(pos, Arena.WALLS, Arena.HALF, 0.8), "%s: zombie %s mimo zdi" % [sc["id"], pos])
+			assert_true(pos.distance_to(sc["player"]) >= 8.0, "%s: zombie %s není hned u hráče" % [sc["id"], pos])
+			assert_true(Types.TYPES.has(type_id), "známý typ %s" % type_id)
+			assert_true(ResourceLoader.exists(Scenarios.model_for_type(type_id)), "model pro typ %s" % type_id)
+		assert_true(types.size() >= 2, "%s: mix typů zombie" % sc["id"])
+		assert_true((sc["crowd"] as Array).size() >= 5, "%s: několik zombie" % sc["id"])
+	assert_eq(crowd_scenarios, 1, "jeden scénář na pozorování")
