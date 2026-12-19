@@ -14,8 +14,6 @@ Návod pro animátora je v `docs/animace-rucne.md`. Skript má režimy (argument
 Stavbař je model ze hry (`game/assets/models/stavbar_zombie.glb`) přepojený na rig, reference
 jsou další kopie téhož modelu s vlastním klipem, průhledné a vedle (X záporně).
 """
-from __future__ import annotations
-
 import math
 import os
 import sys

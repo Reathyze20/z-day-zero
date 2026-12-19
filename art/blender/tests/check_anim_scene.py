@@ -107,6 +107,31 @@ def check_bake_from_scene_is_valid_clip():
     sc.frame_set(0)
 
 
+def check_panel_operators_key_and_mirror():
+    S.session(sys.executable)   # jako po otevření přes tools/anim_scene.py (bez okna)
+    sc = scene()
+    arm = bpy.data.objects[S.RIG]
+    bpy.context.view_layer.objects.active = arm
+    sc.frame_set(3)
+    arm.pose.bones["CTRL_foot_l"].location = (0.0, 0.1, 0.05)
+    assert bpy.ops.zdz.anim_key_pose() == {"FINISHED"}
+    assert bpy.ops.zdz.anim_mirror(whole_half=True) == {"FINISHED"}
+    keyed = S._keyed_frames(arm, 0, S.FRAMES)
+    assert 3 in keyed and 3 + S.FRAMES // 2 in keyed, keyed
+    assert bpy.ops.zdz.anim_check() == {"FINISHED"}
+    assert "Klouzání" in S.STATE["status"]
+
+
+def check_ctrl_s_bakes_clip_and_starts_build():
+    started = []
+    S._start_build = lambda: started.append(True)   # build se v kontrole nespouští
+    S.CLIP_JSON = TMP / "stavbar_walk_rucni.json"   # do art/source/anim/ nic nezapisovat
+    bpy.ops.wm.save_mainfile(filepath=str(BLEND))
+    assert S.CLIP_JSON.exists() and started == [True], S.STATE.get("status")
+    clip = ar.read_clip(S.CLIP_JSON)
+    assert clip["clip"] == S.CLIP and clip["frames"] == S.FRAMES
+
+
 def main():
     failed = 0
     checks = [(n, f) for n, f in globals().items() if n.startswith("check_") and callable(f)]
