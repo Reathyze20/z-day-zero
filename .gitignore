@@ -35,3 +35,9 @@ docs/playtests/runs/*.html
 # Pracovní .blend nástroje na přemalbu (zdrojem pravdy je *_paint.npz)
 art/source/tripo/*_paint.blend
 art/source/tripo/*_paint.blend1
+
+# Pracovní soubory ZBrushe (velké, binární); do gitu jde jen export OBJ (art/source/zbrush/README.md)
+*.zpr
+*.ztl
+*.ZPR
+*.ZTL

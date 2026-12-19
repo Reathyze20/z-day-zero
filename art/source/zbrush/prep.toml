@@ -1,0 +1,72 @@
+# Příprava vstupu pro ZBrush: `python -I tools/zbrush_prep.py <postava>` (viz README.md).
+#
+# Každá sekce = jedna postava. `glb` = export z Tripa, `facing` = kam postava v glb po importu
+# do Blenderu hledí (+x, -x, +y, -y), `height` = výška v metrech, `diffuse` = kolik kol se
+# hlasy rozlévají po sousedních plochách, `island` = menší ostrůvky dílu převezme okolí.
+# `parts` = díly oblečení = polygroupy ve vstupním OBJ (anglická jména, bez mezer):
+#   tex   = odstíny dílu v textuře Tripa (plocha hlasuje nejbližším odstínem),
+#   color = barva palety (art/palette/palette.json), stejná jde potom do `colors` v assets.toml,
+#   z, ax, y = zóna [od, do] v metrech hry (z = výška, ax = |x| do strany, y = dopředu),
+#   zones = víc zón, stačí jedna; keep_small = malý díl, který se nemá slít s okolím.
+# Pořadí dílů = pořadí skupin v OBJ. Odstíny stavbaře změřené z textury (`--dump`, mediány ploch).
+
+[stavbar]
+glb = "art/source/tripo/stavbar_zdravy.glb"
+facing = "+x"
+height = 1.8
+diffuse = 2
+island = 6
+
+[stavbar.parts.skin]
+tex = ["#84543c", "#9c6c54", "#fcb484", "#b4846c", "#b46c54", "#845454", "#6c543c", "#6c3c24"]
+color = "kuze"
+zones = [{ z = [1.45, 1.8] }, { z = [0.6, 0.97], ax = [0.2, 1.0] }]
+
+[stavbar.parts.hair]
+tex = ["#848484", "#9c9c9c", "#6c6c6c", "#545454"]
+color = "mikina_seda"
+z = [1.55, 1.8]
+
+[stavbar.parts.jacket]
+tex = ["#242424", "#3c3c54", "#3c3c3c", "#24243c", "#3c5454", "#54546c", "#0c0c0c", "#240c0c"]
+color = "bunda_modra"
+z = [0.8, 1.6]
+
+[stavbar.parts.vest]
+tex = ["#fc6c24", "#fc843c", "#cc6c24", "#cc5424", "#e46c24", "#b45424", "#fc9c3c", "#8c3c14"]
+color = "vesta_oranz"
+z = [0.9, 1.56]
+ax = [0.0, 0.24]
+
+[stavbar.parts.reflective]
+tex = ["#9c9c9c", "#b4b4b4", "#cccccc", "#9c9cb4", "#848484"]
+color = "reflex_seda"
+z = [0.95, 1.5]
+ax = [0.0, 0.24]
+
+[stavbar.parts.shirt]
+tex = ["#846c54", "#846c3c", "#9c6c54"]
+color = "tricko_bezove"
+z = [1.36, 1.56]
+ax = [0.0, 0.08]
+y = [0.0, 1.0]
+
+[stavbar.parts.pants]
+tex = ["#545454", "#6c6c6c", "#848484"]
+color = "kalhoty_seda"
+z = [0.04, 0.9]
+
+[stavbar.parts.pads]
+tex = ["#242424", "#24243c", "#3c3c3c"]
+color = "bunda_modra"
+z = [0.33, 0.6]
+
+[stavbar.parts.boots]
+tex = ["#3c2424", "#543c3c", "#6c543c", "#84543c", "#543c24", "#6c3c3c", "#24240c"]
+color = "boty_hnede"
+z = [0.0, 0.22]
+
+[stavbar.parts.soles]
+tex = ["#0c0c0c", "#242424", "#3c3c3c"]
+color = "cerna"
+z = [0.0, 0.045]

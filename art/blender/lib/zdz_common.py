@@ -70,6 +70,9 @@ class Builder:
         # Organický model (Tripo): geometrie mimo `part` se na kostru naváže plynulými
         # automatickými vahami (Blender „heat“), ne tuhými díly.
         self.auto_skin = False
+        # Volitelná náhrada `auto_skin(obj, arm)` (např. váhy spočítané na jiném tvaru téže sítě,
+        # zombie ze ZBrushe dostane váhy člověka).
+        self.skin = None
         # Volitelný háček: nastaví pózu před renderem náhledu.
         self.before_preview = None
         self._glow = False
@@ -210,7 +213,7 @@ class Builder:
         bones = set(arm.data.bones.keys())
         if self.auto_skin and "" in used:
             used = [p for p in used if p]
-            auto_skin(self._mesh_object("mesh_body", self._parts[""][0]), arm)
+            (self.skin or auto_skin)(self._mesh_object("mesh_body", self._parts[""][0]), arm)
         for part in used:
             if part not in bones:
                 raise ValueError(f"Díl '{part}' nemá kost. Kosti: {sorted(bones)}")
