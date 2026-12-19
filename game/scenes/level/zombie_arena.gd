@@ -75,6 +75,7 @@ func _ready() -> void:
 	build()
 	# Nový pokus (F4, Shift+F4, scénář F6) začíná bez zombie navíc z Pozorování.
 	Events.attempt_started.connect(func(_index: int, _quick: bool) -> void: remove_crowd())
+	Events.scenario_crowd_requested.connect(spawn_crowd)
 	set_process_unhandled_input(OS.is_debug_build())
 
 

@@ -74,10 +74,9 @@ func apply(index: int) -> void:
 			Scenarios.Mode.PHASE:
 				neighbour.call("skip_to", int(sc["phase"]), float(sc["time_left"]))
 	# Pozorování: zombie navíc (restart výše odklidil ty z minulého scénáře).
+	# Aréna poslouchá na `Events` (skript arény není na kořeni scény).
 	if sc.has("crowd"):
-		var arena := get_tree().current_scene
-		if arena != null and arena.has_method("spawn_crowd"):
-			arena.call("spawn_crowd", sc["crowd"])
+		Events.scenario_crowd_requested.emit(sc["crowd"])
 	print("[scénář %d] %s" % [index + 1, sc["name"]])
 
 
@@ -102,6 +101,15 @@ func _run_smoke() -> void:
 	for i in Scenarios.LIST.size():
 		apply(i)
 		await get_tree().create_timer(SMOKE_SECONDS).timeout
+		var sc: Dictionary = Scenarios.LIST[i]
+		if sc.has("crowd"):
+			var expected := (sc["crowd"] as Array).size()
+			var crowd := 0
+			for node in get_tree().get_nodes_in_group("zombie"):
+				if String(node.name).begins_with("CrowdZombie"):
+					crowd += 1
+			if crowd != expected:
+				push_error("[smoke] scénář %d: %d zombie navíc místo %d" % [i + 1, crowd, expected])
 	print("[smoke] ok: %d scénářů" % Scenarios.LIST.size())
 	get_tree().quit(0)
 

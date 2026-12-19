@@ -91,3 +91,6 @@ signal melee_swing(player: Node3D, item: Node3D, target: Node3D, aware: bool, no
 ## Úder zrušilo chycení dřív, než nastal zásah (BUG-22); `melee_swing` pro něj nepřijde.
 @warning_ignore("unused_signal")
 signal melee_swing_interrupted(player: Node3D, item: Node3D)
+
+## Scénář F6 chce zombie navíc (Pozorování): seznam `[x, z, typ]`. Prázdný = odklidit.
+signal scenario_crowd_requested(spots: Array)
