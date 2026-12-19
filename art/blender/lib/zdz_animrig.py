@@ -83,6 +83,37 @@ def control_layout(joints: dict) -> dict[str, tuple[tuple, tuple, str | None]]:
     return out
 
 
+# --- zrcadlení půlkroku -------------------------------------------------------------------------
+
+def mirror_name(name: str) -> str:
+    """Kost na druhé straně (`foot_l` ↔ `foot_r`), střed zůstává."""
+    if name.endswith("_l"):
+        return name[:-2] + "_r"
+    if name.endswith("_r"):
+        return name[:-2] + "_l"
+    return name
+
+
+def mirror_loc(v) -> tuple:
+    """Posun kosti zrcadlený podle roviny X = 0 (kosti stran jsou zrcadlové, jako v Blenderu
+    u Vložit zrcadlově)."""
+    return (-v[0], v[1], v[2])
+
+
+def mirror_euler(r) -> tuple:
+    """Rotace Euler kosti zrcadlená podle roviny X = 0 (osy Y a Z mění znaménko)."""
+    return (r[0], -r[1], -r[2])
+
+
+def half_target(frame: int, frames: int, stride: float) -> tuple[int, float]:
+    """Kam padne zrcadlená póza o půl dvojkroku dál: (snímek, posun dopředu ovladačů ve světě).
+    Za koncem smyčky se vrátí na začátek a o celý krok zpátky."""
+    t = frame + frames // 2
+    if t >= frames:
+        return t - frames, stride / 2 - stride
+    return t, stride / 2
+
+
 # --- vektory, matice, kvaterniony --------------------------------------------------------------
 
 def v_add(a, b):

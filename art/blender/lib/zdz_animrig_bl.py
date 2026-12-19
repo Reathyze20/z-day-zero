@@ -1,0 +1,400 @@
+"""Ovládací rig pro ruční animaci a ruční klipy v buildu (běží uvnitř Blenderu).
+
+Čistá matematika je v `zdz_animrig.py` (testy bez Blenderu), tady je jen to, co potřebuje bpy:
+
+    build_control_rig(arm, joints)   přidá k herní kostře `zdz_rig` ovládací kosti, IK nohou,
+                                     tvary ovladačů, barvy a kolekce kostí
+    close_loop(arm, frames)          snímek `frames` = snímek 0 (+ krok u ovladačů ve světě),
+                                     Cycles na všech křivkách (smyčka bez švu)
+    bake_clip(arm, frames, ...)      akce → herní klip (JSON, 16 herních kostí, na místě)
+    add_hand_clips(arm, specs, src)  build: klipy z JSON jako NLA stopy (jako `zdz_rig.add_clip`)
+"""
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+import bpy
+from mathutils import Matrix, Quaternion, Vector
+
+import zdz_animrig as ar
+
+FPS = ar.FPS
+
+# Barvy ovladačů (témata Blenderu): levá modrá, pravá červená, střed žlutá, FK zelená.
+COLOR_L, COLOR_R, COLOR_MID, COLOR_FK = "THEME04", "THEME01", "THEME09", "THEME03"
+COLL_CTRL, COLL_FK, COLL_HIDDEN = "Ovladace", "Ruce_trup_FK", "Skryte"
+WGT_COLLECTION = "WGT_tvary_ovladacu"
+
+
+# --- kompatibilita s akcemi Blenderu 4.4+ (vrstvy a sloty) ------------------------------------
+
+def fcurves(action) -> list:
+    """Všechny křivky akce (Blender 5 má křivky v channelbagu slotu, starší přímo v akci)."""
+    out = []
+    for layer in getattr(action, "layers", []):
+        for strip in layer.strips:
+            for bag in getattr(strip, "channelbags", []):
+                out.extend(bag.fcurves)
+    if not out and hasattr(action, "fcurves"):
+        out = list(action.fcurves)
+    return out
+
+
+def bone_of(fc) -> str | None:
+    path = fc.data_path
+    if path.startswith('pose.bones["'):
+        return path[len('pose.bones["'):path.index('"]')]
+    return None
+
+
+# --- tvary ovladačů ---------------------------------------------------------------------------
+
+def _wgt(name: str, verts: list, edges: list) -> bpy.types.Object:
+    coll = bpy.data.collections.get(WGT_COLLECTION)
+    if coll is None:
+        coll = bpy.data.collections.new(WGT_COLLECTION)
+        bpy.context.scene.collection.children.link(coll)
+        coll.hide_viewport = True
+        coll.hide_render = True
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, edges, [])
+    obj = bpy.data.objects.new(name, mesh)
+    coll.objects.link(obj)
+    return obj
+
+
+def _ring(n: int, rx: float, ry: float, cx=0.0, cy=0.0, z=0.0, plane="XY") -> tuple[list, list]:
+    pts = []
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        u, v = cx + rx * math.cos(a), cy + ry * math.sin(a)
+        pts.append((u, v, z) if plane == "XY" else (u, z, v))
+    return pts, [(i, (i + 1) % n) for i in range(n)]
+
+
+def _poly(pts: list) -> tuple[list, list]:
+    return pts, [(i, (i + 1) % len(pts)) for i in range(len(pts))]
+
+
+def widget_shapes(joints: dict) -> dict[str, bpy.types.Object]:
+    """Tvary v metrech v osách ovladače (= osy modelu, kost míří do +Y)."""
+    out = {}
+    v, e = _ring(32, 0.55, 0.55)
+    arrow = [(0, 0.55, 0), (0, 0.80, 0), (-0.08, 0.70, 0), (0.08, 0.70, 0)]
+    n = len(v)
+    out["root"] = _wgt("WGT_root", v + arrow, e + [(n, n + 1), (n + 1, n + 2), (n + 1, n + 3)])
+    out["body"] = _wgt("WGT_body", *_poly([(-0.26, -0.18, 0), (0.26, -0.18, 0), (0.30, 0.16, 0),
+                                            (-0.30, 0.16, 0)]))
+    ankle, toe = joints["foot_l"]
+    length = toe[1] - (ankle[1] - ar.HEEL_BACK) + 0.04
+    out["foot"] = _wgt("WGT_foot", *_poly([(-0.07, -0.03, 0), (0.07, -0.03, 0), (0.08, length * 0.6, 0),
+                                            (0.06, length, 0), (-0.06, length, 0),
+                                            (-0.08, length * 0.6, 0)]))
+    out["toe"] = _wgt("WGT_toe", *_ring(12, 0.07, 0.025, z=0.0, plane="XZ"))
+    d = 0.04
+    out["knee"] = _wgt("WGT_knee", [(0, 0, d), (d, 0, 0), (0, 0, -d), (-d, 0, 0), (0, d, 0), (0, -d, 0)],
+                       [(0, 1), (1, 2), (2, 3), (3, 0), (4, 0), (4, 1), (4, 2), (4, 3), (5, 0), (5, 1), (5, 2),
+                        (5, 3)])
+    # FK: kroužek kolem kosti v polovině délky (v osách kosti, velikost podle délky kosti)
+    out["fk"] = _wgt("WGT_fk", *_ring(16, 0.22, 0.22, z=0.5, plane="XZ"))
+    return out
+
+
+# --- stavba rigu ------------------------------------------------------------------------------
+
+def _pole_angle(arm, side: str, knee_rest: Vector) -> float:
+    """Úhel pole targetu, se kterým IK v klidu nechá koleno tam, kde je (hledá se numericky)."""
+    con = arm.pose.bones[f"shin_{side}"].constraints["IK"]
+
+    def err(a: float) -> float:
+        con.pole_angle = a
+        bpy.context.view_layer.update()
+        return (arm.pose.bones[f"shin_{side}"].head - knee_rest).length
+
+    best = min((math.radians(d) for d in range(-180, 180, 5)), key=err)
+    step = math.radians(2.5)
+    while step > 1e-5:
+        best = min((best - step, best, best + step), key=err)
+        step /= 2
+    err(best)
+    return best
+
+
+def build_control_rig(arm, joints: dict) -> None:
+    """Přidá ovládací kosti k herní kostře (16 kostí ze `zdz_rig.make_armature`).
+    Herní kosti zůstanou deformační, se stejnými jmény a klidovou pózou."""
+    layout = ar.control_layout(joints)
+    bpy.context.view_layer.objects.active = arm
+    arm.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm.data.edit_bones
+    for name, (head, tail, parent) in layout.items():
+        b = eb.new(name)
+        b.head, b.tail, b.roll = Vector(head), Vector(tail), 0.0
+        b.use_deform = False
+    for name, (_h, _t, parent) in layout.items():
+        if parent:
+            eb[name].parent = eb[parent]
+    eb["pelvis"].parent = eb["CTRL_body"]   # tělo nese pánev, pánev drží trup a stehna
+    bpy.ops.object.mode_set(mode="OBJECT")
+    arm.select_set(False)
+
+    data = arm.data
+    colls = {n: data.collections.new(n) for n in (COLL_CTRL, COLL_FK, COLL_HIDDEN)}
+    colls[COLL_HIDDEN].is_visible = False
+    shapes = widget_shapes(joints)
+    for pb in arm.pose.bones:
+        name = pb.name
+        bone = data.bones[name]
+        if name.startswith("CTRL_"):
+            colls[COLL_CTRL].assign(bone)
+            pb.rotation_mode = "XYZ"
+            kind = name.split("_")[1]
+            pb.custom_shape = shapes[kind]
+            pb.use_custom_shape_bone_size = False
+            side = name[-1] if name[-2] == "_" else ""
+            bone.color.palette = {"l": COLOR_L, "r": COLOR_R}.get(side, COLOR_MID)
+        elif name in ar.FK_BONES and name != "pelvis":
+            colls[COLL_FK].assign(bone)
+            pb.rotation_mode = "XYZ"
+            pb.custom_shape = shapes["fk"]
+            side = name[-1] if name[-2] == "_" else ""
+            bone.color.palette = {"l": COLOR_L, "r": COLOR_R}.get(side, COLOR_FK)
+            pb.lock_location = (True, True, True)
+        else:   # pánev, nohy pod IK, pomocné kosti: animátor na ně nesahá
+            colls[COLL_HIDDEN].assign(bone)
+            pb.lock_location = (True, True, True)
+    # Zámky: kořen jen dopředu, špička jen odval (X), koleno jen posun.
+    root = arm.pose.bones["CTRL_root"]
+    root.lock_location = (True, False, True)
+    root.lock_rotation = (True, True, True)
+    root.lock_rotation_w = True
+    for side in ("l", "r"):
+        toe = arm.pose.bones[f"CTRL_toe_{side}"]
+        toe.lock_location = (True, True, True)
+        toe.lock_rotation = (False, True, True)
+        arm.pose.bones[f"CTRL_knee_{side}"].lock_rotation = (True, True, True)
+    for pb in arm.pose.bones:
+        pb.lock_scale = (True, True, True)
+
+    for side in ("l", "r"):
+        shin = arm.pose.bones[f"shin_{side}"]
+        ik = shin.constraints.new("IK")
+        ik.name = "IK"
+        ik.target, ik.subtarget = arm, f"MCH_foot_{side}"
+        ik.pole_target, ik.pole_subtarget = arm, f"CTRL_knee_{side}"
+        ik.chain_count = 2
+        ik.use_stretch = False
+        foot = arm.pose.bones[f"foot_{side}"]
+        cr = foot.constraints.new("COPY_ROTATION")
+        cr.name = "Chodidlo"
+        cr.target, cr.subtarget = arm, f"MCH_foot_{side}"
+        _pole_angle(arm, side, Vector(joints[f"shin_{side}"][0]))
+
+    data.display_type = "OCTAHEDRAL"
+    arm.show_in_front = True
+    arm["zdz_anim_rig"] = 1
+
+
+# --- smyčka -----------------------------------------------------------------------------------
+
+def stride(arm, frames: int) -> float:
+    """Délka dvojkroku = posun kořene mezi snímky 0 a `frames` (m)."""
+    act = arm.animation_data.action if arm.animation_data else None
+    for fc in fcurves(act) if act else []:
+        if bone_of(fc) == "CTRL_root" and fc.data_path.endswith(".location") and fc.array_index == 1:
+            return fc.evaluate(frames) - fc.evaluate(0)
+    return 0.0
+
+
+def set_root_motion(arm, frames: int, speed: float) -> None:
+    """Kořen jede rovnoměrně: klíče 0 a `frames`, lineárně, Cycles s posunem."""
+    pb = arm.pose.bones["CTRL_root"]
+    for f, y in ((0, 0.0), (frames, speed * frames / FPS)):
+        pb.location = (0.0, y, 0.0)
+        pb.keyframe_insert("location", index=1, frame=f, group="CTRL_root")
+    for fc in fcurves(arm.animation_data.action):
+        if bone_of(fc) == "CTRL_root":
+            for k in fc.keyframe_points:
+                k.interpolation = "LINEAR"
+    _cycles(arm)
+
+
+def _cycles(arm) -> None:
+    for fc in fcurves(arm.animation_data.action):
+        if not any(m.type == "CYCLES" for m in fc.modifiers):
+            m = fc.modifiers.new("CYCLES")
+            m.mode_before = m.mode_after = "REPEAT_OFFSET"
+
+
+def close_loop(arm, frames: int) -> list[str]:
+    """Snímek `frames` = snímek 0 na všech křivkách (u ovladačů ve světě o krok dál), klíče za
+    koncem a před začátkem smaže, všem křivkám dá Cycles. Vrací upozornění pro animátora."""
+    notes = []
+    act = arm.animation_data.action if arm.animation_data else None
+    if act is None:
+        return ["Akce chybí, není co uzavřít."]
+    step = stride(arm, frames)
+    removed = 0
+    for fc in fcurves(act):
+        bone = bone_of(fc)
+        if bone == "CTRL_root":
+            continue
+        # Cycles teď nesmí ovlivnit hodnotu ve snímku 0 (dřív uzavřená smyčka)
+        mods = [m for m in fc.modifiers if m.type == "CYCLES"]
+        for m in mods:
+            m.mute = True
+        outside = [k for k in fc.keyframe_points if k.co.x < -0.5 or k.co.x > frames + 0.5]
+        for k in reversed(outside):
+            fc.keyframe_points.remove(k)
+            removed += 1
+        v0 = fc.evaluate(0)
+        if bone in ar.WORLD_CONTROLS and fc.data_path.endswith(".location") and fc.array_index == 1:
+            v0 += step
+        end = [k for k in fc.keyframe_points if abs(k.co.x - frames) < 0.5]
+        if end:
+            end[0].co.y = v0
+            end[0].handle_left.y = end[0].handle_right.y = v0
+        else:
+            fc.keyframe_points.insert(frames, v0)
+        for m in mods:
+            m.mute = False
+        fc.update()
+    _cycles(arm)
+    if removed:
+        notes.append(f"Smazáno {removed} klíčů mimo smyčku 0–{frames}.")
+    return notes
+
+
+# --- zapečení akce na herní klip --------------------------------------------------------------
+
+def _rest(arm) -> dict:
+    return {b: (tuple(map(tuple, arm.data.bones[b].matrix_local.to_3x3())), tuple(arm.data.bones[b].head_local))
+            for b in ar.GAME_BONE_NAMES}
+
+
+def game_joints(arm) -> dict:
+    return {b: (tuple(arm.data.bones[b].head_local), tuple(arm.data.bones[b].tail_local))
+            for b in ar.GAME_BONE_NAMES}
+
+
+def _sample(arm) -> dict:
+    out = {}
+    for b in ar.GAME_BONE_NAMES:
+        pb = arm.pose.bones[b]
+        m = pb.matrix.to_3x3().normalized()
+        out[b] = (tuple(map(tuple, m)), tuple(pb.head))
+    return out
+
+
+def bake_clip(arm, frames: int, clip: str, cycles: int = 1, source: str = "") -> dict:
+    """Projde snímky 0..frames-1 a vrátí klip (dict pro `zdz_animrig.write_clip`).
+    Klip je na místě (odečte se rovnoměrný pohyb kořene), začíná dopadem levé (pravidlo 47)."""
+    scene = bpy.context.scene
+    keep = scene.frame_current
+    rest = _rest(arm)
+    root = arm.pose.bones["CTRL_root"]
+    scene.frame_set(0)
+    root0 = tuple(root.head)
+    scene.frame_set(frames)
+    root1 = tuple(root.head)
+    end_pose = None
+    poses, feet = [], {k: [] for k in ("kotnik_l", "kotnik_r", "spicka_l", "spicka_r")}
+    inplace = {"l": [], "r": []}
+    for f in list(range(frames)) + [frames]:
+        scene.frame_set(f)
+        travel = ar.travel_at(root0, root1, f, 0, frames)
+        pose = ar.pose_from_matrices(rest, _sample(arm), travel)
+        if f == frames:
+            end_pose = pose
+            break
+        poses.append(pose)
+        for s in ("l", "r"):
+            pb = arm.pose.bones[f"foot_{s}"]
+            feet[f"kotnik_{s}"].append(tuple(pb.head))
+            feet[f"spicka_{s}"].append(tuple(pb.tail))
+            inplace[s].append(ar.v_sub(tuple(pb.head), travel))
+    scene.frame_set(keep)
+
+    joints = game_joints(arm)
+    rest_z = {f"kotnik_{s}": joints[f"foot_{s}"][0][2] for s in ("l", "r")}
+    rest_z.update({f"spicka_{s}": joints[f"foot_{s}"][1][2] for s in ("l", "r")})
+    worst, where = ar.worst_slide(feet, rest_z)
+    z_on = rest_z["kotnik_l"] + ar.CONTACT_TOL
+    shift = ar.strike_frame([p[2] for p in inplace["l"]], z_on)
+    notes = []
+    if shift is None:
+        notes.append("levá noha v cyklu nedopadá (kotník nikdy na zemi), klip začíná snímkem 0")
+        shift = 0
+    poses = ar.rotate(poses, shift)
+    ankle_l, ankle_r = ar.rotate(inplace["l"], shift), ar.rotate(inplace["r"], shift)
+    phase = ar.pass_phase(ankle_l, ankle_r, z_on)
+    dist = ar.v_sub(root1, root0)
+    speed = math.hypot(dist[0], dist[1]) / (frames / FPS)
+    seam = ar.seam_error(poses[(frames - shift) % frames], end_pose)
+    return ar.make_clip(clip, poses, speed, joints, cycles=cycles,
+                        pass_phase=None if phase is None else round(phase, 4),
+                        strike_shift=shift, slide=round(worst, 4), slide_where=where,
+                        seam=round(seam, 5), source=source, notes=notes)
+
+
+# --- build: ruční klipy z JSON ----------------------------------------------------------------
+
+def add_clip_from_json(arm, name: str, clip: dict) -> None:
+    """Klip jako NLA stopa (jako `zdz_rig.add_clip`): klíče 0..frames, poslední = první."""
+    if arm.animation_data is None:
+        arm.animation_data_create()
+    ad = arm.animation_data
+    ad.action = bpy.data.actions.new(name)
+    frames = clip["frames"]
+    prev: dict = {}
+    rest_rot = {b: arm.data.bones[b].matrix_local.to_3x3() for b in ar.GAME_BONE_NAMES}
+    for f in range(frames + 1):
+        p = clip["poses"][f % frames]
+        for b in ar.GAME_BONE_NAMES:
+            pb = arm.pose.bones[b]
+            r = Quaternion(p["rot"][b]).to_matrix()
+            q = (rest_rot[b].inverted() @ r @ rest_rot[b]).to_quaternion()
+            if b in prev:
+                q.make_compatible(prev[b])
+            prev[b] = q
+            pb.rotation_mode = "QUATERNION"
+            pb.rotation_quaternion = q
+            pb.keyframe_insert("rotation_quaternion", frame=f)
+        pelvis = arm.pose.bones["pelvis"]
+        pelvis.location = rest_rot["pelvis"].inverted() @ Vector(p["pelvis_loc"])
+        pelvis.keyframe_insert("location", frame=f)
+    action = ad.action
+    ad.action = None
+    track = ad.nla_tracks.new()
+    track.name = name
+    strip = track.strips.new(name, 0, action)
+    strip.name = name
+    arm["zdz_clips"] = list(arm["zdz_clips"]) + [name]
+    arm[f"zdz_len_{name}"] = frames / FPS
+    arm[f"zdz_cycles_{name}"] = int(clip.get("cycles", 1))
+    arm[f"zdz_speed_{name}"] = float(clip["speed"])
+    if clip.get("pass_phase") is not None:
+        arm[f"zdz_pass_phase_{name}"] = float(clip["pass_phase"])
+
+
+def add_hand_clips(arm, specs: list, source_dir: Path) -> None:
+    """Ruční klipy z `assets.toml` (`hand_clips = [{ name, source }]`, cesta od `art/source/`).
+    Chybějící soubor se přeskočí s hláškou (animace ještě nevznikla), vadný build zastaví."""
+    if not specs:
+        return
+    if arm is None:
+        raise SystemExit("hand_clips: model nemá kostru")
+    for spec in specs:
+        path = source_dir / spec["source"]
+        name = spec.get("name") or Path(spec["source"]).stem
+        if not path.exists():
+            print(f"[zdz] ruční klip {name}: {spec['source']} zatím neexistuje, přeskakuji")
+            continue
+        clip = ar.read_clip(path)
+        off = ar.rest_mismatch(clip, game_joints(arm))
+        add_clip_from_json(arm, name, clip)
+        warn = f", POZOR klid kostry se liší o {off * 100:.1f} cm" if off > 0.01 else ""
+        print(f"[zdz] ruční klip {name}: {clip['frames']} snímků, {clip['speed']:.2f} m/s, "
+              f"klouzání {clip.get('slide', 0) * 100:.1f} cm{warn}")

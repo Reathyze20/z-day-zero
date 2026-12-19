@@ -127,6 +127,33 @@ class LayoutTest(unittest.TestCase):
             self.assertAlmostEqual(l[1], r[1])
 
 
+class MirrorTest(unittest.TestCase):
+    def test_names(self):
+        self.assertEqual(ar.mirror_name("CTRL_foot_l"), "CTRL_foot_r")
+        self.assertEqual(ar.mirror_name("upper_arm_r"), "upper_arm_l")
+        self.assertEqual(ar.mirror_name("CTRL_body"), "CTRL_body")
+
+    def test_mirror_twice_is_identity(self):
+        self.assertEqual(ar.mirror_loc(ar.mirror_loc((0.1, 0.2, 0.3))), (0.1, 0.2, 0.3))
+        self.assertEqual(ar.mirror_euler(ar.mirror_euler((0.1, 0.2, 0.3))), (0.1, 0.2, 0.3))
+
+    def test_mirror_euler_matches_mirrored_matrix(self):
+        # zrcadlení S·R·S (S = převrácení X) = Euler s opačným Y a Z
+        s = ((-1, 0, 0), (0, 1, 0), (0, 0, 1))
+        r = (0.3, -0.5, 0.7)
+        want = ar.m_mul(s, ar.m_mul(ar.euler_xyz(*r), s))
+        got = ar.euler_xyz(*ar.mirror_euler(r))
+        for i in range(3):
+            for k in range(3):
+                self.assertAlmostEqual(want[i][k], got[i][k])
+
+    def test_half_target(self):
+        self.assertEqual(ar.half_target(0, 52, 0.8), (26, 0.4))
+        f, dy = ar.half_target(30, 52, 0.8)
+        self.assertEqual(f, 4)
+        self.assertAlmostEqual(dy, -0.4)
+
+
 class MathTest(unittest.TestCase):
     def test_quat_roundtrip(self):
         rng = random.Random(3)
