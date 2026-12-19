@@ -458,8 +458,10 @@ def _gait_core(big_u: float, spec: GaitSpec, hip_z: float, m: dict | None = None
         swing *= get(f"arm_{side}", 1.0)
         forward = -xn_lag[side]      # paže jde opačně než noha téže strany, o kus později
         fwd = spec.arm_fwd_l if (side == "l" and spec.arm_fwd_l is not None) else spec.arm_fwd
+        # `arm_out` = paže ven od těla: visící ven do strany (ry), předpažená stočená ven (rz).
+        out = get(f"arm_out_{side}", 0.0)
         pose.add(f"upper_arm_{side}", rx=fwd + swing * forward + get(f"arm_add_{side}", 0.0),
-                 ry=sx * (spec.arm_in + get(f"arm_out_{side}", 0.0)))
+                 ry=sx * (spec.arm_in - out), rz=-sx * 0.6 * out)
         pose.add(f"forearm_{side}", rx=spec.elbow + spec.elbow_swing * (1 + forward) / 2
                  + get(f"elbow_add_{side}", 0.0))
     if spec.head_roll:
@@ -530,6 +532,14 @@ def _flat_first(x: float) -> float:
     return max(0.0, 2 * x - 1) if x < 1.0 else x
 
 
+# Trvalý rozdíl varianty `*_b` ve vodorovné rovině (rad, pravidlo 58): hrudník a hlava natočené
+# kolem svislé osy (+ = doleva), levá paže víc vpředu a odtažená do strany.
+ALT_CHEST_YAW = 0.20
+ALT_HEAD_YAW = 0.30
+ALT_ARM_FWD_L = 0.30
+ALT_ARM_OUT_L = 0.60
+
+
 def gait_variation(name: str, cycles: int, style: Style):
     """Odchylky dlouhého cyklu `name` o `cycles` dvojkrocích → (m(U), násobek houpání(U),
     násobek kolébání do stran(U)).
@@ -541,8 +551,11 @@ def gait_variation(name: str, cycles: int, style: Style):
     polovina dvojkroku 0 je základní krok, takže všechny varianty klipu mají v dopadu levé
     (u = 0) i v průchozí póze nad levou nohou stejnou pózu (pravidla 40, 49 a 52).
 
-    Varianta `*_b` má mimo dvojkrok 0 jiný základ (levá paže víc vpředu, víc natočení trupu
-    a kolébání hlavy, víc předklonu), aby byla shora poznat; povaha typu zůstává."""
+    Varianta `*_b` má mimo dvojkrok 0 jiný základ, aby byla shora z nejvzdálenějšího zoomu
+    poznat (pravidlo 58, recenze kola 2): trvale natočený hrudník a hlava kolem svislé osy,
+    levá paže vpředu a odtažená do strany (vyčnívá z obrysu trupu), víc rotace trupu v kroku,
+    kolébání hlavy a předklonu. Posuny varianty b jsou konstanty bez losování, takže varianta a
+    má tytéž náhodné odchylky jako dřív; povaha typu (kulhání, táhnutí nohy) zůstává."""
     r = _rng(name)
     a = style.amount
     alt = name.endswith("_b")
@@ -552,14 +565,16 @@ def gait_variation(name: str, cycles: int, style: Style):
 
     k = {
         "arm_r": knots(-0.4, 0.5, 1.0), "arm_l": knots(-0.4, 0.5, 1.0),
-        "twist": knots(-0.35, 0.35, 1.0, 0.35 if alt else 0.0),
+        "twist": knots(-0.35, 0.35, 1.0, 0.8 if alt else 0.0),
         "sway": knots(-0.3, 0.45, 1.0), "bob": knots(-0.4, 0.6, 1.0),
         "head_roll": knots(-0.3, 0.5, 1.0, 0.6 if alt else 0.0),
         "lean": knots(-0.05, 0.07, 0.0, 0.04 if alt else 0.0),
-        "arm_add_l": knots(-0.05, 0.05, 0.0, 0.22 if alt else 0.0),
+        "arm_add_l": knots(-0.05, 0.05, 0.0, ALT_ARM_FWD_L if alt else 0.0),
         "arm_add_r": knots(-0.05, 0.05, 0.0, -0.08 if alt else 0.0),
-        "chest": [knots(-0.03, 0.03), knots(-0.06, 0.06), knots(-0.05, 0.05)],
-        "head": [knots(-0.08, 0.06), knots(-0.06, 0.06), knots(-0.10, 0.10)],
+        "chest": [knots(-0.03, 0.03), knots(-0.06, 0.06), knots(-0.05, 0.05, 0.0, ALT_CHEST_YAW if alt else 0.0)],
+        "head": [knots(-0.08, 0.06), knots(-0.06, 0.06), knots(-0.10, 0.10, 0.0, ALT_HEAD_YAW if alt else 0.0)],
+        # Bez losování (nesmí posunout náhodnou řadu varianty a).
+        "arm_out_l": [0.0] + [ALT_ARM_OUT_L if alt else 0.0] * (cycles - 1),
     }
     swings = {}
     for side in ("l", "r"):
@@ -568,7 +583,7 @@ def gait_variation(name: str, cycles: int, style: Style):
         p_drag = style.drag if side == style.drag_side else style.drag * 0.3
         drags = [0.0] + [(r.uniform(0.6, 1.0) if r.random() < p_drag else 0.0) for _ in range(cycles - 1)]
         swings[side] = (lifts, warps, drags)
-    scalar = ("arm_r", "arm_l", "twist", "sway", "lean", "head_roll", "arm_add_l", "arm_add_r")
+    scalar = ("arm_r", "arm_l", "twist", "sway", "lean", "head_roll", "arm_add_l", "arm_add_r", "arm_out_l")
 
     def at(big_u: float) -> float:
         return _flat_first(big_u % cycles)
@@ -1394,14 +1409,16 @@ STAGGER_TRACK_FRAMES = 8
 
 def fall_back_keys(rest: dict, idle0: Pose) -> list[Key]:
     lie = lie_back(rest)
-    hit = _p(idle0, pelvis=(0.12, 0, 0), spine=(0.2, 0, 0), chest=(0.35, 0, 0.1), head=(0.45, 0, 0),
-             upper_arm_r=(0.9, -0.5, 0), upper_arm_l=(0.6, 0.5, 0), forearm_r=(0.3, 0, 0), forearm_l=(0.2, 0, 0),
+    # Záklon hlavně v hrudníku, hlava jen dotočí a pravá paže ucukne dolů a ven (rz), ve vzduchu stranou od hlavy
+    # (recenze kola 2: hlava v záklonu s paží nad ní četla jako vytažený krk).
+    hit = _p(idle0, pelvis=(0.12, 0, 0), spine=(0.2, 0, 0), chest=(0.50, 0, 0.1), head=(0.30, 0, 0),
+             upper_arm_r=(-0.2, -0.6, -0.5), upper_arm_l=(0.6, 0.5, 0), forearm_r=(-0.1, 0, 0), forearm_l=(0.2, 0, 0),
              thigh_r=(0.25, 0, 0), thigh_l=(0.2, 0, 0), shin_r=(-0.55, 0, 0), shin_l=(-0.45, 0, 0),
              foot_r=(0.3, 0, 0), foot_l=(0.25, 0, 0))
     hit.pelvis_loc = [idle0.pelvis_loc[0], -0.06, idle0.pelvis_loc[2] - 0.07]
     air = _set(idle0.copy(), pelvis=(0.85, 0.05, 0.04), spine=(0.08, 0, 0), chest=(0.1, 0, 0.1),
                head=(-0.35, 0, 0.2),
-               upper_arm_r=(2.1, -0.7, 0), forearm_r=(0.4, 0, 0), upper_arm_l=(1.0, 0.9, 0), forearm_l=(0.6, 0, 0),
+               upper_arm_r=(1.3, -1.0, -0.6), forearm_r=(0.2, 0, 0), upper_arm_l=(1.0, 0.9, 0), forearm_l=(0.6, 0, 0),
                thigh_r=(0.9, 0, -0.1), shin_r=(-0.7, 0, 0), thigh_l=(0.7, 0.1, 0.1), shin_l=(-1.0, 0, 0),
                foot_r=(0.2, 0, 0), foot_l=(0.1, 0, 0))
     air.pelvis_loc = [0.02, -0.06, -0.45]
@@ -1446,8 +1463,10 @@ def fall_fwd_keys(rest: dict, idle0: Pose) -> list[Key]:
 
 
 def getup_back_keys(rest: dict, idle0: Pose) -> list[Key]:
-    """Ze zad: cuknutí hlavou, dlaně na zem, kolena přitažená, odšoupnutí zadkem dozadu
-    a sed opřený o dlaně (hlava pod 0,5 m), pak rychlé lámané zvednutí přes chodidla do idle."""
+    """Ze zad: cuknutí hlavou, kolena přitažená, trup se zvedne na dlaně, odšoupnutí zadkem
+    dozadu do shrbeného sedu (hlava pod 0,5 m), pak zvednutí přes chodidla do idle.
+    Klíče jsou rozložené tak, aby se tělo v každé osmině viditelně hýbalo a zvednutí nezabral
+    jeden úsek (pravidlo 56, recenze kola 2): mezi-klíč `prop` v přípravě, `rock` ve zvednutí."""
     lie = lie_back(rest)
     lie_hands = hands_of(rest, lie)
     twitch = _p(lie, head=(-0.45, 0, -0.35), chest=(-0.08, 0, 0), upper_arm_r=(0, 0.5, 0), forearm_r=(0, 0.4, 0),
@@ -1463,10 +1482,21 @@ def getup_back_keys(rest: dict, idle0: Pose) -> list[Key]:
     curl_hands = {"r": _hand(0.34, hip_y - 0.30, ANKLE_Z, (1, -0.4, 0.3), (0.3, 0.6, 0)),
                   "l": _hand(-0.34, hip_y - 0.26, ANKLE_Z, (-1, -0.4, 0.3), (-0.3, 0.6, 0))}
     curl = _key_pose(rest, curl, hands=curl_hands)
-    # Konec přípravy: odšoupnutý dozadu, sedí opřený o dlaně, chodidla u zadku (hlava pod 0,5 m).
+    # Opora: trup zvednutý na dlaních, chodidla přitažená, zadek ještě na místě.
+    prop = _set(lie.copy(), pelvis=(1.40, 0.0, 0.03), spine=(-0.20, 0, 0), chest=(-0.12, 0, 0.05),
+                head=(-0.15, 0.1, 0.4), **LEGS_ZERO)
+    prop.pelvis_loc = [0.0, hy - 0.06, 0.0]
+    prop = _ground(rest, prop, LIE_CLEAR - 0.01)
+    hip_y = fk(rest, prop)["pelvis"][0].y
+    prop_feet = {"r": (hip_y + 0.40, ANKLE_Z, 0.1), "l": (hip_y + 0.50, ANKLE_Z, 0.1)}
+    prop_hands = {"r": _hand(0.32, hip_y - 0.30, ANKLE_Z, (0.6, -1, 0.2), (0.3, 0.6, 0)),
+                  "l": _hand(-0.32, hip_y - 0.26, ANKLE_Z, (-0.6, -1, 0.2), (-0.3, 0.6, 0))}
+    prop = _key_pose(rest, prop, prop_feet, prop_hands)
+    # Konec přípravy: odšoupnutý dozadu, shrbený sed opřený o dlaně, chodidla u zadku
+    # (hlava pod 0,5 m).
     scoot = 0.24
-    prep = _set(lie.copy(), pelvis=(1.44, 0.0, 0.0), spine=(-0.15, 0, 0), chest=(-0.12, 0, 0.05),
-                head=(-0.25, 0, 0.1), **LEGS_ZERO)
+    prep = _set(lie.copy(), pelvis=(1.42, 0.0, 0.0), spine=(-0.22, 0, 0), chest=(-0.16, 0, 0.05),
+                head=(0.05, 0, -0.1), **LEGS_ZERO)
     prep.pelvis_loc = [0.0, hy - scoot, 0.0]
     prep = _ground(rest, prep, LIE_CLEAR - 0.01)
     hip_y = fk(rest, prep)["pelvis"][0].y
@@ -1475,7 +1505,13 @@ def getup_back_keys(rest: dict, idle0: Pose) -> list[Key]:
     prep_hands = {"r": _hand(0.30, hip_y - 0.28, ANKLE_Z, (0.3, -1, 0.2), (0.3, 0.6, 0)),
                   "l": _hand(-0.30, hip_y - 0.24, ANKLE_Z, (-0.3, -1, 0.2), (-0.3, 0.6, 0))}
     prep = _key_pose(rest, prep, prep_feet, prep_hands)
-    # Zvednutí: cuk dopředu přes chodidla (pánev nad špičky), pak vymrštění do idle.
+    # Zvednutí: přehoupnutí trupu přes chodidla (zadek těsně nad zemí, paže vpřed jako
+    # protiváha), cuk nahoru do podřepu, pak vymrštění do idle.
+    rock = _set(idle0.copy(), pelvis=(0.25, 0, 0.04), spine=(-0.55, 0, 0), chest=(-0.45, 0, 0.08),
+                head=(0.5, 0, 0.12),
+                upper_arm_r=(0.9, -0.25, 0), forearm_r=(0.5, 0, 0), upper_arm_l=(0.6, 0.3, 0), forearm_l=(0.7, 0, 0))
+    rock.pelvis_loc = [0.0, (foot_y["r"] + foot_y["l"]) / 2 - 0.24, 0.27 - HIP_Z]
+    rock = _key_pose(rest, rock, prep_feet)
     lurch = _set(idle0.copy(), pelvis=(-0.35, 0, 0.05), spine=(-0.45, 0, 0), chest=(-0.4, 0, 0.1),
                  head=(0.55, 0, 0.15),
                  upper_arm_r=(1.1, -0.2, 0), forearm_r=(0.7, 0, 0), upper_arm_l=(0.7, 0.25, 0), forearm_l=(0.9, 0, 0))
@@ -1486,10 +1522,12 @@ def getup_back_keys(rest: dict, idle0: Pose) -> list[Key]:
               upper_arm_r=(0.4, 0, 0), upper_arm_l=(0.3, 0, 0))
     rise.pelvis_loc = [0.0, 0.06, idle0.pelvis_loc[2] - 0.10]
     rise = _key_pose(rest, rise, rise_feet)
-    return [Key(0.0, lie, hands=lie_hands), Key(0.10, twitch, "snap", hands=twitch_hands),
-            Key(0.36, curl, "smooth", hands=curl_hands),
+    return [Key(0.0, lie, hands=lie_hands), Key(0.09, twitch, "snap", hands=twitch_hands),
+            Key(0.33, curl, "smooth", hands=curl_hands),
+            Key(0.51, prop, "smooth", feet=prop_feet, hands=prop_hands),
             Key(GETUP_RISE, prep, "smooth", feet=prep_feet, hands=prep_hands),
-            Key(0.81, lurch, "smooth", feet=prep_feet), Key(0.92, rise, "out", feet=rise_feet, arc={"r": 0.05}),
+            Key(0.775, rock, "in", feet=prep_feet), Key(0.86, lurch, "lin", feet=prep_feet),
+            Key(0.935, rise, "out", feet=rise_feet, arc={"r": 0.05}),
             Key(1.0, idle0, "smooth", feet=feet_of(rest, idle0))]
 
 
@@ -1568,16 +1606,21 @@ def _stagger_keys(rest: dict, spec: GaitSpec, back: bool) -> tuple[list[Key], fl
     f0, fs = feet_of(rest, contact), feet_of(rest, settle)
     fl, fr = f0["l"], f0["r"]
     d = 1.0 if back else -1.0          # +: tělo hozené dozadu (rána zepředu)
-    whip = dict(spine=(0.22 * d, 0, 0), chest=(0.30 * d, 0, 0.12), head=(0.40 * d, 0, -0.15))
+    # Záklon hlavně v hrudníku, hlava jen dotočí (recenze kola 2: hlava v záklonu s paží nad ní
+    # četla jako vytažený krk). Předklon po ráně zezadu zůstává jako v kole 2.
+    chest_w, head_w = (0.45, 0.25) if back else (0.30, 0.40)
+    whip = dict(spine=(0.22 * d, 0, 0), chest=(chest_w * d, 0, 0.12), head=(head_w * d, 0, -0.15))
     if back:
-        arms = dict(upper_arm_r=(0.6, -0.45, 0), upper_arm_l=(0.8, 0.45, 0), forearm_r=(0.3, 0, 0),
+        arms = dict(upper_arm_r=(-0.5, -0.6, -0.5), upper_arm_l=(0.8, 0.45, 0), forearm_r=(-0.1, 0, 0),
                     forearm_l=(-0.15, 0, 0))
-        # Pravá (ve vzduchu pod tělem) ucukne dozadu, levá stojí a v modelu ujede o odhoz.
+        # Pravá paže ucukne dolů a ven (rz), ne nahoru: u stavbaře s paží trvale vpředu
+        # (arm_fwd 0,95) by se v záklonu zvedla a loktem přešla přes obličej. Pravá noha (ve vzduchu pod tělem)
+        # ucukne dozadu, levá stojí a v modelu ujede o odhoz.
         hit_feet = {"l": _feet_with(fl, 0.10), "r": _feet_with(fr, -0.15, ANKLE_Z + 0.10, 0.2)}
         step1_feet = {"l": _feet_with(fl, 0.22), "r": _feet_with(fr, -0.40, ANKLE_Z, 0.0)}
         step1 = _p(contact, pelvis=(0.05, 0.05, 0.1), spine=(0.12, 0, 0.1), chest=(0.15, 0.05, 0.1),
-                   head=(0.25, 0.1, 0.1), upper_arm_r=(1.0, -0.8, 0), upper_arm_l=(0.2, 0.9, 0),
-                   forearm_r=(0.5, 0, 0), forearm_l=(0.4, 0, 0))
+                   head=(0.25, 0.1, 0.1), upper_arm_r=(-0.4, -0.7, -0.7), upper_arm_l=(0.2, 0.9, 0),
+                   forearm_r=(0.0, 0, 0), forearm_l=(0.4, 0, 0))
         step1.pelvis_loc = [contact.pelvis_loc[0] + 0.03, -0.10, contact.pelvis_loc[2] - 0.07]
         # Houpnutí: váha se přelije zpátky dopředu na levou, chodidla stojí.
         step2_feet = {"l": _feet_with(fl, 0.26), "r": _feet_with(fr, -0.42, ANKLE_Z, 0.0)}
