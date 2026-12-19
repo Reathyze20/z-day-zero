@@ -379,3 +379,17 @@
 - Závažnost: vadí (část D slibuje psa v pilotu, v pilotu není; chybí i kontrola v testech nad skutečným městem)
 - Návrh: pes u jiného typu hranice dvora (zeď `wall` kolem obytné budovy, branka), nebo uvolnit `MAX_FROM_ROUTE` pro plot, nebo rozhodnout, že pes ve městě chybí a zapsat do logu.
 
+## BUG-47: Dveře budov ve městě se špatně otevírají a zavírají  [otevřený]
+- Verze / milník: 0.0.2 (0.0.12 kousek 1, vstup do budov)
+- Kroky: 1. `city_spread.tscn` (pilot). 2. Dojít k budově a opakovaně otevřít a zavřít dveře (E). (Režisér 2026-12-19, F2 t 476 s, `runs/2026-12-19_13-39-25`.)
+- Očekávání: Dveře jdou otevřít i zavřít napoprvé, i v honičce.
+- Skutečnost: „Dveře se blbě otevírají a zavírají.“ Záznam dveře nezapisuje, příčina neznámá. Hypotézy k ověření v QA: dosah `tune_door_reach` 1,5 m je na dveře interiéru ve městě malý, nebo hráč stojí v `tune_door_block_radius` 0,8 m a dveře ho blokují, nebo E vybere jiný cíl (předmět, druhé dveře). Přidat do RunRecorderu `door_toggle` (pokus, výsledek, důvod nezdaru).
+- Závažnost: vadí
+
+## BUG-48: Zombie za zavřenými dveřmi rychle vzdá bouchání a jde k druhému, otevřenému vchodu  [otevřený]
+- Verze / milník: 0.0.2 (0.0.12 kousek 1)
+- Kroky: 1. Nechat se honit, vběhnout do budovy se dvěma vchody. 2. Zavřít dveře za sebou, druhé nechat otevřené. (Režisér 2026-12-19, F2 t 512 s a 558 s.)
+- Očekávání: Pilíř 2, zombie je agresivní, ne chytrá: buší do dveří, za kterými hráč zmizel, a druhý vchod najde jen náhodou, sluchem nebo zrakem.
+- Skutečnost: Po `tune_door_bang_time` (6 s) bouchání skončí a navigace přes `NavigationLink3D` pošle zombii „automaticky“ k otevřeným dveřím. Působí to jako plánování.
+- Závažnost: vadí
+
