@@ -4,7 +4,8 @@ Cíl: najít **různé siluety zombie** pro hru Z Day Zero (zombie survival shor
 low-poly fasetový styl). Z vybraných konceptů pak tým udělá 3D modely v Tripu (zbývá ~2 000
 kreditů, proto do Tripa půjdou jen nejlepší a navzájem nejodlišnější siluety).
 
-Pracuje se ve **dvou fázích**. Teď děláš **jen fázi 1**. Fáze 2 přijde až po revizi režiséra.
+Pracuje se ve **dvou fázích**. Fáze 1 je hotová (2026-12-19, výsledky v `docs/references/koncept_sestava_*`).
+**Teď děláš jen fázi 2** (níže), fázi 1 už neopakuj.
 
 ## Pravidla (šetři úlohy)
 
@@ -61,16 +62,41 @@ low poly 3D character lineup, five different zombie townspeople of a small Czech
 
 ---
 
-## Fáze 2: turnaround vybraných postav (až po revizi, teď NEDĚLAT)
+## Fáze 2: turnaround vybraných postav ve ZDRAVÉ verzi (dělat teď)
 
-Režisér vybere ze sestav postavy. Pro každou jedna úloha, `<POPIS>` = popis postavy ze sestavy.
+Režisér vybral ze sestav 8 postav (2026-12-19). Generují se jako **zdraví lidé**: z Tripa vznikne
+zdravý model a zombie z něj udělá režisér v ZBrushi (stejná síť, jiné barvy a drobné úpravy tvaru).
+Zombie koncepty ze sestav slouží jen jako předloha siluety.
+
+Pravidla:
+
+- **Přesně 8 úloh**, každá jednou, žádné variace, reroll ani upscale. Účet nemá Relax, jede se ve Fast.
+- **Style reference:** nahraj jako style reference soubor `docs/references/stavbar_zdravy_turnaround_01.png`
+  (zdravý stavbař, ne zombie koncept, jinak by táhl šedozelenou kůži). Když nejde, smaž `--sref <SREF>`.
+- V promptu nahraď jen `<POPIS>` textem z tabulky, nic jiného neupravuj.
+- Z mřížky 4 obrázků ulož **všechny 4** jako `docs/references/<id>_turnaround_0<1-4>.png`.
+  Nejlepší vybereme při revizi.
+- Tripo nepoužívej, necommituj, nic jiného v repu neměň.
+
+| id | předloha ve sestavě | `<POPIS>` |
+|---|---|---|
+| `bricha_zdravy` | 1A, 3. postava | a heavy middle-aged man with a big belly in a sleeveless white undershirt and grey work trousers |
+| `vousac_zdravy` | 1A, 4. postava | an old bearded man in a knitted beanie and a green work jacket with a tool belt |
+| `plastenka_zdravy` | 1A, 5. postava | a wiry man in an orange rain jacket and rubber boots |
+| `reznik_zdravy` | 2A, 3. postava | a plump butcher in a white apron over work clothes and rubber boots |
+| `zena_saty_zdrava` | 2B, 1. postava | a heavy older woman in a floral house dress and slippers |
+| `rybar_zdravy` | 2B, 2. postava | a wiry old man in a fishing vest and a bucket hat |
+| `sestra_zdrava` | 2B, 5. postava | a nurse in a white uniform and white clogs |
+| `kozena_bunda_zdravy` | 2B, 4. postava | a bulky man in a leather jacket and jeans |
 
 ```
-low poly 3D character model sheet, stylized low poly game character render from Blender, visible flat triangular facets, flat shaded polygons, solid color per face, no textures, realistic adult proportions, normal sized head, zombie version of <POPIS>, ashen grey-green skin, dark sunken eyes, hunched shoulders, orthographic front view and back view side by side at the same scale, A-pose with arms slightly away from the body, empty hands, flat even studio lighting, no perspective, minimal blood, pure white background, turnaround reference for 3D modeling --no text, logos, watermark, photorealistic, realistic skin, fabric wrinkles, detailed textures, tilt-shift, blur, gore, side view --ar 16:9 --raw --v 9 --sref <SREF>
+low poly 3D character model sheet, stylized low poly game character render from Blender, visible flat triangular facets, flat shaded polygons, solid color per face, no textures, realistic adult proportions, normal sized head, ordinary healthy person from a small Czech town, <POPIS>, natural skin tone, clean undamaged clothes, neutral calm expression, upright relaxed posture, orthographic front view and back view side by side at the same scale, A-pose with arms slightly away from the body, empty hands, flat even studio lighting, no perspective, pure white background, turnaround reference for 3D modeling --no text, logos, watermark, photorealistic, realistic skin, fabric wrinkles, detailed textures, tilt-shift, blur, zombie, blood, wounds, torn clothes, side view --ar 16:9 --raw --v 9 --sref <SREF>
 ```
 
-Uložit jako `docs/references/<postava>_turnaround_01.png`. Výřezy pohledů a Tripo dělá tým
-(viz `vstupy/README.md`), kredity Tripa hlásí předem.
+Zpráva na konci: tabulka id, Job ID, uložené soubory, poznámka (co nesedí: postava ve zombie
+podobě, chybí zadní pohled, jiné oblečení než v popisu, šedé pozadí). Max 12 řádků.
+
+Výřezy pohledů a Tripo dělá tým (viz `vstupy/README.md`), kredity Tripa hlásí předem.
 
 ## Podle čeho budeme revidovat (pro informaci)
 
