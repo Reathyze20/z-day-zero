@@ -71,3 +71,8 @@ nápad, proč odložený / co je otevřené. Rozhodnuté věci patří do `GDD.m
 - 2026-12-19 **Soused buší na dveře (pustit, nebo ne)** jako první volba bez dobré možnosti (This War of Mine, Sylvester). Po 0.1.0.
 - 2026-12-19 **Animace jako odlišení:** kvalitu soustředit do proměny souseda (pohybový podpis, princip 13), ne do všeho. Platí rozhodnutí 2026-12-16 (v pilotu žádné animace).
 - 2026-12-19 **Ostrá špička do GDD + křivka hodnot** proti Project Zomboid, 7 Days to Die, State of Decay (kandidáti: den nula, proměna souseda, hlas jako hluk, obrácená progrese). Otevřené, skill `experience-engine` příručka 07.
+- 2026-12-19 **Co-op a cesta:** ukládá cestu hostitel? Smějí se hráči zranit navzájem? Rozhodne se v 0.2.0 (`/vize` Otevřený svět, GDD „Mapa, komunita a cesta“).
+- 2026-12-19 **Od které mapy nepřátelští lidé:** návrh od druhé, nejdřív jako události (klepání na dveře). Otevřené, s milníkem „Druhé město“.
+- 2026-12-19 **Města z OSM, nebo vymyšlená** pro mapy podle obtížnosti. Otevřené, platí zatím kurátorovaná města z OSM (GDD „Tvoje město, tvůj dům“).
+- 2026-12-19 **Čísla vize:** X vylepšených postav (návrh 1–2), počet míst v odvozu, délka odpočtu proměny po kousnutí. Ladí se v příslušných milnících.
+- 2026-12-19 Poznámka k záznamu 2026-12-16 **Konec hry**: neplatí „konec = splněná výzva nebo smrt“; mapa končí odchodem z města nebo když dojdou lidé (GDD „Běh hry a výzvy“).

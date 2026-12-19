@@ -57,25 +57,30 @@ proti skutečnému tlaku. Kroky, odhady a časová osa oblouku: [`plan-vyvoje.md
 
 Rozhodnuto 2026-12-19 (`/vize` Odlišení a zážitek, GDD „Zážitek a výzva“). Rozsah každého milníku
 se upřesní přes `/zadani`, milník max 1 týden.
+Upraveno 2026-12-19 (`/vize` Otevřený svět, komunita, proč se vracet): otevřená kampaň na mapě místo
+uzavřeného běhu, smrt nemaže uložení, přeživší (první verze) před co-opem.
 
 | Verze | Cíl | Hotovo, když |
 |---|---|---|
-| 0.1.x | Stav světa a uložení | Celý stav běhu (hráč, zombie, zóny a šíření, loot, dveře, barikády, čas) jde uložit a obnovit. Jeden slot, „uložit a ukončit“, smrt uložení smaže. Stejný stav později slouží synchronizaci co-opu. |
-| 0.1.x | Více dní | Běh má pár dní (kostra na ověření: den 0 vypuknutí → 1 zásoby → 2 domov → 3 finále), každý den přinese jednu změnu, která přepíše plán. Konec evakuací nebo pádem, konečná obrazovka s bilancí běhu. |
+| 0.1.x | Stav světa a uložení | Celý stav mapy (hráč, zombie, zóny a šíření, loot, dveře, barikády, čas) jde uložit a obnovit. Smrt uložení **nemaže**: hráč převezme dalšího přeživšího bez věcí, stará postava zůstane jako zombie s jeho věcmi. Stejný stav později slouží synchronizaci co-opu. |
+| 0.1.x | Více dní | Mapa má víc dní (kostra na ověření: den 0 vypuknutí → 1 zásoby → 2 domov → 3 finále), každý den přinese jednu změnu, která přepíše plán. Město každý den houstne. Mapa končí odchodem z města (kdy, rozhodne hráč) nebo když dojdou lidé, konečná obrazovka s bilancí se jmény (kdo odjel, kdo zůstal), bez skóre. |
+| 0.1.x | Přeživší (první verze) | Rozhodnuto 2026-12-19, posunuto před co-op. Konečný počet zabarikádovaných lidí ve městě, najdou se podle signálů světa (světlo v okně, rádio, nápis). Každý = život navíc + jedna schopnost, která otevírá možnost. Po smrti hraješ za dalšího, stará postava je zombie s tvými věcmi. Bez party, povelů a komunity. Viz GDD „Mapa, komunita a cesta“. |
 
 ## Co-op (0.2.0) – jen když playtest 0.1.0 řekne „pokračovat“
 
 | Verze | Cíl | Hotovo, když |
 |---|---|---|
 | **0.2.0** | Co-op | 2–4 hráči, autoritativní host, mapa ze sdíleného seedu. Připojení přes ENet (LAN) i Steam. Hlasový chat s push-to-talk, hlasitost určuje hluk. Postavu řídí „zdroj ovládání“ (lokální hráč / síť / NPC), základ i pro přepínání postav. Mrtvý hráč převezme NPC z party, jinak sleduje ostatní; hra končí, když padne celá parta. Menu jen jako lobby. První playtest s kamarády (co-op). |
-| po 0.2.0 | Přeživší | Přeživší jako konkrétní lidé (výpravy / domov), parta hráči + NPC ≤ 4, přepínání postav v reálném čase, povely (následuj, čekej, prohledej, hlídej), role doma nad existujícími systémy. Viz GDD „Přeživší“. |
-| po přeživších | Starty | Odemykání startů mezi běhy za čin v běhu (kde / kdo / kdy), start mění rozhodnutí, ne čísla. Start za člověka používá model přeživšího. Žádná trvalá vylepšení. |
+| po 0.2.0 | Komunita | Parta hráči + NPC ≤ 4, přepínání postav, povely (následuj, čekej, prohledej, hlídej), role doma bez menu. Panika ve stupních, potřeby po dnech (nejvýš 1 problém komunity za den), nákaza přeživších (proměna po hodinách, zabít / zavřít / vyhnat), tvrdé volby (první verze 2 reakce: bojí se, odejde). Viz GDD „Přeživší“ a „Mapa, komunita a cesta“. |
+| po komunitě | Cesta mezi mapami | Odvoz s omezenými místy, věci zůstanou. Postavy se přenášejí se jménem, schopností, historií, vztahy a jizvami; schopnost vyplyne z role na mapě. Jednu schopnost navíc dostane jen X vybraných (návrh 1–2). |
+| po cestě | Druhé město | Těžší mapa s novými hrozbami, ne vyššími čísly. Jen když první mapa prokazatelně baví. |
+| po cestě | Starty | Odemykání startů za čin (kde / kdo / kdy), start mění rozhodnutí, ne čísla. Start za člověka používá model přeživšího. Žádná trvalá vylepšení hráčovy postavy. |
 
 ## Vertical slice (po 0.2.0)
 
 Jedna čtvrť ve finální grafice, finální zvuky (pilot má jen zástupné syntetické), menu (uložení hry je už z 0.1.x), Steam stránka
 a sbírání wishlistů. Detail se naplánuje po 0.1.0. Sem patří i typové šablony
-interiérů (panelák, rodinný dům, obchod / trafika, hospoda), další **kurátorovaná** města (postupné odemykání, výzvy ze šablon + modifikátory, běh podle GDD „Běh hry a výzvy“)
+interiérů (panelák, rodinný dům, obchod / trafika, hospoda), další **kurátorovaná** města (postupné odemykání, výzvy ze šablon + modifikátory, mapy seřazené podle obtížnosti podle GDD „Mapa, komunita a cesta“)
 a velké mapy z dlaždic.
 
 ## Odložená rozhodnutí

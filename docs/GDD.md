@@ -14,7 +14,8 @@ Realismus znamená, že pravidla světa dávají smysl a činy mají důsledky. 
 realistickou grafiku (ta zůstává low-poly podle `art-style.md`) ani simulaci kvůli simulaci.
 
 - **Důsledky:** zranění, hlad, žízeň a únava omezují schopnosti, nejsou jen čísla.
-  Smrt je konec (podrobnosti rozhodne specifikace smrti hráče).
+  Smrt postavy není konec hry: hraješ dál za dalšího přeživšího bez věcí (rozhodnuto 2026-12-19,
+  viz „Mapa, komunita a cesta“). Konec přijde, když dojdou lidé.
 - **Nedostatek:** jídlo, léky a materiál docházejí, každý výlet ven je riziko a rozhodnutí.
 - **Uvěřitelný svět:** lidé i zombie se chovají věrohodně, jejich pravidla jsou pevná
   a čitelná. Hráč chápe, proč ho něco chytilo.
@@ -22,6 +23,11 @@ realistickou grafiku (ta zůstává low-poly podle `art-style.md`) ani simulaci 
   léčení. Hráč ví jen to, co vidí a slyší. (F1–F4 jsou ladicí nástroje, ne hra.)
 - **Když se realismus bije se zábavou, vyhrává zábava.** Zábava ale vzniká z napětí
   a rozhodování, ne z odpouštění chyb.
+- **Filtr realismu (rozhodnuto 2026-12-19):** realistická mechanika projde do hry, jen když
+  splní všechny čtyři body: (1) vzniká z ní rozhodnutí, (2) dá se vyčíst ze signálu světa,
+  (3) dá se tušit předem, (4) ztráta je skutečná, ale zasloužená. Cíl je balanc: realismus,
+  radost z úspěchu a strach, že to člověk extra pokazí. Měřák, který jen hlídáš (hlad po
+  minutách), filtrem neprojde.
 
 ### Svět: Československo, které nepadlo (rozhodnuto 2026-12-16)
 
@@ -55,17 +61,23 @@ kde velíš obraně shora. *Tam velíš městu. Tady jsi jeden člověk v něm.*
 
 ### Běh hry a výzvy
 
-- **Běh = město + výzva + seed** (+ modifikátory: zima, start v noci, nákaza začne
-  u tebe). Konec je splnění výzvy, nebo smrt.
-- **Délka plyne z velikosti města:** malé 2–3 herní dny, velké 5–7; herní den
-  20–30 min (výchozí odhad, ladí se), celý běh řádově 1–2 hodiny. Mezi dny se ukládá
-  (pravidla níže). Pilot 0.1.0 = první den.
+> Rozhodnuto 2026-12-19 (`/vize` Otevřený svět, komunita, proč se vracet): uzavřený běh
+> na 1–2 hodiny a „smrt maže uložení“ z rána téhož dne neplatí. Hra je otevřená kampaň
+> na mapě, hratelná X večerů sólo i v co-opu. Podrobně „Mapa, komunita a cesta“ níže.
+
+- **Mapa = město + seed** (+ modifikátory: zima, start v noci, nákaza začne
+  u tebe). Mapa končí odchodem z města (přežil kdo odjel), nebo když dojdou lidé.
+- **Délka plyne z velikosti města:** malé několik herních dní, velké víc; herní den
+  20–30 min (výchozí odhad, ladí se), jedna mapa = kampaň na pár večerů. Ukládá se
+  průběžně, smrt uložení nemaže. Pilot 0.1.0 = první den.
 - **Velikost mění charakter, ne jen délku:** malé město = nedostatek a málo úkrytů;
   velké = hustota, velké hordy, těžká evakuace (zácpy, mosty).
 - **Výzvy jsou šablony nad skutečnými daty** (evakuace ze stadionu, přes řeku dřív,
   než padne most, přečkat tři fronty, léky z nemocnice). Kurátorovaná města dostanou
-  ruční akcent (šablona + ruční úprava, jako interiéry v ADR 0004).
-- Žádný dlouhý sandbox na desítky hodin (smrt je konec, obsah pro sólo vývojáře).
+  ruční akcent (šablona + ruční úprava, jako interiéry v ADR 0004). Výzva je cesta ven
+  z města, ne samostatný cíl vedle něj.
+- Žádný nekonečný sandbox: každá mapa má konec (odchod z města) a obsah se drží
+  v rozsahu sólo vývojáře.
 
 #### Zážitek a výzva (rozhodnuto 2026-12-19, `/vize` Odlišení a zážitek)
 
@@ -81,16 +93,68 @@ kde velíš obraně shora. *Tam velíš městu. Tady jsi jeden člověk v něm.*
   z rozhlasu, později prosby přeživších. Hráč rozhoduje činem (Sylvester: slovesa jako volby).
 - **Každý den přinese jednu změnu, která přepíše plán** (padlá zóna, výpadek služby, příležitost,
   fronta). Druhý den nesmí být kopie prvního.
-- **Ukládání jako FTL:** jeden slot, „uložit a ukončit“, smrt uložení smaže. Stav světa se navrhne
-  jednou pro uložení i pro synchronizaci co-opu.
-- **Konec běhu je bilance, i při pádu:** kolik dní, co hráč donesl domů („Naše věci“), kdo z party
-  přežil, kde a proč to skončilo.
-- **Mezi běhy se odemykají starty, postava nesílí.** Start se odemkne činem v běhu, ne počtem her,
-  a mění rozhodnutí, ne čísla (kde: panelák × domek, centrum × okraj; kdo: konkrétní člověk;
-  kdy: vypuknutí v noci, hráč v práci daleko od domova). Start za člověka používá stejný model
-  jako přeživší.
+- **Ukládání:** průběžné uložení stavu světa, smrt ho **nemaže** (hraješ za dalšího přeživšího).
+  Stav světa se navrhne jednou pro uložení i pro synchronizaci co-opu. (Původní „ukládání jako
+  FTL, smrt maže“ z rána 2026-12-19 zrušeno.)
+- **Konec mapy je bilance se jmény, i při pádu:** kolik dní, kdo odjel a kdo zůstal (jménem, ne
+  číslem), co hráč donesl domů („Naše věci“), kde a proč to skončilo. Žádné skóre.
+- **Starty se odemykají činem, postava nesílí.** Start mění rozhodnutí, ne čísla (kde: panelák ×
+  domek, centrum × okraj; kdo: konkrétní člověk; kdy: vypuknutí v noci, hráč v práci daleko od
+  domova). Start za člověka používá stejný model jako přeživší. Starty přijdou až po cestě mezi
+  mapami.
 - **Náhoda ve prospěch hráče** (pád zombie o zeď apod.) smí vytvořit příležitost, viditelně ho
   zachránit nesmí; jinak se ztrácí „dokázal jsem to“ (princip 10).
+
+#### Mapa, komunita a cesta (rozhodnuto 2026-12-19, `/vize` Otevřený svět, komunita, proč se vracet)
+
+Proč se vracet: každý večer jde o konkrétní lidi, kteří ti můžou zemřít, a o cestu ven, kterou
+si připravuješ sám. Odměna je člověk, světlo a úleva, ne body.
+
+1. **Otevřený svět místo uzavřeného běhu.** Kampaň na X večerů, sólo i co-op. Hra moc neodpouští,
+   jde o kreativitu přežití.
+2. **Mapy = města seřazená podle obtížnosti.** Jedna mapa je kampaň na pár večerů. Těžší mapa
+   přináší nové hrozby (víc nákazy, méně zásob, nepřátelští lidé, zima, delší noc), ne vyšší
+   čísla (princip 16).
+3. **Cíl mapy: dostat se z města živý.** Odchod si komunita připraví sama (autobus, koridor přes
+   rádio) a spustí ho, kdy chce. Pevný termín není, ale město každý den houstne (šíření,
+   nezachránění se proměňují). Počet zachráněných je důsledek, ne skóre: samotné číslo hráče
+   nemotivuje.
+4. **Ve městě je konečný počet přeživších.** Každý je výzva, schopnost, život navíc i cena.
+   Najdeš je podle signálů světa (světlo v okně, rádio, nápis). Jméno a schopnost otevírají
+   možnost (mechanik = generátor a autobus, doktorka = kousnutí, kluk z paneláku = zadní cesty,
+   vysílačka = koridor). Cena: hlad, hluk, panika.
+5. **Smrt:** hraješ dál za dalšího přeživšího bez věcí. Stará postava je zombie s tvými věcmi,
+   silnější díky okolnostem (čerstvá, bunda, helma). Poznáš ji podle místa pádu a stop (telefon,
+   baterka), ne podle značky; minimapa zombie nikdy neukazuje (rozhodnutí 2026-12-18). Když
+   dojdou lidi, mapa končí.
+6. **Malá komunita, domov nikdy úplně bezpečný.** Panika má stupně (klid → neklid → nahlas →
+   výbuch), čitelné příčiny a lék, který něco stojí. Potřeby se řeší po dnech: společná spíž,
+   jedna osobní starost na člověka, nejvýš 1 problém komunity za den (režisér tempa). Lidé dělají
+   role sami, bez menu. Doma hráč stráví nejvýš asi pětinu večera; komunita nesmí být honění
+   za tím, aby byli všichni klidní.
+7. **Tvrdé volby:** smíš člověka nevzít, vyhnat i zabít. Zabití je obyčejný útok (sloveso jako
+   volba), žádný dialog. Následky poznáš z chování lidí (bojí se, nechtějí ven, odejdou, nový se
+   nepřidá), žádný ukazatel karmy. První verze má jen 2 reakce: „bojí se“ a „odejde“. Potřeba
+   člověka je nabídka, ne povinnost.
+8. **Nákaza přeživších:** kousnutí → proměna po hodinách s viditelnými příznaky (kašel, horečka,
+   slabost). Volby: zabít hned, zavřít do sklepa a čekat, vyhnat. Komunita odliší nutné zabití
+   od krutosti. Totéž platí pro hráče (odpočet → hraješ za dalšího).
+9. **Cesta mezi mapami:** jedou lidé, kteří se vejdou do odvozu (omezená místa), věci zůstanou.
+   Postavy se přenášejí se jménem, schopností, krátkou historií, vztahy a jizvami. Mezi mapami
+   se nezlepšují ve statistikách, jen mění (jizvy, strachy, vazby). Jednu schopnost navíc
+   dostane jen **X vybraných postav** (laditelné, návrh 1–2). Když umřou všichni, cesta končí;
+   zůstane bilance se jmény a odemčené starty.
+10. **Schopnost vyplyne z role na mapě** (výpravy → plížení, hlídky → míření, ošetřování → první
+    pomoc). Jsou to malé osobní cíle postav, které hráč plní tím, komu dá jakou práci. Ukazují
+    se ve světě a v bilanci, ne v deníku úkolů.
+11. **Každá mechanika projde filtrem realismu** (viz „Tón“).
+12. **Žádné body ani XP za kreativitu.** Odměna je člověk, světlo, úleva. Na konci se ukáže, kdo
+    odjel a kdo zůstal.
+
+Opora v knihách: Sylvester (vnitřní motivace se odměnami vytlačuje, slovesa jako volby, labeling),
+This War of Mine (postavy jako lidé, nejednoznačné volby), principy 1, 9, 13, 16, 17, 18, 19.
+Varování Darkwoodu před scope platí: komunita i cesta přijdou až po co-opu a po ověření, že
+první mapa baví.
 
 ### Svět jako sada nástrojů (simulace, ne skript)
 
@@ -355,9 +419,14 @@ Kamera je shora, ale hráč ví jen to, co by věděla jeho postava (viz Tón).
 - Podmínka: 0.2.0 se dělá, jen když playtest 0.1.0 řekne „pokračovat“.
 - Podrobnosti: [ADR 0006](decisions/0006-co-op.md).
 
-## Přeživší (po co-opu 0.2.0)
+## Přeživší (první verze před co-opem 0.2.0, parta a komunita po něm)
 
-Rozhodnuto v diskuzi `/vize` (2026-12-16). Hra jde hrát sólo i v co-opu.
+Rozhodnuto v diskuzi `/vize` (2026-12-16), upraveno 2026-12-19 (viz „Mapa, komunita a cesta“).
+Hra jde hrát sólo i v co-opu.
+
+- **První verze (0.1.x, před co-opem):** zabarikádovaní lidé ve městě = životy navíc + jedna
+  schopnost; po smrti hraješ za dalšího, stará postava je zombie s tvými věcmi.
+- **Později (po 0.2.0):** parta, povely a komunita podle bodů níže.
 
 - **Parta = hráči + NPC přeživší, nejvýš 4.** Sólo hráč si vezme 2–3 přeživší, čtyři
   hráči nikoho. Obtížnost se ladí podle velikosti party, ne podle počtu hráčů.
@@ -371,7 +440,8 @@ Rozhodnuto v diskuzi `/vize` (2026-12-16). Hra jde hrát sólo i v co-opu.
 - **Role doma jen nad systémy, které má i hráč:** hlídka, opravy barikád, jídlo a voda;
   léčení až se zraněním. Žádné systémy jen pro NPC.
 - **Riziko přeživšího:** hluk (panika, kašel), spotřeba zásob, vlastní hlava (nesouhlasí,
-  odejde, ukradne). Kousnutí je hrozba jen v tu chvíli (proměna ~15 s), tajit ho nejde.
+  odejde, ukradne). Kousnutí = proměna po hodinách s viditelnými příznaky (kašel, horečka,
+  slabost); volba zabít, zavřít, vyhnat (změněno 2026-12-19, dřív proměna ~15 s).
 - **Tón:** žádné děti jako oběti; zranitelní lidé mají vždy co nabídnout.
 - Samostatní parťáci (vzor Dragon Age) ne: ve hře o plížení každá chyba AI zabije partu.
 
@@ -388,8 +458,12 @@ Rozhodnuto v diskuzi `/vize` (2026-12-16). Hra jde hrát sólo i v co-opu.
   (rozhodnuto 2026-12-16).
 - Žádný hlad, výroba ani léčení v pilotu (rozhodnuto 2026-12-16): věci se nacházejí hotové,
   zranění se nedá vyléčit.
-- Žádný deník úkolů (questy) a žádná trvalá vylepšení postavy mezi běhy (rozhodnuto
-  2026-12-19): potřeby zadává svět, mezi běhy se odemykají jen starty.
+- Žádný deník úkolů (questy) a žádná trvalá vylepšení hráčovy postavy (rozhodnuto
+  2026-12-19): potřeby zadává svět. Postavy mezi mapami jen mění (jizvy, strachy, vazby),
+  jednu schopnost navíc dostane jen X vybraných. Odemykají se starty.
+- Žádné body, XP ani skóre za kreativitu a žádný ukazatel karmy (rozhodnuto 2026-12-19):
+  odměna je člověk, světlo, úleva; následky voleb se čtou z chování lidí.
+- Žádné úrovně a statistiky přeživších ani výběr schopnosti z menu (rozhodnuto 2026-12-19).
 
 ## Pilot (0.0.x → 0.1.0) – na co odpovídá
 
