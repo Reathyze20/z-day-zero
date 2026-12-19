@@ -1,15 +1,12 @@
-# Co zkusit: loot a potřeby 0.0.6 (2026-12-17)
+# Co zkusit: živý svět 0.0.11 (2026-12-19)
 
-Scéna: zombie aréna (scénář proměny, F6 menu). Domov = hromada u startu (~10, 13), vedle modrý kohoutek.
+Scéna: F6 → „Živý roh“ (klávesa -), roh budovy, hlouček 6 zombií, auto s alarmem, pes za plotem. F4 = znovu.
+Pak klidně celý pilot ve městě (cesta start → domov vede kolem auta a psa).
 
-- Přijď ke kontejneru (popelnice, kufr auta, skříň, bedna, police, kryt CO) a drž E: plní se pruh. Pohyb hledání pozastaví, postup zůstane. Kolik času na to máš?
-- Slyšíš hledání? Zombie ho slyší (hluk na začátku a na konci, větší u garáže a krytu). Prohledej kryt CO s zombií poblíž a řekni, zda to bylo rozhodnutí, nebo hazard.
-- Prázdný kontejner je normální. Příště (F4) je obsah jiný. Nedají se zapamatovat místa.
-- Police v obchodě (vlevo dole) je zjevně prázdná. Pochopil jsi to bez prohledávání?
-- E bere: prázdná ruka vezme, další malé věci jdou do batohu (dole osm čtverců), klávesy 1–8 vymění ruku s místem. Zbraň z batohu je použitelná za 0,3 s; klikni během toho, úder se provede hned po ní.
-- Kanystr a prkna jsou velké: nesou se v rukou, jsi pomalejší a bez zbraně (jen odstrčení). G je pustí hned. Chtěl bys je nést při honičce? Pustil jsi je někdy?
-- Napij se: vezmi vodu nebo kompot do ruky a stiskni F (1 s), nebo F u kohoutku. Pohyb rychlejší než plížení pití zruší, věc nezmizí.
-- Žízeň: po ~5 minutách žíznivý (žlutá ikona), po ~9 minutách vyschlý (červená), pomaleji se ti obnovuje výdrž a vyschlý kašle (nápis *khm* čtvrt sekundy předem, pak hluk). Šlo to vydržet? Byl kašel férový?
-- Kohoutek po 8 minutách přestane téct (zatím ladicí hodnota, ve městě to převezme výpadek vody).
-- F3 ukáže batoh, ruku, třídu nesení, žízeň a nejbližší kontejner. F4 = nový seed obsahu.
-- Hlavní otázka: bylo rozhodnutí „vezmu prkna, nebo nůž a vodu“ opravdové? Vrátil ses někdy dřív, než jsi plánoval?
+- Nech se honit a zaběhni ostře za roh. Upadla zombie o zeď nebo roh? Byla to šance k útěku, nebo to vypadalo jako chyba?
+- Udělej hluk dvakrát po sobě poblíž klidné zombie (druhý do pár sekund). Poznal jsi, že je podrážděná a že ji rozhonil právě druhý hluk?
+- Proběhni kolem hloučku, ať tě jedna začne honit. Strhla s sebou sousedku? Nerozjela se celá ulice najednou?
+- Projdi kolem psa nebo nech zombii upadnout u auta. Změnil jsi kvůli štěkotu nebo alarmu trasu, počkal jsi, nebo ses schoval?
+- V F1 přepni `tune_view_mode` (0 = zorné pole, 1 = normální se siluetami). Který režim je napínavější a který férovější?
+
+**Hlavní otázka:** působí zombie jako živá těla, která selhávají a reagují na okolí, a změnilo to aspoň jednou tvoje rozhodnutí?
