@@ -63,6 +63,9 @@ def main() -> None:
             print("[zdz-hraj] notifikace se nepodařila (jen výpis)")
         return
     print(text)
+    # Po sloučení větví bývá mezipaměť tříd zastaralá a skripty se nenačtou (prázdná scéna): nejdřív import.
+    print("[zdz-hraj] import projektu…")
+    subprocess.run([godot(), "--headless", "--import", "--path", str(GAME)], capture_output=True)
     sys.exit(subprocess.run([godot(), "--path", str(GAME)]).returncode)
 
 
