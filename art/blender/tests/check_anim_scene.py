@@ -107,8 +107,16 @@ def check_bake_from_scene_is_valid_clip():
     sc.frame_set(0)
 
 
+def _userpref_stamp():
+    path = Path(bpy.utils.user_resource("CONFIG")) / "userpref.blend"
+    return path.stat().st_mtime_ns if path.exists() else None
+
+
 def check_panel_operators_key_and_mirror():
+    before = _userpref_stamp()
     S.session(sys.executable)   # jako po otevření přes tools/anim_scene.py (bez okna)
+    # Na pozadí s --factory-startup se předvolby animátora nesmí přepsat (nehoda 2026-12-19).
+    assert _userpref_stamp() == before, "session() na pozadí uložila předvolby Blenderu"
     sc = scene()
     arm = bpy.data.objects[S.RIG]
     bpy.context.view_layer.objects.active = arm

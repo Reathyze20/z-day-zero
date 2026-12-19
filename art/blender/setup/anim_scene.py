@@ -778,11 +778,14 @@ def session(python: str) -> None:
     txt = bpy.data.texts.get("NAVOD")
     if txt is not None and txt.as_string() != NAVOD:
         txt.from_string(NAVOD)   # návod podle aktuální verze nástroje
-    try:
-        from paint_tripo import zbrush_navigation
-        zbrush_navigation()
-    except Exception as err:   # navigace je pohodlí, ne podmínka
-        print(f"[anim] navigace jako v ZBrushi se nenastavila: {err}")
+    # Navigace jako v ZBrushi ukládá globální předvolby Blenderu: jen v okně u animátora,
+    # nikdy na pozadí (kontroly a skripty běží s --factory-startup a přepsaly by mu předvolby).
+    if not bpy.app.background:
+        try:
+            from paint_tripo import zbrush_navigation
+            zbrush_navigation()
+        except Exception as err:   # navigace je pohodlí, ne podmínka
+            print(f"[anim] navigace jako v ZBrushi se nenastavila: {err}")
 
     def _layout():
         win = bpy.context.window_manager.windows[0]
