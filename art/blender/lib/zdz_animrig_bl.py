@@ -267,6 +267,68 @@ def close_loop(arm, frames: int) -> list[str]:
     return notes
 
 
+# --- klíčování a zrcadlení -------------------------------------------------------------------
+
+# Kosti, které animátor klíčuje: ovladače bez kořene (ten jede rychlostí) a FK trup, hlava, ruce.
+ANIM_BONES = tuple(c for c in ar.CONTROLS if c != "CTRL_root") + tuple(b for b in ar.FK_BONES
+                                                                      if b != "pelvis")
+
+
+def _key_bone(pb, frame: int) -> None:
+    if not all(pb.lock_location):
+        pb.keyframe_insert("location", frame=frame, group=pb.name)
+    if not all(pb.lock_rotation):
+        pb.keyframe_insert("rotation_euler", frame=frame, group=pb.name)
+
+
+def key_pose(arm, frame: int) -> None:
+    """Klíč celé pózy (všechny ovladače a FK kosti kromě kořene) ve snímku `frame`."""
+    if arm.animation_data is None or arm.animation_data.action is None:
+        arm.animation_data_create()
+    for name in ANIM_BONES:
+        _key_bone(arm.pose.bones[name], frame)
+
+
+def _root_y(arm, frame: float) -> float:
+    act = arm.animation_data.action if arm.animation_data else None
+    for fc in fcurves(act) if act else []:
+        if bone_of(fc) == "CTRL_root" and fc.data_path.endswith(".location") and fc.array_index == 1:
+            return fc.evaluate(frame)   # Cycles s posunem: platí i za koncem smyčky
+    return 0.0
+
+
+def mirror_frames(arm, frames: int, sources: list[int]) -> list[int]:
+    """Póza ze snímku `f` zrcadlově (levá ↔ pravá) do snímku o půl dvojkroku dál, posunutá
+    o to, kam mezitím dojel kořen. Počítá se v prostoru kostry (W = M·Mklid⁻¹ zrcadlí rovina
+    X = 0), takže nezáleží na natočení (roll) kostí. Vrací cílové snímky."""
+    scene = bpy.context.scene
+    keep = scene.frame_current
+    flip = Matrix.Diagonal((-1.0, 1.0, 1.0, 1.0))
+    rest = {n: arm.data.bones[n].matrix_local for n in ANIM_BONES}
+    sampled = []
+    stride_len = stride(arm, frames)
+    for f in sources:
+        scene.frame_set(f)
+        mats = {n: arm.pose.bones[n].matrix.copy() for n in ANIM_BONES}
+        dst, _ = ar.half_target(f, frames, stride_len)
+        shift = _root_y(arm, f + frames // 2) - _root_y(arm, f) - (stride_len if dst < f else 0.0)
+        sampled.append((f, dst, shift, mats))
+    done = []
+    for _f, dst, shift, mats in sampled:
+        scene.frame_set(dst)
+        move = Matrix.Translation((0.0, shift, 0.0))
+        for name in ANIM_BONES:   # pořadí ANIM_BONES = rodiče před dětmi
+            src = ar.mirror_name(name)
+            world = flip @ (mats[src] @ rest[src].inverted()) @ flip
+            pb = arm.pose.bones[name]
+            pb.matrix = move @ world @ rest[name]
+            bpy.context.view_layer.update()
+            _key_bone(pb, dst)
+        done.append(dst)
+    scene.frame_set(keep)
+    return done
+
+
 # --- zapečení akce na herní klip --------------------------------------------------------------
 
 def _rest(arm) -> dict:

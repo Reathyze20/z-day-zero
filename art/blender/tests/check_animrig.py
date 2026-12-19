@@ -184,6 +184,38 @@ def check_bake_and_build_roundtrip():
     assert worst < 1e-3, f"klip se liší od rigu o {worst * 1000:.2f} mm"
 
 
+def check_mirror_half_step_gives_mirrored_joints():
+    """Zrcadlení půlkroku: klouby v cílovém snímku = zrcadlo kloubů zdroje + posun kořene."""
+    fresh_scene()
+    arm = rig.make_armature("rig")   # souměrná kostra, ať jde zrcadlo porovnat přesně
+    arb.build_control_rig(arm, rig.joints())
+    arb.set_root_motion(arm, FRAMES, 0.5 / (FRAMES / ar.FPS))
+    pb = arm.pose.bones
+    pb["CTRL_foot_l"].location, pb["CTRL_foot_l"].rotation_euler = (0.05, 0.30, 0.0), (0.1, 0.0, 0.2)
+    pb["CTRL_foot_r"].location, pb["CTRL_foot_r"].rotation_euler = (-0.02, -0.20, 0.08), (0.3, 0.1, -0.1)
+    pb["CTRL_toe_r"].rotation_euler = (-0.4, 0.0, 0.0)
+    pb["CTRL_knee_l"].location = (0.10, 0.0, 0.0)
+    pb["CTRL_body"].location, pb["CTRL_body"].rotation_euler = (0.02, 0.10, -0.03), (0.1, 0.05, 0.2)
+    pb["spine"].rotation_euler = (0.1, 0.2, 0.1)
+    pb["head"].rotation_euler = (0.0, 0.0, 0.3)
+    pb["upper_arm_l"].rotation_euler = (0.5, 0.1, 0.3)
+    pb["hand_l"].rotation_euler = (0.2, 0.0, 0.0)
+    pb["forearm_r"].rotation_euler = (-0.3, 0.2, 0.0)
+    arb.key_pose(arm, 0)
+    bpy.context.scene.frame_set(0)
+    src = joints_now(arm)
+    assert arb.mirror_frames(arm, FRAMES, [0]) == [FRAMES // 2]
+    bpy.context.scene.frame_set(FRAMES // 2)
+    got = joints_now(arm)
+    shift = Vector((0.0, 0.25, 0.0))   # kořen za půl dvojkroku
+    worst = 0.0
+    for b in ar.GAME_BONE_NAMES:
+        h, t = src[ar.mirror_name(b)]
+        for a, w in ((got[b][0], h), (got[b][1], t)):
+            worst = max(worst, (a - (Vector((-w.x, w.y, w.z)) + shift)).length)
+    assert worst < 2e-3, f"zrcadlená póza se liší o {worst * 1000:.2f} mm"
+
+
 def check_missing_hand_clip_is_skipped():
     fresh_scene()
     arm = rig.make_armature("game", positions=gen._joints())
