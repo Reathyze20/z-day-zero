@@ -5,6 +5,9 @@ extends RefCounted
 ## alive (interiér žije nebo se staví), busy (je v něm hráč nebo zombie), home (`safe_home`)}.
 
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
+const Plan := preload("res://scripts/building/building_plan.gd")
+const View := preload("res://scripts/building/building_view.gd")
+const Build := preload("res://scripts/building/building_build.gd")
 
 
 ## Záznamy pro `step` z budov plánu města (`CityPlan` budovy s `doors` [[poloha, normála], …]).
@@ -101,3 +104,23 @@ static func pick_exit(exits: PackedVector2Array, from: Vector2, hidden: Array) -
 			best_d = d
 			best = i
 	return best
+
+
+## Je bod ve světě uvnitř budovy? `xform` = `Interior.frame_transform(plan["frame"])`. Půdorys a výška pater
+## (o metr pod podlahou ještě uvnitř, stejně jako `Interior.covers`).
+static func contains(plan: Dictionary, xform: Transform3D, world: Vector3) -> bool:
+	var l := xform.affine_inverse() * world
+	return View.is_inside(plan, Vector2(l.x, l.z)) and l.y > -1.0 and l.y < float(plan["floors"]) * Plan.FLOOR_H
+
+
+## Venkovní body vstupních dveří ve světě: [{pos: Vector3, yaw: natočení ven od budovy (dopředu je −Z)}].
+static func entry_exits(plan: Dictionary, xform: Transform3D) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for d: Dictionary in plan["doors"]:
+		if not bool(d["entry"]):
+			continue
+		var p: Vector2 = Build.entry_link(d)[1]
+		var n: Vector2 = d["normal"]
+		var wn := xform.basis * Vector3(n.x, 0.0, n.y)
+		out.append({"pos": xform * Vector3(p.x, 0.0, p.y), "yaw": atan2(-wn.x, -wn.z)})
+	return out

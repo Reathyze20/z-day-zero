@@ -47,3 +47,24 @@ func test_new_interior_restores_doors() -> void:
 	assert_eq(int(second.call("initial_door", other, other_kind)["state"]),
 		Plan.door_state(3, "b", other, other_kind, "rodinny_dum"), "ostatní dveře ze seedu")
 	second.free()
+
+
+## Pilot ve městě, pravidlo 10: prohledaný kontejner a položené předměty přežijí zánik interiéru i uložení.
+func test_container_and_dropped_items_round_trip() -> void:
+	var diff := BuildingDiff.new()
+	assert_true(not diff.has_container("b:0:r1:0"), "prázdný")
+	diff.record_container("b:0:r1:0", 2, ["res://data/items/prkna.tres"])
+	var dropped: Array[Dictionary] = [{"path": "res://data/items/hammer.tres", "pos": Vector3(1.0, 3.0, 2.0),
+		"yaw": 0.5, "hits": 1}]
+	diff.record_items("b", dropped)
+	var copy := BuildingDiff.new()
+	copy.from_dict(diff.to_dict())
+	assert_eq(int(copy.container("b:0:r1:0")["state"]), 2, "stav kontejneru")
+	assert_eq(copy.container("b:0:r1:0")["items"], ["res://data/items/prkna.tres"], "co v něm zbylo")
+	var back := copy.take_items("b")
+	assert_eq(back.size(), 1, "jeden předmět")
+	assert_eq(String(back[0]["path"]), "res://data/items/hammer.tres", "který")
+	assert_vec_almost_eq(back[0]["pos"], Vector3(1.0, 3.0, 2.0), 0.0001, "kde ležel")
+	assert_almost_eq(float(back[0]["yaw"]), 0.5, 0.0001, "natočení")
+	assert_eq(copy.take_items("b").size(), 0, "vrácené předměty se z rozdílu vyberou")
+	assert_eq(copy.take_items("jina").size(), 0, "jiná budova nic")

@@ -35,6 +35,12 @@ const View := preload("res://scripts/building/building_view.gd")
 @export_range(0.0, 1.0, 0.05) var tune_door_closed_share: float = 0.5
 @export_range(0.4, 0.9, 0.05) var tune_flat_locked_share: float = 0.7
 @export_range(0.0, 0.8, 0.05) var tune_other_locked_share: float = 0.5
+# Životní cyklus ve městě (interiery.md 40–45, pilot_ve_meste.md 4 a 7).
+@export_range(15.0, 40.0, 1.0) var tune_interior_spawn_radius: float = 25.0
+@export_range(30.0, 60.0, 1.0) var tune_interior_drop_radius: float = 40.0
+@export_range(4, 12, 1) var tune_interior_max: int = 8
+@export_range(1.0, 4.0, 0.1) var tune_interior_build_budget_ms: float = 2.0
+@export_range(2.0, 20.0, 0.5) var tune_interior_evict_s: float = 5.0
 
 const SILHOUETTE_COLOR := Color(0.85, 0.88, 0.92)
 const SILHOUETTE_SIZE := Vector2(0.32, 1.7)
@@ -67,6 +73,17 @@ func view_tune() -> Dictionary:
 	return {"switch_height": tune_floor_switch_height, "fade": tune_cutaway_fade,
 		"cover_alpha": tune_room_cover_alpha, "cover_color": tune_room_cover_color,
 		"peek_alpha": tune_room_peek_alpha, "peek": tune_room_peek == 1}
+
+
+## Životní cyklus interiérů ve městě (`CityInteriors`).
+func life_tune() -> Dictionary:
+	return {"spawn_radius": tune_interior_spawn_radius, "drop_radius": tune_interior_drop_radius,
+		"max": tune_interior_max, "budget_ms": tune_interior_build_budget_ms, "evict_s": tune_interior_evict_s}
+
+
+## Výchozí životní cyklus bez uzlu `Interiors`.
+static func default_life_tune() -> Dictionary:
+	return {"spawn_radius": 25.0, "drop_radius": 40.0, "max": 8, "budget_ms": 2.0, "evict_s": 5.0}
 
 
 ## Výchozí průhled bez uzlu `Interiors` (testy, scéna bez pravidel).

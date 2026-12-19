@@ -6,6 +6,7 @@ const Brain := preload("res://scripts/zombie/zombie_brain.gd")
 const CityPlan := preload("res://scripts/city/city_plan.gd")
 const CityData := preload("res://scripts/city/city_data.gd")
 const CitySeed := preload("res://scripts/city/city_seed.gd")
+const Plan := preload("res://scripts/building/building_plan.gd")
 
 const CODE := "CZ-7K3QX"
 
@@ -117,3 +118,48 @@ func test_evict_exit_is_nearest_hidden() -> void:
 	assert_eq(Life.pick_exit(exits, Vector2(9, 1), [true, true, true]), 1, "nejbližší")
 	assert_eq(Life.pick_exit(exits, Vector2(9, 1), [true, false, true]), 0, "nejbližší skrytý (shoda: dřívější)")
 	assert_eq(Life.pick_exit(exits, Vector2(9, 1), [false, false, false]), -1, "všechny v dohledu")
+
+
+## Pravidlo 42: stavba po krocích, jedno patro za krok, poslední krok střecha a navigace; fasáda má barvu
+## budovy z města (pravidlo 43).
+func test_stepwise_build_one_floor_per_step() -> void:
+	var fp := PackedVector2Array([Vector2(0, 0), Vector2(12, 0), Vector2(12, 9), Vector2(0, 9)])
+	var plan := Plan.make(fp, 2, [[Vector2(6, 9), Vector2(0, 1)]], "rodinny_dum", 3, "b")
+	var it := Interior.new()
+	it.setup(plan, 3, null)
+	it.stepwise = true
+	it.exterior_color = Color(0.9, 0.1, 0.1)
+	assert_true(not it.build_step(), "patro 0")
+	assert_eq(it.floor_nodes.size(), 1, "jedno patro po prvním kroku")
+	assert_true(not it.built, "ještě není hotový")
+	assert_true(not it.build_step(), "patro 1")
+	assert_true(it.build_step(), "střecha a navigace")
+	assert_true(it.built and it.roof != null, "hotový se střechou")
+	assert_eq(it.floor_nodes.size(), 2, "dvě patra")
+	assert_true(it.build_step(), "hotový zůstane hotový")
+	assert_true((it.get("_mats") as Dictionary).has(Color(0.9, 0.1, 0.1)), "fasáda v barvě budovy")
+	it.free()
+
+
+## Pomocná „uvnitř budovy“ pro položené předměty a obsazenost: půdorys a výška pater ve světě.
+func test_contains_inside_footprint_and_floors() -> void:
+	var fp := PackedVector2Array([Vector2(0, 0), Vector2(12, 0), Vector2(12, 9), Vector2(0, 9)])
+	var plan := Plan.make(fp, 2, [[Vector2(6, 9), Vector2(0, 1)]], "rodinny_dum", 3, "b")
+	var xf := Interior.frame_transform(plan["frame"])
+	assert_true(Life.contains(plan, xf, Vector3(6, 1, 4.5)), "uprostřed přízemí")
+	assert_true(not Life.contains(plan, xf, Vector3(6, 1, 12)), "před dveřmi")
+	assert_true(not Life.contains(plan, xf, Vector3(6, 7, 4.5)), "nad střechou (2 patra = 6 m)")
+	assert_true(Life.contains(plan, xf, Vector3(6, 4, 4.5)), "v patře")
+
+
+## Pravidlo 7: kam přestěhovat zombii – venkovní body vstupních dveří ve světě, natočené ven od budovy.
+func test_entry_exits_outside_doors_facing_out() -> void:
+	var fp := PackedVector2Array([Vector2(0, 0), Vector2(12, 0), Vector2(12, 9), Vector2(0, 9)])
+	var plan := Plan.make(fp, 1, [[Vector2(6, 9), Vector2(0, 1)]], "rodinny_dum", 3, "b")
+	var exits := Life.entry_exits(plan, Interior.frame_transform(plan["frame"]))
+	assert_eq(exits.size(), 1, "jedny vstupní dveře")
+	var pos: Vector3 = exits[0]["pos"]
+	assert_almost_eq(pos.x, 6.0, 1.5, "u dveří podél zdi (plán dveře posune k místnosti)")
+	assert_true(pos.z > 9.5 and pos.z < 10.5, "venku před dveřmi (z %.2f)" % pos.z)
+	var yaw: float = exits[0]["yaw"]
+	assert_vec_almost_eq(Vector3(-sin(yaw), 0.0, -cos(yaw)), Vector3(0, 0, 1), 0.01, "dopředu (−Z) = ven")

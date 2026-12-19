@@ -18,6 +18,8 @@
 [ext_resource type="Script" path="res://scenes/level/dispensary.gd" id="32_disp"]
 [ext_resource type="Script" path="res://scenes/level/first_turn.gd" id="33_turn"]
 [ext_resource type="Script" path="res://scenes/level/evacuation.gd" id="34_evac"]
+[ext_resource type="Script" path="res://scenes/building/interiors.gd" id="35_interiors"]
+[ext_resource type="Script" path="res://scenes/level/city_interiors.gd" id="36_city_interiors"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.45, 0.55, 0.68, 1)
@@ -78,6 +80,13 @@ script = ExtResource("12_recorder")
 script = ExtResource("10_city")
 recorder_path = NodePath("../RunRecorder")
 spread_mode = true
+
+[node name="Interiors" type="Node3D" parent="." groups=["tunable"]]
+script = ExtResource("35_interiors")
+
+[node name="CityInteriors" type="Node3D" parent="."]
+script = ExtResource("36_city_interiors")
+level_path = NodePath("../City")
 
 [node name="SpreadDirector" type="Node3D" parent="."]
 script = ExtResource("13_director")

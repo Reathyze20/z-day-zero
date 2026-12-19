@@ -45,6 +45,14 @@ var windows: Dictionary = {}
 var passages: Array[Dictionary] = []
 var floor_nodes: Array[Node3D] = []
 var roof: Node3D
+## Barva fasády a střechy (ve městě barva budovy z dlaždice, pravidlo 43).
+var exterior_color: Color = COLOR_EXTERIOR
+var roof_color: Color = COLOR_ROOF
+## Stavbu řídí správce po krocích (`build_step`, pravidlo 42); `_ready` pak nestaví.
+var stepwise: bool = false
+## Interiér je celý postavený (patra, střecha, navigace).
+var built: bool = false
+var _next_floor: int = 0
 ## Průhled (pravidla 33–38): patro hráče, je hráč uvnitř, kryty místností, prořezané zdi.
 var player_floor: int = 0
 var player_inside: bool = false
@@ -72,7 +80,7 @@ func setup(p_plan: Dictionary, p_seed: int, p_diff: BuildingDiff = null) -> void
 func _ready() -> void:
 	add_to_group("interior")
 	set_meta("building_id", building_id)
-	if not plan.is_empty() and floor_nodes.is_empty():
+	if not plan.is_empty() and floor_nodes.is_empty() and not stepwise:
 		build()
 
 
@@ -88,17 +96,29 @@ func floors() -> int:
 	return int(plan["floors"])
 
 
-## Postaví celý interiér najednou (rozložení do snímků je krok města, pravidlo 42).
+## Postaví celý interiér najednou.
 func build() -> void:
+	while not build_step():
+		pass
+
+
+## Jeden krok stavby (pravidlo 42): jedno patro za volání, poslední krok střecha, průchody a navigace.
+## Vrátí true, když je interiér hotový (kulisa hned).
+func build_step() -> bool:
+	if built:
+		return true
 	if bool(plan["prop"]):
-		return
-	for f in floors():
+		built = true
+		return true
+	if _next_floor < floors():
 		var node := Node3D.new()
-		node.name = "Floor%d" % f
-		node.position = Vector3(0.0, float(f) * Plan.FLOOR_H, 0.0)
+		node.name = "Floor%d" % _next_floor
+		node.position = Vector3(0.0, float(_next_floor) * Plan.FLOOR_H, 0.0)
 		add_child(node)
 		floor_nodes.append(node)
-		_build_floor(f, node)
+		_build_floor(_next_floor, node)
+		_next_floor += 1
+		return false
 	passages = PassageGraph.plan_passages(plan)
 	roof = Node3D.new()
 	roof.name = "Roof"
@@ -106,8 +126,10 @@ func build() -> void:
 	add_child(roof)
 	for r in Build.slab_rects(plan, floors()):
 		_box(roof, Vector3(r.get_center().x, -Build.SLAB_T * 0.5, r.get_center().y),
-			Vector3(r.size.x, Build.SLAB_T, r.size.y), COLOR_ROOF, EXTERIOR_LAYERS)
+			Vector3(r.size.x, Build.SLAB_T, r.size.y), roof_color, EXTERIOR_LAYERS)
 	_build_nav()
+	built = true
+	return true
 
 
 func _build_floor(f: int, node: Node3D) -> void:
@@ -131,7 +153,7 @@ func _build_floor(f: int, node: Node3D) -> void:
 		var b: Vector2 = w["b"]
 		var dir := (b - a).normalized()
 		var layers := EXTERIOR_LAYERS if kind == Plan.WallKind.EXTERIOR else INNER_LAYERS
-		var color := COLOR_EXTERIOR if kind == Plan.WallKind.EXTERIOR else COLOR_INNER
+		var color := exterior_color if kind == Plan.WallKind.EXTERIOR else COLOR_INNER
 		for p: Dictionary in Build.wall_pieces(a.distance_to(b), openings, wh):
 			var s0 := float(p["from"])
 			var s1 := float(p["to"])
@@ -329,7 +351,7 @@ func _view_tune() -> Dictionary:
 
 ## Průhled každý snímek (pravidla 33–38) pro místního hráče (první ve skupině `player`).
 func _process(delta: float) -> void:
-	if floor_nodes.is_empty():
+	if not built or floor_nodes.is_empty():
 		return
 	var player := Actors.first_player(get_tree())  # dočasně místní hráč (co-op), viz Actors.first_player
 	if player == null:
@@ -416,7 +438,7 @@ func passage_closed(id: String) -> bool:
 
 ## Zakrývá střecha nebo kryt místnosti bod `world_pos` (pro obrys, pravidlo 39)?
 func covers(world_pos: Vector3) -> bool:
-	if floor_nodes.is_empty():
+	if not built or floor_nodes.is_empty():
 		return false
 	var l := to_local(world_pos)
 	if not View.is_inside(plan, Vector2(l.x, l.z)) or l.y < -1.0 or l.y > float(floors()) * Plan.FLOOR_H:
