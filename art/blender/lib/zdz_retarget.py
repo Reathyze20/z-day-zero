@@ -32,6 +32,7 @@ from mathutils import Euler, Matrix, Quaternion, Vector
 import zdz_motion as zm
 import zdz_rig as rig
 
+FBX_FPS = 30          # Mixamo exportuje 30 snímků/s; vzorkuje se po 1/60 s (klíče mezi snímky dopočítá Blender)
 SOURCE_ROOT = Path(__file__).resolve().parents[2] / "source"
 C_TURN = Quaternion((0.0, 0.0, 1.0), math.pi)   # zdroj hledí −Y, cíl +Y (levá zdroje = +X)
 MIN_LOOP_S = 0.5      # kratší smyčka by byla jen krok jedné nohy
@@ -141,7 +142,10 @@ def sample_source(path: Path, wanted: list[str]) -> dict:
     before = {t: set(getattr(bpy.data, t)) for t in _ID_TYPES}
     scene.render.fps, scene.render.fps_base = zm.FPS, 1.0
     try:
-        bpy.ops.import_scene.gltf(filepath=str(path))
+        if path.suffix.lower() == ".fbx":
+            bpy.ops.import_scene.fbx(filepath=str(path))
+        else:
+            bpy.ops.import_scene.gltf(filepath=str(path))
         new_objs = [o for o in bpy.data.objects if o not in before["objects"]]
         src = next((o for o in new_objs if o.type == "ARMATURE"), None)
         names = set(zm.MIXAMO_TO_ZDZ) | set(zm.CYCLE_JOINTS) | {"Hips", "LeftUpLeg", "RightUpLeg"}
@@ -155,17 +159,21 @@ def sample_source(path: Path, wanted: list[str]) -> dict:
                         "rot": _q((mw3 @ b.matrix_local.to_3x3()).to_quaternion())}
                     for n, b in bones.items()}
             ad = src.animation_data or src.animation_data_create()
+            fresh = [a for a in bpy.data.actions if a not in before["actions"]]
             for want in wanted:
-                act = _find_action(src, want)
+                # FBX Mixama: jediná akce v souboru (jméno `Armature|mixamo.com|Layer0`), `action` se smí vynechat
+                act = _pick_action(fresh, want) if path.suffix.lower() == ".fbx" else _find_action(src, want)
                 for t in ad.nla_tracks:
                     t.mute = True
                 ad.action = act
                 if act.slots:
                     ad.action_slot = act.slots[0]
                 f0, f1 = act.frame_range
+                step = FBX_FPS / zm.FPS if path.suffix.lower() == ".fbx" else 1.0
                 frames = []
-                for f in range(math.ceil(f0), math.floor(f1) + 1):
-                    scene.frame_set(f)
+                for k in range(int(math.floor((f1 - f0) / step + 1e-6)) + 1):
+                    t = f0 + k * step
+                    scene.frame_set(int(math.floor(t)), subframe=t - math.floor(t))
                     fr = {"rot": {}, "pos": {}}
                     for n in names:
                         if n not in bones:
@@ -209,7 +217,11 @@ def sample_source(path: Path, wanted: list[str]) -> dict:
     missing = set(zm.MIXAMO_TO_ZDZ) - set(rest)
     if missing:
         raise ValueError(f"{path.name}: zdroji chybí kosti {sorted(missing)}")
-    return {"rest": rest, "clips": clips, "family": family}
+    ankle_z = None
+    if family == "mixamo":
+        # výška kotníku ve stoji = klidová póza zdroje (zem pro klipy bez nohy v opoře)
+        ankle_z = sum(rest[f"{s}Foot"]["head"][2] for s in ("Left", "Right")) / 2
+    return {"rest": rest, "clips": clips, "family": family, "ankle_z": ankle_z}
 
 
 # --- převod -----------------------------------------------------------------------------------
@@ -242,19 +254,26 @@ def _align(rest_t: dict, srest: dict) -> tuple[dict, dict]:
     return align, {s: _Q(srest[s]["rot"]).inverted() for s in zm.MIXAMO_TO_ZDZ}
 
 
-def retarget(arm, src: dict, clip: str) -> dict:
+def retarget(arm, src: dict, clip: str, whole: bool = False) -> dict:
     """Klip `clip` ze `sample_source` → smyčka pro `arm`: {"poses": [Pose], "speed", "cycles",
-    "pass_phase", "seam", "loop", "slide"}. Nic nezapisuje do kostry."""
+    "pass_phase", "seam", "loop", "slide"}. Nic nezapisuje do kostry.
+    `whole` = zdroj je přesně jeden cyklus (mocap smyčka: první snímek = poslední, Mixamo walk/run):
+    smyčka je celý klip, nehledá se v něm ustálený úsek (ten by cyklus rozsekal na půlkroky)."""
     rest_t = rig.rest_joints(arm)
     srest = src["rest"]
     frames = src["clips"][clip]["frames"]
     pos = [fr["pos"] for fr in frames]
     hips = [p["Hips"] for p in pos]
 
-    lo, hi = zm.moving_range(hips)
     feats = zm.pose_features(pos)
-    start, period, seam = zm.find_cycle(feats, lo, hi, round(MIN_LOOP_S * zm.FPS),
-                                        min(round(MAX_LOOP_S * zm.FPS), hi - lo - 8))
+    if whole:
+        lo, hi = 0, len(frames) - 1
+        start, period = 0, hi
+        seam = sum((a - b) ** 2 for a, b in zip(feats[0], feats[hi]))
+    else:
+        lo, hi = zm.moving_range(hips)
+        start, period, seam = zm.find_cycle(feats, lo, hi, round(MIN_LOOP_S * zm.FPS),
+                                            min(round(MAX_LOOP_S * zm.FPS), hi - lo - 8))
 
     scale = _scale(rest_t, srest)
 
@@ -346,10 +365,10 @@ def _convert(frames: list, idx: list, root: list, shift: list, turn: Quaternion,
     return world, pelvis, ankles
 
 
-def _ground(rest_t: dict, family: str, scale: float, pelvis: list, ankles: dict) -> tuple:
+def _ground(rest_t: dict, src: dict, scale: float, pelvis: list, ankles: dict) -> tuple:
     """Země podle výšky kotníku zdroje ve stoji naplocho (`SOURCE_ANKLE_Z`): nezávisí na tom,
     jestli ve klipu některá noha stojí (klek, výpad)."""
-    ground = zm.SOURCE_ANKLE_Z[family] * scale
+    ground = (src.get("ankle_z") or zm.SOURCE_ANKLE_Z[src["family"]]) * scale
     lift = {s: rest_t[f"shin_{s}"][1].z - ground for s in "lr"}
     dz = (lift["l"] + lift["r"]) / 2 - rest_t["pelvis"][0].z
     return ([(p[0], p[1], p[2] + dz) for p in pelvis],
@@ -431,7 +450,7 @@ def retarget_static(arm, src: dict, clip: str, turn_deg: tuple[float, float] | N
     world = {t: zm.blend_seam_quats(v) for t, v in world.items()}
     pelvis = zm.blend_seam_heights(pelvis)
     ankles = {s: zm.blend_seam_heights(v) for s, v in ankles.items()}
-    pelvis, ankles = _ground(rest_t, src["family"], scale, pelvis, ankles)
+    pelvis, ankles = _ground(rest_t, src, scale, pelvis, ankles)
     mx = sum(p[0] for p in pelvis) / period
     my = sum(p[1] for p in pelvis) / period
     pelvis = [(p[0] - mx, p[1] - my, p[2]) for p in pelvis]
@@ -505,7 +524,7 @@ def retarget_oneshot(arm, src: dict, clip: str, seam_pose=None, ease_s: float = 
         idx = [first + f for f in range(n + 1)]
         shift = [(root[first][0] + drift[0] * f / n, root[first][1] + drift[1] * f / n, 0.0) for f in range(n + 1)]
         world, pelvis, ankles = _convert(frames, idx, root, shift, C_TURN, basis)
-        pelvis, ankles = _ground(rest_t, src["family"], scale, pelvis, ankles)
+        pelvis, ankles = _ground(rest_t, src, scale, pelvis, ankles)
         return _poses(rest_t, world, pelvis, ankles, n + 1, floor=True), (scale * delta[0], scale * delta[1]), n
 
     poses, d, n = build(first, last)
@@ -668,6 +687,7 @@ def add_motion_clips(arm, specs: list[dict]) -> None:
     Styčné pózy (pravidla 46, 49, 52), vždy na klip převedený dřív (pořadí v seznamu):
     - `seam = "<pohybový klip>"` (jednorázový): začátek i konec = jeho průchozí póza nad levou
       nohou, `ease_s` (0,25 s) plynulého přechodu a `match_s` (0,4 s) okno hledání nejbližšího snímku,
+    - `whole = true` (smyčka s pohybem): zdroj je přesně jeden cyklus, smyčka = celý klip,
     - `turn_deg = [hlava, trup]` (smyčka na místě): rozhlížení zesílené na tyto výchylky vůči tělu,
     - `start_like = "<klip>"` (smyčka na místě): smyčka začne snímkem nejbližším první póze toho klipu
       (stání), šev smyčky zůstane,
@@ -696,7 +716,7 @@ def add_motion_clips(arm, specs: list[dict]) -> None:
                 res = retarget_oneshot(arm, src, want, seam_pose, spec.get("ease_s", 0.25), spec.get("match_s", 0.4))
                 if seam_pose is not None:
                     arm[f"zdz_seam_{name}"] = spec["seam"]
-            elif src["family"] == "tripo" and is_static(src, want):
+            elif is_static(src, want):
                 res = retarget_static(arm, src, want, tuple(spec["turn_deg"]) if "turn_deg" in spec else None)
                 res["kind"], res["delta"] = "loop", None
                 if "start_like" in spec:
@@ -707,7 +727,7 @@ def add_motion_clips(arm, specs: list[dict]) -> None:
                     res["like"] = (gaps[0], gaps[k], k)
                     arm[f"zdz_start_like_{name}"] = spec["start_like"]
             else:
-                res = retarget(arm, src, want)
+                res = retarget(arm, src, want, spec.get("whole", False))
                 res["kind"], res["delta"] = "loop", None
             _store_clip(arm, name, res, source)
             done[name] = {"poses": res["poses"], "pass_phase": res["pass_phase"], "cycles": res["cycles"]}

@@ -39,6 +39,10 @@ def load_assets() -> list[dict]:
 
 
 def build_one(asset: dict, use_bpy: bool, preview: bool) -> bool:
+    need = asset.get("requires")        # zdroj mimo git (např. Mixamo): bez něj se asset přeskočí
+    if need and not (ART / "source" / need).exists():
+        print(f"- {asset['name']}: přeskočeno, chybí art/source/{need} (zdroj mimo git)")
+        return True
     gen = GENERATORS / asset["generator"]
     if not gen.exists():
         print(f"✘ {asset['name']}: generátor {gen.name} neexistuje")

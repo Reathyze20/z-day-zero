@@ -41,3 +41,10 @@ art/source/tripo/*_paint.blend1
 *.ztl
 *.ZPR
 *.ZTL
+
+# Mixamo: surové animace (FBX) smí zůstat jen lokálně. Licence Mixama zakazuje šířit je samostatně
+# a repozitář je veřejný. Do gitu jdou jen převedené klipy ve hře a návod, odkud soubory stáhnout.
+art/source/mixamo/
+# Model stavbaře s převedenými klipy Mixama (viz art/assets.toml, stavbar_zombie_mx): licence Mixama, build ho vyrobí lokálně
+game/assets/models/stavbar_zombie_mx.glb
+game/assets/models/stavbar_zombie_mx.glb.import

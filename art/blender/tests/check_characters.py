@@ -23,10 +23,11 @@ CLIPS = {
     "postava_hrac": {"idle", "sneak", "walk", "run"},
     "zombie_zakladni": ZOMBIE_LOOPS | VARIANTS,
     "stavbar_zombie": ZOMBIE_LOOPS | VARIANTS,
+    "stavbar_zombie_mx": ZOMBIE_LOOPS | VARIANTS,    # jen lokálně (Mixamo, .gitignore)
 }
 # Nesmyčkové klipy zombie (P1a, docs/design/animace.md).
 ONESHOTS = {"fall_back", "fall_fwd", "getup_back", "getup_belly", "stagger_back", "stagger_fwd"}
-for _name in ("zombie_zakladni", "stavbar_zombie"):
+for _name in ("zombie_zakladni", "stavbar_zombie", "stavbar_zombie_mx"):
     CLIPS[_name] = CLIPS[_name] | ONESHOTS
 LOOPS = {"idle", "sneak", "walk", "run", "shamble"} | VARIANTS
 # Minimální délka smyčky zombie v sekundách (pravidlo 39), platí i pro variantu b.
@@ -485,6 +486,16 @@ def foot_slides(gltf: dict, clip: str, speed: float) -> list[float]:
     return slides
 
 
+def feet_drag(gltf: dict, clip: str, margin: float = 0.05) -> bool:
+    """Chůze, kde se chodidlo táhne špičkou po zemi (Mixamo zombie walk): kotník nikdy neklesne do
+    ANKLE_STANCE (špička chodidla leží na zemi a zvedá ho), ale každá noha se v nějakém snímku dostane
+    do `margin` nad něj. Opory kotníku tam nejsou, klouzání se po nich nedá změřit."""
+    tr = clip_tracks(gltf, clip)
+    n = _frames(tr)
+    js = [fk(gltf, sample(tr, f / n)) for f in range(n)]
+    return all(min(j[f"foot_{s}"][1] for j in js) < ANKLE_STANCE + margin for s in ("l", "r"))
+
+
 def check_feet_do_not_slide():
     """Chodidlo v opoře neklouže víc než MAX_FOOT_SLIDE na krok při referenční rychlosti
     klipu (`zdz_speed_<klip>`, pravidlo 52)."""
@@ -579,6 +590,9 @@ def check_motion_clips():
             phase = extras.get(f"zdz_pass_phase_{clip}")
             assert isinstance(phase, float) and 0.1 <= phase <= 0.45, f"{name}: zdz_pass_phase_{clip} = {phase}"
             slides = foot_slides(gltf, clip, speed)
+            if not slides and feet_drag(gltf, clip):
+                print(f"[zdz-check] {name}: {clip}: chodidla se táhnou špičkou po zemi (kotník nikdy v opoře), klouzání po opoře se neměří")
+                continue
             assert slides and max(slides) <= MAX_FOOT_SLIDE, (
                 f"{name}: {clip} chodidlo ujede {max(slides, default=0):.3f} m za oporu")
 

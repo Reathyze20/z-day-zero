@@ -26,7 +26,13 @@ STILLS = "--stills" in argv
 CLIPS = [] if clip_arg == "-" else clip_arg.split(",")
 CHAIN = "--chain" in argv
 BLEND_S = 0.06
-MOVE_CLIP, MOVE_S = "run_tripo", 1.6
+def _opt(flag: str, default: str) -> str:
+    return argv[argv.index(flag) + 1] if flag in argv else default
+
+
+# Klipy řetězů: výchozí sada Tripo, pro Mixamo `--move run_mx --lunge lunge_mx --grab-in grab_in_mx --grab grab_mx`.
+MOVE_CLIP, MOVE_S = _opt("--move", "run_tripo"), 1.6
+LUNGE_CLIP, GRAB_IN_CLIP, GRAB_CLIP = _opt("--lunge", "lunge_tripo"), _opt("--grab-in", "grab_in_tripo"), _opt("--grab", "grab_tripo")
 GRAB_HOLD_S = 2.0
 LOOP_MIN_S = 4.0
 HOLD_S = 0.5
@@ -105,7 +111,7 @@ else:
 acts = {a.name.split("|")[-1].split(".")[0]: a for a in bpy.data.actions}
 for clip in CLIPS:
     act = acts[clip]
-    tag = clip.removesuffix("_tripo")      # soubor stavbar_tripo_<klip>_{34,shora}.mp4
+    tag = clip.removesuffix("_tripo").removesuffix("_mx")      # soubor stavbar_tripo_<klip>_{34,shora}.mp4
     ad.action = act
     if hasattr(ad, "action_slot") and act.slots:
         ad.action_slot = act.slots[0]
@@ -261,5 +267,5 @@ def render_chain(tag: str, parts: list[str]) -> None:
 
 
 if CHAIN:
-    render_chain("vypad", [MOVE_CLIP, "lunge_tripo", MOVE_CLIP])
-    render_chain("chyceni", [MOVE_CLIP, "lunge_tripo", "grab_in_tripo", "grab_tripo"])
+    render_chain("vypad", [MOVE_CLIP, LUNGE_CLIP, MOVE_CLIP])
+    render_chain("chyceni", [MOVE_CLIP, LUNGE_CLIP, GRAB_IN_CLIP, GRAB_CLIP])

@@ -24,6 +24,25 @@ clips = [
     { name = "grab_in_tripo", bridge = ["run_tripo", "grab_tripo"], bridge_s = 0.35 },
 ]
 
+# Mixamo mocap (zombie sada Scary Zombie Pack + reakce na zásah): FBX jsou jen lokálně v art/source/mixamo/
+# (.gitignore: licence Mixama zakazuje šířit surové animace, repozitář je veřejný). Kostra mixamorig:*, 30 snímků/s.
+# Čistý mocap, bez kulhání (povahu typu přidá hra). `*_mx` klipy mají stejná jména rolí jako `*_tripo`.
+[motion_set.zombie_mixamo]
+clips = [
+    { name = "idle_mx", source = "mixamo/idle.fbx" },
+    { name = "idle_b_mx", source = "mixamo/idle_b.fbx", start_like = "idle_mx" },
+    { name = "walk_mx", source = "mixamo/walk.fbx", whole = true },
+    { name = "run_mx", source = "mixamo/run.fbx", whole = true },
+    { name = "lunge_mx", source = "mixamo/attack_a.fbx", loop = false, seam = "run_mx", ease_s = 0.3 },
+    { name = "grab_mx", source = "mixamo/neck_bite.fbx", start_like = "idle_mx" },
+    { name = "feed_mx", source = "mixamo/biting_2.fbx", start_like = "idle_mx" },
+    { name = "hit_mx", source = "mixamo/hit.fbx", loop = false },
+    { name = "scream_mx", source = "mixamo/scream.fbx", loop = false },
+    { name = "death_a_mx", source = "mixamo/death_a.fbx", loop = false },
+    { name = "death_b_mx", source = "mixamo/death_b.fbx", loop = false },
+    { name = "grab_in_mx", bridge = ["run_mx", "grab_mx"], bridge_s = 0.35 },
+]
+
 [[asset]]
 name = "panelak_8p"
 generator = "panelak.py"
@@ -90,7 +109,16 @@ name = "stavbar_zombie"
 generator = "stavbar_zombie.py"
 # motion_clips: převzaté pohyby (Tripo text-to-motion, kostra Mixamo) navíc ke klipům generátoru,
 # zdz_retarget je převede na zdz_rig. Ve hře je vybírá ZombieVisual (`tune_anim_source`, rychlost z `zdz_speed_<klip>`).
-params = { tris = 4000, motion_sets = ["zombie_tripo"], motion_clips = [
+params = { tris = 4000, motion_sets = ["zombie_tripo", "zombie_mixamo"], motion_clips = [
     { name = "walk_tripo", source = "tripo/motion/stavbar_tripo_motion.glb", action = "Zombie walk" },
     { name = "run_tripo", source = "tripo/motion/stavbar_tripo_motion.glb", action = "Zombie run" },
 ] }
+
+# Stejný stavbař s klipy z Mixama (`*_mx`). Samostatný asset, ne klipy v `stavbar_zombie`: výstup obsahuje
+# převedený mocap Mixama, takže je v .gitignore a build ho vyrobí jen tam, kde jsou FBX v art/source/mixamo/
+# (`requires`; jinak se přeskočí). Commitovaný `stavbar_zombie.glb` zůstává bez Mixama.
+[[asset]]
+name = "stavbar_zombie_mx"
+generator = "stavbar_zombie.py"
+requires = "mixamo/idle.fbx"
+params = { tris = 4000, motion_sets = ["zombie_mixamo"] }
