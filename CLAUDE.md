@@ -102,8 +102,10 @@ Tým staví pilot do 0.1.0 sám, Tomáš pak pilot hraje a ladí společně s t�
   → jak ho plní, nebo proč se vědomě odchyluje). Producent ji před schválením porovná
   s `docs/knowledge/principy.md` a `docs/plan-z-knih.md` (mapa doporučení → milník → stav).
   Odchylka bez důvodu = specifikace se vrací designérovi.
-- **Milníky běží souběžně**, každý ve vlastním worktree a větvi `exp/<téma>`; producent
-  je slučuje a řeší konflikty.
+- **Nejvýš 2 souběžné proudy** (režisér 2026-12-19): hra (aktuální milník) a postavy / animace.
+  Každý proud má vlastní worktree a větev `exp/<téma>`, producent je slučuje a řeší konflikty.
+  Hotový proud se sloučí do `main` a jeho worktree se smaže dřív, než začne další.
+  Nápad mimo oba proudy jde do `docs/napady.md`, ne do nového worktree.
 - **Souběh headless Godotu** (režisér 2026-12-17): testy a boti až 3 najednou, každý worktree
   s vlastní uživatelskou složkou (`export APPDATA="C:/Users/reath/zdz_tmp/userdata/<worktree>"`
   ve stejném shellu před `run_tests.py`, `bot_runs.py`, `export_runs.py`). Před spuštěním
@@ -119,6 +121,15 @@ Tým staví pilot do 0.1.0 sám, Tomáš pak pilot hraje a ladí společně s t�
     architektura (město, interiéry, výkon), záludné ladění, které `sonnet` nevyřešil.
   Dražší model než `opus` jen na pokyn Tomáše.
 - Větve `exp/*` se průběžně pushují (záloha); `main` až po verdiktu Tomáše.
+
+## Jedna session = jedno téma (režisér 2026-12-19)
+
+- Session se drží jednoho tématu (milník, postava, verdikt). Jiné téma, které se objeví
+  uprostřed, se zapíše do `docs/napady.md` a pokračuje se v původním.
+- Konec tématu: commit + push, stav zapsat do `docs/roadmap.md` / `docs/decisions/log.md`
+  a doporučit Tomášovi `/clear`. Na compact se nespoléhá: co není v gitu ani v `docs/`, ztratí se.
+- Otázky na Tomáše chodí v jednom bloku na konci kroku, ne po jedné.
+- Hraní spouští `/hraj` (aktuální build z `main` + co zkusit), ne opakované „zapni hru“.
 
 ## Workflow změny
 

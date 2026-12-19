@@ -5,6 +5,11 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Způsob práce
+- `exp/pilot` (0.0.3–0.0.11) sloučen do `main`; sloučené worktree smazány.
+- CLAUDE.md: jedna session = jedno téma, nejvýš 2 souběžné proudy (hra + postavy).
+- Příkaz `/hraj`: spustí aktuální build z `main` a ukáže, co zkusit.
+
 ### 0.0.11 Živý svět – levné okolí (část D)
 - Auto s alarmem (`AlarmCar`, greybox kvádr s blikající oranžovou plochou): spustí ho pád zombie (`zombie_fell`), sražení ranou (`zombie_tripped`) nebo pád ze šplhu v dosahu `tune_alarm_trigger_radius` od karoserie. Pak `tune_alarm_time` s pulsy hluku typu WORLD (`tune_alarm_noise` m každých `tune_alarm_pulse` s), zvuk `tmp_car_alarm`; potom umlkne. Hluk okolí nikdy nespustí CHASE (pravidlo 15, test).
 - Pes (`DogSpot`, greybox kapsle): štěká `tune_dog_bark_time` s, když se v `tune_dog_trigger_radius` m hýbe zombie nebo neplížící se hráč; hluk `tune_dog_noise` m, po sérii `tune_dog_cooldown` s pauza, po `tune_dog_max_series` sériích zmizí. Zvuk `tmp_dog_bark`.
