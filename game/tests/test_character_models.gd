@@ -8,6 +8,7 @@ const ZOMBIE_MODEL := "res://assets/models/zombie_zakladni.glb"
 const STAVBAR_MODEL := "res://assets/models/stavbar_zombie.glb"
 const PLAYER_CLIPS: PackedStringArray = ["idle", "sneak", "walk", "run"]
 const ZOMBIE_CLIPS: PackedStringArray = ["idle", "shamble", "run"]
+const Types := preload("res://scripts/zombie/zombie_types.gd")
 
 
 func _load_model(path: String) -> Node3D:
@@ -145,4 +146,28 @@ func test_zombie_visual_without_tripo_clips_stays_procedural() -> void:
 	assert_eq(visual.tune_anim_source, 1)
 	assert_eq(visual._pick_clip(1.0), "shamble")
 	assert_eq(visual._pick_clip(4.5), "run")
+	carrier.free()
+
+
+## Stavbař (rozhodnutí 2026-12-19): honička 3,0 m/s hraje Tripo klus `run_tripo` tempem ~1,9
+## bez ořezu (nohy neklouzou), výpad 4,0 m/s procedurální `run`. Strop Tripa nepřekročí rychlost,
+## kterou `run_tripo` při svém stropu tempa ještě pokryje.
+func test_stavbar_chase_and_burst_clips() -> void:
+	if not ResourceLoader.exists(STAVBAR_MODEL):
+		return
+	var carrier := CharacterBody3D.new()
+	var visual := ZombieVisual.new()
+	visual.model_path = STAVBAR_MODEL
+	carrier.add_child(visual)
+	visual._ready()
+	var stavbar: Dictionary = Types.profile(&"stavbar")
+	var chase := float(stavbar["chase_speed"])
+	var burst := float(stavbar["burst_speed"])
+	assert_eq(visual._pick_clip(chase), "run_tripo", "honička stavbaře")
+	var ref := visual._ref_speed("run_tripo")
+	assert_true(chase / ref <= visual._max_scale("run_tripo"), "tempo honičky %.2f bez ořezu" % (chase / ref))
+	assert_true(visual.tune_tripo_max_speed <= ref * visual._max_scale("run_tripo") + 0.0001,
+		"strop Tripa %.2f m/s je v dosahu tempa" % visual.tune_tripo_max_speed)
+	assert_eq(visual._pick_clip(burst), "run", "výpad stavbaře procedurálně")
+	assert_almost_eq(visual._max_scale("run"), visual.tune_anim_max_scale, 0.0001)
 	carrier.free()

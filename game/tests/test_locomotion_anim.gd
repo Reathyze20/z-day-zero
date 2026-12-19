@@ -2,6 +2,7 @@ extends "res://tests/test_case.gd"
 
 const Loco := preload("res://scripts/anim/locomotion_anim.gd")
 const Stamina := preload("res://scripts/player/stamina.gd")
+const Types := preload("res://scripts/zombie/zombie_types.gd")
 
 
 func test_player_clip_follows_mode() -> void:
@@ -78,7 +79,7 @@ func test_ref_speeds_match_default_speeds() -> void:
 	player.free()
 	var zombie := preload("res://scenes/zombie/zombie.gd").new()
 	assert_almost_eq(Loco.ref_speed_zombie("shamble"), zombie.tune_investigate_speed)
-	assert_almost_eq(Loco.ref_speed_zombie("run"), zombie.tune_burst_speed)
+	assert_almost_eq(Loco.ref_speed_zombie("run"), float(Types.profile(Types.DEFAULT)["burst_speed"]))
 	zombie.free()
 
 
@@ -133,3 +134,14 @@ func test_zombie_ref_speed_uses_tripo_speed_from_metadata() -> void:
 	assert_almost_eq(walk, 1.0 / 0.85, 0.001)
 	var trot := Loco.play_scale(2.2, Loco.ref_speed_zombie_clip("run_tripo", speeds), 0.3, 1.6)
 	assert_almost_eq(trot, 2.2 / 1.6, 0.001)
+
+
+## Tripo klipy mají vlastní strop tempa (`tune_tripo_max_scale`): `run_tripo` (1,6 m/s) pokrývá
+## honičku stavbaře 3,0 m/s tempem ~1,9 bez klouzání; procedurální klipy drží `tune_anim_max_scale`.
+func test_tripo_clip_has_own_max_scale() -> void:
+	var speeds := {"walk_tripo": 0.8495, "run_tripo": 1.6024}
+	assert_almost_eq(Loco.max_scale_for_zombie_clip("run_tripo", speeds, 1.6, 2.2), 2.2)
+	assert_almost_eq(Loco.max_scale_for_zombie_clip("walk_tripo", speeds, 1.6, 2.2), 2.2)
+	assert_almost_eq(Loco.max_scale_for_zombie_clip("run", speeds, 1.6, 2.2), 1.6)
+	assert_almost_eq(Loco.max_scale_for_zombie_clip("run_tripo", {}, 1.6, 2.2), 1.6, 0.0001,
+		"model bez Tripo klipu: běžný strop")

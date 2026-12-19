@@ -54,6 +54,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -11)
 start_active = false
 fixed_wander_home = true
 wander_home = Vector3(0, 0, 0)
+zombie_type = "stavbar"
 
 [node name="ZombieVisual" parent="Zombie/Visual"]
 model_path = "res://assets/models/stavbar_zombie.glb"

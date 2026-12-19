@@ -12,8 +12,13 @@ extends CharacterVisual
 ## Od této rychlosti (m/s) hraje místo Tripo chůze (0,85 m/s) Tripo klus (1,6 m/s).
 ## Procházení 0,7-1,3 m/s tak zůstává chůzí.
 @export_range(1.0, 2.5, 0.05) var tune_tripo_run_threshold: float = 1.5
-## Strop Tripo klipů (m/s): od této rychlosti procedurální klipy (Tripo nemá sprint).
-@export_range(1.6, 4.4, 0.05) var tune_tripo_max_speed: float = 2.5
+## Strop Tripo klipů (m/s): od této rychlosti procedurální klipy (Tripo nemá sprint). 3,5 = honička
+## stavbaře (3,0) ještě hraje Tripo klus, jeho výpad (4,0) procedurální `run`. Má zůstat pod
+## rychlostí `run_tripo` × `tune_tripo_max_scale` (1,6 × 2,2 = 3,5), jinak nohy kloužou.
+@export_range(1.6, 4.4, 0.05) var tune_tripo_max_speed: float = 3.5
+## Strop tempa Tripo klipů (procedurální mají `tune_anim_max_scale`): klus `run_tripo` (1,6 m/s)
+## v honičce stavbaře 3,0 m/s hraje tempem ~1,9.
+@export_range(1.0, 3.0, 0.05) var tune_tripo_max_scale: float = 2.2
 
 ## Rychlosti Tripo klipů, které model má (z metadat glb), klip → m/s.
 var _tripo_speeds: Dictionary = {}
@@ -33,6 +38,10 @@ func _on_model_loaded() -> void:
 func _pick_clip(speed: float) -> String:
 	return Loco.clip_for_zombie_source(speed, tune_anim_source, _tripo_speeds, tune_anim_idle_threshold,
 			tune_zombie_run_threshold, tune_tripo_run_threshold, tune_tripo_max_speed)
+
+
+func _max_scale(clip: String) -> float:
+	return Loco.max_scale_for_zombie_clip(clip, _tripo_speeds, tune_anim_max_scale, tune_tripo_max_scale)
 
 
 func _ref_speed(clip: String) -> float:

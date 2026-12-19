@@ -102,6 +102,13 @@ static func ref_speed_zombie_clip(clip: String, tripo_speeds: Dictionary) -> flo
 	return ref_speed_zombie(clip)
 
 
+## Strop tempa klipu zombie: Tripo klip, který model má, smí `tripo_max_scale` (krátký klus
+## z Tripa pokrývá i honičku pomalých typů), ostatní klipy `max_scale`.
+static func max_scale_for_zombie_clip(clip: String, tripo_speeds: Dictionary, max_scale: float,
+		tripo_max_scale: float) -> float:
+	return tripo_max_scale if tripo_speeds.has(clip) else max_scale
+
+
 ## Tempo přehrávání = rychlost / referenční rychlost, ořezané. Při ref_speed <= 0 vrací 1.
 static func play_scale(speed: float, ref_speed: float, min_scale: float, max_scale: float) -> float:
 	if ref_speed <= 0.0:

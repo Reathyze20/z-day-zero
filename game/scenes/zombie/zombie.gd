@@ -9,6 +9,8 @@ const Stamina := preload("res://scripts/player/stamina.gd")
 const Wander := preload("res://scripts/zombie/wander_logic.gd")
 const Turn := preload("res://scripts/neighbour/neighbour_brain.gd")
 const Melee := preload("res://scripts/player/melee_logic.gd")
+const Types := preload("res://scripts/zombie/zombie_types.gd")
+const TypeTuning := preload("res://scenes/zombie/zombie_type_tuning.gd")
 
 ## Podstavy procházení (0.0.3b) uvnitř WANDER; automat `next_state` je nezná.
 ## BACK není samostatný podstav: je to WALK na úseku zpět na předchozí POI.
@@ -53,6 +55,10 @@ const LOOK_AROUND_FACTOR: float = 0.2
 ## Pevný domov procházení (BUG-8): úroveň ho nastaví (aréna = střed), jinak je domovem místo startu
 ## nebo aktivace. Po SEARCH platí dál pravidlo 10 (domov = aktuální pozice). Nejsou to `tune_*`.
 @export var fixed_wander_home: bool = false
+## Typ zombie (rozhodnutí 2026-12-19): určuje rychlost honičky a výpadu (`ZombieTypes`). Ladí se
+## v F1 pod uzlem `Type_<typ>`, společně pro všechny zombie stejného typu. Nový typ: záznam
+## v `ZombieTypes.TYPES` a jméno sem do výčtu.
+@export_enum("zakladni", "stavbar") var zombie_type: String = "zakladni"
 @export var wander_home: Vector3 = Vector3.ZERO
 @export_range(0.5, 1.5, 0.05) var tune_wander_speed: float = 1.0
 ## Dosah domácí oblasti pro procházení (0.0.3b: 20 m, dřív 8).
@@ -85,8 +91,7 @@ const LOOK_AROUND_FACTOR: float = 0.2
 @export_range(1.0, 5.0, 0.1) var tune_stuck_time: float = 2.0
 @export_range(0.1, 1.0, 0.05) var tune_stuck_min_move: float = 0.3
 @export_range(1.5, 3.5, 0.05) var tune_investigate_speed: float = 2.2
-@export_range(3.5, 6.5, 0.05) var tune_chase_speed: float = 4.5
-@export_range(4.5, 6.5, 0.05) var tune_burst_speed: float = 6.0
+# Rychlost honičky a výpadu je podle typu (`Type_<typ>.tune_chase_speed` / `tune_burst_speed`).
 @export_range(1.0, 5.0, 0.1) var tune_burst_duration: float = 3.0
 @export_range(2.0, 15.0, 0.5) var tune_burst_cooldown: float = 6.0
 @export_range(0.0, 1.0, 0.05) var tune_notice_time: float = 0.35
@@ -187,6 +192,8 @@ var _since_last_burst: float = INF
 var _look_dir: float = 1.0
 var _daze_left: float = 0.0
 var _material: StandardMaterial3D
+## Laditelné rychlosti typu (potomek `Type_<typ>`, vznikne v `_ready`).
+var _type_tuning: TypeTuning
 
 # --- Obrana (0.0.3d) ---
 var health: float = 100.0
@@ -274,6 +281,7 @@ var _stat_octants: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0]
 func _ready() -> void:
 	add_to_group("zombie")
 	add_to_group("tunable")
+	_setup_type()
 	_rng.randomize()
 	_home = Wander.wander_home(global_position, fixed_wander_home, wander_home)
 	_material = StandardMaterial3D.new()
@@ -584,6 +592,22 @@ func _grab(target: Node3D) -> void:
 	Events.player_grabbed.emit(target, self)
 
 
+## Uzel ladění typu: výchozí rychlosti typu, nebo hodnoty už naladěné u zombie stejného typu.
+func _setup_type() -> void:
+	var peers: Array = get_tree().get_nodes_in_group("tunable") if is_inside_tree() else []
+	_type_tuning = TypeTuning.new()
+	_type_tuning.setup(StringName(zombie_type), TypeTuning.find_peer(peers, StringName(zombie_type)))
+	add_child(_type_tuning)
+
+
+## Rychlost v honičce teď (m/s): výpad na začátku honičky, pak běžná rychlost typu.
+func chase_speed_now() -> float:
+	return Brain.chase_speed(_burst_elapsed, {
+		"burst_speed": _type_tuning.tune_burst_speed, "burst_duration": tune_burst_duration,
+		"chase_speed": _type_tuning.tune_chase_speed,
+	})
+
+
 ## Pauza na místě (start, návrat do WANDER, F4 reset souseda): stání s rozhlížením, pak úsek.
 func _start_wander_pause() -> void:
 	_has_target = false
@@ -610,10 +634,7 @@ func _move(delta: float, target: Node3D) -> void:
 			if _has_target and not _arrived():
 				speed = tune_investigate_speed
 		Brain.State.CHASE:
-			speed = Brain.chase_speed(_burst_elapsed, {
-				"burst_speed": tune_burst_speed, "burst_duration": tune_burst_duration,
-				"chase_speed": tune_chase_speed,
-			})
+			speed = chase_speed_now()
 			if _has_target and _arrived() and target == null:
 				speed = 0.0
 		Brain.State.SEARCH:

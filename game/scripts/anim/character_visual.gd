@@ -67,7 +67,7 @@ func _process(_delta: float) -> void:
 	if clip != _current_clip:
 		_current_clip = clip
 		_anim.play(clip, tune_anim_blend)
-	_anim.speed_scale = Loco.play_scale(speed, _ref_speed(clip), tune_anim_min_scale, tune_anim_max_scale)
+	_anim.speed_scale = Loco.play_scale(speed, _ref_speed(clip), tune_anim_min_scale, _max_scale(clip))
 
 
 ## Má komponenta načtený model (jinak je vidět kapsle)?
@@ -121,6 +121,11 @@ func _model_extras() -> Dictionary:
 ## Jméno klipu pro danou vodorovnou rychlost. Přepisují potomci.
 func _pick_clip(_speed: float) -> String:
 	return "idle"
+
+
+## Strop tempa přehrávání klipu. Přepisují potomci (zombie: vlastní strop Tripo klipů).
+func _max_scale(_clip: String) -> float:
+	return tune_anim_max_scale
 
 
 ## Referenční rychlost klipu (0 = tempo 1). Přepisují potomci.

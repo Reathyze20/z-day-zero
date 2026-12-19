@@ -4,6 +4,7 @@ extends "res://tests/test_case.gd"
 
 const Wander := preload("res://scripts/zombie/wander_logic.gd")
 const Brain := preload("res://scripts/zombie/zombie_brain.gd")
+const Types := preload("res://scripts/zombie/zombie_types.gd")
 
 
 func test_memory_factor_drops_after_visit_and_recovers_after_decay() -> void:
@@ -192,8 +193,10 @@ func test_default_wander_max_speed_keeps_speed_order() -> void:
 	var player: Player = preload("res://scenes/player/player.gd").new()
 	var top := Wander.max_leg_speed(zombie.tune_wander_speed, zombie.tune_pace_variation)
 	assert_almost_eq(top, 1.3, 0.0001, "1,0 × (1 + 0,3)")
+	# Pořadí platí pro základní zombie; stavbař honí pomaleji než chůze hráče (rozhodnutí 2026-12-19).
+	var base: Dictionary = Types.profile(Types.DEFAULT)
 	assert_true(Brain.speeds_are_ordered(top, zombie.tune_investigate_speed, player.tune_walk_speed,
-		zombie.tune_chase_speed, zombie.tune_burst_speed, player.tune_sprint_speed), "pořadí rychlostí")
+		float(base["chase_speed"]), float(base["burst_speed"]), player.tune_sprint_speed), "pořadí rychlostí")
 	assert_true(not Brain.speeds_are_ordered(Wander.max_leg_speed(1.5, 0.5), 2.2, 3.5, 4.5, 6.0, 6.5),
 		"maximum procházení nad šetřením se pozná")
 	assert_almost_eq(zombie.tune_wander_radius, 20.0, 0.0001, "nový výchozí dosah domova")
