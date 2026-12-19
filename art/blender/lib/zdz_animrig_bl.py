@@ -41,6 +41,18 @@ def fcurves(action) -> list:
     return out
 
 
+def remove_keys(fc, frame_test) -> int:
+    """Smaže klíče, jejichž snímek splní `frame_test`. Po každém smazání se hledá znovu:
+    odkazy na ostatní klíče po smazání neplatí (pole klíčů se přeskládá)."""
+    removed = 0
+    while True:
+        hit = next((k for k in fc.keyframe_points if frame_test(k.co.x)), None)
+        if hit is None:
+            return removed
+        fc.keyframe_points.remove(hit)
+        removed += 1
+
+
 def bone_of(fc) -> str | None:
     path = fc.data_path
     if path.startswith('pose.bones["'):
@@ -245,10 +257,7 @@ def close_loop(arm, frames: int) -> list[str]:
         mods = [m for m in fc.modifiers if m.type == "CYCLES"]
         for m in mods:
             m.mute = True
-        outside = [k for k in fc.keyframe_points if k.co.x < -0.5 or k.co.x > frames + 0.5]
-        for k in reversed(outside):
-            fc.keyframe_points.remove(k)
-            removed += 1
+        removed += remove_keys(fc, lambda x: x < -0.5 or x > frames + 0.5)
         v0 = fc.evaluate(0)
         if bone in ar.WORLD_CONTROLS and fc.data_path.endswith(".location") and fc.array_index == 1:
             v0 += step
