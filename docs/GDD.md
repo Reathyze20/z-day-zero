@@ -18,7 +18,7 @@ realistickou grafiku (ta zůstává low-poly podle `art-style.md`) ani simulaci 
 - **Nedostatek:** jídlo, léky a materiál docházejí, každý výlet ven je riziko a rozhodnutí.
 - **Uvěřitelný svět:** lidé i zombie se chovají věrohodně, jejich pravidla jsou pevná
   a čitelná. Hráč chápe, proč ho něco chytilo.
-- **Žádné herní berličky:** žádné šipky k cíli, ukazatele zombie přes zdi ani magické
+- **Žádné herní berličky:** žádné šipky k cíli ve světě, ukazatele zombie přes zdi ani magické
   léčení. Hráč ví jen to, co vidí a slyší. (F1–F4 jsou ladicí nástroje, ne hra.)
 - **Když se realismus bije se zábavou, vyhrává zábava.** Zábava ale vzniká z napětí
   a rozhodování, ne z odpouštění chyb.
@@ -58,13 +58,39 @@ kde velíš obraně shora. *Tam velíš městu. Tady jsi jeden člověk v něm.*
 - **Běh = město + výzva + seed** (+ modifikátory: zima, start v noci, nákaza začne
   u tebe). Konec je splnění výzvy, nebo smrt.
 - **Délka plyne z velikosti města:** malé 2–3 herní dny, velké 5–7; herní den
-  20–30 min (výchozí odhad, ladí se). Mezi dny se ukládá. Pilot 0.1.0 = první den.
+  20–30 min (výchozí odhad, ladí se), celý běh řádově 1–2 hodiny. Mezi dny se ukládá
+  (pravidla níže). Pilot 0.1.0 = první den.
 - **Velikost mění charakter, ne jen délku:** malé město = nedostatek a málo úkrytů;
   velké = hustota, velké hordy, těžká evakuace (zácpy, mosty).
 - **Výzvy jsou šablony nad skutečnými daty** (evakuace ze stadionu, přes řeku dřív,
   než padne most, přečkat tři fronty, léky z nemocnice). Kurátorovaná města dostanou
   ruční akcent (šablona + ruční úprava, jako interiéry v ADR 0004).
 - Žádný dlouhý sandbox na desítky hodin (smrt je konec, obsah pro sólo vývojáře).
+
+#### Zážitek a výzva (rozhodnuto 2026-12-19, `/vize` Odlišení a zážitek)
+
+- **Cílový pocit běhu je úleva a „dokázal jsem to“:** přežil jsem a sehnal, co jsme potřebovali,
+  aspoň zčásti. Ne triumf. Částečný úspěch je pořád úspěch.
+- **Výzva vzniká z rozhodnutí, tempa a ztráty, ne z vyšších čísel.** Měň tempo, ne obtížnost
+  (napětí → vrchol → oddech, princip 16); vrchol se kvůli hráči nesnižuje.
+- **Obrácená progrese:** hráč nesílí, město se hroutí. Začátek = den nula (zásob dost, nevíš, co
+  se děje), střed = zóny padají, služby vypadávají, chodí se dál, konec = padlé město, fronty,
+  evakuace. Vylepšuje se **domov** (barikády, agregát, zásoby), **parta** a **znalost hráče**,
+  ne statistiky postavy ani strom výroby.
+- **Potřeby zadává svět signály**, ne deník úkolů: opotřebení domova, příležitosti s časovým oknem
+  z rozhlasu, později prosby přeživších. Hráč rozhoduje činem (Sylvester: slovesa jako volby).
+- **Každý den přinese jednu změnu, která přepíše plán** (padlá zóna, výpadek služby, příležitost,
+  fronta). Druhý den nesmí být kopie prvního.
+- **Ukládání jako FTL:** jeden slot, „uložit a ukončit“, smrt uložení smaže. Stav světa se navrhne
+  jednou pro uložení i pro synchronizaci co-opu.
+- **Konec běhu je bilance, i při pádu:** kolik dní, co hráč donesl domů („Naše věci“), kdo z party
+  přežil, kde a proč to skončilo.
+- **Mezi běhy se odemykají starty, postava nesílí.** Start se odemkne činem v běhu, ne počtem her,
+  a mění rozhodnutí, ne čísla (kde: panelák × domek, centrum × okraj; kdo: konkrétní člověk;
+  kdy: vypuknutí v noci, hráč v práci daleko od domova). Start za člověka používá stejný model
+  jako přeživší.
+- **Náhoda ve prospěch hráče** (pád zombie o zeď apod.) smí vytvořit příležitost, viditelně ho
+  zachránit nesmí; jinak se ztrácí „dokázal jsem to“ (princip 10).
 
 ### Svět jako sada nástrojů (simulace, ne skript)
 
@@ -83,6 +109,33 @@ odlákat hlukem) a hráč nad nimi přemýšlí.
 - **Barikády ze světa:** odtlačit nábytek před dveře, zatlouct okna, zablokovat
   průchod. Hra nemá „povolená místa“ pro barikádu, platí fyzika a výdrž.
 - Při sporu se zábavou vyhrává zábava (viz Tón): žádné počítání kil v tabulce.
+
+### Živý svět (rozhodnuto 2026-12-18)
+
+Hra má působit živě hratelností a okolím, ne grafikou (ta zůstává low-poly). Živost
+dělá hráčova hlava z jednoduchého chování s viditelným ohlasem (principy 13 a 17).
+
+- **Zombie jsou těla, ne roboti.** Rychlá zombie v ostré zatáčce nebo v hloučku občas
+  narazí do zdi či rohu a svalí se. Je to náhoda podle pohybu, hráč ji nenaplánuje.
+  Pád je slyšet. Mezi mnoha zombiemi to není groteska, ale věrohodný pohyb.
+- **Zvuky zombie dráždí a podráždění se sčítá:** první zvuk = trhne hlavou a zarazí se,
+  druhý brzy potom = prudce se otočí a jde ke zdroji rychleji.
+- **Zombie reagují na sebe, jen na nejbližší sousedku:** běžící strhne sousedku (jen jednu),
+  zakopnou o padlou, podrážděně se odstrčí. Řev se neřetězí (žádná lavina).
+- **Okolí reaguje levně a čitelně:** alarm auta, pes, obecní rozhlas, každý s jedním
+  spouštěčem (alarm spustí třeba padlá zombie).
+- Pořád platí pilíř 2: zombie jsou **agresivní, ne chytré**. Nebezpečí dělá počet,
+  rychlost a tělo. Chytrost má jen člověk (přeživší po 0.2.0).
+
+### Fantazie hráče (rozhodnuto 2026-12-18)
+
+Zombie nejsou maso na kácení, ale skutečná hrozba. Přežiješ tím, že je čteš (slyšíš, vidíš,
+předvídáš), ne tím, že je kosíš. Boj je nouzové řešení, které stojí zdraví, zbraň a hluk.
+
+- Smrt musí jít vysvětlit: „byla to moje chyba, slyšela mě“, ne „to bylo nefér“.
+- Měřítko v playtestu: hráč se boji sám vyhýbá a v záznamu pokusů je víc útěků a schování než zabití.
+- Novost hledáme v kombinaci (skutečné české město, nákaza jako hodiny a zombie jako těla),
+  ne v mechanikách vymyšlených kvůli tomu, aby byly nové.
 
 ## Design pilíře
 
@@ -121,8 +174,10 @@ Záměr režiséra (2026-12-16, upraveno týž den v diskuzi `/vize` „Proč v�
 - Hra začne **venku za běžného dne**, pár ulic od domova (pilot 200–300 m). Hráč ví,
   kde bydlí, a jediný cíl je **dostat se domů** (v krizi se lidé nejdřív snaží domů).
   Hra ho tam nenutí: může zalézt do nejbližší budovy a opevnit ji.
-- Místo šipky má **papírovou mapu** výřezu: domov zakroužkovaný, později i místo evakuace,
-  žádná značka vlastní polohy. Orientuje se podle ulic a výrazných budov (rozhodnuto 2026-12-16).
+- Místo šipky má **papírovou mapu** výřezu (domov zakroužkovaný, později i místo evakuace) a malou
+  **minimapu** nejbližšího okolí. Obě ukazují vlastní polohu a názvy ulic, protože postava své město
+  zná a hráč ne. Nikdy neukazují zombie, zóny, frontu nákazy ani čas (rozhodnuto 2026-12-16,
+  upraveno 2026-12-18 po playtestu: hráč se bez polohy nezorientoval).
 - Svět během pár minut **eskaluje** (pilíř 1): sirény, lidé utíkají, první proměna.
   Zprávy přicházejí venku (rozhlas, lidé, sirény), ne z televize.
 - Byt (panelák nebo rodinný dům podle seedu) **není vybavený jako ve skutečnosti**, ale má
@@ -189,10 +244,13 @@ Záměr režiséra (2026-12-16):
 - Rychlejší než hráč při sprintu na krátkou dobu, ale rychle ztrácejí stopu,
   když nevidí ani neslyší.
 - Bouchají do barikád; barikády mají výdrž.
+- **Tělo a nálada:** občas upadnou o zeď nebo roh, zvuky je dráždí (podráždění se
+  sčítá), strhávají a odstrkují nejbližší sousedku. Viz „Živý svět“.
 
 ## Hráč
 
-- Pohyb: chůze, sprint (stamina), plížení (tišší). Sprint i plížení se drží
+- Pohyb: chůze, sprint (stamina), plížení (tišší). Od 0.0.3e navíc vytrvalý běh
+  (viz Pohyb a útěk). Sprint i plížení se drží
   (Shift, Ctrl), plížení má přednost.
 - **Stamina** 100: sprint ubírá 25/s, obnova 15/s s prodlevou 1 s, po vyčerpání
   se sprint zamkne, dokud stamina nevystoupá na 30. Plížení je náročné: ubírá
@@ -203,12 +261,36 @@ Záměr režiséra (2026-12-16):
   sprint 18 m (~0,32 s). V co-opu přibude hlas (viz Co-op).
 - Potřeby (pilot): žízeň, stamina, zranění. Hlad v pilotu není (za 20 minut se neprojeví),
   přijde s běhy na víc dní. Později: spánek, léčení, další zranění.
-- **Chycení a smrt** (rozhodnuto 2026-12-16): první chycení hráč přežije, vytrhne se za cenu
-  staminy a je **zraněný** (pomalejší, hlasitější). Druhé chycení je **kousnutí**: do ~15 s
-  se promění a běh končí. Žádný ukazatel zdraví, v pilotu žádné léčení. Pravidlo světa
+- **Chycení a smrt** (rozhodnuto 2026-12-16, upraveno 2026-12-17, `design/rvacka_pri_chyceni.md`):
+  chycení = **rvačka**. Kdo se vytrhne (dech) nebo se vyprostí ranou (předmět), utíká dál. První
+  neúspěch = rána přes oblečení, hráč je **zraněný** do konce běhu (o 10 % pomalejší, hlasitější,
+  vidět na postavě), nenakazí se. Druhý neúspěch nebo chycení druhou zombií během rvačky =
+  **kousnutí** a běh končí (u hráče bez odpočtu proměny, jen obrazem). Žádný ukazatel zdraví, v pilotu žádné léčení. Pravidlo světa
   „kousnutý se promění“ platí pro hráče stejně jako pro všechny ostatní.
 - Inventář: **slotový**, 8 slotů v pilotu (rozhodnuto 2026-12-16). Batoh váhu nesčítá;
   velká věc jde jen do rukou a zpomalí, těžká jen tlačit (viz Svět jako sada nástrojů).
+
+## Pohyb a útěk
+
+Záměr režiséra (2026-12-16, diskuze `/vize` o přirozeném pohybu):
+
+- **Novinka hry: útěk je souboj prostředí s tělem zombie.** Neutíká se rychlostí, ale
+  rytmem a místem: ploty, auta, dveře, úzké průchody. Zombie je rychlá na rovině, ale
+  její tělo má setrvačnost a na překážkách platí.
+- **Zombie, která hráče vidí, je agresivní, ne chytrá.** Jde nejkratší cestou, překážku
+  přeleze (neobchází ji), nefintuje. Předbíhání ve směru hráčova běhu zůstává (instinkt).
+  Když hráče ztratí, hledá vytrvale.
+- **Tělo zombie je čitelné:** setrvačnost a přeběhnutí v zatáčce, ohlášený výpad, po přelezení
+  riziko pádu (asi 1 s), buší do zavřených dveří, kulhá po zásahu do nohou.
+- **Hráč reaguje okamžitě** (rozjezd i zastavení zhruba za 0,1 s). Realismus a únava se
+  projeví na akcích (míření, přeskok, odstrčení), ne na ovládání.
+- **Tři rychlosti:** chůze (3,5 m/s, hluk 8 m), běh (~4,5 m/s, ~12 m, vytrvalý),
+  sprint (6,5 m/s, 18 m, krátký a drahý). Honička má trvat 20–60 s.
+- **Kontextové akce:** přeskok nízké překážky (zvýrazněná hrana, jen v pohybu k ní, stojí hluk,
+  staminu a chvilku zranitelnosti), zabouchnutí dveří, odstrčení ramenem v běhu a sprintu.
+- **Filtr na nápady k pohybu:** akce musí být reálná a zároveň pomáhat útěku nebo schovávání.
+- Animace, motion matching, IK a ragdoll se v pilotu nedělají. Z izometrie se čte hlavně dráha
+  těla a do 0.1.0 platí greybox.
 
 ## Pohled a styl
 
@@ -235,6 +317,9 @@ Kamera je shora, ale hráč ví jen to, co by věděla jeho postava (viz Tón).
 - **Co není vidět, jde slyšet.** Zvuk je druhá polovina vnímání: kroky, zombie, bouchání,
   sirény. V pilotu zástupné syntetické zvuky, finální až ve vertical slice.
 - Platí stejné pravidlo jako pro zombie: zorné pole, dosah, zeď v cestě, v noci kratší dohled.
+- **Otevřené (2026-12-18):** playtest 0.1.0 porovná naslepo zorné pole a normální
+  viditelnost (zombie za rohem jen jako tmavá silueta, špatně čitelná, ne černá).
+  Do verdiktu platí zorné pole.
 
 ## Mapa a seed
 
@@ -303,6 +388,8 @@ Rozhodnuto v diskuzi `/vize` (2026-12-16). Hra jde hrát sólo i v co-opu.
   (rozhodnuto 2026-12-16).
 - Žádný hlad, výroba ani léčení v pilotu (rozhodnuto 2026-12-16): věci se nacházejí hotové,
   zranění se nedá vyléčit.
+- Žádný deník úkolů (questy) a žádná trvalá vylepšení postavy mezi běhy (rozhodnuto
+  2026-12-19): potřeby zadává svět, mezi běhy se odemykají jen starty.
 
 ## Pilot (0.0.x → 0.1.0) – na co odpovídá
 

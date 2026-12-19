@@ -1,0 +1,40 @@
+{
+  "_info": "Dluh architektury (ráčna). Smí jen klesat: python tools/check_architecture.py --update-baseline. Zvýšení jen ručně se zápisem důvodu do docs/decisions/log.md.",
+  "autoloads": [
+    "Events",
+    "InputActions",
+    "_mcp_game_helper"
+  ],
+  "file_lines": {
+    "scenes/debug/run_recorder.gd": 660,
+    "scenes/level/spread_director.gd": 1412,
+    "scenes/player/melee.gd": 1649,
+    "scenes/player/player.gd": 1038,
+    "scenes/zombie/zombie.gd": 4050,
+    "scenes/zombie/zombie_debug.gd": 635,
+    "scripts/building/building_plan.gd": 1023,
+    "scripts/city/seed_report.gd": 864,
+    "tests/bot_runner.gd": 836,
+    "tests/domov_bots.gd": 1125,
+    "tests/test_zombie_hunt.gd": 680
+  },
+  "signals_never_emitted": [],
+  "violations": {
+    "dynamic-call": {
+      "scenes/level/spread_director.gd": 9,
+      "scenes/player/melee.gd": 19,
+      "scenes/zombie/zombie.gd": 16
+    },
+    "input-outside-layer": {
+      "scenes/daynight/flashlight.gd": 1,
+      "scenes/daynight/flashlight_pickup.gd": 1,
+      "scenes/debug/scenario_menu.gd": 1,
+      "scenes/loot/loot_container.gd": 2,
+      "scenes/player/grapple.gd": 1,
+      "scenes/player/melee.gd": 7,
+      "scenes/player/player.gd": 9,
+      "scenes/utility/utility_generator.gd": 2,
+      "scenes/utility/utility_light.gd": 1
+    }
+  }
+}

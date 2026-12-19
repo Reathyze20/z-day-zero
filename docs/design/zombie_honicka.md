@@ -110,6 +110,7 @@ staminu nemá a `tune_chase_speed` drží neomezeně. Nic se nemění.
     - Bez směru útěku jsou body rozmístěné rovnoměrně kolem středu.
     - Pořadí návštěv: první bod, pak vždy nejbližší nenavštívený.
 16. (P1) Mezi body chodí zombie rychlostí `tune_investigate_speed`. Na každém bodě se zastaví na `tune_listen_time` s (1,5 s): **naslouchá** a 1–2× se rozhlédne (pohledy jako pravidlo 17 procházení, `tune_look_angle`). První pohled míří ve směru útěku.
+16a. (P1, BUG-23) Když hledání nemá směr útěku (pravidlo 13), přidá zombie na každém bodě i při rozhlížení po posledním bodu na konec ještě jeden pohled zpět ke středu hledání. Ve středu samém se otočí za záda. Pohled míří jen ke středu (`last_known`), ne na hráče, takže pravidlo 20 a pilíř 2 platí dál. Hráč stojící volně u středu tak bývá vidět aspoň jednou za bod.
 17. (P1) Během naslouchání se poloměr slyšení násobí `tune_listen_hearing` (1,5). Pravidla 14–17 z 0.0.3, včetně tlumení zdí, jinak platí beze změny. Hluk s poloměrem 0 (stání) neslyší nikdy. Během omámení po chycení se zesílení nepoužije.
 18. (P1) Hledání trvá `tune_search_time` s (18 s) od příchodu do středu. Když zombie obejde všechny body dřív, rozhlíží se na posledním až do konce času. Když čas vyprší dřív, zbylé body se zahodí.
 19. (P1) Během hledání platí zrak (po reakční době → CHASE) i sluch (→ INVESTIGATE). Po příchodu k hluku začne nová SEARCH s novým středem a plným časem.

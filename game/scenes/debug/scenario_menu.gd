@@ -1,17 +1,19 @@
+class_name ScenarioMenu
 extends Node
-## Menu scénářů (F6, jen debug build): číslo 1–9 nebo klik spustí nový pokus rovnou v dané
+## Menu scénářů (F6, jen debug build): číslo 1–9 (0 = desátý, - = jedenáctý) nebo klik spustí nový pokus rovnou v dané
 ## situaci (`scripts/debug/scenarios.gd`). F4 pak opakuje naposledy zvolený scénář, „1“ vrací
 ## běžný pokus od začátku. Hra se při otevřeném menu pozastaví.
 ## Uzel vytváří `TurnScenario`; s argumentem `-- --smoke` projede všechny scénáře a hru ukončí
 ## (kouřový test, `tools/smoke_test.py`).
 
+const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const Scenarios := preload("res://scripts/debug/scenarios.gd")
 
 ## Kolik sekund běží každý scénář při kouřovém testu.
 const SMOKE_SECONDS: float = 3.0
 
 ## Uzel s metodou `restart()` a slovníkem `current` (TurnScenario).
-var turn_scenario: Node
+var turn_scenario: TurnScenario
 ## Naposledy zvolený scénář (F4 ho opakuje).
 var last_index: int = 0
 
@@ -52,22 +54,32 @@ func replay() -> void:
 func apply(index: int) -> void:
 	var sc: Dictionary = Scenarios.LIST[index]
 	last_index = index
-	turn_scenario.call("restart")
+	if int(sc["mode"]) == Scenarios.Mode.SCENE:
+		# Jiná scéna (hřiště pohybu): start hráče a F4 si řídí sama.
+		print("[scénář %d] %s" % [index + 1, sc["name"]])
+		get_tree().change_scene_to_file(String(sc["scene"]))
+		return
+	turn_scenario.restart()
 	var offset := 0.0
-	for node in get_tree().get_nodes_in_group("player"):
-		if node.has_method("reset_to"):
-			# Víc hráčů (co-op) vedle sebe, stejně jako reset F4.
-			node.call("reset_to", (sc["player"] as Vector3) + Vector3(offset, 0.0, 0.0))
-			offset += 1.0
-	var current: Dictionary = turn_scenario.get("current")
+	for node in Actors.players(get_tree()):
+		# Víc hráčů (co-op) vedle sebe, stejně jako reset F4.
+		(node as Player).reset_to((sc["player"] as Vector3) + Vector3(offset, 0.0, 0.0))
+		offset += 1.0
+	var current: Dictionary = turn_scenario.current
 	current["scenario"] = String(sc["id"])
-	var neighbour := get_tree().get_first_node_in_group("neighbour")
+	var neighbour := get_tree().get_first_node_in_group("neighbour") as Neighbour
 	if neighbour != null:
 		match int(sc["mode"]):
 			Scenarios.Mode.BITER_NOW:
-				neighbour.call("trigger_now")
+				neighbour.trigger_now()
 			Scenarios.Mode.PHASE:
-				neighbour.call("skip_to", int(sc["phase"]), float(sc["time_left"]))
+				neighbour.skip_to(int(sc["phase"]) as Brain.State, float(sc["time_left"]))
+	var day_night := get_tree().get_first_node_in_group("day_night") as DayNight
+	if day_night != null:
+		if sc.has("daytime"):
+			day_night.jump_to(int(sc["daytime"]))
+		else:
+			day_night.reset_clock()
 	print("[scénář %d] %s" % [index + 1, sc["name"]])
 
 
@@ -89,10 +101,15 @@ func _run_smoke() -> void:
 	await _smoke_key(KEY_2)
 	if _layer.visible or get_tree().paused or last_index != 1:
 		push_error("[smoke] klávesa 2 nespustila scénář 2")
+	# Scénáře s vlastní scénou by smoke ukončily přepnutím; jejich scénu projede `tools/smoke_test.py`.
+	var count := 0
 	for i in Scenarios.LIST.size():
+		if int(Scenarios.LIST[i]["mode"]) == Scenarios.Mode.SCENE:
+			continue
 		apply(i)
+		count += 1
 		await get_tree().create_timer(SMOKE_SECONDS).timeout
-	print("[smoke] ok: %d scénářů" % Scenarios.LIST.size())
+	print("[smoke] ok: %d scénářů" % count)
 	get_tree().quit(0)
 
 
@@ -119,11 +136,11 @@ func _build_ui() -> void:
 	var box := VBoxContainer.new()
 	panel.add_child(box)
 	var title := Label.new()
-	title.text = "Scénáře (F6) – číslo nebo klik spustí nový pokus, Esc zavře"
+	title.text = "Scénáře (F6) – číslo (0 = desátý, - = jedenáctý) nebo klik spustí nový pokus, Esc zavře"
 	box.add_child(title)
 	for i in Scenarios.LIST.size():
 		var button := Button.new()
-		button.text = "%d   %s" % [i + 1, Scenarios.LIST[i]["name"]]
+		button.text = "%s   %s" % [Scenarios.key_label(i), Scenarios.LIST[i]["name"]]
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(_choose.bind(i))

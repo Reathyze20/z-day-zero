@@ -13,15 +13,17 @@ const REF_ZOMBIE_SHAMBLE: float = 2.2
 const REF_ZOMBIE_RUN: float = 6.0
 
 
-## Klip hráče: pod prahem `idle`, jinak podle režimu pohybu.
-static func clip_for_player(speed: float, mode: Stamina.Mode, idle_threshold: float) -> String:
+## Klip hráče: pod prahem `idle`, jinak podle režimu pohybu. Běžecké režimy hrají běh až od skutečné
+## rychlosti `run_clip_min`, pod ní chůzi (rozjezd a dojezd bez „běhu na místě“, pravidlo 73).
+static func clip_for_player(speed: float, mode: Stamina.Mode, idle_threshold: float,
+		run_clip_min: float = 0.0) -> String:
 	if speed < idle_threshold:
 		return "idle"
 	match mode:
 		Stamina.Mode.SNEAK:
 			return "sneak"
-		Stamina.Mode.SPRINT:
-			return "run"
+		Stamina.Mode.RUN, Stamina.Mode.SPRINT, Stamina.Mode.TIRED_RUN:
+			return "run" if speed >= run_clip_min else "walk"
 		Stamina.Mode.WALK:
 			return "walk"
 	# Režim IDLE, ale postava ještě dojíždí: nejbližší je chůze.
@@ -64,3 +66,8 @@ static func play_scale(speed: float, ref_speed: float, min_scale: float, max_sca
 	if ref_speed <= 0.0:
 		return 1.0
 	return clampf(speed / ref_speed, min_scale, max_scale)
+
+
+## Tempo se směrem (pravidlo 63): pozpátku záporné, ať se klip přehraje odzadu.
+static func directed_scale(scale: float, backwards: bool) -> float:
+	return -scale if backwards else scale

@@ -18,7 +18,7 @@ Jsi producent, režisér je Tomáš. Úroveň se nikdy nestaví rovnou ve 3D. Po
    - **loot** (`loot[]` mimo budovy),
    - **`player_start`** a **`first_turn`** (místa první proměny).
 3. **Podklad z OSM/RÚIAN:** má-li úroveň vycházet z reálného města, nejdřív
-   `python tools/prepare_city.py <lat> <lon>` (výstup `art/previews/city/<jméno>.json`) a v plánu
+   `python tools/prepare_city.py <lat> <lon>` (jen RÚIAN, výstup `art/previews/city/mesto.json`; soubor města pro hru dělá `--city dobris`) a v plánu
    nastav `"base_map": {"file": "art/previews/city/<jméno>.json", "offset": [x, y]}`. Obrysy
    budov se pak vykreslí pod plán (stejné souřadnice, metry od středu). Pro pozdější
    pipeline z `docs/design/osm-pipeline.md` je 2D plán podklad, ne náhrada.

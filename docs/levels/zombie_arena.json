@@ -22,7 +22,16 @@
     {"id": "i_pan", "at": [-11, 7], "kind": "pánev"},
     {"id": "i_knife", "at": [-7, 4], "kind": "nůž"},
     {"id": "i_crowbar", "at": [12, -7], "kind": "páčidlo"},
-    {"id": "i_hammer", "at": [-2, -11.5], "kind": "kladivo"}
+    {"id": "i_hammer", "at": [-2, -11.5], "kind": "kladivo"},
+    {"id": "c_popelnice_1", "at": [13, 8], "kind": "kontejner: popelnice"},
+    {"id": "c_auto_kufr_1", "at": [9, 4.6], "kind": "kontejner: kufr auta"},
+    {"id": "c_skrinka_1", "at": [-11, 4], "kind": "kontejner: skříň"},
+    {"id": "c_sklep_1", "at": [-12, -10], "kind": "kontejner: bedna ve sklepě"},
+    {"id": "c_garaz_1", "at": [13, -11], "kind": "kontejner: garážová police"},
+    {"id": "c_kryt_1", "at": [0, -13.2], "kind": "kontejner: kryt CO"},
+    {"id": "c_obchod_1", "at": [-12, 12.5], "kind": "kontejner: prázdná police"},
+    {"id": "home", "at": [10, 13], "kind": "domov (hromada)"},
+    {"id": "tap", "at": [11.5, 13.5], "kind": "kohoutek"}
   ],
   "player_start": {"at": [8, 12]},
   "first_turn": [

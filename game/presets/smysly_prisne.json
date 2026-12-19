@@ -1,0 +1,9 @@
+{
+	"Player.tune_view_sense_radius": 0.8,
+	"Player.tune_view_shade_alpha": 0.5,
+	"Player.tune_view_memory_time": 1.5,
+	"Player.tune_view_shadow_soft": 0.3,
+	"Player.tune_sound_cue_alpha": 0.4,
+	"Player.tune_sound_cue_time": 0.5,
+	"Player.tune_sound_cue_spread": 30.0
+}

@@ -8,10 +8,12 @@
 [ext_resource type="Script" path="res://scenes/debug/playtest_notes_panel.gd" id="6_notes"]
 [ext_resource type="PackedScene" path="res://scenes/zombie/zombie.tscn" id="7_zombie"]
 [ext_resource type="Script" path="res://scenes/debug/capture_hotkey.gd" id="8_capture"]
+[ext_resource type="Script" path="res://scenes/debug/checklist_panel.gd" id="20_checklist"]
 [ext_resource type="PackedScene" path="res://scenes/neighbour/neighbour.tscn" id="9_neighbour"]
 [ext_resource type="Script" path="res://scenes/neighbour/turn_scenario.gd" id="10_scenario"]
 [ext_resource type="Script" path="res://scenes/main/hit_feel.gd" id="11_hitfeel"]
 [ext_resource type="Script" path="res://scenes/debug/run_recorder.gd" id="12_recorder"]
+[ext_resource type="Script" path="res://scenes/daynight/day_night.gd" id="30_daynight"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.45, 0.55, 0.68, 1)
@@ -85,6 +87,9 @@ script = ExtResource("6_notes")
 [node name="CaptureHotkey" type="Node" parent="."]
 script = ExtResource("8_capture")
 
+[node name="ChecklistPanel" type="Node" parent="."]
+script = ExtResource("20_checklist")
+
 [node name="RunRecorder" type="Node" parent="."]
 script = ExtResource("12_recorder")
 
@@ -95,3 +100,8 @@ target_path = NodePath("../Player")
 [node name="Camera3D" type="Camera3D" parent="CameraRig"]
 fov = 40.0
 far = 300.0
+
+[node name="DayNight" type="Node" parent="."]
+script = ExtResource("30_daynight")
+auto_run = false
+start_with_flashlight = true

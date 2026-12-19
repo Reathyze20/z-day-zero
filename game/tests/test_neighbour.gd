@@ -2,6 +2,7 @@ extends "res://tests/test_case.gd"
 ## Soused a proměna (0.0.3c, docs/design/promena_a_utek.md, sekce 7).
 
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
+const Melee := preload("res://scripts/player/melee_logic.gd")
 
 const HEALTHY := Brain.State.HEALTHY
 const BITTEN := Brain.State.BITTEN
@@ -207,7 +208,8 @@ func test_evaluate_attempt_waits_for_rise() -> void:
 		"chycení platí i během vstávání")
 	assert_eq(Brain.evaluate_attempt(true, false, false, false, -INF, 45.0), Brain.Outcome.CAUGHT,
 		"chycení kousačem před proměnou")
-	assert_eq(Brain.Outcome.size(), 5, "obrana (0.0.3d) přidala KILLED")
+	assert_eq(Brain.Outcome.size(), 10, "STAYED a EVACUATED (0.0.10), obrana (0.0.3d) přidala KILLED, rvačka (0.0.3e+) ESCAPED_GRAB, WOUNDED, DEAD")
+	assert_eq(int(Brain.Outcome.EVACUATED), 9, "EVACUATED je na konci, čísla starších se nemění")
 
 
 ## Obrana (0.0.3d, pravidlo 28): zabití zombie je výsledek; platí ten, který nastal první
@@ -309,15 +311,58 @@ func test_summarize_fight_measurements() -> void:
 
 
 ## P2 0.0.3d: strojový řádek výsledku pokusu pro F2 poznámky (export do docs/playtests/).
+## zombie_honicka 28: na konci hledání, nálezy při hledání, stopy a chycení ve stopě.
 func test_machine_line_for_playtest_notes() -> void:
 	var record := {"outcome": Brain.Outcome.ESCAPED, "time_to_outcome": 12.34, "fought": true,
 		"swings": 4, "hits": 2, "interrupted": 1, "items": ["crowbar", "pan"], "broken": 1,
-		"max_hit_noise": 10.74}
+		"max_hit_noise": 10.74, "searches": 2, "found_in_search": 1, "tracks": 3, "caught_tracked": 0}
 	assert_eq(Brain.machine_line(3, record),
-		"[auto] pokus 3: ESCAPED za 12.3 s | bojoval ano, údery 4, zásahy 2 (50 %), přerušeno 1, předměty crowbar+pan, rozbito 1, max hluk 10.7 m, úder a útěk ano")
+		"[auto] pokus 3: ESCAPED za 12.3 s | bojoval ano, údery 4, zásahy 2 (50 %), přerušeno 1, předměty crowbar+pan, rozbito 1, max hluk 10.7 m, úder a útěk ano, hledání 2, nalezen při hledání 1, stop 3, chycení ve stopě 0, zóny H0 T0 N0, podraž. 0, sraž. 0, dorazení 0, kulhá 1,00, útěk po kulhání ne, honička 0.0 s, výpady 0, minuté 0, přeskoky 0, přelezení 0, pády 0")
 	var quiet := {"outcome": Brain.Outcome.UNNOTICED, "time_to_outcome": 30.0}
 	assert_eq(Brain.machine_line(1, quiet),
-		"[auto] pokus 1: UNNOTICED za 30.0 s | bojoval ne, údery 0, zásahy 0 (-), přerušeno 0, předměty -, rozbito 0, max hluk 0.0 m, úder a útěk ne")
+		"[auto] pokus 1: UNNOTICED za 30.0 s | bojoval ne, údery 0, zásahy 0 (-), přerušeno 0, předměty -, rozbito 0, max hluk 0.0 m, úder a útěk ne, hledání 0, nalezen při hledání 0, stop 0, chycení ve stopě 0, zóny H0 T0 N0, podraž. 0, sraž. 0, dorazení 0, kulhá 1,00, útěk po kulhání ne, honička 0.0 s, výpady 0, minuté 0, přeskoky 0, přelezení 0, pády 0")
+
+
+## Obrana kolo 2B (pravidlo 73): zásahy podle zón, podražení / sražení, dorazení ležící zombie,
+## nejnižší kulhání a útěk po kulhání na konci strojového řádku.
+func test_machine_line_zones() -> void:
+	var record := {"outcome": Brain.Outcome.ESCAPED, "time_to_outcome": 9.0, "fought": true,
+		"swings": 9, "hits": 5, "zone_hits": [1, 2, 2], "trips": 1, "knockdowns": 0, "finishers": 1,
+		"limp_min": 0.74}
+	var line := Brain.machine_line(4, record)
+	assert_true(line.contains(", zóny H2 T2 N1, podraž. 1, sraž. 0, dorazení 1, kulhá 0,74, útěk po kulhání ano,"),
+		line)
+	var quiet := {"outcome": Brain.Outcome.CAUGHT, "time_to_outcome": 3.0}
+	assert_true(Brain.machine_line(1, quiet).contains(
+		", zóny H0 T0 N0, podraž. 0, sraž. 0, dorazení 0, kulhá 1,00, útěk po kulhání ne,"), Brain.machine_line(1, quiet))
+
+
+## 0.0.3e pravidlo 56: délka honičky, výpady a minuté výpady, přeskoky, přelezení a pády na konci
+## strojového řádku.
+func test_machine_line_body() -> void:
+	var record := {"outcome": Brain.Outcome.ESCAPED, "time_to_outcome": 30.0, "chase_time": 24.46,
+		"bursts": 3, "bursts_missed": 2, "vaults": 1, "climbs": 2, "climb_falls": 1}
+	var line := Brain.machine_line(2, record)
+	assert_true(line.ends_with(", honička 24.5 s, výpady 3, minuté 2, přeskoky 1, přelezení 2, pády 1"), line)
+	var quiet := {"outcome": Brain.Outcome.CAUGHT, "time_to_outcome": 3.0}
+	assert_true(Brain.machine_line(1, quiet).ends_with(
+		", honička 0.0 s, výpady 0, minuté 0, přeskoky 0, přelezení 0, pády 0"), Brain.machine_line(1, quiet))
+
+
+## Pravidlo 73: zásah zombie se započte do zón, podražení (nohy) a sražení (hlava) se liší,
+## dorazení = hlava ležící zombie, kulhání drží minimum.
+func test_record_zone_hit() -> void:
+	var record := {}
+	Brain.record_zone_hit(record, Melee.Zone.LEGS, true, false, 0.8)
+	Brain.record_zone_hit(record, Melee.Zone.HEAD, false, true, 0.8)
+	Brain.record_zone_hit(record, Melee.Zone.HEAD, true, false, 0.9)
+	Brain.record_zone_hit(record, Melee.Zone.TORSO, false, false, 1.0)
+	Brain.record_zone_hit(record, Melee.Zone.LEGS, false, true, 0.7)
+	assert_eq(record["zone_hits"], [2, 1, 2])
+	assert_eq(record["trips"], 1)
+	assert_eq(record["knockdowns"], 1)
+	assert_eq(record["finishers"], 1, "jen hlava ležící zombie")
+	assert_almost_eq(record["limp_min"], 0.7)
 
 
 ## Obrana kolo 2 (pravidlo 73): poměr zásahů k úderům v procentech, bez úderů „-“.
@@ -364,3 +409,45 @@ func test_quick_spawn_in_arena_is_clear_of_walls() -> void:
 		for w: Array in arena.WALLS:
 			var inside: bool = absf(q.x - w[0]) < w[2] * 0.5 + 0.6 and absf(q.z - w[1]) < w[3] * 0.5 + 0.6
 			assert_true(not inside, "zeď %s mezi startem a zombie (%s)" % [w, q])
+
+
+## BUG-27: v aréně (obrana 12.5) chycení kteroukoli zombií ukončí pokus i před proměnou souseda
+## (zombie z F5). Bez `grab_ends_attempt` (chycení z 0.0.3) počítá jen zombie souseda po proměně.
+func test_grab_ends_attempt_even_before_turn() -> void:
+	assert_true(Brain.grab_counts(false, false, true), "F5 zombie před proměnou")
+	assert_true(Brain.grab_counts(true, false, true), "F5 zombie po proměně")
+	assert_true(Brain.grab_counts(true, true, false), "soused po proměně, bez držení")
+	assert_true(not Brain.grab_counts(false, false, false), "F5 zombie před proměnou, bez držení")
+	assert_true(not Brain.grab_counts(true, false, false), "F5 zombie, bez držení")
+	# Pokus se vyhodnocuje od kousnutí / proměny, nebo když už byl hráč chycen (pak CAUGHT hned).
+	assert_true(not Brain.should_evaluate(false, false))
+	assert_true(Brain.should_evaluate(false, true))
+	assert_true(Brain.should_evaluate(true, false))
+	assert_eq(Brain.evaluate_attempt(true, false, false, false, -INF, 45.0), Brain.Outcome.CAUGHT,
+		"chycení před kousnutím")
+
+
+## Rvačka při chycení, pravidlo 27: nové výsledky jsou na konci výčtu a výsledek pokusu je nejhorší
+## stav, kterého dosáhl (DEAD > WOUNDED > ESCAPED_GRAB > ostatní). DEAD končí pokus hned.
+func test_abandon_outcome_is_stayed_not_dead() -> void:
+	assert_eq(Brain.abandon_outcome(), Brain.Outcome.STAYED)
+	assert_true(Brain.abandon_outcome() != Brain.Outcome.DEAD, "ukončení běhu není smrt")
+	assert_eq(Brain.Outcome.STAYED, 8, "přidáno na konec")
+
+
+func test_grapple_outcomes_appended_and_worst_wins() -> void:
+	var O := Brain.Outcome
+	assert_eq(O.KILLED, 4, "stávající čísla se nemění")
+	assert_eq([O.ESCAPED_GRAB, O.WOUNDED, O.DEAD], [5, 6, 7])
+	assert_eq(Brain.worse_grapple(O.RUNNING, O.ESCAPED_GRAB), O.ESCAPED_GRAB)
+	assert_eq(Brain.worse_grapple(O.WOUNDED, O.ESCAPED_GRAB), O.WOUNDED)
+	assert_eq(Brain.worse_grapple(O.WOUNDED, O.DEAD), O.DEAD)
+	assert_eq(Brain.attempt_outcome(O.RUNNING, O.RUNNING), O.RUNNING)
+	assert_eq(Brain.attempt_outcome(O.RUNNING, O.WOUNDED), O.RUNNING, "zranění pokus neukončí")
+	assert_eq(Brain.attempt_outcome(O.RUNNING, O.DEAD), O.DEAD, "smrt ano")
+	assert_eq(Brain.attempt_outcome(O.ESCAPED, O.ESCAPED_GRAB), O.ESCAPED_GRAB)
+	assert_eq(Brain.attempt_outcome(O.KILLED, O.WOUNDED), O.WOUNDED)
+	assert_eq(Brain.attempt_outcome(O.UNNOTICED, O.RUNNING), O.UNNOTICED)
+	var s := Brain.summarize([{"outcome": O.ESCAPED_GRAB}, {"outcome": O.WOUNDED}, {"outcome": O.DEAD},
+		{"outcome": O.DEAD}])
+	assert_eq([s["escaped_grab"], s["wounded"], s["dead"]], [1, 1, 2])

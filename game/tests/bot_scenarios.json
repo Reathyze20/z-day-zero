@@ -1,0 +1,332 @@
+{
+  "_doc": [
+    "Scénáře bota (tests/bot_runner.gd, spouští tools/bot_runs.py). ID a jména podle docs/playtests/scenare.md.",
+    "Souřadnice [x, z] v metrech jako docs/levels/zombie_arena.json. Scénář: id, name, goal (cíl ze spec), limit (s).",
+    "start: player [x, z] (jinak start arény [8, 12]), zombie [x, z] (jinak kam ji dá Shift+F4), zombie_state chase|wander|hold",
+    "(wander jen s hráčem dál než Neighbour.tune_turn_aware_radius 12 m od domova souseda [-9, -9], jinak ji vstání pošle honit),",
+    "zombie_face player|away, zombie_yaw (stupně, 0 = −Z, přebíjí zombie_face), zombie_deaf (neslyší hluk),",
+    "zombie_tune {tune_*: číslo} (přepis na zombii; bot_runs --tune přebíjí), hold = WANDER bez chůze a pohledů (periferie P6).",
+    "repeat_steps (po posledním kroku znovu od prvního; goto pokračuje v cestě, kde přestalo). jitter = náhodný posun startu hráče (m, výchozí 0,3), end_on_outcome (výchozí true),",
+    "grab_mode (výchozí 0 = chycení drží a ukončí pokus, obrana 12.5; 1 = rvačka 0.0.3e+; 2 = chycení z 0.0.3, pustí po 2 s a hledá),",
+    "end_on_grapple (výchozí false; true = opakování končí první rvačkou, důvod = její výsledek).",
+    "Kroky (do): goto path [[x,z],…] mode walk|run|sprint|sneak stop loop; dance center radius [rx,rz] mode (drží překážku mezi sebou a zombií);",
+    "stand time sneak spin (rad/s, otáčení na místě) until search|wander|lost|chase; pickup item (id předmětu); fight swings (max úderů) mode sigma reaction [min,max] aim heavy|kick (obrana 14: heavy = nabíjí nápřah do hlavy, plný pustí, zombie dřív na dosah = kopne, ležící dorazí ranou; kick = jen kopá) aim_sigma (chyba načasování puštění, s) until_down (krok skončí, když zombie leží)",
+    "click_dist [min,max] (klikne bez předstihu, když je zombie blíž než vzdálenost z rozmezí, jako člověk);",
+    "approach dist mode (k bodu dist m za zády nejbližší zombie);",
+    "spawn_second (F5, druhá zombie; at [x, z] = postaví ji tam a hned honí hráče);",
+    "grapple method rmb|lmb|combo|none reaction (s od chycení) stamina (výdrž na začátku rvačky, 0–100): stojí, dokud ho nechytí, pak hraje rvačku, hotovo jejím koncem.",
+    "Každý krok smí mít time (s, nejdéle). Po posledním kroku bot stojí do limitu nebo výsledku."
+  ],
+  "scenarios": [
+    {
+      "id": "H1", "name": "pillar_walk", "goal": "chycen do 10 s ve 4/5", "limit": 20, "grab_mode": 0,
+      "start": {"player": [-3.4, -9.0], "zombie": [4.0, -9.0]},
+      "steps": [{"do": "dance", "center": [-2.0, -9.0], "radius": [1.4, 1.4], "mode": "walk"}]
+    },
+    {
+      "id": "H2", "name": "car_walk", "goal": "chycen do 20 s ve 3/5", "limit": 30,
+      "steps": [{"do": "dance", "center": [9.0, 8.0], "radius": [2.2, 3.4], "mode": "walk"}]
+    },
+    {
+      "id": "H3", "name": "pillar_sprint", "goal": "chycen po vyčerpání staminy", "limit": 25,
+      "start": {"player": [-3.4, -9.0], "zombie": [4.0, -9.0]},
+      "steps": [{"do": "dance", "center": [-2.0, -9.0], "radius": [1.4, 1.4], "mode": "sprint"}]
+    },
+    {
+      "id": "H4", "name": "sprint_escape", "goal": "— (útěk jen s úkrytem)", "limit": 30,
+      "start": {"player": [10.0, -8.0], "zombie": [3.0, -6.0]},
+      "steps": [{"do": "goto", "mode": "sprint", "loop": true,
+                 "path": [[10.0, -12.5], [-12.0, -12.5], [-12.0, -6.5], [10.0, -6.5]]}]
+    },
+    {
+      "id": "H7", "name": "house_corner", "goal": "přeběhnutí v rohu ano, návrat k rohu 0", "limit": 15,
+      "start": {"player": [-8.5, 0.8], "zombie": [-12.5, 0.8]},
+      "steps": [{"do": "goto", "mode": "run", "stop": 0.4, "path": [[-4.0, 0.8], [-4.0, 8.4]]},
+                {"do": "stand"}]
+    },
+    {
+      "id": "S1", "name": "break_los_stand", "goal": "únik (ESCAPED) ve 4/5", "limit": 40,
+      "start": {"player": [-8.0, 12.5], "zombie": [3.0, 13.2]},
+      "steps": [{"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-14.1, 12.5], [-14.1, 1.0], [-13.0, 0.4], [-4.0, 0.4]]},
+                {"do": "stand"}]
+    },
+    {
+      "id": "S2", "name": "break_los_sneak", "goal": "únik (ESCAPED) ve 4/5", "limit": 40,
+      "start": {"player": [-8.0, 12.5], "zombie": [3.0, 13.2]},
+      "steps": [{"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-14.1, 12.5], [-14.1, 1.0], [-10.0, 0.3]]},
+                {"do": "goto", "mode": "sneak", "path": [[-4.0, 0.3], [1.0, -1.0], [3.0, -3.0], [3.0, -6.0], [9.0, -10.0]]},
+                {"do": "stand", "sneak": true}]
+    },
+    {
+      "id": "S3", "name": "hide_quiet", "goal": "najde ≤ 10 % (cíl 0)", "limit": 40,
+      "start": {"player": [-1.5, 6.0], "zombie": [8.5, 2.5]},
+      "steps": [{"do": "goto", "mode": "sprint", "stop": 0.3, "path": [[-4.0, 6.0], [-6.2, 6.0], [-5.65, 8.45]]},
+                {"do": "stand", "sneak": true}]
+    },
+    {
+      "id": "S4", "name": "stand_open", "goal": "najde ≥ 80 %", "limit": 40,
+      "start": {"player": [-8.0, 12.5], "zombie": [3.0, 13.2]},
+      "steps": [{"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-14.1, 12.5], [-14.1, 1.0], [-13.0, 0.4], [-10.0, 0.4]]},
+                {"do": "stand"}]
+    },
+    {
+      "id": "S4g", "name": "stand_after_grab", "goal": "najde ≥ 80 % (BUG-23: 76 %)", "limit": 32,
+      "end_on_outcome": false, "grab_mode": 2,
+      "start": {"player": [-0.6, -8.9], "zombie": [4.0, -9.0]},
+      "steps": [{"do": "stand"}]
+    },
+    {
+      "id": "S8", "name": "gap_escape", "goal": "únik (ESCAPED) ve 4/5", "limit": 45,
+      "start": {"player": [3.0, -1.0], "zombie": [3.0, 14.0]},
+      "steps": [{"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[3.0, -3.0], [3.0, -5.3], [-9.0, -5.3]]},
+                {"do": "goto", "mode": "sneak", "path": [[-13.0, -13.0]]},
+                {"do": "stand", "sneak": true}]
+    },
+    {
+      "id": "S9", "name": "corner_escape", "goal": "únik (ESCAPED) ve 4/5", "limit": 45,
+      "start": {"player": [-7.0, 0.5], "zombie": [8.0, 0.5]},
+      "steps": [{"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-14.0, 0.5], [-14.1, 2.5], [-14.1, 12.3], [-10.0, 12.3]]},
+                {"do": "goto", "mode": "sneak", "path": [[-4.0, 13.5]]},
+                {"do": "stand", "sneak": true}]
+    },
+    {
+      "id": "P1", "name": "sneak_behind", "goal": "odhalí nejdál na 2 m (BUG-25)", "limit": 20,
+      "start": {"player": [3.0, 6.5], "zombie": [3.0, 11.5], "zombie_state": "wander", "zombie_face": "away"},
+      "steps": [{"do": "approach", "dist": 1.0, "mode": "sneak"}, {"do": "stand", "sneak": true}]
+    },
+    {
+      "id": "P2", "name": "walk_behind", "goal": "odhalí dřív než plížení", "limit": 20,
+      "start": {"player": [3.0, 6.5], "zombie": [3.0, 11.5], "zombie_state": "wander", "zombie_face": "away"},
+      "steps": [{"do": "approach", "dist": 1.0, "mode": "walk"}, {"do": "stand"}]
+    },
+    {
+      "id": "P3", "name": "sprint_near", "goal": "přitáhne zombii", "limit": 20,
+      "start": {"player": [3.0, 0.5], "zombie": [3.0, 11.5], "zombie_state": "wander", "zombie_face": "away"},
+      "steps": [{"do": "approach", "dist": 3.0, "mode": "sprint"}, {"do": "stand"}]
+    },
+    {
+      "id": "O1", "name": "fight_crowbar", "goal": "zásahy ≥ 50 %, min 3 rány", "limit": 30, "grab_mode": 0,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "fight"}]
+    },
+    {
+      "id": "O2", "name": "fight_knife", "goal": "zásahy ≥ 50 %, min 3 rány", "limit": 30,
+      "start": {"player": [-7.6, 5.2], "zombie": [4.0, 8.0]},
+      "steps": [{"do": "pickup", "item": "knife", "mode": "walk"}, {"do": "fight"}]
+    },
+    {
+      "id": "O3", "name": "fight_chair", "goal": "rozbije se, slabá", "limit": 30,
+      "start": {"player": [6.5, 12.8], "zombie": [-3.5, 6.0]},
+      "steps": [{"do": "pickup", "item": "chair", "mode": "walk"}, {"do": "fight"}]
+    },
+    {
+      "id": "O4", "name": "fight_bare", "goal": "nezabije", "limit": 30,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "fight"}]
+    },
+    {
+      "id": "O5", "name": "hit_and_run", "goal": "aspoň někdy uspěje", "limit": 40,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "fight", "swings": 1},
+                {"do": "goto", "mode": "sprint", "stop": 0.4,
+                 "path": [[12.0, -4.6], [3.0, -3.0], [3.0, 0.4], [-13.0, 0.4], [-14.1, 1.0], [-14.1, 12.5]]},
+                {"do": "stand"}]
+    },
+    {
+      "id": "O1l", "name": "fight_lath", "goal": "chycen aspoň v 5/20 (boj jako volba 103, klikání do trupu není jistota)", "limit": 30,
+      "start": {"player": [12.0, 4.5], "zombie": [0.0, 4.0]},
+      "steps": [{"do": "pickup", "item": "lath", "mode": "walk"}, {"do": "fight"}]
+    },
+    {
+      "id": "O1v", "name": "lunge_click", "goal": "klik na výpad ho přeruší v ≥ 80 % (tools/combat_flow_metrics.py, sloupec výpad přerušen)", "limit": 30,
+      "start": {"player": [-7.6, 5.2], "zombie": [4.0, 8.0]},
+      "steps": [{"do": "pickup", "item": "knife", "mode": "walk"}, {"do": "fight", "react": "click"}]
+    },
+    {
+      "id": "O1vk", "name": "lunge_kick", "goal": "kop výpad nepřeruší, zombie chytí ≥ 80 % (tools/combat_flow_metrics.py)", "limit": 30,
+      "start": {"player": [-7.6, 5.2], "zombie": [4.0, 8.0]},
+      "steps": [{"do": "pickup", "item": "knife", "mode": "walk"}, {"do": "fight", "react": "kick"}]
+    },
+    {
+      "id": "O1e", "name": "fight_crowbar_early", "goal": "zásahy ≥ 60 % (playtest 3: 43 %)", "limit": 30,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "fight", "click_dist": [1.3, 2.9]}]
+    },
+    {
+      "id": "O2e", "name": "fight_knife_early", "goal": "zásahy ≥ 60 % (playtest 3: 43 %)", "limit": 30,
+      "start": {"player": [-7.6, 5.2], "zombie": [4.0, 8.0]},
+      "steps": [{"do": "pickup", "item": "knife", "mode": "walk"}, {"do": "fight", "click_dist": [1.3, 2.9]}]
+    },
+    {
+      "id": "O4h", "name": "fight_bare_hold", "goal": "1 chycení na pokus, hráč se nehýbe", "limit": 20,
+      "end_on_outcome": false,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "fight"}]
+    },
+    {
+      "id": "O7", "name": "sneak_kill", "goal": "×2 aspoň v 1/4 pokusů, nezabije jednou ranou", "limit": 30,
+      "start": {"player": [12.0, -8.5], "zombie": [2.0, -10.0], "zombie_state": "wander", "zombie_face": "away"},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "sneak"}, {"do": "approach", "dist": 1.0, "mode": "sneak"},
+                {"do": "fight", "mode": "sneak"}]
+    },
+    {
+      "id": "V1", "name": "two_zombies_fight", "goal": "téměř vždy chycen", "limit": 40,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "spawn_second"}, {"do": "fight"}]
+    },
+    {
+      "id": "O1z", "name": "fight_crowbar_heavy", "goal": "KILLED 40–60 % (obrana 111)", "limit": 30, "grab_mode": 0,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "fight", "aim": "heavy"}]
+    },
+    {
+      "id": "K1", "name": "kick_and_run", "goal": "KILLED 0 %, ESCAPED po podražení ≥ 1/4 (obrana 111)", "limit": 40,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "fight", "aim": "kick", "until_down": true, "time": 20},
+                {"do": "goto", "mode": "sprint", "stop": 0.3, "path": [[3.0, -4.6], [3.0, -3.0], [-1.0, 2.6]]},
+                {"do": "goto", "mode": "sneak", "stop": 0.3, "path": [[-3.5, 6.0], [-6.2, 6.0], [-11.8, 8.3]]},
+                {"do": "stand", "sneak": true}]
+    },
+    {
+      "id": "V1z", "name": "two_zombies_fight_heavy", "goal": "CAUGHT ≥ 90 % (obrana 111)", "limit": 40, "grab_mode": 0,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "spawn_second"},
+                {"do": "fight", "aim": "heavy"}]
+    },
+    {
+      "id": "V2", "name": "two_zombies_run", "goal": "ESCAPED jen s úkrytem", "limit": 40,
+      "start": {"player": [-8.0, 12.5], "zombie": [3.0, 13.2]},
+      "steps": [{"do": "spawn_second"},
+                {"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-14.1, 12.5], [-14.1, 1.0], [-10.0, 0.3]]},
+                {"do": "stand"}]
+    },
+    {
+      "id": "R1", "name": "wander_coverage", "goal": "zaseklá 0, 8 oktantů", "limit": 44,
+      "start": {"player": [-12.3, 8.3], "zombie": [8.0, -10.0], "zombie_state": "wander"},
+      "steps": [{"do": "stand", "sneak": true}]
+    },
+    {
+      "id": "P6a", "name": "cone_center_stand", "goal": "CHASE do 0,5 s, 5/5", "limit": 6,
+      "start": {"player": [4.0, 2.0], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "stand"}]
+    },
+    {
+      "id": "P6b", "name": "peri_stand", "goal": "nic, 5/5", "limit": 6,
+      "start": {"player": [0.3, 6.3], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "stand"}]
+    },
+    {
+      "id": "P6c", "name": "peri_spin", "goal": "nic, 5/5", "limit": 6,
+      "start": {"player": [0.3, 6.3], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "stand", "spin": 12.566}]
+    },
+    {
+      "id": "P6d", "name": "peri_walk", "goal": "zahlédnutí 0,9–1,3 s, CHASE do 2,2 s, 5/5", "limit": 6,
+      "start": {"player": [0.67, 5.5], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "goto", "mode": "walk", "stop": 0.3, "loop": true, "path": [[0.67, 5.5], [0.02, 7.56]]}]
+    },
+    {
+      "id": "P6e", "name": "peri_walk_far", "goal": "nic, 5/5", "limit": 6,
+      "start": {"player": [-2.36, 3.75], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "goto", "mode": "walk", "stop": 0.3, "loop": true, "path": [[-2.36, 3.75], [-3.47, 7.26]]}]
+    },
+    {
+      "id": "P6f", "name": "peri_sneak_near", "goal": "zahlédnutí 0,9–1,3 s, CHASE do 2,2 s, 5/5", "limit": 6,
+      "start": {"player": [2.83, 6.75], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "goto", "mode": "sneak", "stop": 0.3, "loop": true, "path": [[2.83, 6.75], [2.51, 7.78]]}]
+    },
+    {
+      "id": "P6g", "name": "peri_sneak_far", "goal": "nic, 5/5", "limit": 6,
+      "start": {"player": [1.54, 6.0], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "goto", "mode": "sneak", "stop": 0.3, "loop": true, "path": [[1.54, 6.0], [1.02, 7.65]]}]
+    },
+    {
+      "id": "P6h", "name": "behind_walk", "goal": "nic, 5/5", "limit": 6,
+      "start": {"player": [4.0, 12.0], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "goto", "mode": "walk", "stop": 0.3, "loop": true, "path": [[4.0, 12.0], [6.0, 12.0]]}]
+    },
+    {
+      "id": "P6i", "name": "peri_wall", "goal": "nic, 5/5, žádný glimpse", "limit": 6,
+      "start": {"player": [11.5, 6.5], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "goto", "mode": "walk", "stop": 0.3, "loop": true, "path": [[11.5, 6.5], [11.5, 8.5]]}]
+    },
+    {
+      "id": "P6j", "name": "peri_stutter", "goal": "zahlédnutí do 6 s, 5/5", "limit": 6, "repeat_steps": true,
+      "start": {"player": [0.67, 5.5], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "goto", "mode": "walk", "stop": 0.3, "loop": true, "time": 0.6, "path": [[0.67, 5.5], [0.02, 7.56]]},
+                {"do": "stand", "time": 0.4}]
+    },
+    {
+      "id": "P6k", "name": "peri_freeze", "goal": "nic do 10 s, 5/5", "limit": 10, "repeat_steps": true,
+      "start": {"player": [0.67, 5.5], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": true},
+      "steps": [{"do": "goto", "mode": "walk", "stop": 0.3, "loop": true, "time": 0.3, "path": [[0.67, 5.5], [0.02, 7.56]]},
+                {"do": "stand", "time": 0.7}]
+    },
+    {
+      "id": "P6l", "name": "peri_walk_hearing", "goal": "informativní: hluk, nebo glimpse první; čas do CHASE", "limit": 6,
+      "start": {"player": [0.67, 5.5], "zombie": [5.0, 8.0], "zombie_state": "hold", "zombie_yaw": 0.0, "zombie_deaf": false},
+      "steps": [{"do": "goto", "mode": "walk", "stop": 0.3, "loop": true, "path": [[0.67, 5.5], [0.02, 7.56]]}]
+    },
+    {
+      "id": "G1", "name": "grapple_rmb", "goal": "ESCAPED_GRAB ≥ 90 % (rvačka, sekce 7)", "limit": 15,
+      "grab_mode": 1, "end_on_grapple": true,
+      "start": {"player": [12.0, -8.5], "zombie": [6.0, -8.0]},
+      "steps": [{"do": "grapple", "method": "rmb", "reaction": 0.4}]
+    },
+    {
+      "id": "G1k", "name": "grapple_knife", "goal": "ESCAPED_GRAB ≥ 90 %, rvačka kratší než G1", "limit": 30,
+      "grab_mode": 1, "end_on_grapple": true,
+      "start": {"player": [-7.6, 5.2], "zombie": [4.0, 8.0]},
+      "steps": [{"do": "pickup", "item": "knife", "mode": "walk"}, {"do": "grapple", "method": "lmb", "reaction": 0.4}]
+    },
+    {
+      "id": "G1b", "name": "grapple_crowbar", "goal": "ESCAPED_GRAB ≥ 80 %", "limit": 30,
+      "grab_mode": 1, "end_on_grapple": true,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "grapple", "method": "lmb", "reaction": 0.4}]
+    },
+    {
+      "id": "G1b7", "name": "grapple_crowbar_slow", "goal": "WOUNDED ≥ 80 % (reakce 0,7 s)", "limit": 30,
+      "grab_mode": 1, "end_on_grapple": true,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "grapple", "method": "lmb", "reaction": 0.7}]
+    },
+    {
+      "id": "G1t", "name": "grapple_tired", "goal": "WOUNDED 100 % (výdrž 0, prázdné ruce)", "limit": 15,
+      "grab_mode": 1, "end_on_grapple": true,
+      "start": {"player": [12.0, -8.5], "zombie": [6.0, -8.0]},
+      "steps": [{"do": "grapple", "method": "rmb", "reaction": 0.4, "stamina": 0.0}]
+    },
+    {
+      "id": "G2", "name": "grapple_two", "goal": "DEAD ≥ 90 % do 20 s (pilíř 2)", "limit": 20,
+      "grab_mode": 1,
+      "start": {"player": [-7.6, 5.2], "zombie": [4.0, 8.0]},
+      "steps": [{"do": "spawn_second", "at": [6.0, 8.0]}, {"do": "pickup", "item": "knife", "mode": "walk"},
+                {"do": "grapple", "method": "combo", "reaction": 0.3},
+                {"do": "goto", "mode": "sprint", "stop": 0.4, "path": [[-12.0, 12.5], [-12.0, 1.0], [-6.0, 0.4]]},
+                {"do": "stand"}]
+    },
+    {
+      "id": "O1zg", "name": "fight_crowbar_heavy_grapple", "goal": "měření: O1z s rvačkou (grab_mode 1), KILLED a výsledky rvaček", "limit": 30,
+      "grab_mode": 1,
+      "start": {"player": [12.0, -8.5], "zombie": [0.0, -8.0]},
+      "steps": [{"do": "pickup", "item": "crowbar", "mode": "walk"}, {"do": "fight", "aim": "heavy"}]
+    },
+    {
+      "id": "O2g", "name": "fight_knife_grapple", "goal": "měření: O2 s rvačkou (grab_mode 1), KILLED a výsledky rvaček", "limit": 30,
+      "grab_mode": 1,
+      "start": {"player": [-7.6, 5.2], "zombie": [4.0, 8.0]},
+      "steps": [{"do": "pickup", "item": "knife", "mode": "walk"}, {"do": "fight"}]
+    },
+    {
+      "id": "O2eg", "name": "fight_knife_early_grapple", "goal": "měření: O2e s rvačkou (grab_mode 1), KILLED a výsledky rvaček", "limit": 30,
+      "grab_mode": 1,
+      "start": {"player": [-7.6, 5.2], "zombie": [4.0, 8.0]},
+      "steps": [{"do": "pickup", "item": "knife", "mode": "walk"}, {"do": "fight", "click_dist": [1.3, 2.9]}]
+    },
+    {"id": "L1", "name": "loot_hamoun", "end_on_steps": true, "quick": false, "goal": "hamoun (všech 6 kontejnerů, pak domů): zraněn/chycen/vyschlý v >= 40 % běhů (kritérium 3)", "limit": 240, "grab_mode": 1, "start": {"player": [8.0, 12.0]}, "steps": [{"do": "loot", "container": "popelnice_1"}, {"do": "loot", "container": "auto_kufr_1"}, {"do": "goto", "path": [[5.0, 2.0], [3.0, -1.0], [3.0, -7.0], [6.0, -12.2]]}, {"do": "loot", "container": "kryt_1"}, {"do": "loot", "container": "garaz_1"}, {"do": "goto", "path": [[6.0, -12.2], [-8.0, -12.2]]}, {"do": "loot", "container": "sklep_1"}, {"do": "goto", "path": [[-3.0, -8.0], [3.0, -6.0], [3.0, -2.0], [-4.0, 1.0], [-4.0, 6.0], [-8.0, 6.0]]}, {"do": "loot", "container": "skrinka_1"}, {"do": "goto", "path": [[-4.0, 6.0], [4.0, 7.0], [6.0, 12.0], [9.0, 12.5]], "stop": 1.5}]},
+    {"id": "L2", "name": "loot_cileny", "end_on_steps": true, "quick": false, "goal": "cílený (2 nejbližší kontejnery, pak domů; arénou prochází zombie, bot se nebrání): zraněn/chycen/vyschlý v <= 25 % běhů (kritérium 3)", "limit": 90, "grab_mode": 1, "start": {"player": [8.0, 12.0]}, "steps": [{"do": "loot", "container": "popelnice_1"}, {"do": "loot", "container": "auto_kufr_1"}, {"do": "goto", "path": [[7.2, 6.5], [7.2, 12.5], [9.0, 12.5]], "stop": 1.5}]},
+    {"id": "L3", "name": "loot_kanystr_zraneny", "end_on_steps": true, "goal": "zraněný s kanystrem v rukou doběhne domů (30 m) aspoň ve 3 z 10 (kritérium 4)", "limit": 60, "grab_mode": 1, "start": {"player": [3.0, -12.0], "zombie": [-10.0, -12.0], "wounded": true, "give": ["kanystr"], "give_in_hand": true}, "steps": [{"do": "goto", "path": [[3.0, -7.0], [3.0, -1.0], [7.2, 2.0], [7.2, 4.5], [7.2, 7.0], [7.2, 12.5], [9.0, 12.5]], "stop": 1.5, "mode": "run"}]},
+    {"id": "L3p", "name": "loot_kanystr_pusti", "end_on_steps": true, "goal": "jako L3, ale bot pustí kanystr (G), když je zombie blíž než 6 m, pak běží domů: doma >= 30 % (kritérium 4)", "limit": 60, "grab_mode": 1, "start": {"player": [3.0, -12.0], "zombie": [-10.0, -12.0], "wounded": true, "give": ["kanystr"], "give_in_hand": true}, "steps": [{"do": "goto", "path": [[3.0, -7.0], [3.0, -1.0], [7.2, 2.0], [7.2, 4.5], [7.2, 7.0], [7.2, 12.5], [9.0, 12.5]], "stop": 1.5, "mode": "sprint", "drop_cargo_within": 6.0}]}
+  ]
+}

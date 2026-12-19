@@ -9,12 +9,19 @@ const Tuning := preload("res://scripts/debug/tuning.gd")
 
 ## Soubor presetu; look-dev scéna si nastaví vlastní.
 @export var preset_name: String = "default.json"
+## Preset, jehož hodnoty už platí (prázdný = ještě žádný); čte ho záznam pokusů.
+var applied_preset: String = ""
 
 var _layer: CanvasLayer
 var _list: VBoxContainer
 var _status: Label
 ## klíč `<uzel>.<proměnná>` → [uzel, proměnná]
 var _bindings: Dictionary = {}
+
+
+func _enter_tree() -> void:
+	# Záznam pokusů čte preset už v hlavičce (`RunRecorder._enter_tree`, A/B P1 a P2, pravidlo 97).
+	add_to_group("tuning_panel")
 
 
 func _ready() -> void:
@@ -46,6 +53,12 @@ func _collect() -> void:
 			_bindings["%s.%s" % [node.name, prop["name"]]] = [node, prop]
 
 
+## Přepne preset za běhu (např. A/B `feel_p1.json` ↔ `feel_p2.json`) a použije jeho hodnoty.
+func apply_preset(name: String) -> void:
+	preset_name = name
+	_apply_saved_preset()
+
+
 func _apply_saved_preset() -> void:
 	_collect()
 	if not FileAccess.file_exists(_preset_path()):
@@ -56,6 +69,8 @@ func _apply_saved_preset() -> void:
 			var node: Node = _bindings[key][0]
 			var prop: Dictionary = _bindings[key][1]
 			node.set(prop["name"], values[key])
+	applied_preset = preset_name
+	Events.tuning_preset_applied.emit(preset_name)
 
 
 func _save_preset() -> void:
@@ -71,6 +86,12 @@ func _save_preset() -> void:
 	_status.text = "Uloženo: " + _preset_path()
 
 
+func _on_ab_pressed(preset: String, label: String) -> void:
+	apply_preset(preset)
+	_rebuild_sliders()
+	_status.text = "Preset: " + label
+
+
 func _build_ui() -> void:
 	_layer = CanvasLayer.new()
 	_layer.layer = 90
@@ -84,6 +105,22 @@ func _build_ui() -> void:
 	var title := Label.new()
 	title.text = "Ladění (F1)"
 	box.add_child(title)
+	# A/B naslepo (pravidlo 97): neutrální jména, co je co, ví jen `docs/playtests/ab_klic.md`.
+	# Řádky: pocit (feel_p*) a viditelnost (viditelnost_p*, zivy_svet.md pravidlo 32). Preset viditelnosti
+	# mění jen režim zobrazení, takže jde kombinovat s kterýmkoli presetem pocitu.
+	for prefix: String in ["feel_", "viditelnost_"]:
+		var ab := HBoxContainer.new()
+		box.add_child(ab)
+		if prefix != "feel_":
+			var row_label := Label.new()
+			row_label.text = prefix.trim_suffix("_").capitalize()
+			ab.add_child(row_label)
+		for preset: String in [prefix + "p1.json", prefix + "p2.json"]:
+			var button := Button.new()
+			button.text = preset.get_basename().trim_prefix(prefix).to_upper()
+			var status := button.text if prefix == "feel_" else "%s %s" % [prefix.trim_suffix("_"), button.text]
+			button.pressed.connect(_on_ab_pressed.bind(preset, status))
+			ab.add_child(button)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(340, 700)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

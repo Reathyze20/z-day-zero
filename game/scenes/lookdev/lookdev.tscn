@@ -57,7 +57,7 @@ script = ExtResource("6_notes")
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("3_camera")
 target_path = NodePath("../Player")
-distance = 42.0
+tune_camera_distance = 42.0
 tune_pitch_degrees = 40.0
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig"]

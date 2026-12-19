@@ -45,6 +45,8 @@ scéna vypadá a běží, jak má.
 - Komunikace mezi systémy přes signály (`Events`), ne přes `get_node("../../..")`.
 - Nové vstupy přidávej do `InputActions.ACTIONS`, ne do project.godot.
 - Tunable hodnoty jako `@export`, ať jdou ladit v inspektoru.
+- Architektura (mapa systémů, pravidla, pořadí úklidu dluhu) je v `docs/architektura.md`; strojově
+  ji hlídá `[zdz-arch]` v `run_tests.py` (dluh smí jen klesat, výjimka `# arch-ok: <důvod>`).
 
 ## Testy
 
@@ -89,11 +91,43 @@ zábavy a scope, závěry po schválení zapíše do GDD, logu, roadmapy a `docs
 - Laditelné hodnoty jsou `@export var tune_*` na uzlech ve skupině `tunable` (panel F1);
   naladěný preset je v `game/presets/` a patří do gitu. F1 a F2 jsou jen v debug buildu.
 
+## Autonomní režim (režisér 2026-12-17)
+
+Tým staví pilot do 0.1.0 sám, Tomáš pak pilot hraje a ladí společně s týmem.
+
+- **Specifikace schvaluje producent**, když sedí na `docs/roadmap.md`, `docs/GDD.md` a ADR
+  (zapíše `[producent]` do logu). Tomáš dostane krátký přehled a může vetovat. Na Tomáše
+  jdou jen skutečné záměry: tón, gore, nový scope, rozpor s pilíři, změna pořadí milníků.
+- **Nic proti knihám:** každá specifikace končí sekcí „Soulad s knihami“ (princip / doporučení
+  → jak ho plní, nebo proč se vědomě odchyluje). Producent ji před schválením porovná
+  s `docs/knowledge/principy.md` a `docs/plan-z-knih.md` (mapa doporučení → milník → stav).
+  Odchylka bez důvodu = specifikace se vrací designérovi.
+- **Milníky běží souběžně**, každý ve vlastním worktree a větvi `exp/<téma>`; producent
+  je slučuje a řeší konflikty.
+- **Souběh headless Godotu** (režisér 2026-12-17): testy a boti až 3 najednou, každý worktree
+  s vlastní uživatelskou složkou (`export APPDATA="C:/Users/reath/zdz_tmp/userdata/<worktree>"`
+  ve stejném shellu před `run_tests.py`, `bot_runs.py`, `export_runs.py`). Před spuštěním
+  `tasklist | grep -c Godot_v4`; při ≥ 3 nebo existujícím `C:/Users/reath/zdz_tmp/godot_exclusive.lock`
+  počkat. Import projektu a měření FPS jsou výhradní: počkat na 0 jiných běhů a držet ten zámek.
+  Když režisér hraje, neběží nic. Jeho hraní používá standardní `%APPDATA%`.
+- **Model podle náročnosti** (parametr `model` u Agent; agenti nemají model ve frontmatter):
+  - `haiku`: mechanika – čtení záznamů a logů, souhrny botů, zápis bugů z hotového rozboru,
+    drobné úpravy dokumentů, kontrola kódu proti jednoduchému pravidlu,
+  - `sonnet`: většina práce – implementace podle hotové specifikace, QA, specifikace
+    přímočarých milníků, tech-artist,
+  - `opus`: těžké volby – specifikace s ostrými kompromisy (boj, šíření a fronta),
+    architektura (město, interiéry, výkon), záludné ladění, které `sonnet` nevyřešil.
+  Dražší model než `opus` jen na pokyn Tomáše.
+- Větve `exp/*` se průběžně pushují (záloha); `main` až po verdiktu Tomáše.
+
 ## Workflow změny
 
 1. Záměr → specifikace (`/zadani`) → schválení. U velké změny krátký plán a OK.
-2. Implementace v malých krocích, testy (po jednom: červený → zelený).
-3. `python tools/run_tests.py` + spustit hru / MCP screenshot.
+2. Implementace v malých krocích, testy (po jednom: červený → zelený). Milník se staví
+   po **kouscích, které Tomáš hraje hned** (ne celý milník najednou).
+3. `python tools/run_tests.py` + spustit hru / MCP screenshot. Před předáním ke hře
+   **boti ověří čísla** proti cílům specifikace a producent připraví
+   `docs/playtests/co_zkusit.md` (F8 ve hře, `python tools/hraj.py`). Detail: `/postav`.
 4. Zápis do `CHANGELOG.md` pod `[Unreleased]`.
 5. Commit ve stylu Conventional Commits: `feat:`, `fix:`, `art:`, `docs:`, `chore:`, `test:`.
 6. **Commit po každém dokončeném kroku** (ne až na konci dne), a po commitu `git push`.

@@ -1,4 +1,5 @@
-"""Spustí headless testy Godotu (game/tests/test_*.gd), kouřový test hry (tools/smoke_test.py), testy nástrojů (tools/tests/test_*.py)
+"""Spustí headless testy Godotu (game/tests/test_*.gd), kouřový test hry (tools/smoke_test.py), testy nástrojů (tools/tests/test_*.py),
+strážce architektury (tools/check_architecture.py)
 a kontroly knihovny generátorů (art/blender/tests/check_*.py) v Blenderu.
 
 Použití: python tools/run_tests.py
@@ -34,6 +35,10 @@ def main() -> None:
     # Testy nástrojů v Pythonu (např. klasifikace budov pro město z OSM/RÚIAN).
     tools_tests = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tools" / "tests"), "-p", "test_*.py"])
     code = code or tools_tests.returncode
+
+    # Strážce architektury [zdz-arch]: dluh z tools/architecture_baseline.json nesmí růst (docs/architektura.md).
+    arch = subprocess.run([sys.executable, str(ROOT / "tools" / "check_architecture.py")])
+    code = code or arch.returncode
 
     # Kontroly generátorů. Bez Blenderu se přeskočí (a řekne se to nahlas).
     try:

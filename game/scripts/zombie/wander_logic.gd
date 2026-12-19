@@ -19,9 +19,6 @@ const NOISE_BIAS_HALF_ANGLE_DEG: float = 45.0
 const LOOK_MIN_ANGLE_DEG: float = 20.0
 const LOOK_HOLD_MIN: float = 0.4
 const LOOK_HOLD_MAX: float = 1.0
-## Zpomalení před cílem (pravidlo 13): v posledním metru na 40 % rychlosti úseku.
-const SLOW_DOWN_DISTANCE: float = 1.0
-const APPROACH_MIN_FACTOR: float = 0.4
 ## Nad tímto úhlem ke směru cesty zombie stojí a otáčí se (pravidlo 14).
 const TURN_IN_PLACE_DEG: float = 60.0
 ## Pauza smí přetáhnout plánovaný konec, aby dokončila pohled, nejvýš o tolik s nad
@@ -108,15 +105,15 @@ static func pick_poi(weights: Array[float], rng: RandomNumberGenerator) -> int:
 	return last_positive
 
 
-## Je POI kandidátem úseku (pravidla 2, 3)? `path_length` < 0 = nedosažitelný.
+## Je POI kandidátem úseku (pravidla 2, 3)? `leg_length` (délka cesty) < 0 = nedosažitelný.
 ## `params`: leg_min, leg_max, wander_radius, arrive_distance.
-static func is_candidate(path_length: float, dist_from_home: float, dist_from_zombie: float,
+static func is_candidate(leg_length: float, dist_from_home: float, dist_from_zombie: float,
 		blocked: bool, params: Dictionary) -> bool:
-	if blocked or path_length < 0.0:
+	if blocked or leg_length < 0.0:
 		return false
 	if dist_from_zombie <= float(params["arrive_distance"]):
 		return false
-	if path_length < float(params["leg_min"]) or path_length > float(params["leg_max"]):
+	if leg_length < float(params["leg_min"]) or leg_length > float(params["leg_max"]):
 		return false
 	return dist_from_home <= float(params["wander_radius"])
 
@@ -236,13 +233,6 @@ static func distant_noise(distance: float, effective_radius: float, factor: floa
 	return distance > effective_radius and distance <= effective_radius * factor
 
 
-## Cílová rychlost před koncem úseku (pravidlo 13): v posledním metru (`dist_to_arrival` = metry,
-## které zbývají do dojití) zpomalí lineárně až na APPROACH_MIN_FACTOR rychlosti úseku.
-static func approach_speed(leg_speed_value: float, dist_to_arrival: float) -> float:
-	var t := clampf(dist_to_arrival / SLOW_DOWN_DISTANCE, 0.0, 1.0)
-	return leg_speed_value * lerpf(APPROACH_MIN_FACTOR, 1.0, t)
-
-
 ## Je úhel ke směru cesty tak velký, že má zombie stát a otočit se (pravidlo 14)?
 static func must_turn_in_place(angle_diff: float) -> bool:
 	return absf(angle_diff) > deg_to_rad(TURN_IN_PLACE_DEG)
@@ -339,6 +329,17 @@ static func path_carrot(path: PackedVector3Array, progress: Dictionary, distance
 	return path[path.size() - 1]
 
 
+## Fronta cest (sireni.md Výkon, `tune_paths_per_frame`, BUG-37): `map_get_path` na navmeshi města stojí ~0,7 ms,
+## úsek bloudění se ptá na cestu ke každému POI zóny. Všechny zombie dohromady smí za fyzikální snímek nejvýš
+## `budget` dotazů; `slot_frame`/`used` = snímek a počet dotazů, které v něm už padly. Vrátí {granted, frame, used};
+## zbytek se dopočítá v dalších snímcích. `budget` <= 0 = bez omezení (scény bez šíření).
+static func take_path_slots(frame: int, slot_frame: int, used: int, budget: int, want: int) -> Dictionary:
+	if frame != slot_frame:
+		used = 0
+	var granted: int = want if budget <= 0 else clampi(budget - used, 0, want)
+	return {"granted": granted, "frame": frame, "used": used + granted}
+
+
 ## Náhradní cíl bez POI (pravidlo 9): bod v kruhu `radius` kolem `home` (původní
 ## `pick_wander_target`), aspoň `min_leg` m od `from`. Když se to nepovede na FALLBACK_TRIES pokusů,
 ## vrátí nejvzdálenější nalezený bod (zombie se nikdy nezasekne bez cíle).
@@ -397,3 +398,9 @@ static func _segment_t(a: Vector3, b: Vector3, pos: Vector3) -> float:
 
 static func flat_distance(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## Město 0.0.4b, pravidlo 31: patří POI se zónou `poi_zone` do domova zombie `home_zone`?
+## Prázdná zóna domova (aréna, hřiště) bere všechna POI.
+static func poi_in_home_zone(poi_zone: StringName, home_zone: StringName) -> bool:
+	return home_zone == &"" or poi_zone == home_zone

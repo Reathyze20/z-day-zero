@@ -1,0 +1,93 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/building/interior_street.gd" id="1_street"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
+[ext_resource type="Script" path="res://scenes/main/camera_rig.gd" id="3_camera"]
+[ext_resource type="Script" path="res://scenes/debug/debug_overlay.gd" id="4_debug"]
+[ext_resource type="Script" path="res://scenes/debug/tuning_panel.gd" id="5_tuning"]
+[ext_resource type="Script" path="res://scenes/debug/playtest_notes_panel.gd" id="6_notes"]
+[ext_resource type="PackedScene" path="res://scenes/zombie/zombie.tscn" id="7_zombie"]
+[ext_resource type="Script" path="res://scenes/debug/capture_hotkey.gd" id="8_capture"]
+[ext_resource type="Script" path="res://scenes/debug/checklist_panel.gd" id="9_checklist"]
+[ext_resource type="Script" path="res://scenes/main/hit_feel.gd" id="11_hitfeel"]
+[ext_resource type="Script" path="res://scenes/debug/run_recorder.gd" id="12_recorder"]
+[ext_resource type="PackedScene" path="res://scenes/building/door_rules.tscn" id="13_door"]
+[ext_resource type="Script" path="res://scenes/building/interiors.gd" id="14_interiors"]
+[ext_resource type="PackedScene" path="res://scenes/building/barricade_tuning.tscn" id="15_barricade"]
+
+[sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
+sky_top_color = Color(0.45, 0.55, 0.68, 1)
+sky_horizon_color = Color(0.72, 0.72, 0.70, 1)
+ground_horizon_color = Color(0.72, 0.72, 0.70, 1)
+
+[sub_resource type="Sky" id="Sky_main"]
+sky_material = SubResource("Sky_mat")
+
+[sub_resource type="Environment" id="Env_main"]
+background_mode = 2
+sky = SubResource("Sky_main")
+ambient_light_source = 3
+ambient_light_energy = 0.55
+tonemap_mode = 2
+tonemap_exposure = 0.8
+ssao_enabled = true
+fog_enabled = true
+fog_light_color = Color(0.62, 0.64, 0.66, 1)
+fog_density = 0.004
+
+[node name="Main" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_main")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 20, 0)
+light_energy = 1.1
+shadow_enabled = true
+
+[node name="Interiors" type="Node3D" parent="."]
+script = ExtResource("14_interiors")
+
+[node name="Street" type="Node3D" parent="."]
+script = ExtResource("1_street")
+
+[node name="Door" parent="." instance=ExtResource("13_door")]
+
+[node name="Barricade" parent="." instance=ExtResource("15_barricade")]
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 6)
+
+[node name="Zombie" parent="." instance=ExtResource("7_zombie")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 0.1, 14)
+fixed_wander_home = true
+wander_home = Vector3(30, 0, 14)
+
+[node name="HitFeel" type="Node3D" parent="." groups=["tunable"]]
+script = ExtResource("11_hitfeel")
+
+[node name="DebugOverlay" type="Node" parent="."]
+script = ExtResource("4_debug")
+
+[node name="TuningPanel" type="Node" parent="."]
+script = ExtResource("5_tuning")
+
+[node name="PlaytestNotesPanel" type="Node" parent="."]
+script = ExtResource("6_notes")
+
+[node name="CaptureHotkey" type="Node" parent="."]
+script = ExtResource("8_capture")
+
+[node name="ChecklistPanel" type="Node" parent="."]
+script = ExtResource("9_checklist")
+
+[node name="RunRecorder" type="Node" parent="."]
+script = ExtResource("12_recorder")
+
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("3_camera")
+target_path = NodePath("../Player")
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+fov = 40.0
+far = 300.0

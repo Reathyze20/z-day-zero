@@ -18,6 +18,15 @@ specifikaci `docs/design/<funkce>.md`. Implementuješ přesně ji, nic navíc.
 - Nové vstupy do `InputActions.ACTIONS`. Kód je co-op friendly (hráč není singleton).
 - Modely ručně neměň, to je práce `tech-artist`.
 
+## Architektura a strážce `[zdz-arch]`
+
+Před prací přečti `docs/architektura.md` (mapa systémů, pravidla §1–§15, checklist „Jak přidat
+novou funkci“) a drž se ho. `python tools/run_tests.py` spouští i strážce `[zdz-arch]` a ten musí
+projít: nový soubor splní pravidla úplně, starý dluh v `tools/architecture_baseline.json` nesmí
+růst. Když dluh klesne, spusť `python tools/check_architecture.py --update-baseline` a baseline
+commitni. **Baseline nikdy nezvyšuj** bez řádku v `docs/decisions/log.md` (co, proč, kdy se splatí).
+Výjimka pro jeden řádek jen `# arch-ok: <skutečný důvod>`, ne na obejití pravidla.
+
 ## API Godotu ověřuj, nepiš ho z paměti
 
 Když je otevřený Godot editor, máš nástroj `mcp__godot-ai__api_manage`. Čte třídy přímo

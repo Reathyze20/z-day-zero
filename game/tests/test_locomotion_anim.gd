@@ -80,3 +80,67 @@ func test_ref_speeds_match_default_speeds() -> void:
 	assert_almost_eq(Loco.ref_speed_zombie("shamble"), zombie.tune_investigate_speed)
 	assert_almost_eq(Loco.ref_speed_zombie("run"), zombie.tune_burst_speed)
 	zombie.free()
+
+
+## Tělo a útěk: běh používá klip běhu (vlastní klip zatím není, greybox).
+func test_run_mode_uses_run_clip() -> void:
+	assert_eq(Loco.clip_for_player(4.5, Stamina.Mode.RUN, 0.2), "run")
+
+
+## Pravidlo 58: unavený běh hraje klip běhu.
+func test_player_tired_run_uses_run_clip() -> void:
+	assert_eq(Loco.clip_for_player(4.0, Stamina.Mode.TIRED_RUN, 0.2), "run")
+
+
+## Pravidlo 63: chůze pozpátku přehraje klip pozpátku (záporné tempo se stejnou velikostí).
+func test_play_scale_backwards_is_negative() -> void:
+	assert_almost_eq(Loco.directed_scale(0.8, true), -0.8)
+	assert_almost_eq(Loco.directed_scale(0.8, false), 0.8)
+
+
+## Pravidlo 64: náklon ve směru zrychlení v rámci těla (rozjezd dopředu, brzda dozadu, zatáčka do strany),
+## nejvýš `max`, plné zrychlení `ref` dá plný náklon. x = předklon (záporný = dopředu, jako `rotation.x`),
+## y = úklon (záporný = doprava, jako `rotation.z`).
+func test_body_lean_target_follows_acceleration_in_body_frame() -> void:
+	var Lean := preload("res://scripts/anim/body_lean.gd")
+	var max_rad := deg_to_rad(8.0)
+	# Hledí do −Z (yaw 0), zrychluje dopředu plným zrychlením.
+	assert_vec_almost_eq(_v3(Lean.target(Vector3(0.0, 0.0, -65.0), 0.0, 65.0, max_rad)), Vector3(-max_rad, 0.0, 0.0))
+	# Brzda: dozadu, poloviční zrychlení = poloviční náklon.
+	assert_vec_almost_eq(_v3(Lean.target(Vector3(0.0, 0.0, 32.5), 0.0, 65.0, max_rad)), Vector3(max_rad * 0.5, 0.0, 0.0))
+	# Zatáčka doprava (+X) = úklon doprava (záporný z).
+	assert_vec_almost_eq(_v3(Lean.target(Vector3(65.0, 0.0, 0.0), 0.0, 65.0, max_rad)), Vector3(0.0, -max_rad, 0.0))
+	# Hledí na východ (yaw −π/2): zrychlení na východ je pro tělo dopředu.
+	assert_vec_almost_eq(_v3(Lean.target(Vector3(65.0, 0.0, 0.0), -PI * 0.5, 65.0, max_rad)), Vector3(-max_rad, 0.0, 0.0),
+		0.0001, "v rámci těla")
+	# Víc než plné zrychlení (náraz, skok rychlosti) nepřekročí max ani šikmo.
+	var big: Vector2 = Lean.target(Vector3(500.0, 0.0, -500.0), 0.0, 65.0, max_rad)
+	assert_almost_eq(big.length(), max_rad, 0.0001, "strop")
+	# Svislá složka (gravitace) náklon nedělá.
+	assert_vec_almost_eq(_v3(Lean.target(Vector3(0.0, -9.8, 0.0), 0.0, 65.0, max_rad)), Vector3.ZERO)
+
+
+## Pravidlo 64: vyhlazení rychlostí `speed` (1/s), jeden snímek špičky skoro nic neudělá.
+func test_body_lean_step_smooths_towards_target() -> void:
+	var Lean := preload("res://scripts/anim/body_lean.gd")
+	var target := Vector2(-0.14, 0.0)
+	var one: Vector2 = Lean.step(Vector2.ZERO, target, 10.0, 1.0 / 60.0)
+	assert_true(one.length() < target.length() * 0.2, "jeden snímek: %s" % one)
+	var lean := Vector2.ZERO
+	for i in 60:
+		lean = Lean.step(lean, target, 10.0, 1.0 / 60.0)
+	assert_vec_almost_eq(_v3(lean), _v3(target), 0.001, "za 1 s skoro u cíle")
+	assert_vec_almost_eq(_v3(Lean.step(lean, Vector2.ZERO, 10.0, 0.0)), _v3(lean), 0.0001, "nulový krok nic nemění")
+
+
+func _v3(v: Vector2) -> Vector3:
+	return Vector3(v.x, v.y, 0.0)
+
+
+## Pravidlo 73: pod skutečnou rychlostí `run_clip_min` hraje chůze i v běhu, sprintu a unaveném běhu.
+func test_run_modes_play_walk_below_run_clip_min() -> void:
+	assert_eq(Loco.clip_for_player(2.0, Stamina.Mode.SPRINT, 0.2, 3.0), "walk")
+	assert_eq(Loco.clip_for_player(2.9, Stamina.Mode.RUN, 0.2, 3.0), "walk")
+	assert_eq(Loco.clip_for_player(2.9, Stamina.Mode.TIRED_RUN, 0.2, 3.0), "walk")
+	assert_eq(Loco.clip_for_player(3.0, Stamina.Mode.RUN, 0.2, 3.0), "run")
+	assert_eq(Loco.clip_for_player(1.0, Stamina.Mode.SNEAK, 0.2, 3.0), "sneak")

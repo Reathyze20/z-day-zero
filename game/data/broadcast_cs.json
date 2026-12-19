@@ -1,0 +1,33 @@
+{
+	"mesto": "Městečko",
+	"nervous": [
+		"Zde Civilní obrana města {mesto}. Probíhá cvičení. Zachovejte klid a vyčkejte pokynů.",
+		"Cvičení Civilní obrany, sektor {zona}. Občané, nevycházejte bez nutnosti."
+	],
+	"chaos": [
+		"Pozor, hlášení. Poplašné zprávy nepřátelských vysílačů neodpovídají skutečnosti. Zůstaňte v domech.",
+		"Občané sektoru {zona}, nevěřte poplašným zprávám. Zamkněte dveře a čekejte."
+	],
+	"front": [
+		"Hlášení: pohyb většího počtu osob od {smer}. Zamkněte dveře a nepřibližujte se k oknům.",
+		"Z {smer} se blíží skupina. Setrvejte uvnitř a zachovejte ticho."
+	],
+	"cviceni": [
+		"Pozor, pozor. Občanům města {mesto}. Civilní obrana vyhlašuje cvičení. Zůstaňte v blízkosti svých domovů."
+	],
+	"vydej": [
+		"Výdej prostředků civilní obrany: {vydejna}. Výdej potrvá do odvolání."
+	],
+	"evakuace": [
+		"Evakuace obyvatel proběhne za rozbřesku. Shromaždiště {evakuace}, {smer}."
+	],
+	"vydej_konec": [
+		"Výdej prostředků civilní obrany byl ukončen."
+	],
+	"evakuace_probiha": [
+		"Evakuace probíhá. Shromaždiště {evakuace}. Nezdržujte se."
+	],
+	"fallen": [
+		"...(dech v mikrofonu)..."
+	]
+}

@@ -7,12 +7,11 @@ extends Node3D
 
 const Brain := preload("res://scripts/neighbour/neighbour_brain.gd")
 const ZombieBrain := preload("res://scripts/zombie/zombie_brain.gd")
-const NeighbourScript := preload("res://scenes/neighbour/neighbour.gd")
 
 const LINE_CLEAR := Color(0.2, 0.9, 0.3, 0.9)
 const LINE_BLOCKED := Color(0.95, 0.15, 0.1, 0.9)
 
-var _neighbour: NeighbourScript
+var _neighbour: Neighbour
 var _enabled: bool = false
 var _label: Label3D
 var _ring: MeshInstance3D
@@ -23,7 +22,7 @@ var _line_material: StandardMaterial3D
 
 
 func _ready() -> void:
-	_neighbour = get_parent() as NeighbourScript
+	_neighbour = get_parent() as Neighbour
 	if not OS.is_debug_build() or _neighbour == null:
 		set_process(false)
 		set_process_unhandled_input(false)
@@ -115,7 +114,7 @@ static func _unshaded(color: Color) -> StandardMaterial3D:
 
 
 ## Stav kousače: běží / odchází (skriptovaný), FEEDING nebo běžný stav po vyrušení, pryč.
-static func _biter_text(n: NeighbourScript) -> String:
+static func _biter_text(n: Neighbour) -> String:
 	var b := n.biter
 	if b == null or not b.active:
 		return "pryč" if n.state != Brain.State.HEALTHY else "čeká"

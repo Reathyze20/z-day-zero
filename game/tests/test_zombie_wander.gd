@@ -256,13 +256,6 @@ func test_distant_noise_is_only_band_between_hearing_and_factor() -> void:
 	assert_true(not Wander.distant_noise(1.0, 0.0, 1.6), "nulový poloměr")
 
 
-func test_approach_speed_slows_in_last_metre() -> void:
-	assert_almost_eq(Wander.approach_speed(1.2, 5.0), 1.2, 0.0001, "daleko plná rychlost")
-	assert_true(Wander.approach_speed(1.2, 0.5) < 1.2, "v posledním metru zpomalí")
-	assert_true(Wander.approach_speed(1.2, 0.0) > 0.0, "ale nezastaví úplně, dojde")
-	assert_true(Wander.approach_speed(1.2, 0.2) < Wander.approach_speed(1.2, 0.8), "čím blíž, tím pomaleji")
-
-
 func test_turn_in_place_above_60_degrees() -> void:
 	assert_true(not Wander.must_turn_in_place(deg_to_rad(50.0)))
 	assert_true(Wander.must_turn_in_place(deg_to_rad(70.0)))
@@ -566,3 +559,28 @@ func test_glance_needs_loud_enough_noise() -> void:
 	assert_true(Wander.glance_noise(8.0, 3.0), "krok chůze")
 	assert_true(Wander.glance_noise(18.0, 3.0), "krok sprintu")
 	assert_true(Wander.glance_noise(2.0, 0.0), "0 = jako v 0.0.3b")
+
+
+## Město 0.0.4b, pravidlo 31: domov procházení je zóna vzniku, bere jen POI se stejným `zone_id`.
+func test_poi_in_home_zone_filters_by_zone_id() -> void:
+	assert_true(Wander.poi_in_home_zone(&"z_0_1", &"z_0_1"))
+	assert_true(not Wander.poi_in_home_zone(&"z_1_1", &"z_0_1"), "POI z jiné zóny")
+	assert_true(Wander.poi_in_home_zone(&"z_1_1", &""), "bez zóny domova (aréna) platí všechna POI")
+	assert_true(Wander.poi_in_home_zone(&"", &""), "aréna: POI bez zóny")
+	assert_true(not Wander.poi_in_home_zone(&"", &"z_0_0"), "POI bez zóny do zóny nepatří")
+
+
+## BUG-37 (sireni.md Výkon, `tune_paths_per_frame`): hledání cest jde frontou, nejvýš `budget` dotazů
+## za fyzikální snímek pro všechny zombie dohromady; nový snímek počítá od nuly, rozpočet 0 = bez omezení.
+func test_path_slots_limit_queries_per_physics_frame() -> void:
+	var s: Dictionary = Wander.take_path_slots(10, -1, 0, 4, 3)
+	assert_eq(s["granted"], 3, "první zombie ve snímku dostane, co chce")
+	s = Wander.take_path_slots(10, s["frame"], s["used"], 4, 3)
+	assert_eq(s["granted"], 1, "druhá dostane jen zbytek rozpočtu")
+	var third: Dictionary = Wander.take_path_slots(10, s["frame"], s["used"], 4, 2)
+	assert_eq(third["granted"], 0, "třetí čeká na další snímek")
+	assert_eq(third["used"], 4, "odmítnutá nic nespotřebuje")
+	var next: Dictionary = Wander.take_path_slots(11, third["frame"], third["used"], 4, 2)
+	assert_true(next["granted"] == 2 and next["used"] == 2, "nový snímek, nový rozpočet")
+	var free: Dictionary = Wander.take_path_slots(11, 11, 50, 0, 7)
+	assert_eq(free["granted"], 7, "rozpočet 0 = bez omezení")

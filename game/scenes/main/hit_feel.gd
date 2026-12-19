@@ -6,7 +6,6 @@ extends Node3D
 
 const Feel := preload("res://scripts/player/hit_feel_logic.gd")
 const Synth := preload("res://scripts/audio/synth.gd")
-const PickupItem := preload("res://scenes/items/pickup_item.gd")
 
 const RATE: int = 22050
 const POOL: int = 4
@@ -19,6 +18,9 @@ const BREAK_CHIPS: int = 12
 const BLOOD_COLOR: Color = Color(0.4, 0.04, 0.04)
 ## Rozbití zní jako zásah, jen s dvojnásobným šumem.
 const BREAK_NOISE_SCALE: float = 2.0
+## Nápis „slabé“ (pravidlo 94): výška nad zombií a šedá barva (greybox).
+const WEAK_LABEL_HEIGHT: float = 2.1
+const WEAK_LABEL_COLOR: Color = Color(0.7, 0.7, 0.7)
 
 ## Třísky: počet = min(max, round(per_joule × KE × H)).
 @export_range(0.0, 0.2, 0.01) var tune_chips_per_joule: float = 0.08
@@ -26,6 +28,10 @@ const BREAK_NOISE_SCALE: float = 2.0
 ## Hlasitost zvuku zásahu podle KE × H / 110 (0–1) mezi min a max.
 @export_range(-40.0, -10.0, 0.5) var tune_hit_volume_min_db: float = -24.0
 @export_range(-12.0, 0.0, 0.5) var tune_hit_volume_max_db: float = -3.0
+## Nápis „slabé“ nad zombií u zásahu, který ubere méně HP (obrana 12, pravidlo 94). 0 = vypnuto.
+## Kolo 2B (pravidlo 101): 5 → 3 spolu s `tune_damage_scale` × 0,6 (stejné předměty „slabé“).
+@export_range(0.0, 15.0, 0.5) var tune_weak_hit_damage: float = 3.0
+@export_range(0.0, 1.5, 0.05) var tune_weak_label_time: float = 0.6
 
 var _players: Array[AudioStreamPlayer3D] = []
 var _next_player: int = 0
@@ -34,6 +40,10 @@ var _next_chips: int = 0
 var _streams: Dictionary = {}
 ## KE × H posledního zásahu: rozbití přijde hned po něm a zní stejně silně.
 var _last_energy_h: float = 0.0
+## Nápisy „slabé“: Label3D → {"zombie": Node3D, "left": float}. Jeden na zombii, další zásah ho obnoví.
+var _weak_labels: Array[Label3D] = []
+var _weak_state: Array[Dictionary] = []
+var _next_weak: int = 0
 
 
 func _ready() -> void:
@@ -48,11 +58,18 @@ func _ready() -> void:
 		chips.name = "Chips%d" % i
 		add_child(chips)
 		_chips.append(chips)
+		var label := _make_weak_label()
+		label.name = "WeakLabel%d" % i
+		add_child(label)
+		_weak_labels.append(label)
+		_weak_state.append({"zombie": null, "left": 0.0})
 	Events.zombie_hit.connect(_on_zombie_hit)
 	Events.item_broken.connect(_on_item_broken)
 
 
-func _on_zombie_hit(_zombie: Node3D, _attacker: Node3D, hit: HitInfo) -> void:
+func _on_zombie_hit(zombie: Node3D, _attacker: Node3D, hit: HitInfo) -> void:
+	if Feel.weak_label(hit.damage, hit.killed, tune_weak_hit_damage, tune_weak_label_time):
+		_show_weak(zombie)
 	var eh := hit.energy_h()
 	_last_energy_h = eh
 	var count := Feel.chip_count(eh, tune_chips_per_joule, tune_chips_max)
@@ -68,6 +85,51 @@ func _on_item_broken(item: Node3D, at: Vector3) -> void:
 	var material := int(data.material)
 	_emit_chips(at, Vector3.ZERO, BREAK_CHIPS, _material_color(material), false)
 	_play(at, material, _last_energy_h, data.sharpness, BREAK_NOISE_SCALE)
+
+
+func _process(delta: float) -> void:
+	for i in _weak_labels.size():
+		var state := _weak_state[i]
+		if float(state["left"]) <= 0.0:
+			continue
+		state["left"] = float(state["left"]) - delta
+		var zombie := state["zombie"] as Node3D
+		var label := _weak_labels[i]
+		if float(state["left"]) <= 0.0 or not is_instance_valid(zombie) or not zombie.is_inside_tree():
+			state["left"] = 0.0
+			label.visible = false
+			continue
+		label.global_position = zombie.global_position + Vector3(0.0, WEAK_LABEL_HEIGHT, 0.0)
+
+
+## Šedý nápis „slabé“ nad zombií na `tune_weak_label_time` s; nápis téže zombie se jen obnoví.
+func _show_weak(zombie: Node3D) -> void:
+	if _weak_labels.is_empty():
+		return
+	var slot := -1
+	for i in _weak_state.size():
+		if _weak_state[i]["zombie"] == zombie and float(_weak_state[i]["left"]) > 0.0:
+			slot = i
+	if slot < 0:
+		slot = _next_weak
+		_next_weak = (_next_weak + 1) % _weak_labels.size()
+	_weak_state[slot] = {"zombie": zombie, "left": tune_weak_label_time}
+	var label := _weak_labels[slot]
+	label.global_position = zombie.global_position + Vector3(0.0, WEAK_LABEL_HEIGHT, 0.0)
+	label.visible = true
+
+
+func _make_weak_label() -> Label3D:
+	var label := Label3D.new()
+	label.text = "slabé"
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.font_size = 40
+	label.outline_size = 10
+	label.pixel_size = 0.004
+	label.modulate = WEAK_LABEL_COLOR
+	label.visible = false
+	return label
 
 
 static func _material_color(material: int) -> Color:

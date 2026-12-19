@@ -59,7 +59,7 @@ func _image() -> Image:
 
 func _scene_name() -> String:
 	var scene := get_tree().current_scene
-	return scene.name if scene else "scene"
+	return String(scene.name) if scene else "scene"
 
 
 func _screenshot() -> void:

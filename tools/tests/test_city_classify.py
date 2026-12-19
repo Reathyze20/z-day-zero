@@ -94,5 +94,36 @@ class MergeDuplicates(unittest.TestCase):
         self.assertEqual(len(cc.merge_duplicates([a, b])), 2)
 
 
+class OsmTags(unittest.TestCase):
+    def test_ulice_sirka_podle_tridy_a_tag_width_ma_prednost(self):
+        self.assertEqual(cc.street_class({"highway": "residential"}), ("residential", 6.0))
+        self.assertEqual(cc.street_class({"highway": "secondary"}), ("primary", 8.0))
+        self.assertEqual(cc.street_class({"highway": "footway", "width": "3,5"}), ("footway", 3.5))
+        self.assertIsNone(cc.street_class({"highway": "bus_stop"}))
+        self.assertIsNone(cc.street_class({"highway": "pedestrian", "area": "yes"}))
+
+    def test_bariera_podle_typu_ne_podle_vysky(self):
+        self.assertEqual(cc.barrier_kind({"barrier": "fence", "height": "2.5"}), "fence")
+        self.assertEqual(cc.barrier_kind({"barrier": "retaining_wall"}), "wall")
+        self.assertIsNone(cc.barrier_kind({"barrier": "bollard"}))
+
+    def test_plochy(self):
+        self.assertEqual(cc.area_kind({"amenity": "parking"}), "parking")
+        self.assertEqual(cc.area_kind({"highway": "pedestrian", "area": "yes"}), "pedestrian")
+        self.assertIsNone(cc.area_kind({"landuse": "forest"}))
+
+    def test_patra_ruian_pak_levels_pak_typ(self):
+        self.assertEqual(cc.floors_for("rodinny_dum", 3, "5"), 3)
+        self.assertEqual(cc.floors_for("rodinny_dum", None, "5"), 5)
+        self.assertEqual(cc.floors_for("panelak", None, None), 8)
+        self.assertEqual(cc.floors_for("garaz_vedlejsi", None, "x"), 1)
+
+    def test_typ_z_osm_a_byty(self):
+        self.assertEqual(cc.osm_building_type({"building": "house"}), "rodinny_dum")
+        self.assertEqual(cc.osm_building_type({"building": "yes", "amenity": "place_of_worship"}), "kostel")
+        self.assertEqual(cc.flats_for("bytovy_dum", None), 12)
+        self.assertEqual(cc.flats_for("bytovy_dum", 30), 30)
+
+
 if __name__ == "__main__":
     unittest.main()

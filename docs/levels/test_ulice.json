@@ -1,0 +1,61 @@
+{
+  "name": "test_ulice",
+  "title": "Testovací ulice (greybox 0.0.3e Tělo a útěk, 70 × 40 m)",
+  "note": "Plán podle telo_a_utek.md kap. 5. Smyčka 1: ulice → branka → zahrada → zadní plot (přeskok) → ulička jih → ulička k ulici. Smyčka 2: ulice → panelák skrz → dvůr → ulička sever → ulice. Volný úsek ulice x −12…35 (47 m) bez úkrytů pro bota U1. Zóny a první proměna jsou jen formální, proměna se v ulici nespouští. Garáž a domek souseda jsou volitelné (škrtá se jako první).",
+  "size": [70, 40],
+  "zones": [
+    {"id": "z_vychod", "name": "Východ – volná ulice", "rect": [0, -20, 35, 40], "spread_order": 1},
+    {"id": "z_zapad", "name": "Západ – smyčky", "rect": [-35, -20, 35, 40], "spread_order": 2}
+  ],
+  "passages": [
+    {"id": "p_ulice", "name": "ulice (vozovka 8 m)", "from": [-35, 0], "to": [35, 0], "width": 8},
+    {"id": "p_branka", "name": "branka 1.2 m", "from": [-13.4, 5], "to": [-13.4, 9], "width": 1.2},
+    {"id": "p_ulicka_sever", "name": "ulička sever", "from": [-10, -6], "to": [-10, -17], "width": 4},
+    {"id": "p_dvur", "name": "dvůr paneláku", "from": [-34, -17.5], "to": [-10, -17.5], "width": 5},
+    {"id": "p_ulicka_jih", "name": "ulička jih", "from": [-34, 18], "to": [-6, 18], "width": 4},
+    {"id": "p_ulicka_k_ulici", "name": "ulička k ulici", "from": [-6, 6], "to": [-6, 18], "width": 4}
+  ],
+  "buildings": [
+    {"id": "b_panelak", "name": "Vchod paneláku (schodiště = slepý konec)", "rect": [-30, -15, 18, 8], "access": "open"},
+    {"id": "b_obchod", "name": "Obchůdek", "rect": [-8, -15, 11, 8], "access": "locked"},
+    {"id": "b_garaz", "name": "Garáž (volitelně)", "rect": [9, -13, 6, 6], "access": "locked"},
+    {"id": "b_dum", "name": "Rodinný dům", "rect": [-29, 9, 10, 5], "access": "open"},
+    {"id": "b_soused", "name": "Domek souseda (volitelně)", "rect": [-2, 9, 8, 6], "access": "locked"}
+  ],
+  "obstacles": [
+    {"id": "o_plot_predni_z", "name": "nízký plot", "rect": [-35, 6.9, 20.4, 0.2], "height": 1.0, "vaultable": true},
+    {"id": "o_plot_predni_v", "name": "nízký plot", "rect": [-12.8, 6.9, 4.8, 0.2], "height": 1.0, "vaultable": true},
+    {"id": "o_plot_zadni", "name": "zadní nízký plot", "rect": [-35, 15.9, 27, 0.2], "height": 1.0, "vaultable": true},
+    {"id": "o_plot_soused", "name": "vysoký plot (soused)", "rect": [-8.1, 7, 0.2, 9], "height": 1.8},
+    {"id": "o_plot_dvur", "name": "vysoký plot dvora", "rect": [2.9, -20, 0.2, 5], "height": 1.8},
+    {"id": "o_auto_s1", "name": "auto", "rect": [-34, -3.9, 4.2, 1.8], "height": 1.5},
+    {"id": "o_auto_s2", "name": "auto", "rect": [-24.5, -3.9, 4.2, 1.8], "height": 1.5},
+    {"id": "o_auto_s3", "name": "auto", "rect": [-16.5, -3.9, 4.2, 1.8], "height": 1.5},
+    {"id": "o_auto_j1", "name": "auto", "rect": [-31, 2.1, 4.2, 1.8], "height": 1.5},
+    {"id": "o_auto_j2", "name": "auto", "rect": [-21, 2.1, 4.2, 1.8], "height": 1.5}
+  ],
+  "doors": [
+    {"id": "d_panelak_predni", "name": "vchod", "building": "b_panelak", "at": [-21, -7], "state": "open"},
+    {"id": "d_panelak_zadni", "name": "do dvora", "building": "b_panelak", "at": [-21, -15], "state": "open"},
+    {"id": "d_obchod", "name": "obchod", "building": "b_obchod", "at": [-2.5, -7], "state": "closed"},
+    {"id": "d_garaz", "name": "garáž", "building": "b_garaz", "at": [12, -7], "state": "closed"},
+    {"id": "d_dum_predni", "name": "dům", "building": "b_dum", "at": [-24, 9], "state": "open"},
+    {"id": "d_dum_zadni", "name": "do zahrady", "building": "b_dum", "at": [-24, 14], "state": "open"},
+    {"id": "d_soused", "name": "soused", "building": "b_soused", "at": [2, 9], "state": "closed"}
+  ],
+  "loot": [
+    {"id": "i_lat", "at": [-15, 12], "kind": "lať"},
+    {"id": "i_pacidlo", "at": [-27, -17], "kind": "páčidlo"},
+    {"id": "i_kbelik", "at": [20, 5], "kind": "kbelík"}
+  ],
+  "player_start": {"at": [32, 0]},
+  "first_turn": [
+    {"id": "t_formalne", "at": [25, -15], "note": "formálně (proměna se nespouští)"}
+  ],
+  "markers": [
+    {"id": "m_z_ulice", "at": [8, 1], "note": "zombie: ulice"},
+    {"id": "m_z_obchod", "at": [-3, -5], "note": "zombie: u obchodu"},
+    {"id": "m_z_dvur", "at": [-20, -18.5], "note": "zombie: dvůr"},
+    {"id": "m_volny_usek", "at": [10, -3], "note": "volný úsek 47 m (bot U1)"}
+  ]
+}

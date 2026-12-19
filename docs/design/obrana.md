@@ -50,20 +50,20 @@ Ostatní: „Co NEDĚLÁME“ v GDD se nedotýká, ADR 0002 ani pravidlo „nejd
 
 ### Úder
 
-10. Levé tlačítko myši (nová akce `attack`) = jeden úder ve směru natočení postavy (k myši, existující schéma à la Path of Exile). Kliknutí v posledních 0,15 s cyklu se zapamatuje a úder proběhne hned po jeho konci. *(Kolo 2: přepsáno pravidly 35, 40 a 47. Směr se bere od kurzoru při puštění a úder s předmětem začíná puštěním.)*
+10. Levé tlačítko myši (nová akce `attack`) = jeden úder ve směru natočení postavy (k myši, existující schéma à la Path of Exile). Kliknutí v posledních 0,15 s cyklu se zapamatuje a úder proběhne hned po jeho konci. *(Kolo 2: přepsáno pravidly 35, 40 a 47. Směr se bere od kurzoru při puštění a úder s předmětem začíná puštěním.)* *(Přepsáno v 12.3: švih může počkat, až zombie vejde do dosahu.)*
 11. Úder má **čas do zásahu** (nápřah + švih) a **cyklus** (do dalšího úderu). Během cyklu se hráč pohybuje rychlostí × `tune_swing_move_slow`. *(Kolo 2: hodnota přepsána pravidlem 39, pohyb při míření řeší pravidlo 46.)*
 12. V okamžiku zásahu se vyhodnotí cíl: nejbližší aktivní zombie v kuželu ±`tune_hit_arc`/2 od natočení, do dosahu předmětu, bez zdi mezi (paprsek ve vrstvě zdí). Zasáhne nejvýš jednu zombii. Bez cíle je to máchnutí naprázdno: stojí staminu, nevydá hluk, neopotřebí předmět. *(Kolo 2: přepsáno pravidlem 37.)*
 13. Když zásah a chycení nastanou ve stejném snímku, vyhodnotí se nejdřív zásah (zapotácená zombie nechytá).
 13a. *(Kolo oprav po QA, BUG-17.)* Zombie v dosahu chycení nechytí hned: `tune_grab_windup` s se napřahuje (výpad, předklon v greyboxu, F3 „VÝPAD“ s odpočtem) a dál běží za hráčem. Chytí na konci výpadu, jen když je hráč pořád do `tune_attack_distance` + `tune_grab_lunge_reach`. Zásah, který ji během výpadu zapotácí, výpad zruší. *(Kolo 2: doplněno pravidlem 48.)*
 14. Každý úder stojí staminu podle vzorce a nastaví prodlevu obnovy jako sprint. Když stamina nestačí, úder proběhne jako **unavený**: poškození × `tune_tired_damage`, cyklus × `tune_tired_slowdown`, stamina klesne na 0 a zamkne se jako po sprintu.
 15. Hráč s prázdnýma rukama místo úderu **odstrčí**: pevné hodnoty `tune_shove_*`, žádné poškození, jen zapotácení a odhození. *(Kolo 2: doplněno pravidlem 49.)*
-16. Chycený hráč nemůže útočit ani sbírat (chycení z 0.0.3 beze změny).
+16. Chycený hráč nemůže útočit ani sbírat (chycení z 0.0.3 beze změny). *(Přepsáno v 12.5: v aréně chycení drží až do resetu.)* *(Přepsáno v `rvacka_pri_chyceni.md`: platí s výjimkou rány zblízka, pravidlo 11.)*
 
 ### Zombie po zásahu
 
 17. Zombie má `tune_health` (výchozí 100). Zásah ubere poškození předmětu. Zdraví se neobnovuje, F4 a aktivace ho vrátí na plné.
 18. *(Kolo oprav po QA, BUG-16: plížícího se hráče cítí blízký smysl jen do `tune_close_sense_sneak`; zombie je nic netušící až do konce reakční doby. Kolo 2: krok plížení (2 m) zombii na dálku neotočí, otočení za zvukem spouští jen hluk ≥ `tune_glance_min_radius`; hráč, který stojí a drží plížení, se pro blízký smysl počítá jako plížící. Uvnitř 2 m zombie krok plížení normálně slyší, to je zamýšlené riziko.)* Zásah zombie, která o hráči neví (stav `WANDER`, `INVESTIGATE` nebo `SEARCH`), má poškození × `tune_unaware_damage`. Zombie, která vstává po proměně, omámená po chycení nebo zapotácená, se počítá jako **vědomá** (bez bonusu). *(Kolo boje 2: doplněno pravidlem 57 o strop jedné rány. Ležící a vstávající zombie je vědomá.)*
-19. Zásah zombii **zapotácí** na dobu podle vzorce: stojí, nehýbe se, nechytá a neotáčí se, ale dál vidí a slyší. Zároveň ji **odhodí** od hráče o vzdálenost podle vzorce (plynule za 0,15 s, zastaví se o zeď). *(Kolo 2: přepsáno pravidly 50–52. Takhle se chová zásah do trupu, hlava a nohy se liší.)*
+19. Zásah zombii **zapotácí** na dobu podle vzorce: stojí, nehýbe se, nechytá a neotáčí se, ale dál vidí a slyší. Zároveň ji **odhodí** od hráče o vzdálenost podle vzorce (plynule za 0,15 s, zastaví se o zeď). *(Kolo 2: přepsáno pravidly 50–52. Takhle se chová zásah do trupu, hlava a nohy se liší.)* *(Odhoz: přepsáno v 12.2.)*
 20. Zásah během zapotácení ubírá zdraví, ale zapotácení neprodlouží. Po konci zapotácení je zombie `tune_stagger_immunity` s odolná proti dalšímu zapotácení (zásah ubírá zdraví, ale nezastaví ji). Nejde ji tak „zamknout“ rychlými ranami. *(Kolo 2: doplněno pravidlem 55.)*
 21. Zasažená zombie po zapotácení přejde do `CHASE` za hráčem bez reakční doby (`tune_notice_time`); sprint `burst` podle pravidla 8 z 0.0.3 (jen když je připravený). *(Kolo 2: totéž po vstání, pravidlo 60.)*
 22. Zombie se zdravím 0 **umře**: model / kapsle si lehne na zem (otočení uzlu `Visual`, bez nové animace), zbarví se do šeda, vypne se kolize, smysly a skupina `zombie`. Tělo zůstane ležet do resetu.
@@ -119,7 +119,7 @@ Všechny `@export var tune_*`. Konstanty vzorců jsou na novém uzlu `Melee` pod
 | `tune_stagger_per_impulse` | 0,03 | s/(kg·m/s) | 0,01–0,08 | Těžké údery zapotácí na déle. |
 | `tune_stun_per_joule` | 0,02 | s/J | 0–0,05 | Tvrdé ploché údery (pánev) omráčí na déle. |
 | `tune_stagger_max` | 2,5 | s | 1–4 | Nejdelší možné omráčení je delší. |
-| `tune_knockback_per_impulse` | 0,03 | m/(kg·m/s) | 0–0,08 | Údery odhazují dál, víc místa na ústup. |
+| `tune_knockback_per_impulse` | 0,03 (přepsáno v 12.2, nepoužívá se) | m/(kg·m/s) | 0–0,08 | Údery odhazují dál, víc místa na ústup. |
 | `tune_hit_noise_base` | 3 | m | 0–8 | I tichý zásah je slyšet dál. |
 | `tune_hit_noise_per_joule` | 0,15 | m/J | 0,05–0,3 | Tvrdé zvučné údery (pánev, páčidlo) jsou slyšet dál. |
 | `tune_break_noise` | 10 | m | 0–20 | Rozbití předmětu přivolá z větší dálky. |
@@ -164,7 +164,7 @@ Značení: m hmotnost, L délka, s ostrost, f plocha, k pevnost, H R B z materi�
 - **Čas do zásahu** = `tune_windup + tune_swing_arc / ω`; **cyklus** = `tune_windup + 2 × tune_swing_arc / ω + tune_recovery_per_inertia × I`.
 - **Stamina** = `tune_stamina_base + tune_stamina_per_inertia × I_tot`.
 - **Zapotácení** = `min(tune_stagger_max, tune_stagger_per_impulse × p + tune_stun_per_joule × KE × H × f)`.
-- **Odhození** = `tune_knockback_per_impulse × p × (1 − s)` (ostré věci pronikají, netlačí).
+- **Odhození** = `tune_knockback_per_impulse × p × (1 − s)` (ostré věci pronikají, netlačí). *(Přepsáno v 12.2.)*
 - **Hluk zásahu** = `tune_hit_noise_base + tune_hit_noise_per_joule × KE × H × R × (1 − s)`.
 - **Výdrž** (zásahy) = `max(1, floor(tune_durability_energy × k² × (1 − B) / KE))`.
 - **Hluk upuštění** = `1 + tune_drop_noise_per_kg × m × R`.
@@ -188,7 +188,7 @@ Rozmístění drží „nejlepší věci daleko“: u startu hráče [8, 12] je 
 
 **Vypočtené statistiky** (výchozí `tune_*`, zaokrouhleno; zásahy k zabití = při `tune_health` 100, zombie o hráči ví):
 
-| Předmět | Poškoz. | Zásahů k zabití | Dosah (m) | Do zásahu (s) | Cyklus (s) | Stamina | Zapotácení (s) | Odhození (m) | Hluk zásahu (m) | Výdrž (zásahů) |
+| Předmět | Poškoz. | Zásahů k zabití | Dosah (m) | Do zásahu (s) | Cyklus (s) | Stamina | Zapotácení (s) | Odhození (m, přepsáno v 12.2) | Hluk zásahu (m) | Výdrž (zásahů) |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Židle | 8,8 | 12 (rozbije se po 3) | 1,60 | 0,45 | **1,80** | **38** | 1,7 | **1,0** | 6,8 | **3** |
 | Kýbl | **1,3** | 78 | 1,05 | 0,28 | 0,43 | 6,9 | 0,4 | 0,2 | 3,2 | 9 |
@@ -203,7 +203,7 @@ Rozmístění drží „nejlepší věci daleko“: u startu hráče [8, 12] je 
 Čtení: zabít jdou prakticky jen páčidlo (3 rány), kladivo (5) a nůž (6). Ostatní věci zombii **zdrží**: židle a pánev ji zastaví na ~2 s (židle odhodí, pánev slyší půl arény), lať drží zombii nejdál od těla. Nůž má dosah 1,0 m = dosah chycení (`tune_attack_distance`); bez výpadu by proti běžící zombii skoro nefungoval (okno 1 snímek). S výpadem 0,4 s (pravidlo 13a, BUG-17) má každý předmět i odstrčení okno na kliknutí asi 0,3–0,45 s, s burstem i bez něj (měřeno: odstrčení 450 ms, nůž, kladivo a kýbl 433, láhev a pánev 417, lať 400, páčidlo 367, židle 283). *(Kolo 2: okna přeměří QA, tolerance dosahu (pravidlo 37) je prodlouží.)* Nůž zůstává hlavně zbraň na plížení: plížícího se hráče cítí zombie zblízka jen do 0,8 m (BUG-16), takže nůž (1,0 m, 0,28 s do zásahu) zezadu dá × 2 = 37,8. Ve skutečné hře (kroky plížení, rozhlížení a otočení za zvukem zapnuté) dá plížení zezadu × 2 ve většině pokusů, ne vždy: nůž 98/104, kladivo 95/107, pánev 93/110, páčidlo 79/115, láhev 94/102. Nejčastěji o bonus připraví příchod pod 0,8 m nebo u pomalého páčidla krok uslyšený do 2 m. Poškození za sekundu je u nože, kladiva a páčidla podobné (~46–50), liší se dosahem, hlukem a zapotácením. Páčidlo zezadu: 94 HP, tedy ani zezadu ne jednou ranou (pravidlo 31).
 
 **Očekávaná pořadí (testy):**
-- Židle: nejpomalejší cyklus a nejdražší stamina ze všech, poškození < 10, největší odhození, rozbije se do 4 zásahů.
+- Židle: nejpomalejší cyklus a nejdražší stamina ze všech, poškození < 10, největší odhození, rozbije se do 4 zásahů. *(Odhození: přepsáno v 12.2, největší odhoz má pánev.)*
 - Nůž: nejrychlejší cyklus ze všech, hluk zásahu ≤ 4 m a tišší než všechny kovové věci, dosah ≤ 1,0 m a kratší než páčidlo, lať i židle.
 - Páčidlo: největší poškození, cyklus pomalejší než nůž, kladivo i pánev, výdrž ≥ 30.
 - Pánev: nejhlasitější zásah a nejdelší zapotácení ze všech.
@@ -213,7 +213,7 @@ Rozmístění drží „nejlepší věci daleko“: u startu hráče [8, 12] je 
 ## 6. Mimo rozsah
 
 - **Inventář, jídlo, pití, hlad a žízeň, „sebrat cokoliv“ z kontejnerů:** 0.0.6. Datový model je připravený (pravidlo 1), nic z toho se teď neimplementuje.
-- **Zdraví, zranění, nákaza a smrt hráče, rvačka při chycení, vyprostění z chycení úderem:** budoucí milník (`infikovany.md`, sekce 5). Chycení zůstává znehybnění na 2 s a prohraný pokus.
+- **Zdraví, zranění, nákaza a smrt hráče, vyprostění z chycení úderem:** budoucí milník (`infikovany.md`, sekce 5). Chycení zůstává znehybnění na 2 s a prohraný pokus. *(Chycení: přepsáno v 12.5, v aréně drží až do resetu.)*
 - **Házení předmětů** (zbraň nebo odlákání hlukem), dvě věci v rukou, střelné zbraně, výroba a opravy předmětů. ~~Zásahy do hlavy a končetin.~~ *(Kolo 2: přepsáno sekcí 11, výška rány hlava / trup / nohy.)*
 - **Hmotnost drženého předmětu jako zpomalení** pohybu (GDD a log: váha se nepoužívá).
 - **Víc zombií** na aréně (0.0.9). Výjimka je jen ladicí druhá zombie v P2, pokud ji režisér chce (otázka 4).
@@ -230,7 +230,7 @@ Playtest: 5 pokusů scénáře proměny s předměty na aréně (F4 mezi pokusy)
 3. **Boj je riskantní, ne nemožný.** Z pokusů, kde hráč bojoval, skončí `KILLED` aspoň 1 a zároveň aspoň 1 `CAUGHT`. Zabití bez chycení ve všech soubojích = obrana je moc silná (ladit `tune_health`, `tune_stagger_immunity`).
 4. **Věci se liší a dává to smysl.** Hráč použije aspoň 3 různé předměty a bez nápovědy řekne aspoň jeden důvod volby podle vlastností („pánev je moc hlasitá“, „židle je pomalá, ale odhodí“, „s nožem musím moc blízko“).
 
-Pojistka pilíře: počet chycení za 5 minut zůstává 1–6 (kritérium 5 z `infikovany.md`).
+Pojistka pilíře: počet chycení za 5 minut zůstává 1–6 (kritérium 5 z `infikovany.md`). *(Přepsáno v 12.8.)*
 
 Kritéria kola 2 jsou v sekci 11.7.
 
@@ -299,12 +299,12 @@ Příčiny z playtestu v0.0.2 (16 úderů, 2 zásahy, chycení za 3,4 s): směr 
 35. Směr úderu je směr od hráče k bodu kurzoru na zemi **v okamžiku puštění** LMB. U zapamatovaného kliknutí (pravidlo 10, 47) se bere v okamžiku kliknutí. Směr se zamkne až do zásahu.
 36. Při puštění se tělo postavy otočí do zamčeného směru **okamžitě** (bez plynulého otáčení) a do zásahu se za myší neotáčí.
 37. Cíl se vyhodnotí v okamžiku zásahu v kuželu ±`tune_hit_arc`/2 (výchozí 120°) od zamčeného směru, do vzdálenosti dosah předmětu + `tune_reach_tolerance` (0,2 m). Ostatní z pravidla 12 platí: nejbližší, bez zdi, nejvýš jedna zombie, naprázdno bez hluku a opotřebení. Vzdálenost se měří stejně jako dnes v `select_target`.
-38. Když hráč drží předmět, leží na zemi kolem něj plochá výseč dosahu: poloměr = dosah předmětu (bez tolerance), úhel = `tune_hit_arc`. Výseč míří ke kurzoru, během švihu do zamčeného směru. Při zásahu na `tune_ring_flash_time` blikne bíle. Výseč je vidět i mimo debug build. S prázdnýma rukama se nezobrazuje.
+38. Když hráč drží předmět, leží na zemi kolem něj plochá výseč dosahu: poloměr = dosah předmětu (bez tolerance), úhel = `tune_hit_arc`. Výseč míří ke kurzoru, během švihu do zamčeného směru. Při zásahu na `tune_ring_flash_time` blikne bíle. Výseč je vidět i mimo debug build. S prázdnýma rukama se nezobrazuje. *(Přepsáno v 12.3: výseč má navíc stav „připravený úder“ a „zombie v dosahu“.)*
 39. Ladění: `tune_turn_speed` hráče 12 → **25**, `tune_swing_move_slow` 0,5 → **0,7**.
 
 #### B. Výška rány (indikátor)
 
-40. S předmětem v ruce stisk LMB začne **mířit** a úder (nápřah a švih) začne až **puštěním**. Puštění do `tune_aim_click_time` (0,15 s) od začátku míření je rychlá rána do **trupu**. Do té doby se indikátor neukáže.
+40. S předmětem v ruce stisk LMB začne **mířit** a úder (nápřah a švih) začne až **puštěním**. Puštění do `tune_aim_click_time` (0,15 s) od začátku míření je rychlá rána do **trupu**. Do té doby se indikátor neukáže. *(Přepsáno v 12.3: po puštění může úder počkat, až zombie vejde do dosahu.)*
 41. Po `tune_aim_click_time` se vedle postavy ukáže svislý pruh rozdělený na tři zóny:
     - dole **nohy**: `tune_zone_legs_size` = 0,3
     - uprostřed **trup**: zbytek, tedy 0,5
@@ -321,7 +321,7 @@ Příčiny z playtestu v0.0.2 (16 úderů, 2 zásahy, chycení za 3,4 s): směr 
     - Krátké kliknutí v posledních 0,15 s cyklu je zapamatovaná rána do trupu (pravidlo 10).
     - Krátké kliknutí dřív se zahodí jako dnes.
 48. Výpad zombie (13a) se míření nepřizpůsobuje. Zásah, který zombii zapotácí, podrazí nebo omráčí, výpad zruší. Proti výpadu (0,4 s) stihne hráč jen rychlou ránu do trupu, nohy ani hlava se nestihnou (nejrychlejší nohy: nůž 0,25 + 0,28 = 0,53 s). Je to zamýšlené: pod tlakem jen trup.
-49. S prázdnýma rukama proběhne odstrčení hned při stisku, ve směru kurzoru při stisku, bez míření a bez zón. Pravidlo 15 jinak platí beze změny.
+49. S prázdnýma rukama proběhne odstrčení hned při stisku, ve směru kurzoru při stisku, bez míření a bez zón. Pravidlo 15 jinak platí beze změny. *(Přepsáno v 12.3: i odstrčení může počkat, až zombie vejde do dosahu.)*
 
 #### C. Účinky zón
 
@@ -355,7 +355,7 @@ Příčiny z playtestu v0.0.2 (16 úderů, 2 zásahy, chycení za 3,4 s): směr 
 59. Zásah do ležící nebo vstávající zombie ubírá zdraví, ale ležení neprodlouží. Nezapotácí ji ani neodhodí a znovu ji nepodrazí. Kulhání ze zásahu do nohou platí.
 60. Po vstání přejde zombie do `CHASE` bez reakční doby (jako pravidlo 21). Dalších `tune_down_immunity` s (3 s) ji zásah do nohou nepodrazí, jen způsobí kulhání a poškození.
 61. **Reakce na zásah** (s modelem kosti, u kapsle náklon `Visual`):
-    - **Trup:** trup (`spine`, `chest`, u kapsle `Visual` kolem X) se nakloní dozadu od hráče o `min(tune_react_tilt_max, tune_react_tilt_per_impulse × p)` rad a plynule se vrací do konce zapotácení. Zapotácení vzad tvoří tento náklon a existující odhození.
+    - **Trup:** trup (`spine`, `chest`, u kapsle `Visual` kolem X) se nakloní dozadu od hráče o `min(tune_react_tilt_max, tune_react_tilt_per_impulse × p)` rad a plynule se vrací do konce zapotácení. Zapotácení vzad tvoří tento náklon a existující odhození. *(Přepsáno v 12.1: amplituda z účinku rány S, platí i bez zapotácení.)*
     - **Hlava:** navíc se kost `head` zakloní o `tune_react_head_tilt` rad.
     - **Nohy bez podražení:** bližší noha se na 0,3 s podlomí (`thigh` a `shin`, u kapsle `Visual` kolem Z o 0,2 rad).
 62. Kulhající zombie se při chůzi kymácí: `Visual` se naklání kolem Z v rytmu kroku s amplitudou 0,25 × (1 − kulhání) rad.
@@ -363,7 +363,7 @@ Příčiny z playtestu v0.0.2 (16 úderů, 2 zásahy, chycení za 3,4 s): směr 
 #### E. Pocit zásahu (jen při zásahu, ne naprázdno)
 
 63. **Hit-stop.** Hráč (pohyb a časovače úderu) a zasažená zombie (pohyb, mozek, časovače, animace) se zastaví na `min(tune_hitstop_max, tune_hitstop_base + tune_hitstop_per_joule × KE × H)` s. Páčidlo to dělá asi 0,09 s, pánev 0,08, kladivo 0,07, židle 0,06 a nůž 0,04. Zbytek světa běží dál (žádné `Engine.time_scale`).
-64. **Záblesk.** Zasažená zombie (model i kapsle) na `tune_hit_flash_time` s zbělá.
+64. **Záblesk.** Zasažená zombie (model i kapsle) na `tune_hit_flash_time` s zbělá. *(Přepsáno v 12.4: barva a délka záblesku podle účinku rány S.)*
 65. **Otřes kamery.** Amplituda je `min(tune_shake_max, tune_shake_per_joule × KE × H)` m po dobu `tune_shake_time` s plynulým útlumem. Otřese se jen kamera hráče, který udeřil.
 66. **Třísky.** Z místa zásahu vyletí `min(tune_chips_max, round(tune_chips_per_joule × KE × H))` greybox kvádříků v barvě materiálu předmětu a tmavě červené. Žijí 0,4 s a padají gravitací. Při rozbití předmětu jich vyletí 12 v barvě předmětu.
 67. **Zvuk.** Každý zásah zahraje z místa zásahu zvuk syntetizovaný v kódu, bez zvukového souboru: krátký šum a doznívající tón.
@@ -508,7 +508,7 @@ Playtest: 5 pokusů jako v sekci 7. Otázka pilotu: **zůstává útěk a úkryt
 3. **Podrazit a dorazit.** Aspoň jednou hráč podrazí zombii a zasáhne ležící zombii do hlavy.
 4. **Útěk po kulhání.** Aspoň 1 pokus skončí `ESCAPED` se zombií s kulháním ≤ 0,9.
 
-Pojistka pilíře: kritéria 1 a 3 ze sekce 7 platí dál (aspoň 2 pokusy bez boje, v soubojích aspoň 1 `CAUGHT`), chycení za 5 minut zůstává 1–6.
+Pojistka pilíře: kritéria 1 a 3 ze sekce 7 platí dál (aspoň 2 pokusy bez boje, v soubojích aspoň 1 `CAUGHT`), chycení za 5 minut zůstává 1–6. *(Chycení za 5 minut: přepsáno v 12.8.)*
 
 ### 11.8 Rozsah a priority (asi 4 dny)
 
@@ -569,3 +569,422 @@ Když to bude působit špatně, ladí se `tune_head_bonus` a `tune_max_hit_awar
 - **Ležení:** vnitřní časovač jako zapotácení, automat 0.0.3 se nemění. Pro ležení se použije póza ze `_die` bez šedé, pro vstávání `_apply_rise_pose`. `_reset_brain()` vrací kulhání, ležení a odolnost po vstání.
 - **Kulhání:** násobič se aplikuje na rychlosti z `Brain`, výpad ho ignoruje.
 - **Reakce:** nový `HitReactModifier` (SkeletonModifier3D, vzor `HeadTurnModifier`) pro kosti `spine`, `chest`, `head`, `thigh_*` a `shin_*`. `CharacterVisual` ho vloží jen tam, kde kosti existují, a nabídne `react(zone, strength, side)`. Kapsle používá jen náklon `Visual`.
+
+## 12. Úpravy po playtestu 3 (čitelný boj)
+
+> **Schváleno režisérem 2026-12-16** (log „[režisér] Po playtestu 3“, 5 úprav). Podklad: `docs/playtests/2026-12-16-v0.0.2.md`, sekce „Playtest 3“. Stavba až po dokončení `zombie_honicka` (sekce 12.10). Ověřují ji testy a bot scénáře O1–O5 z `game/tests/bot_scenarios.json` (`docs/playtests/scenare.md`).
+> **Přepisuje:** vzorec odhození (4b, pravidlo 19, `tune_knockback_per_impulse`), pořadí „židle má největší odhození“ (sekce 5), pravidla 10, 16, 38, 40, 49, trupovou část 61 a 64, chycení v sekci 6 a pojistku „chycení za 5 minut“ v sekcích 7 a 11.7. Na původních místech je poznámka „přepsáno v 12.x“. Poškození, cykly, dosahy ani pravidla 68–70 se nemění.
+
+Záměr (Tomáš, playtest 3): „obrana se blbě používá, to samé útok.“
+
+Co ukázal záznam (35 úderů, 15 zásahů, 1 zabití, 6 chycení):
+- Polovina zásahů je bez reakce. Odolnost 0,8 s je delší než švih (~0,5 s), proto zásah zombii nezapotácí a nic se nestane.
+- Odhoz 0,22 m nedá žádný prostor.
+- Údery začínají 1,3–2,9 m od zombie, ale dosah je ~1,2 m.
+- Kbelík dává 1,3 poškození a hráč nemá jak poznat, že je k ničemu.
+- Chycení se opakuje dokola (6× za pokus).
+
+**Cíl pro hráče:** každý zásah je vidět a slabá rána vypadá slabě. Těžká rána dá hráči krok prostoru. Když hráč klikne o chvilku dřív, rána přijde ve chvíli, kdy zombie dojde do dosahu. Podle nápisu pozná, čím se bránit vyplatí. Chycení znamená jasný konec a hned může zkusit znovu. Zombie přitom nezpomalí a boj zůstává nouzový (pilíř 2).
+
+**Dvě míry síly rány** (definice pro celou sekci 12):
+- **Tvrdost rány E** = `clamp(KE × H / tune_knockback_energy_ref, 0, 1)`. Udává, jak rána zatlačí: odhoz (12.2). Zvuk, hit-stop a otřes už na `KE × H` stojí (pravidla 63, 65, 67).
+- **Účinek rány S** = `clamp(poškození / tune_strong_hit_damage, 0, 1)`. Poškození je skutečně ubrané, tedy po všech násobičích a stropech (57). Udává, jak rána bolí: cuk (12.1), záblesk a nápisy (12.4).
+
+Míry jsou dvě, protože fyzika a čitelnost se tu rozcházejí. Nůž netlačí (E 0,20), ale bolí (S 0,47).
+
+### 12.1 Zásah cukne vždy, i při odolnosti
+
+**Pravidla**
+
+74. Každý nezabíjející zásah zombii **cukne**: `Visual` (kapsle i model) se nakloní dozadu od útočníka o `tune_flinch_min + (tune_flinch_max − tune_flinch_min) × S` rad a za `tune_flinch_time` s se plynule vrátí. Platí i během zapotácení, odolnosti a výpadu.
+75. Cuk je jen obraz. Nemění pozici, rychlost, směr, stav mozku, výpad ani žádný časovač zombie (zapotácení, odolnost, reakční dobu, stopu z `zombie_honicka`). Při zásahu zombii zastaví jen hit-stop (pravidlo 63), jako dnes.
+76. Zásah, který zároveň zapotácí, použije větší ze dvou náklonů, tedy cuk, nebo náklon zapotácení (`STAGGER_TILT` 0,35 rad). Návrat pak řídí zapotácení jako dnes.
+77. Bez cuku jsou zabíjející zásah (pravidlo 22), zásah do vstávající zombie po proměně a v B zásah do ležící zombie (58–59). U nich je reakcí jen záblesk.
+78. Trupová reakce pravidla 61 (kolo 2B) použije amplitudu z pravidla 74 místo `tune_react_tilt_per_impulse × p`. Kosti hlavy a nohou zůstávají podle 61.
+
+**Laditelná čísla** (uzel `Zombie`, `tune_strong_hit_damage` na `Melee`)
+
+| Název | Výchozí | Jednotka | Rozmezí | Když zvětším |
+|---|---|---|---|---|
+| `tune_strong_hit_damage` | 40 | HP | 20–60 | Stejná rána působí slaběji: menší cuk, šedší záblesk a slabší slovo síly. |
+| `tune_flinch_min` | 0,08 | rad | 0–0,2 | I nejslabší rána je víc vidět (kbelík přestane vypadat „k ničemu“). |
+| `tune_flinch_max` | 0,35 | rad | 0,15–0,6 | Silné rány zombii zakloní víc. |
+| `tune_flinch_time` | 0,18 | s | 0,08–0,4 | Cuk trvá déle a je čitelnější, při rychlých ranách se slévá. |
+
+Cuk podle předmětu (vědomá zombie, trup): páčidlo 0,35, kladivo 0,22, nůž 0,21, lať 0,16, pánev 0,15, židle 0,14, láhev 0,13, kýbl 0,09 rad.
+
+**Ověření**
+- Test `test_melee.gd`, `flinch_angle(S, params)`: pro S = 0 vrací `tune_flinch_min` a pro S = 1 `tune_flinch_max`, roste monotónně. `flinch_envelope(t, time)` je 1 v t = 0 a 0 od `t ≥ time`.
+- Test pilíře `test_melee.gd`: zásah během odolnosti (`resolve_hit` s `immunity_left > 0`) vrátí `staggered = false`, nezmění `immunity_left` ani `stagger_left` a výsledné `HitInfo.knockback_applied` je 0.
+- Bot O2 (nůž, cyklus 0,38 s < odolnost 0,8 s): v záznamu má **100 %** nezabíjejících zásahů reakci `stagger` nebo `flinch` (baseline asi 50 %).
+- Bot O1 a O2: průměrná doba, kdy zombie po zásahu stojí (zapotácení + hit-stop), se proti baseline nezvýší o víc než 5 %. Cuk zaváhání neprodlužuje.
+
+### 12.2 Odhoz podle síly rány
+
+**Pravidla**
+
+79. Odhození zásahem do trupu = `tune_knockback_min + (tune_knockback_max − tune_knockback_min) × E × (1 − s)` m. Vzorec přepisuje odhození v 4b. Ostré věci dál pronikají a netlačí, proto `(1 − s)`. Odstrčení (`tune_shove_knockback` 1,2 m) se nemění.
+80. Odhoz nastane jen se zapotácením (pravidla 19 a 20). Zásah během zapotácení nebo odolnosti neodhodí, jen cukne (74). Násobiče zón (50 hlava × `tune_head_knockback`, 52 nohy 0) se použijí až po vzorci 79, takže hlava může být pod `tune_knockback_min`. Odhoz trvá jako dnes 0,15 s a zastaví se o zeď.
+81. **Test pilíře.** Odhoz nikdy nekoupí víc času než polovinu odolnosti: `max(tune_knockback_max, tune_shove_knockback) / tune_chase_speed ≤ 0,5 × tune_stagger_immunity`. Výchozí hodnoty dávají 1,2 / 4,5 = 0,27 s ≤ 0,4 s. Zombie, kterou zásah zapotácí a odhodí, tak má po zapotácení vždy okno, ve kterém ji nic nezastaví a může chytit. Hráč si odhozem nekoupí bezpečné kroužení.
+
+**Odhoz podle předmětu** (trup, výchozí `tune_*`; dřív → teď, m):
+
+| Předmět | E | dřív | teď |
+|---|---|---|---|
+| Páčidlo | 0,95 | 0,5 | **0,63** |
+| Pánev | 0,77 | 0,6 | **0,68** |
+| Kladivo | 0,55 | 0,2 | 0,53 |
+| Židle | 0,46 | 1,0 | 0,53 |
+| Lať | 0,41 | 0,4 | 0,49 |
+| Láhev | 0,23 | 0,2 | 0,40 |
+| Kýbl | 0,08 | 0,2 | **0,34** |
+| Nůž | 0,20 | 0,0 | **0,31** |
+
+Tvrdá rána odhodí 0,6–0,7 m, slabá asi 0,3 m (záměr režiséra). Kladivo z playtestu odhodí 0,53 m místo 0,22 m. Židle přijde o největší odhoz (otázka 3 v 12.11) a největší ho teď má pánev.
+
+**Laditelná čísla** (uzel `Melee`)
+
+| Název | Výchozí | Jednotka | Rozmezí | Když zvětším |
+|---|---|---|---|---|
+| `tune_knockback_min` | 0,3 | m | 0–0,5 | Každá rána, i kbelíkem nebo nožem, dá kus prostoru. |
+| `tune_knockback_max` | 0,8 | m | 0,5–1,2 | Tvrdé rány (páčidlo, pánev) odhodí dál. Nad 1,8 m padá test 81. |
+| `tune_knockback_energy_ref` | 110 | J | 60–200 | Plného odhozu dosáhne jen tvrdší rána, středně silné věci odhodí méně. |
+
+`tune_knockback_per_impulse` se přestane používat (sekce 4). Vzorec zapotácení na hybnosti `p` stojí dál.
+
+**Ověření**
+- Test `test_items.gd`: tabulka výše s tolerancí 0,02 m. Pánev a páčidlo ≥ 0,6, nůž a kýbl ≤ 0,35 a pánev má největší odhoz z 8 předmětů. Pořadí v sekci 5 se upraví.
+- Test pilíře 81 v `test_melee.gd` s výchozími hodnotami. Druhý test: při `tune_knockback_max` 1,9 nerovnost neplatí, takže hlídá i ladění.
+- Bot O1 (páčidlo): medián skutečného odhozu (`knockback_applied`, včetně zastavení o zeď) při zapotácujícím zásahu je ≥ 0,55 m. Bot O2 (nůž): ≤ 0,35 m.
+- Bot O5 (úder a útěk): podíl `ESCAPED` po zásahu je aspoň jako baseline. Bot O1: v ≥ 30 % pokusů `KILLED` zombie aspoň jednou začne výpad (13a), tedy zabití není bez rizika.
+
+### 12.3 Připravený úder a rozsvícený kruh dosahu
+
+**Pravidla**
+
+82. Když má úder začít (stisk v A, puštění v B, konec cyklu u zapamatovaného kliknutí) a v kuželu ±`tune_hit_arc`/2 od zamčeného směru není živá zombie do dosahu + `tune_reach_tolerance`, ale je do dosahu + tolerance + `tune_ready_range`, úder **počká** (připravený úder). Bez zombie v rozšířeném dosahu švihne hned jako dnes.
+83. Připravený úder švihne v prvním snímku, kdy odhad vzdálenosti v okamžiku zásahu `d − v_c × čas do zásahu` je ≤ dosah + tolerance. Značení: `d` je vzdálenost nejbližší zombie v kuželu, `v_c` rychlost, kterou se k hráči přibližuje (≥ 0). Zombie, která stojí, tedy nezpůsobí předčasný švih.
+84. Nejpozději po `tune_ready_max` s (0,4) švihne úder i bez splnění 83. Zásah se pak vyhodnotí normálně podle 37: buď trefí, nebo jde naprázdno.
+85. Směr zůstává zamčený od kliknutí nebo puštění (35), zbraň se nedotáčí na zombii. Tělo míří zamčeným směrem a hráč se během čekání pohybuje rychlostí × `tune_swing_move_slow`. Zóna z B (rozhodnutá puštěním) se nemění.
+86. Čekání nic nestojí. Staminu, počet úderů (BUG-22, `melee_swing_started`) a začátek cyklu počítá až začátek švihu. Chycení, sebrání (`E`) a upuštění (`G`) čekání zruší bez úderu a nic se nezapočítá. Další stisk během čekání se zahodí.
+87. **Test pilíře.** Čekání nezkracuje cyklus. Mezi začátky dvou švihů uplyne vždy aspoň cyklus (u unaveného úderu prodloužený, pravidlo 14) a čekání se do cyklu nezapočítává.
+88. Odstrčení s prázdnýma rukama čeká stejně (dosah `tune_shove_reach`).
+89. Výseč dosahu (38) má tyto stavy:
+    - **normální:** světle šedá, alfa 0,25 (jako dnes)
+    - **zombie v dosahu:** v kuželu je živá zombie do dosahu + tolerance, výseč je jasnější (alfa 0,45)
+    - **připravený úder čeká:** žlutá, alfa 0,5
+    - **zásah:** bílé bliknutí podle 38
+
+    Když platí víc stavů najednou, vyhraje ten níž v seznamu. Stav „zombie v dosahu“ se ukazuje i bez kliknutí, takže hráč vidí, kdy má smysl udeřit.
+
+**Laditelná čísla** (uzel `Melee`)
+
+| Název | Výchozí | Jednotka | Rozmezí | Když zvětším |
+|---|---|---|---|---|
+| `tune_ready_range` | 1,8 | m | 0,5–2,5 | Připravený úder počká i na vzdálenější zombii, víc „brzkých“ kliknutí se změní v zásah. |
+| `tune_ready_max` | 0,4 | s | 0,2–0,6 | Hráč smí kliknout dřív, ale ruka déle visí v nápřahu. Nad 0,5 s působí ovládání líně. |
+
+Výchozí 1,8 m je zhruba dráha zombie za 0,4 s (4,5 m/s). Pokryje kliknutí z playtestu (1,3–2,9 m): kladivo má dosah s tolerancí 1,23 m a 1,23 + 1,8 = 3,03 m. Příklad: kladivo (0,29 s do zásahu) proti zombii v CHASE švihne při d ≤ 1,23 + 4,5 × 0,29 = 2,54 m.
+
+**Ověření**
+- Test `test_melee.gd`, `ready_decision(d, v_c, time_to_hit, reach, tol, ready_range, waited, ready_max) -> int` (`SWING_NOW`, `WAIT`, `SWING_TIMEOUT`):
+  - zombie v dosahu → `SWING_NOW`
+  - d = 2,9 a v_c = 4,5 (kladivo) → `WAIT`, při d = 2,5 → `SWING_NOW`
+  - stojící zombie ve 2 m → `WAIT` až do `waited ≥ 0,4`, pak `SWING_TIMEOUT`
+  - d = 3,5 (mimo rozšířený dosah) → `SWING_NOW`
+- Test pilíře 87: simulace 10 kliknutí po sobě s čekáním a bez něj. Rozestup začátků švihů je vždy ≥ cyklus.
+- Bot: nové varianty `O1e` a `O2e` (kopie O1 a O2 s parametrem kroku `fight` `"click_dist": [1.3, 2.9]`: bot klikne, když je zombie v náhodné vzdálenosti z rozmezí, jako člověk v playtestu 3). Poměr zásahů ≥ 60 % (playtest 43 %). Baseline stejných variant na sestavení bez 12.3 slouží k porovnání.
+- Bot O1–O5 bez změny: poměr zásahů nesmí klesnout proti baseline o víc než 5 procentních bodů.
+
+### 12.4 Síla předmětu je čitelná při sebrání i při zásahu
+
+**Pravidla**
+
+90. Po dokončení sebrání (5) se nad hráčem na `tune_pickup_label_time` s ukáže nápis se jménem předmětu a slovem síly, např. „PÁČIDLO · síla: velká“. Slovo určuje podíl poškození do trupu vědomé zombie a `tune_health`:
+    - ≥ `tune_strength_strong`: „velká“
+    - ≥ `tune_strength_medium`: „střední“
+    - ≥ `tune_strength_weak`: „malá“
+    - jinak „skoro žádná“
+
+    Počítá to čistá funkce ze statistik. Nápis je vidět i mimo debug build.
+91. (P2) Pod slovem síly je jeden řádek s nejvýš dvěma nápadnými vlastnostmi v tomto pořadí přednosti:
+    - „křehké“: výdrž ≤ 3
+    - „omráčí“: zapotácení ≥ 1,5 s
+    - „hlučné“: hluk zásahu ≥ 10 m
+    - „tiché“: ≤ 4 m
+    - „odhodí“: odhoz ≥ 0,6 m
+    - „dlouhé“: dosah ≥ 1,5 m
+
+    Prahy jsou konstanty v kódu.
+92. Popisek předmětu na zemi („E: vzít pánev“, pravidlo 8) se nemění (otázka 1 v 12.11).
+93. Záblesk zásahu (přepisuje 64) má barvu `lerp(šedá 0,55, bílá, S)` a trvá `tune_hit_flash_time × (0,5 + 0,5 × S)` s. Slabá rána blikne krátce a šedě, silná dlouho a bíle.
+94. (P2) Zásah, který ubere méně než `tune_weak_hit_damage`, ukáže nad zombií na `tune_weak_label_time` s šedý nápis „slabé“. Hodnota 0 nápis vypne.
+95. Zvuk (67) se nemění: hlasitost už roste s `KE × H`. Test hlídá, že zásah kbelíkem je o ≥ 15 dB tišší než páčidlem (−22,4 proti −4,0 dB).
+
+**Síla podle předmětu** (výchozí `tune_*`):
+
+| Předmět | Poškoz. / `tune_health` | Slovo | Vlastnosti (P2) | S | Záblesk |
+|---|---|---|---|---|---|
+| Páčidlo | 0,47 | velká | hlučné · odhodí | 1,00 | bílý |
+| Kladivo | 0,21 | velká | – | 0,52 | světle šedý |
+| Nůž | 0,19 | střední | tiché | 0,47 | světle šedý |
+| Lať | 0,12 | střední | dlouhé | 0,31 | šedý |
+| Pánev | 0,10 | střední | omráčí · hlučné | 0,25 | šedý |
+| Židle | 0,09 | malá | křehké · omráčí | 0,22 | šedý |
+| Láhev | 0,08 | malá | křehké | 0,20 | šedý |
+| Kýbl | 0,01 | skoro žádná | tiché | 0,03 | tmavě šedý, krátký |
+
+Až kolo 2B sníží poškození do trupu (log 2026-12-16, „trupem 4–5 ran“), slova se přepočítají sama. Prahy se pak doladí tak, aby páčidlo zůstalo „velká“.
+
+**Laditelná čísla** (uzel `Melee`, `tune_weak_*` na `HitFeel`)
+
+| Název | Výchozí | Jednotka | Rozmezí | Když zvětším |
+|---|---|---|---|---|
+| `tune_pickup_label_time` | 2,0 | s | 0–4 | Nápis po sebrání zůstane déle, víc překáží v boji. 0 = vypnuto. |
+| `tune_strength_strong` | 0,2 | × `tune_health` | 0,15–0,4 | Méně předmětů je „velká“. |
+| `tune_strength_medium` | 0,1 | × `tune_health` | 0,05–0,2 | Víc předmětů spadne do „malá“. |
+| `tune_strength_weak` | 0,03 | × `tune_health` | 0,01–0,08 | Víc předmětů je „skoro žádná“. |
+| `tune_weak_hit_damage` (P2) | 5 | HP | 0–15 | Nápis „slabé“ se ukáže i u silnějších ran (pánev a židle unavené). |
+| `tune_weak_label_time` (P2) | 0,6 | s | 0–1,5 | Nápis „slabé“ zůstane déle. 0 = vypnuto. |
+
+**Ověření**
+- Test `test_items.gd`: `strength_word` pro 8 předmětů podle tabulky, `item_traits` (P2) podle tabulky a pořadí přednosti.
+- Test `test_melee.gd`: `flash_color(S)` je šedá pro S = 0 a bílá pro S = 1, délka záblesku je monotónní. Rozdíl hlasitosti kbelíku a páčidla je ≥ 15 dB (`HitFeelLogic`).
+- Bot O1, O2 a O3: záznam obsahuje událost `item_label` s textem „PÁČIDLO · síla: velká“, „NŮŽ · síla: střední“ a „ŽIDLE · síla: malá“.
+- Čitelnost změří jen člověk (12.8).
+
+### 12.5 Chycení = konec pokusu
+
+> Platí jen pro `grab_mode` 0 (`TurnScenario`, bot scénáře H1, O1, O1z, V1z). Výchozí režim 1 je rvačka podle `rvacka_pri_chyceni.md`. Přepínač `grab_ends_attempt` nahradil `grab_mode` (0 = chycení drží do resetu, 1 = rvačka, 2 = stará zástupná 2 s).
+
+**Pravidla**
+
+96. V arénovém scénáři (`TurnScenario`) chycení ukončí pokus. Zombie hráče drží až do F4 nebo Shift+F4 a `tune_grab_duration` se nepoužije. Hráč se nehýbe, neútočí a nesbírá. Omámení po chycení ani hledání po chycení v aréně nenastane.
+97. Při chycení se uprostřed obrazovky ukáže nápis „CHYCEN – F4 / Shift+F4“ (`Label` v HUD), i mimo debug build. Reset ho skryje.
+98. Další zombie (F5) dál vidí a honí. Druhé chycení držícího hráče se nepočítá a výsledek pokusu zůstává první `CAUGHT` (28).
+99. Mimo arénový scénář platí chycení z 0.0.3 beze změny (pustí po `tune_grab_duration`). Úprava je přepínač scénáře, ne změna zombie, takže kód omámení po chycení (`zombie_honicka`, BUG-4) zůstává pro budoucí milníky.
+
+**Laditelná čísla:** žádná nová. Přepínač `grab_ends_attempt` (výchozí true) je `@export bool` na `TurnScenario`, ne `tune_*` (panel F1 ukazuje jen čísla).
+
+**Ověření**
+- Test (`test_neighbour.gd` nebo `test_zombie.gd`): čistá funkce `Brain.grab_released(time_left, hold) -> bool` vrací při `hold = true` vždy false a při `hold = false` true, když `time_left ≤ 0`.
+- Bot: nová varianta `O4h` (kopie O4 s `"end_on_outcome": false`, limit 20 s). Po `CAUGHT` je počet `player_grabbed` za pokus 1 a hráč se do konce limitu neposune o víc než 0,1 m.
+- Bot O1–O5: žádný pokus nemá víc než 1 chycení (playtest 3: 6).
+
+### 12.6 Pilíř 2: porovnání s testy 30–32 a 68–70
+
+| Test | Platí dál? | Proč |
+|---|---|---|
+| 30 / 68: min. 3 zásahy | ano | Žádná úprava nemění poškození ani strop 57. |
+| 31 / 69: žádná jediná rána | ano | Totéž. |
+| 32 / 70: zabití ≥ 2 s | ano | Vzorec počítá cyklus a čas do zásahu. Připravený úder přidává jen čekání ≥ 0 a cyklus nezkracuje (87). Cuk nemění časovače (75). Větší odhoz zombii vzdálí, takže skutečný čas zabití se prodlouží. |
+
+Nové testy pilíře: 75 (cuk nemění pohyb ani časovače), 80 (při odolnosti bez odhozu), 81 (odhoz < polovina odolnosti) a 87 (čekání nezkracuje cyklus).
+
+Co úpravy pro pilíř hlídají:
+- Cukání při odolnosti zaváhání neprodlouží (pravidla 75 a 80, bot 12.1).
+- Odhoz nevede k zabití bez rizika (test 81, bot O1: výpad před zabitím, V1).
+- Připravený úder není automatická obrana: směr je zamčený a čeká nejvýš 0,4 s, pak švihne, i když to znamená máchnutí naprázdno se staminou a cyklem.
+- Poškození se v této sekci nemění. Snížení poškození do trupu podle logu 2026-12-16 patří do kola 2B.
+
+### 12.7 Mimo rozsah
+
+- Čísla poškození nad hlavou, pruh zdraví zombie mimo F3, výsledkové nápisy pro `KILLED`, `ESCAPED` a `UNNOTICED`.
+- Odhoz během odolnosti, automatické natočení na cíl (aim assist), dotáčení směru během čekání.
+- Změna poškození, cyklů a dosahů (snížení do trupu je kolo 2B).
+- Nové modely, animační klipy a zvukové soubory (pravidlo „nejdřív zábava“). Cuk je náklon `Visual`, nápisy jsou `Label`.
+- Vyproštění z chycení, zdraví a smrt hráče (sekce 6, budoucí milník).
+- Nic z „Co NEDĚLÁME“ v GDD se nedotýká.
+
+### 12.8 Jak poznáme, že je to zábavné
+
+Otázka pilotu: **zůstává útěk a úkryt hlavním nástrojem, když je boj čitelný?**
+
+**Bot.** O1–O5 a varianty O1e, O2e a O4h, 20 opakování. Porovnává se s baseline na sestavení po `zombie_honicka` a před sekcí 12.
+1. **Zásah je vidět:** v O1–O3 má 100 % nezabíjejících zásahů reakci (`stagger` nebo `flinch`).
+2. **Rána dá prostor:** medián odhozu v O1 je ≥ 0,55 m a v O2 ≤ 0,35 m.
+3. **Brzké kliknutí trefí:** poměr zásahů v O1e a O2e je ≥ 60 %.
+4. **Pilíř drží:**
+   - podíl `KILLED` v O1 nevzroste proti baseline o víc než 15 procentních bodů
+   - v ≥ 30 % zabití v O1 zombie aspoň jednou začne výpad
+   - V1 (dvě zombie) skončí `CAUGHT` v ≥ 90 %
+   - O4 nikdy `KILLED`
+5. **Chycení je konec:** O4h má 1 chycení na pokus a O1–O5 nemají žádný pokus s víc chyceními.
+
+**Režisér** (5 pokusů, F4 / Shift+F4, sleduj se F2):
+- Poznáš po prvním zásahu kbelíkem bez F3, že je k ničemu?
+- Je každý zásah vidět? Působí odolnost zombie jako „necítí bolest“, nebo jako chyba?
+- Když klikneš o chvilku dřív, přijde rána ve správnou chvíli? Nebo máš pocit, že hra hraje za tebe?
+- Je konec po chycení jasný a chceš hned zkusit znovu?
+
+Pojistka pilíře (přepisuje „chycení za 5 minut 1–6“ ze sekcí 7 a 11.7): z 5 pokusů hráč aspoň ve 2 boji uteče nebo se schová a v soubojích je aspoň 1 `CAUGHT`. Chycení se teď počítá po pokusech, nejvýš 1 na pokus.
+
+### 12.9 Rozsah a priority (1,5–2 dny)
+
+**P1 (1,5 dne):**
+- 12.1 cuk, 74–78 (0,25 dne)
+- 12.2 odhoz, 79–81 a testy (0,25 dne)
+- 12.3 připravený úder, 82–88 a stav výseče „čeká“ (0,5 dne)
+- 12.4 nápis síly, 90, a záblesk, 93 (0,25 dne)
+- 12.5 chycení, 96–99 (0,25 dne)
+
+**Měření (0,5 dne):**
+- záznam zásahu nese `reaction`, `knockback_applied` a `effect`
+- nové události `lunge_started`, `ready_wait` a `item_label`
+- parametr bota `click_dist`, varianty O1e, O2e a O4h
+- baseline a běh po změně
+- `CHANGELOG.md`
+
+**P2 (0,5 dne, jen když zbyde čas):**
+- vlastnosti na nápisu (91)
+- nápis „slabé“ (94)
+- stav výseče „zombie v dosahu“ (89)
+
+**Když se nestíhá, odložit v tomto pořadí:**
+1. P2 celé
+2. F3 doplňky (12.12)
+3. barva záblesku, ponechat jen délku podle S
+
+**Nevynechává se:** 74–76, 79–81, 82–87, 90 a 96–97. Bez nich se žádný z pěti nálezů playtestu neopraví.
+
+### 12.10 Překryv se `zombie_honicka`
+
+- **Zombie po zásahu ví, kde je útočník.** Už to dělá kód honičky: `Hunt.chase_on_hit` a `_chase_attacker` při každém zásahu nastaví `last_known` na útočníka a zruší omámení. Sekce 12 to nepřidává ani nemění. Cuk při odolnosti volá `take_hit` stejně, takže cíl honičky se aktualizuje i bez zapotácení. To je v pořádku, zombie o hráči ví a pilíř to nemění.
+- **Hit-stop** zastaví i časovač stopy (honička 11). Cuk nepřidává další zastavení (75).
+- **Chycení = konec (12.5).** V aréně se nepoužijí: omámení po chycení (honička 5 a 17, BUG-4), střed hledání po chycení bez směru (honička 13) a zesílení sluchu vypnuté při omámení. Kód a jednotkové testy honičky zůstávají (99). Bot scénáře honičky končí prvním výsledkem, takže se jich to netýká.
+- **Kmitání SEARCH ↔ INVESTIGATE** u hráče (playtest 3) opraví programátor honičky. Baseline O1–O5 se proto pouští až po té opravě, jinak by kmitání zkreslilo poměr zásahů.
+- **Předpověď pozice** (honička 3): po odhozu a zapotácení míří zombie na předpokládané místo hráče. Větší odhoz tak neznamená, že ztratí stopu.
+
+### 12.11 Otevřené otázky pro režiséra
+
+1. **Síla už na popisku na zemi?** Nápis teď přijde až po sebrání (záměr). Chceš slovo síly i v popisku „E: vzít kýbl“? **Doporučuji ne:** před sebráním má hráč odhadovat selským rozumem (sekce 7, kritérium 4) a nápis po sebrání ho jen potvrdí.
+2. **Nápis „slabé“ u slabé rány (P2):** stačí, že slabá rána vypadá slabě (malý cuk, šedý záblesk, tichý zvuk), nebo chceš i text? **Doporučuji začít s textem**, pro test, jestli to hráč bez něj pozná, ho jde vypnout (`tune_weak_label_time` = 0).
+3. **Židle a odhoz:** podle síly rány odhodí židle 0,53 m místo 1,0 m a největší odhoz má pánev. Původní představa byla „židle je pomalá, ale odhodí“. Vadí ti to? Alternativou je odhoz z hybnosti (židle 1,0, ale kladivo jen 0,3 m, tedy skoro jako v playtestu). **Doporučuji sílu rány**, protože opravuje hlavní nález s kladivem.
+4. **Výsledkové nápisy:** stačí „CHYCEN“, nebo chceš stejně jasný konec i pro zabití a útěk? **Doporučuji jen CHYCEN.** Ostatní výsledky nekončí hru a hráč pokračuje.
+
+### 12.12 Technické poznámky (rozhodnuto týmem, po schválení zapsat do `docs/decisions/log.md`)
+
+- **Čistá logika:**
+  - `MeleeLogic`: `hit_effect(damage, ref) -> float` (S), `hit_hardness(ke_h, ref) -> float` (E), `flinch_angle(s, params)`, `flinch_envelope(t, time)`, `ready_decision(...)` (enum `ReadyStep`).
+  - `WeaponStats`: `knockback(ke, h, sharpness, params)` (nahrazuje starý výpočet v `compute`), `strength_word(frac, params) -> String`, `item_traits(stats) -> PackedStringArray`.
+  - `HitFeelLogic`: `flash_color(s)`, `flash_time(s, base)`.
+  - Testy patří do `test_melee.gd` a `test_items.gd`.
+- **`HitInfo`** dostane pole `effect` (S), `hardness` (E), `reaction` (`&"stagger"`, `&"flinch"`, `&"none"`) a `knockback_applied`. Zombie je doplní v `take_hit` jako `stagger_applied`.
+- **Cuk:** `Zombie._flinch_left` a `_flinch_angle`, náklon `Visual.rotation.x` jako `max(cuk, zapotácení)` v `_process`, bez vlivu na `_physics_process`. Kapsle i model jdou přes stejný `Visual`.
+- **Připravený úder:** stav `READY_WAIT` v `Melee` (zamčený směr, `waited`). Rychlost přibližování `v_c` = −d(vzdálenost)/dt z posledních dvou snímků. Výseč dostane `ReachArc.set_state(state)` s enum `{ NORMAL, IN_REACH, READY, FLASH }` a barvy jsou konstanty.
+- **Nápisy:** `PickupLabel` a `WeakHitLabel` jsou `Label` v HUD `CanvasLayer`, umístěné přes `camera.unproject_position()` (vzor indikátoru 11.10). `CaughtLabel` je `Label` uprostřed HUD. Všechno jen greybox text, bez nových fontů.
+- **Chycení:** `TurnScenario.grab_ends_attempt` předá zombii `hold_grab = true` při `start` a `restart`. `Zombie` v `ATTACK` při `hold_grab` neodpočítává `_attack_time_left` a `Player.grab(INF)`. Reset volá existující `_reset_brain()` a hráčovo uvolnění.
+- **Záznam a bot:** `RunRecorder` zapisuje u zásahu `reaction`, `knockback_applied` a `effect` a nové události `lunge_started`, `ready_wait` (doba) a `item_label` (text). `bot_runner.gd` krok `fight` dostane nepovinný `click_dist` [min, max]. `analyze_runs --by-scenario` počítá podíl zásahů s reakcí, medián odhozu, poměr zásahů, výpady před zabitím a chycení na pokus. Varianty O1e, O2e a O4h se přidají do `bot_scenarios.json` a `scenare.md`.
+- **F3** navíc ukazuje nad zombií „CUK“ (0,3 s) a u hráče „ČEKÁ x s“ při připraveném úderu.
+
+## 13. Kolo 2B: zóny a sražení (schváleno režisérem 2026-12-16)
+
+Podklad: hraní hřiště 2026-12-16. Tomáš: „nemám moc šanci je ubít nebo zabít“ a „když ho fláknu do hlavy, můžu ho srazit na zem, vůbec tam nemáme zaměřování hlava, trup, nohy“. Bot to potvrzuje: páčidlo proti jedné zombii (O1) 0 zabití z 20. Pilíř 2 říká, že sebevražda je **víc než jedna** zombie. S jednou má být šance.
+
+Staví se část B ze sekce 11 (pravidla 40–62, 68–73, čísla 11.4 a 11.5, priority 11.8) s těmito změnami:
+
+### 13.1 Rána do hlavy sráží (změna režiséra)
+
+100. *(Doplňuje 50.)* Zásah do **hlavy** s hybností `p ≥ tune_head_knockdown_impulse` (výchozí 15 kg·m/s, rozmezí 8–30) zombii **srazí na zem**. Pád, ležení a vstávání jsou stejné jako u podražení (pravidla 58–60).
+    - Srazí: páčidlo, židle, pánev, lať. Nesrazí: nůž, kladivo, láhev, kýbl. Ty do hlavy jen omráčí (pravidlo 50).
+    - Sražení a podražení sdílí odolnost `tune_down_immunity` (pravidlo 60): po vstání ji ani rána do hlavy znovu nesrazí, jen omráčí.
+    - Ležící zombii znovu srazit nejde (pravidlo 59).
+    - Měření a F3 rozliší „podražení“ (nohy) a „sražení“ (hlava). `Events.zombie_tripped(zombie)` dostane druhý parametr `zone`.
+
+### 13.2 Trup 4–5 ran, hlava 3 (připomínka rozhodnutí z 2026-12-16)
+
+101. Poškození do trupu se sníží tak, aby vědomou zombii zabil páčidlem trup za 4–5 zásahů a hlava za 3 (log 2026-12-16, schválení kola 2). Hlava má být znatelně nejúčinnější. Prahy slov síly (sekce 12.4) se přepočítají tak, aby páčidlo zůstalo „velká“.
+
+### 13.3 Jedna zombie jde porazit, dvě ne (cíl pro bota)
+
+102. Nové varianty bota v `bot_scenarios.json` (stejné rozestavení jako O1 a V1, 20 opakování):
+    - **O1z** (páčidlo, jedna zombie, míří: nohy nebo hlava → dorazit ležící do hlavy): zabití v **40–60 %** pokusů.
+    - **O1** (páčidlo, jen rychlé rány do trupu): zabití nejvýš 20 %. Bez míření se vyhrát nemá.
+    - **V1z** (dvě zombie, stejná taktika jako O1z): chycen v **≥ 90 %** pokusů.
+    - H1, S1–S9 a P6 beze změny proti poslednímu běhu.
+103. Když cíl 102 nevyjde, ladí se jen v mezích pilíře (pravidla 68–70): `tune_down_time`, `tune_head_knockdown_impulse`, `tune_trip_impulse`, `tune_get_up_time`. Pravidla 68–70 se nemění.
+
+### 13.4 Navázání na sekci 12
+
+104. Puštění tlačítka spustí úder do vybrané zóny. Když zombie ještě není v dosahu, úder počká jako připravený úder (12.3) a zónu si pamatuje.
+105. Cuk (12.1) a odhoz (12.2) platí i se zónami. Sražení a podražení cuk nahrazuje pádem.
+
+### 13.5 Jak poznáme, že je to zábavné
+
+Platí kritéria 11.7. Navíc: Tomáš na hřišti aspoň jednou porazí jednu zombii tak, že ji srazí nebo podrazí a dorazí, a aspoň jednou ho při pokusu o totéž chytí druhá zombie.
+
+### 13.6 Čísla po stavbě (přepisují tabulky 11.4 a 11.5)
+
+- `Melee.tune_damage_scale` 0,3 → **0,18** (páčidlo do trupu vědomé zombie 28,3 = 4 zásahy, hlava se stropem 48 = 3). `tune_strong_hit_damage` 40 → **24**, `HitFeel.tune_weak_hit_damage` 5 → **3** ve stejném poměru (pravidlo 101).
+- `Zombie.tune_down_time` 2,5 → **3,0**, `tune_get_up_time` 0,6 → **1,0** (pravidlo 103: se starými hodnotami bot O1z zabil 0/20, s novými 11/20).
+- Vynechány kostní reakce (11.8 bod 2) a třísky (bod 3), tedy bez `tune_react_tilt_max`, `tune_react_tilt_per_impulse` a `tune_react_head_tilt`.
+- Bot 20 opakování: O1 0/20 zabití, O1z 11/20 (55 %), V1z chycen 20/20, H1, S8 a P6 beze změny. Detail `docs/playtests/runs/bots/2026-12-16_kolo2b/vysledky.md`, záznamy v logu 2026-12-16 `[programátor] Kolo 2B`.
+
+## 14. Zjednodušení míření: nápřah a kopnutí místo pruhu (schváleno režisérem 2026-12-16)
+
+Podklad: hraní kola 2B. Tomáš: „přijde mi to hrozně překombinované, mám z toho nervy jen z playtestu“. Na jednu ránu hráč hlídal směr, vzdálenost, ujíždějící značku, třes a výpad zombie. Ujíždějící pruh tahá oči od zombie k postavě. Hráč se má rozhodovat **co** udělá a **kdy**, ne trefovat značku.
+
+### 14.1 Ovládání
+
+106. *(Přepisuje 40–44 a 47.)* Ukazatel výšky (pruh, značka, třes, strach v míření) se **ruší**.
+107. **Levé kliknutí** (puštění do `tune_aim_click_time`) = rychlá rána do **trupu** jako dnes (pravidla 10–12, 12.3 připravený úder).
+108. **Podržet levé** = **nápřah do hlavy**. Nabíjí se `tune_heavy_charge_time` (výchozí 0,5 s × (1 + `tune_heavy_charge_inertia` × I_tot)). Hráč vidí jen jednoduchý stav nabití (např. výseč dosahu se plní nebo změní barvu), žádnou pohyblivou značku.
+    - Puštění po plném nabití = rána do **hlavy** (účinky pravidla 50 a 100: silná rána srazí).
+    - Puštění před plným nabitím = rána do trupu (jako kliknutí, nic se neztratí).
+    - Během nápřahu jde hráč pomaleji (`tune_aim_move_slow`) a zombie ho může chytit. Chycení, E a G nápřah zruší.
+    - Plně nabitý nápřah jde držet libovolně dlouho (čeká na zombii) a připravený úder z 12.3 platí.
+109. **Pravé kliknutí** = **kopnutí do nohou** (nová akce `kick` v `InputActions`, pravé tlačítko myši). Jde s předmětem v ruce i s prázdnýma rukama.
+    - Nápřah `tune_kick_windup`, zotavení `tune_kick_recovery`, dosah `tune_kick_range`, stojí staminu `tune_kick_stamina` a dělá hluk jako úder.
+    - Účinek jako zásah do nohou (pravidla 52–54): malé poškození `tune_kick_damage`, kulhání a podražení, když hybnost `tune_kick_impulse` ≥ `tune_trip_impulse` a zombie nemá odolnost (pravidlo 60).
+    - Kopnutí do ležící zombie nedělá nic navíc (jen poškození).
+110. **Ležící a vstávající zombie** dostane každou ranou předmětem zásah do **hlavy** bez nápřahu (dorazit shora). Strop pravidla 57 (0,48) platí dál.
+
+### 14.2 Co zůstává
+
+- Zóny a jejich účinky (50–57), sražení ranou do hlavy (100), kulhání, pád, ležení a vstávání (58–62), trup 4 rány / hlava 3 (101).
+- Pilíř 2 a testy 68–70 (min. 3 zásahy, žádná jediná rána nezabije, zabití ≥ 2 s). Do času zabití se počítá nabití nápřahu.
+- F3 a měření (72–73), bez hodnot míření `v`, `J`, `n`. Do F3 nad zombií přibude rozlišení „PODRAŽENA“ / „SRAŽENA“ (BUG-31).
+
+### 14.3 Cíle bota (přepisují 102)
+
+111. 20 opakování, stejná rozestavení:
+    - **O1z** (páčidlo, jedna zombie, kopnout nebo nápřah do hlavy → dorazit ležící): zabití **40–60 %**.
+    - **O1** (jen rychlé rány do trupu): zabití nejvýš 20 %.
+    - **K1** (prázdné ruce, jen kopání): zabití 0 %, útěk po podražení aspoň v 1/4 pokusů (kopnutí je nástroj k útěku).
+    - **V1z** (dvě zombie, taktika O1z): chycen **≥ 90 %**.
+    - H1, S8 a P6 beze změny.
+112. Ladit jen v mezích pilíře: `tune_kick_windup`, `tune_kick_recovery`, `tune_kick_impulse`, `tune_heavy_charge_time`, `tune_down_time`, `tune_get_up_time`.
+
+### 14.4 Jak poznáme, že je to zábavné
+
+Tomáš po hraní neřekne „překombinované“ a nebude mít nervy z ovládání (nervy ze zombie jsou v pořádku). Jednu zombii porazí kopnutím nebo nápřahem a dorazením, dvě ho chytí.
+
+### 14.5 Čísla po stavbě (programátor, 2026-12-16)
+
+Postaveno podle 106–110, laděno podle 112 (záznam v `docs/decisions/log.md`).
+
+| Hodnota | Výchozí | Poznámka |
+|---|---|---|
+| `Melee.tune_heavy_charge_time` | 0,5 s | × (1 + `tune_heavy_charge_inertia` 0,3 × I_tot); páčidlo asi 0,6 s |
+| `Melee.tune_kick_windup` | 0,25 s | beze změny (0,35 a 0,45 dalo v O1z stejný výsledek) |
+| `Melee.tune_kick_recovery` | **1,0 s** | z 0,45 (laděno botem O1z), rozsah 0,2–1,5 |
+| `Melee.tune_kick_range` / `_stamina` / `_damage` / `_impulse` | 1,1 m / 12 / 5 HP / 18 kg·m/s | impulz ≥ `tune_trip_impulse` 15, kopnutí podrazí |
+| `Zombie.tune_down_time` | **2,0 s** | z 3,0 (kolo 2B), spodní mez rozsahu |
+| `Zombie.tune_get_up_time` | **0,3 s** | z 1,0 (kolo 2B), spodní mez rozsahu |
+| `Melee.tune_aim_click_time` | 0,15 s | jen prodleva, než se ukáže nabíjení ve výseči |
+
+Nejkratší zabití páčidlem (pilíř 70): kopnutí 1,25 s + dvě rány do hlavy ležící 1,02 + 0,37 s = **2,64 s** (dřív 2,09 s se zotavením 0,45 s). Pravidla 68 a 69 platí i pro kopnutí (5 HP).
+
+Boti, 20 opakování (`docs/playtests/runs/bots/2026-12-16_kolo2c/vysledky.md`):
+
+| Scénář | Výsledek | Cíl (111) | Splněno |
+|---|---|---|---|
+| O1z (páčidlo, kopnout / nápřah → dorazit) | KILLED 10/20 (50 %), 18 podražení kopnutím, 28 dorazení | 40–60 % | ano |
+| O1 (jen trup) | KILLED 0/20 | ≤ 20 % | ano |
+| K1 (prázdné ruce, jen kopání) | KILLED 0/20, podraženo 18/20, útěk po podražení 0/20 | 0 % a útěk ≥ 1/4 | **ne** (útěk) |
+| V1z (dvě zombie) | CAUGHT 20/20 | ≥ 90 % | ano |
+| H1, S8, P6 | H1 CAUGHT 20/20, S8 ESCAPED 15/20, P6a–l jako před stavbou | beze změny | ano |
+
+Co z toho plyne:
+- Kopnutí do běžící zombie bot podrazí skoro vždy (předčasné kopnutí zachrání připravený úder 12.3). O tom, jestli zombie umře, rozhoduje jen to, jestli druhá dorážecí rána dopadne před vstáním. S původními 0,45 / 3,0 / 1,0 to bylo 18/20, okno jde zúžit jen delším zotavením a kratším ležením a hranice je ostrá (zotavení 0,9 s = 16/20, 1,0 s = 10/20).
+- **K1 se s O1z nesnese:** útěk potřebuje dlouhé ležení, O1z krátké. Ani s ležením 3,0 / 1,0 bot po podražení neutekl (0/8 na každou ze čtyř cest), zombie ho najde hledáním. Režisér rozhodne: přijmout K1 jako nesplněný do 0.0.3e (útěk), nebo jiné rozdělení (např. kopnutí s kratším zotavením a menší hybností, která podrazí jen unavenou nebo kulhající zombii).

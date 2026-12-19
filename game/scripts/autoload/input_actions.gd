@@ -16,12 +16,24 @@ const ACTIONS: Dictionary = {
 	"interact": [KEY_E],
 	# Obrana (0.0.3d): úder ve směru natočení, upuštění drženého předmětu.
 	"attack": [MOUSE | MOUSE_BUTTON_LEFT],
+	# Obrana sekce 14 (pravidlo 109): kopnutí do nohou.
+	"kick": [MOUSE | MOUSE_BUTTON_RIGHT],
 	"drop": [KEY_G],
+	# Tělo a útěk (0.0.3e): přeskok přelezitelné překážky.
+	"vault": [KEY_SPACE],
 	"camera_rotate_left": [KEY_Q],
 	"camera_rotate_right": [KEY_R],
+	# Den / noc (0.0.8): baterka z opasku. T, protože E (interakce), F (loot), G (upustit), 1–8 (loot, scénáře)
+	# a Q / R (kamera) jsou obsazené.
+	"light_toggle": [KEY_T],
+	# Start a finále (0.0.10): papírová mapa výřezu a pauza s ukončením běhu.
+	"map": [KEY_M],
+	"pause_menu": [KEY_ESCAPE],
 	"debug_tuning": [KEY_F1],
 	"debug_notes": [KEY_F2],
 	"debug_overlay": [KEY_F3],
+	# Seznam „Co zkusit“ od producenta (2026-12-17), jen debug build.
+	"debug_checklist": [KEY_F8],
 	# Reset pokusu scénáře proměny (0.0.3c), funguje jen v debug buildu.
 	"scenario_restart": [KEY_F4],
 	# Menu scénářů pro hraní (skok rovnou do situace), jen debug build.
@@ -30,7 +42,16 @@ const ACTIONS: Dictionary = {
 	"scenario_quick_restart": [KEY_F4 | KEY_MASK_SHIFT],
 	# Ladicí druhá zombie (0.0.3d, P2), funguje jen v debug buildu.
 	"debug_spawn_zombie": [KEY_F5],
+	# Přepnutí hřiště ↔ scénář proměny (2026-12-16), funguje jen v debug buildu.
+	# F7, protože F6 je menu scénářů z 0.0.3c (merge 2026-12-17).
+	"debug_switch_mode": [KEY_F7],
 	"debug_capture": [KEY_F12],
+	# Město (0.0.4b, pravidlo 8): ladicí pole seedu, jen debug build.
+	"debug_city_seed": [KEY_F9],
+	# Loot (0.0.6): místa batohu 1–8, použití (napít se) F.
+	"slot_1": [KEY_1], "slot_2": [KEY_2], "slot_3": [KEY_3], "slot_4": [KEY_4],
+	"slot_5": [KEY_5], "slot_6": [KEY_6], "slot_7": [KEY_7], "slot_8": [KEY_8],
+	"use": [KEY_F],
 }
 
 

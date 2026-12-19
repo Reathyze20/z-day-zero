@@ -104,3 +104,99 @@ def merge_duplicates(buildings: list[dict[str, Any]]) -> list[dict[str, Any]]:
         else:
             out.append(dict(b))
     return out
+
+
+# --- Město 0.0.4b (docs/design/mesto.md): třídy z tagů OSM ---------------------------------------
+
+# Šířky vozovky podle třídy (sekce 5 specifikace), m. Tag `width` má přednost.
+STREET_WIDTH = {"primary": 8.0, "residential": 6.0, "service": 4.0, "footway": 2.0}
+_STREET_CLASS = {
+    "motorway": "primary", "trunk": "primary", "primary": "primary", "secondary": "primary",
+    "tertiary": "residential", "unclassified": "residential", "residential": "residential",
+    "living_street": "residential", "pedestrian": "residential", "road": "residential",
+    "motorway_link": "primary", "trunk_link": "primary", "primary_link": "primary",
+    "secondary_link": "primary", "tertiary_link": "residential",
+    "service": "service", "track": "service",
+    "footway": "footway", "path": "footway", "cycleway": "footway", "steps": "footway", "bridleway": "footway",
+}
+# Hlavní ulice pro orientační bod (pravidlo 11).
+MAIN_STREET = ("motorway", "trunk", "primary", "secondary")
+# Bariéry: třída podle typu, ne podle tagu `height` (pravidlo 18).
+_BARRIER_KIND = {
+    "fence": "fence", "hedge": "hedge", "wall": "wall", "retaining_wall": "wall", "city_wall": "wall",
+    "gate": "gate",
+}
+# Výchozí počet pater podle typu (pravidlo 3), když chybí RÚIAN i `building:levels`.
+FLOORS_BY_TYPE = {
+    "rodinny_dum": 2, "bytovy_dum": 4, "bytovy_dum_maly": 3, "panelak": 8, "garaz_vedlejsi": 1,
+    "jina": 2, "velka_jina": 2, "kostel": 3,
+}
+# Odhad bytů bez RÚIAN (hustota lidí pro šíření, zóna `dwellings`).
+FLATS_BY_TYPE = {"rodinny_dum": 1, "bytovy_dum_maly": 4, "bytovy_dum": 12, "panelak": 40}
+OBYTNE = ("rodinny_dum", "bytovy_dum_maly", "bytovy_dum", "panelak")
+_OSM_BUILDING = {
+    "house": "rodinny_dum", "detached": "rodinny_dum", "semidetached_house": "rodinny_dum",
+    "terrace": "rodinny_dum", "bungalow": "rodinny_dum", "farm": "rodinny_dum",
+    "apartments": "bytovy_dum", "residential": "bytovy_dum_maly",
+    "garage": "garaz_vedlejsi", "garages": "garaz_vedlejsi", "shed": "garaz_vedlejsi", "carport": "garaz_vedlejsi",
+    "hut": "garaz_vedlejsi", "roof": "garaz_vedlejsi",
+    "church": "kostel", "chapel": "kostel", "cathedral": "kostel",
+}
+
+
+def street_class(tags: dict[str, str]) -> tuple[str, float] | None:
+    """(třída, šířka m) ulice z tagu `highway`, None = nekreslí se (stavba, zastávka, plocha)."""
+    hw = tags.get("highway")
+    if hw is None or tags.get("area") == "yes":
+        return None
+    cls = _STREET_CLASS.get(hw)
+    if cls is None:
+        return None
+    width = STREET_WIDTH[cls]
+    try:
+        width = float(str(tags.get("width", "")).replace(",", ".").split()[0])
+    except (ValueError, IndexError):
+        pass
+    return cls, max(1.0, min(width, 20.0))
+
+
+def barrier_kind(tags: dict[str, str]) -> str | None:
+    return _BARRIER_KIND.get(tags.get("barrier", ""))
+
+
+def area_kind(tags: dict[str, str]) -> str | None:
+    """Plocha (pravidlo 2): parkoviště, náměstí, pěší zóna, park, tráva."""
+    if tags.get("amenity") == "parking":
+        return "parking"
+    if tags.get("place") == "square":
+        return "square"
+    if tags.get("highway") == "pedestrian" and tags.get("area") == "yes":
+        return "pedestrian"
+    if tags.get("leisure") == "park":
+        return "park"
+    if tags.get("landuse") == "grass":
+        return "grass"
+    return None
+
+
+def osm_building_type(tags: dict[str, str]) -> str:
+    """Typ budovy jen z tagů OSM (budova bez páru v RÚIAN)."""
+    if tags.get("amenity") == "place_of_worship":
+        return "kostel"
+    return _OSM_BUILDING.get(tags.get("building", ""), "jina")
+
+
+def floors_for(type_: str, ruian_floors: int | None, levels_tag: str | None) -> int:
+    """Počet pater: RÚIAN → `building:levels` → odhad podle typu (pravidlo 3), 1 až 14."""
+    if ruian_floors:
+        return max(1, min(int(ruian_floors), 14))
+    try:
+        return max(1, min(int(float(str(levels_tag).replace(",", "."))), 14))
+    except (TypeError, ValueError):
+        return FLOORS_BY_TYPE.get(type_, 2)
+
+
+def flats_for(type_: str, ruian_flats: int | None) -> int:
+    if ruian_flats:
+        return int(ruian_flats)
+    return FLATS_BY_TYPE.get(type_, 0)

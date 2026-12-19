@@ -7,7 +7,16 @@ extends RefCounted
 enum State { HEALTHY, BITTEN, DOWN, CONVULSING, COLLAPSED, TURNED }
 ## Výsledek pokusu; RUNNING = pokus ještě běží.
 ## KILLED (0.0.3d Obrana) = hráč zombii zabil; přidáno na konec, ať se nemění čísla starších.
-enum Outcome { RUNNING, CAUGHT, ESCAPED, UNNOTICED, KILLED }
+## ESCAPED_GRAB, WOUNDED, DEAD: rvačka při chycení (docs/design/rvacka_pri_chyceni.md, pravidlo 27),
+## přidané na konec, čísla stávajících se nemění.
+## STAYED (0.0.10): hráč sám ukončil běh z pauzy („Zůstal ve městě“), není to smrt ani chycení.
+## EVACUATED (0.0.10): hráč vešel do průchodu evakuace ve stavu OPEN (start_a_finale.md 29), na konci.
+enum Outcome { RUNNING, CAUGHT, ESCAPED, UNNOTICED, KILLED, ESCAPED_GRAB, WOUNDED, DEAD, STAYED, EVACUATED }
+
+## Výsledek pokusu ukončeného z pauzy (start_a_finale.md pravidlo 32).
+static func abandon_outcome() -> Outcome:
+	return Outcome.STAYED
+
 ## Reakce zombie po vstání z proměny (pravidlo 9).
 enum RiseReaction { CHASE, INVESTIGATE, WANDER }
 
@@ -63,13 +72,13 @@ static func path_to(target: State) -> Array[State]:
 
 
 ## Spustí se kousnutí? (a) hráč je do `radius` m, mezi ním a sousedem není zeď a soused
-## je v záběru kamery (`in_view`, BUG-7: kousnutí nikdy mimo obraz), nebo (b) od startu
+## je v záběru kamery (`on_screen`, BUG-7: kousnutí nikdy mimo obraz), nebo (b) od startu
 ## pokusu uplynulo `delay` s (pojistka, hráč u kousnutí být nemusí).
-static func should_trigger_bite(player_dist: float, wall_between: bool, in_view: bool,
+static func should_trigger_bite(player_dist: float, wall_between: bool, on_screen: bool,
 		elapsed: float, radius: float, delay: float) -> bool:
 	if elapsed >= delay:
 		return true
-	return player_dist <= radius and not wall_between and in_view
+	return player_dist <= radius and not wall_between and on_screen
 
 
 ## Je promítnutý bod v záběru kamery s rezervou od okraje (BUG-7, pravidlo 6)?
@@ -202,10 +211,49 @@ static func evaluate_attempt(caught: bool, settled: bool, any_chase_seen: bool,
 	return Outcome.RUNNING
 
 
+## Rvačka, pravidlo 27: horší ze dvou výsledků rvaček (DEAD > WOUNDED > ESCAPED_GRAB > ostatní).
+static func worse_grapple(a: Outcome, b: Outcome) -> Outcome:
+	return a if _grapple_rank(a) >= _grapple_rank(b) else b
+
+
+## Rvačka, pravidlo 27: výsledek pokusu z výsledku podmínek (`evaluate_attempt`) a nejhoršího výsledku
+## rvaček v pokusu. DEAD končí pokus hned, zranění ani vyproštění pokus neukončí, jen přebijí výsledek.
+static func attempt_outcome(base: Outcome, grapple_worst: Outcome) -> Outcome:
+	if grapple_worst == Outcome.DEAD:
+		return Outcome.DEAD
+	if base == Outcome.RUNNING:
+		return Outcome.RUNNING
+	return worse_grapple(base, grapple_worst)
+
+
+static func _grapple_rank(o: Outcome) -> int:
+	match o:
+		Outcome.DEAD:
+			return 3
+		Outcome.WOUNDED:
+			return 2
+		Outcome.ESCAPED_GRAB:
+			return 1
+	return 0
+
+
+## Ukončí chycení pokus jako CAUGHT? S `grab_ends_attempt` (aréna, obrana 12.5) vždy, i zombií z F5
+## před kousnutím souseda (BUG-27). Bez něj (chycení z 0.0.3) jen zombie scénáře (kousač nebo
+## zombie ze souseda) po začátku pokusu (`started` = kousnutí nebo proměna, 0.0.3c).
+static func grab_counts(started: bool, by_scenario_zombie: bool, grab_ends_attempt: bool) -> bool:
+	return grab_ends_attempt or (started and by_scenario_zombie)
+
+
+## Vyhodnocovat pokus? Od kousnutí nebo proměny (`started`, 0.0.3c), nebo když už byl hráč chycen
+## (BUG-27: chycení před kousnutím má skončit CAUGHT hned, ne až později jiným výsledkem).
+static func should_evaluate(started: bool, caught: bool) -> bool:
+	return started or caught
+
+
 ## Viděl hráč souseda (kousnutí / proměnu)? Do `watch_radius` m, bez zdi mezi nimi
-## a soused v záběru kamery (`in_view`).
-static func watched(player_dist: float, wall_between: bool, in_view: bool, watch_radius: float) -> bool:
-	return player_dist <= watch_radius and not wall_between and in_view
+## a soused v záběru kamery (`on_screen`).
+static func watched(player_dist: float, wall_between: bool, on_screen: bool, watch_radius: float) -> bool:
+	return player_dist <= watch_radius and not wall_between and on_screen
 
 
 ## Utíkal hráč předem? Během krmení a křečí (od kousnutí do začátku ztuhnutí) se vzdálil aspoň o `threshold` m.
@@ -227,7 +275,7 @@ static func sneaked_past(min_dist: float, disturbed: bool, distance: float) -> b
 ## a fází proměny; `quick` v souhrnu je jejich počet (ve výsledcích a boji jsou započtené).
 static func summarize(attempts: Array) -> Dictionary:
 	var s := {"total": 0, "quick": 0, "caught": 0, "escaped": 0, "unnoticed": 0, "killed": 0,
-		"saw_bite": 0, "watched_turn": 0, "fled_early": 0, "disturbed": 0, "sneaked": 0,
+		"escaped_grab": 0, "wounded": 0, "dead": 0, "saw_bite": 0, "watched_turn": 0, "fled_early": 0, "disturbed": 0, "sneaked": 0,
 		"fought": 0, "avoided": 0, "swings": 0, "hits": 0, "interrupted": 0, "broken": 0,
 		"max_hit_noise": 0.0,
 		"hit_and_run": 0, "fought_killed": 0, "fought_caught": 0, "items_used": 0}
@@ -247,6 +295,12 @@ static func summarize(attempts: Array) -> Dictionary:
 				s["unnoticed"] += 1
 			Outcome.KILLED:
 				s["killed"] += 1
+			Outcome.ESCAPED_GRAB:
+				s["escaped_grab"] += 1
+			Outcome.WOUNDED:
+				s["wounded"] += 1
+			Outcome.DEAD:
+				s["dead"] += 1
 		for flag: String in ["saw_bite", "watched_turn", "fled_early", "disturbed", "sneaked"]:
 			if a.get(flag, false):
 				s[flag] += 1
@@ -286,13 +340,53 @@ static func machine_line(index: int, record: Dictionary) -> String:
 	var result: Outcome = record.get("outcome", Outcome.RUNNING)
 	var items: Array = record.get("items", [])
 	var hits: int = record.get("hits", 0)
-	return "[auto] pokus %d%s: %s za %.1f s | bojoval %s, údery %d, zásahy %d (%s), přerušeno %d, předměty %s, rozbito %d, max hluk %.1f m, úder a útěk %s" % [
+	return "[auto] pokus %d%s: %s za %.1f s | bojoval %s, údery %d, zásahy %d (%s), přerušeno %d, předměty %s, rozbito %d, max hluk %.1f m, úder a útěk %s, hledání %d, nalezen při hledání %d, stop %d, chycení ve stopě %d" % [
 		index, " (quick)" if record.get("quick", false) else "", Outcome.keys()[result],
 		float(record.get("time_to_outcome", 0.0)),
 		"ano" if record.get("fought", false) else "ne", int(record.get("swings", 0)), hits,
 		hit_ratio_text(int(record.get("swings", 0)), hits), int(record.get("interrupted", 0)),
 		"+".join(PackedStringArray(items)) if not items.is_empty() else "-", int(record.get("broken", 0)),
-		float(record.get("max_hit_noise", 0.0)), "ano" if result == Outcome.ESCAPED and hits > 0 else "ne"]
+		float(record.get("max_hit_noise", 0.0)), "ano" if result == Outcome.ESCAPED and hits > 0 else "ne",
+		int(record.get("searches", 0)), int(record.get("found_in_search", 0)), int(record.get("tracks", 0)),
+		int(record.get("caught_tracked", 0))] + zone_text(record) + body_text(record)
+
+
+## Obrana kolo 2B (pravidlo 73): započte zásah zombie do záznamu pokusu `record`. `zone` podle
+## `MeleeLogic.Zone` (0 nohy, 1 trup, 2 hlava), `knocked` = zásah srazil / podrazil, `was_down` = zombie
+## před zásahem ležela, `limp` = její násobič kulhání po zásahu.
+static func record_zone_hit(record: Dictionary, zone: int, knocked: bool, was_down: bool, limp: float) -> void:
+	var zones: Array = record.get("zone_hits", [0, 0, 0])
+	zones[clampi(zone, 0, 2)] = int(zones[clampi(zone, 0, 2)]) + 1
+	record["zone_hits"] = zones
+	if knocked:
+		var key := "trips" if zone == 0 else "knockdowns"
+		record[key] = int(record.get(key, 0)) + 1
+	if was_down and zone == 2:
+		record["finishers"] = int(record.get("finishers", 0)) + 1
+	record["limp_min"] = minf(float(record.get("limp_min", 1.0)), limp)
+
+
+## Obrana kolo 2B (pravidlo 73): konec strojového řádku. `zone_hits` = zásahy podle `MeleeLogic.Zone`
+## (nohy, trup, hlava), `trips` podražení (nohy), `knockdowns` sražení (hlava), `finishers` zásahy hlavy
+## ležící zombie, `limp_min` nejnižší násobič kulhání. Útěk po kulhání = ESCAPED s kulháním < 1.
+static func zone_text(record: Dictionary) -> String:
+	var zones: Array = record.get("zone_hits", [0, 0, 0])
+	var limp := float(record.get("limp_min", 1.0))
+	var escaped_limping: bool = int(record.get("outcome", Outcome.RUNNING)) == Outcome.ESCAPED and limp < 1.0
+	return ", zóny H%d T%d N%d, podraž. %d, sraž. %d, dorazení %d, kulhá %s, útěk po kulhání %s" % [
+		int(zones[2]), int(zones[1]), int(zones[0]), int(record.get("trips", 0)),
+		int(record.get("knockdowns", 0)), int(record.get("finishers", 0)),
+		("%.2f" % limp).replace(".", ","), "ano" if escaped_limping else "ne"]
+
+
+## Tělo a útěk 0.0.3e (pravidlo 56): konec strojového řádku. `chase_time` = sekundy, kdy byla
+## některá zombie scénáře v CHASE; `bursts` výpady, `bursts_missed` výpady, které skončily bez
+## chycení (přestřelení); `vaults` přeskoky hráče, `climbs` přelezení zombie, `climb_falls` pády z nich.
+static func body_text(record: Dictionary) -> String:
+	return ", honička %.1f s, výpady %d, minuté %d, přeskoky %d, přelezení %d, pády %d" % [
+		float(record.get("chase_time", 0.0)), int(record.get("bursts", 0)),
+		int(record.get("bursts_missed", 0)), int(record.get("vaults", 0)), int(record.get("climbs", 0)),
+		int(record.get("climb_falls", 0))]
 
 
 ## Rychlý reset do boje (Shift+F4): kde se objeví proměněná zombie. `distance` m od startu hráče

@@ -1,3 +1,4 @@
+class_name DebugOverlay
 extends Node
 ## Ladicí overlay, přepíná se F3 (akce `debug_overlay`): prstenec hluku při
 ## každém kroku a pruh staminy. Ve vydané hře je vypnutý.
@@ -14,6 +15,7 @@ var _label: Label
 
 
 func _ready() -> void:
+	add_to_group("debug_overlay")
 	_build_ui()
 	_set_enabled(false)
 	Events.noise_emitted.connect(_on_noise)
@@ -27,15 +29,34 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(_delta: float) -> void:
 	if not _enabled:
 		return
-	var player := get_tree().get_first_node_in_group("player") as Player
+	var player := Actors.first_player(get_tree()) as Player  # dočasně místní hráč (co-op), viz Actors.first_player
 	if player == null:
 		return
 	_bar.value = player.stamina_state["value"]
 	var flag := " (vyčerpaný)" if player.stamina_state["exhausted"] else ""
-	_label.text = "%s%s  chycení: %d" % [Stamina.Mode.keys()[player.current_mode], flag, player.grab_count]
+	var mode: String = Stamina.Mode.keys()[player.current_mode]
+	if player.is_vaulting():
+		mode = "PŘESKOK"
+	elif player.current_mode == Stamina.Mode.TIRED_RUN:
+		mode = "UNAVENÝ BĚH"  # pravidlo 58
+	if player.backpedaling:
+		mode += " pozpátku"  # pravidlo 63
+	_label.text = "%s%s  chycení: %d  přeskoky: %d" % [mode, flag, player.grab_count, player.vault_count]
 	# Obrana (0.0.3d, pravidlo 33): držený předmět a jeho vypočtené statistiky.
 	if player.melee != null:
-		_label.text += "\n" + String(player.melee.call("debug_text"))
+		_label.text += "\n" + player.melee.debug_text()
+		_label.text += "\n" + player.melee.loot_debug_text()
+	if player.needs != null:
+		_label.text += "\n" + player.needs.debug_text()
+	# Den / noc (0.0.8, pravidlo 31): čas, fáze, daylight a skrytost hráče.
+	var day_night := get_tree().get_first_node_in_group("day_night") as DayNight
+	if day_night != null:
+		_label.text += "\n" + day_night.debug_text(player)
+
+
+## Je F3 zapnuté? Čte ho zorné pole (duchové skrytých postav).
+func is_enabled() -> bool:
+	return _enabled
 
 
 func _set_enabled(value: bool) -> void:
@@ -60,7 +81,7 @@ func _build_ui() -> void:
 
 
 ## Prstenec o poloměru hluku, který se rozšíří a zmizí.
-func _on_noise(position: Vector3, radius: float) -> void:
+func _on_noise(position: Vector3, radius: float, _source: Node) -> void:
 	if not _enabled or radius <= 0.0:
 		return
 	var mesh := TorusMesh.new()

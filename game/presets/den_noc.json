@@ -1,0 +1,14 @@
+{
+	"DayNight.tune_dusk_start_s": 600.0,
+	"DayNight.tune_night_view_factor": 0.6,
+	"DayNight.tune_conceal_effect": 0.8,
+	"DayNight.tune_night_min_luma": 0.28,
+	"DayNight.tune_conceal_dark": 0.35,
+	"DayNight.tune_conceal_still": 0.2,
+	"DayNight.tune_night_wander_speed": 1.25,
+	"DayNight.tune_night_pause": 0.5,
+	"Flashlight.tune_flashlight_angle": 50.0,
+	"Flashlight.tune_flashlight_range": 12.0,
+	"Flashlight.tune_flashlight_battery_s": 150.0,
+	"Flashlight.tune_light_lure_radius": 14.0
+}

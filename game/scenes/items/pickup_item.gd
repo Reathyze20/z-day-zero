@@ -1,3 +1,4 @@
+class_name PickupItem
 extends Node3D
 ## Předmět na zemi nebo v ruce (0.0.3d Obrana, docs/design/obrana.md, pravidla 4–8, 25–27).
 ## Greybox: kvádr (válec u skla a plastu) v rozměrech `data.size`, barva podle materiálu.
@@ -122,6 +123,7 @@ func is_available() -> bool:
 ## Vezme do ruky: přivěsí na `hand`, nejdelší rozměr míří dopředu (-Z) od ruky.
 func attach_to(hand: Node3D, by: Node3D) -> void:
 	holder = by
+	visible = true
 	_prompted_by.clear()
 	_label.visible = false
 	reparent(hand, false)
@@ -130,6 +132,17 @@ func attach_to(hand: Node3D, by: Node3D) -> void:
 	# bylo v ruce a zbytek mířil dopředu.
 	var length := data.length() if data != null else 0.0
 	_mesh.position = _hold_basis().inverse() * Vector3(0.0, 0.0, -length * 0.4)
+
+
+## Uloží do batohu (0.0.6): skryté pod `parent`, drží se, nerozbíjí se a nejde ho sebrat ze země.
+func stash(by: Node3D, parent: Node) -> void:
+	holder = by
+	visible = false
+	_prompted_by.clear()
+	if _label != null:
+		_label.visible = false
+	if get_parent() != parent:
+		reparent(parent, false)
 
 
 ## Položí k nohám: zpět pod původního rodiče na `at` (výška země), ve výchozím natočení.
@@ -144,12 +157,12 @@ func drop_at(at: Vector3) -> void:
 ## Kde by předmět ležel po `drop_at(at)`: střed kvádru `size` ve výchozím natočení (BUG-18,
 ## dotaz na překryv se zdí).
 func ground_transform(at: Vector3) -> Transform3D:
-	var basis := _home_transform.basis
+	var rest_basis := _home_transform.basis
 	var parent_3d := _home_parent as Node3D
 	if parent_3d != null:
-		basis = parent_3d.global_basis * basis
+		rest_basis = parent_3d.global_basis * rest_basis
 	var height := data.size.y * 0.5 if data != null else 0.0
-	return Transform3D(basis, Vector3(at.x, at.y + height, at.z))
+	return Transform3D(rest_basis, Vector3(at.x, at.y + height, at.z))
 
 
 ## Rozbití (pravidlo 25): zmizí z ruky; vrátí se až s resetem F4.
