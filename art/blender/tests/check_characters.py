@@ -47,6 +47,7 @@ SEAM_VEL_MAX = 0.2
 # Uvnitř nesmyčkových klipů: dopad a vymrštění jsou záměrně rychlé (0,6–0,7 rad za snímek),
 # hlídá se jen přetočení kosti (IK flip, úhel přes 2π), které dává skoky přes 1 rad.
 MAX_ONESHOT_STEP = 0.8
+MOTION_FLOOR_TOL = 0.01   # převzaté klipy: hlava žádné kosti níž než 1 cm pod zemí (m)
 # Zásah na začátku zapotácení (Key 0.12 „snap“): záměrné cuknutí, kritérium 9 ho vyjímá.
 STAGGER_HIT = 0.12
 # Klouzání chodidla v opoře: kotník do výšky ANKLE_STANCE nad zemí, posun ve světě za jednu oporu.
@@ -521,9 +522,25 @@ def check_transition_metadata():
                 assert isinstance(t, float) and 0.0 < t < length, f"{name}: zdz_interrupt_{clip} = {t}"
 
 
+def _lowest_joint(gltf: dict, tr: dict) -> tuple[float, str, int]:
+    """Nejnižší poloha hlavy kosti (glTF: Y nahoru) přes všechny snímky: (výška, kost, snímek)."""
+    n = _frames(tr)
+    worst = (math.inf, "", 0)
+    for f in range(n + 1):
+        for bone, p in fk(gltf, sample(tr, f / n)).items():
+            if p[1] < worst[0]:
+                worst = (p[1], bone, f)
+    return worst
+
+
 def check_motion_clips():
-    """Převzaté pohyby (`motion_clips` v assets.toml, zdz_retarget): bezešvá smyčka (póza
-    i úhlová rychlost), metadata kroku a rychlosti a klouzání chodidla jako u vlastních klipů.
+    """Převzaté pohyby (`motion_clips` v assets.toml, zdz_retarget). Každý klip: `zdz_kind_<klip>`
+    (loop / oneshot), délka v extras sedí, žádný kloub pod zemí (`MOTION_FLOOR_TOL`).
+    Smyčka: bezešvá (póza i úhlová rychlost), `zdz_cycles_` aspoň 1; je-li `zdz_speed_` > 0
+    (chůze, běh, slídění), navíc fáze průchodu a klouzání chodidla; rychlost 0 = smyčka na místě
+    (stání, klek), klouzání se tam neměří (nohy se nehýbou s postavou).
+    Jednorázový klip: `zdz_root_delta_<klip>` = 2 konečná čísla (posun kořene v osách modelu, m),
+    žádná kost se nepřetočí víc než MAX_ONESHOT_STEP za snímek.
     Pravidlo 39 (minimální délka) se nehlídá: smyčka je jeden čistý cyklus zdroje."""
     for name, gltf in load_models().items():
         if "_bin" not in gltf:
@@ -532,6 +549,19 @@ def check_motion_clips():
         for clip in extras.get("zdz_motion_clips", []):
             tr = clip_tracks(gltf, clip)
             assert tr, f"{name}: převzatý klip {clip} v glb chybí"
+            kind = extras.get(f"zdz_kind_{clip}", "loop")
+            assert kind in ("loop", "oneshot"), f"{name}: zdz_kind_{clip} = {kind}"
+            assert abs(extras[f"zdz_len_{clip}"] - _clip_seconds(tr)) < 0.02, f"{name}: zdz_len_{clip} nesouhlasí"
+            low, bone, at = _lowest_joint(gltf, tr)
+            assert low >= -MOTION_FLOOR_TOL, f"{name}: {clip} kloub {bone} pod zemí ({low:.3f} m, snímek {at})"
+            if kind == "oneshot":
+                delta = extras.get(f"zdz_root_delta_{clip}")
+                assert (isinstance(delta, list) and len(delta) == 2
+                        and all(isinstance(v, (int, float)) and math.isfinite(v) for v in delta)), (
+                    f"{name}: zdz_root_delta_{clip} = {delta}")
+                worst, bone, at = max_rotation_step(tr)
+                assert worst <= MAX_ONESHOT_STEP, f"{name}: {clip} skok {worst:.3f} rad ve snímku {at} ({bone})"
+                continue
             _seam(name, f"{clip} konec → začátek", sample(tr, 1.0), sample(tr, 0.0))
             n = _frames(tr)
             fr = _frame_poses(tr)
@@ -539,11 +569,12 @@ def check_motion_clips():
             jump, bone = _vel_jump((fr[n - 1], fr[n]), (fr[0], fr[1]))
             assert jump <= inner + SEAM_VEL_TOL, (
                 f"{name}: {clip} šev smyčky, skok rychlosti {jump:.3f} rad/snímek ({bone}), uvnitř {inner:.3f}")
-            speed = extras.get(f"zdz_speed_{clip}", 0)
-            assert speed > 0, f"{name}: chybí zdz_speed_{clip}"
+            speed = extras.get(f"zdz_speed_{clip}")
+            assert isinstance(speed, (int, float)) and speed >= 0, f"{name}: zdz_speed_{clip} = {speed}"
             cycles = extras.get(f"zdz_cycles_{clip}")
             assert isinstance(cycles, int) and cycles >= 1, f"{name}: zdz_cycles_{clip} = {cycles}"
-            assert abs(extras[f"zdz_len_{clip}"] - _clip_seconds(tr)) < 0.02, f"{name}: zdz_len_{clip} nesouhlasí"
+            if speed == 0:
+                continue
             phase = extras.get(f"zdz_pass_phase_{clip}")
             assert isinstance(phase, float) and 0.1 <= phase <= 0.45, f"{name}: zdz_pass_phase_{clip} = {phase}"
             slides = foot_slides(gltf, clip, speed)

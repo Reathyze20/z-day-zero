@@ -28,6 +28,13 @@ def load_assets() -> list[dict]:
     dupes = {n for n in names if names.count(n) > 1}
     if dupes:
         raise SystemExit(f"Duplicitní jména v assets.toml: {sorted(dupes)}")
+    sets = data.get("motion_set", {})
+    for a in assets:
+        params = a.get("params", {})
+        for set_name in params.pop("motion_sets", []):
+            if set_name not in sets:
+                raise SystemExit(f"{a['name']}: motion_set '{set_name}' v assets.toml není, jsou: {sorted(sets)}")
+            params["motion_clips"] = list(params.get("motion_clips", [])) + [dict(c) for c in sets[set_name]["clips"]]
     return assets
 
 

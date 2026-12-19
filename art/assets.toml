@@ -7,6 +7,23 @@
 #   generator  = soubor v art/blender/generators/
 #   params     = parametry generátoru (co nevyplníš, vezme se z DEFAULTS v generátoru)
 
+# Sdílené sady převzatých pohybů: [motion_set.<jméno>] clips = [...]. Asset si sadu vezme řádkem
+# `params = { motion_sets = ["<jméno>"] }` a klipy se přidají za jeho vlastní `motion_clips`.
+# Klip: name, source (vůči art/source/), action (jen u zdroje s kostrou Mixamo), loop (výchozí true;
+# false = jednorázový). Smyčka, která se nikam neposouvá, je smyčka na místě s rychlostí 0.
+# Další zombie s `zdz_rig` = jediný řádek `motion_sets = ["zombie_tripo"]`.
+[motion_set.zombie_tripo]
+clips = [
+    { name = "idle_tripo", source = "tripo/motion/zombie_idle.glb" },
+    { name = "look_around_tripo", source = "tripo/motion/zombie_look_around.glb" },
+    { name = "grab_tripo", source = "tripo/motion/zombie_grab.glb" },
+    { name = "feed_tripo", source = "tripo/motion/zombie_feed.glb" },
+    { name = "sniff_tripo", source = "tripo/motion/zombie_sniff.glb" },
+    { name = "bump_tripo", source = "tripo/motion/zombie_bump.glb", loop = false },
+    { name = "lunge_tripo", source = "tripo/motion/zombie_lunge.glb", loop = false },
+    { name = "attack_tripo", source = "tripo/motion/zombie_attack.glb", loop = false },
+]
+
 [[asset]]
 name = "panelak_8p"
 generator = "panelak.py"
@@ -73,7 +90,7 @@ name = "stavbar_zombie"
 generator = "stavbar_zombie.py"
 # motion_clips: převzaté pohyby (Tripo text-to-motion, kostra Mixamo) navíc ke klipům generátoru,
 # zdz_retarget je převede na zdz_rig. Ve hře je vybírá ZombieVisual (`tune_anim_source`, rychlost z `zdz_speed_<klip>`).
-params = { tris = 4000, motion_clips = [
+params = { tris = 4000, motion_sets = ["zombie_tripo"], motion_clips = [
     { name = "walk_tripo", source = "tripo/motion/stavbar_tripo_motion.glb", action = "Zombie walk" },
     { name = "run_tripo", source = "tripo/motion/stavbar_tripo_motion.glb", action = "Zombie run" },
 ] }
