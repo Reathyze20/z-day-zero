@@ -488,12 +488,19 @@ def run_generator(name: str, build, defaults: dict):
     """Společný vstupní bod: načte parametry, postaví model, exportuje, případně vyrenderuje náhled."""
     args = _args()
     params = {**defaults, **json.loads(args.params)}
+    # Ručně animované klipy z animační scény (docs/animace-rucne.md), JSON v art/source/anim/.
+    hand_clips = params.pop("hand_clips", []) if "hand_clips" not in defaults else []
     unknown = set(params) - set(defaults)
     if unknown:
         raise SystemExit(f"Neznámé parametry pro {name}: {sorted(unknown)}. Povolené: {sorted(defaults)}")
     reset_scene()
     builder = Builder()
     build(params, builder)
+    if hand_clips:
+        if builder.skeleton is None:
+            raise SystemExit(f"{name}: hand_clips potřebují kostru (zdz_rig)")
+        import zdz_animrig_bl
+        zdz_animrig_bl.add_hand_clips(builder.skeleton, hand_clips, ART_DIR / "source")
     obj = builder.to_object(name)
     meshes = mesh_objects(obj)
     arm_data = builder.skeleton.data if builder.skeleton is not None else None

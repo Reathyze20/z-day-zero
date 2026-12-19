@@ -71,4 +71,6 @@ params = {}
 [[asset]]
 name = "stavbar_zombie"
 generator = "stavbar_zombie.py"
-params = { tris = 4000 }
+# hand_clips: ručně animované klipy z animační scény (tools/anim_scene.py, docs/animace-rucne.md).
+# Dokud JSON neexistuje, build klip přeskočí.
+params = { tris = 4000, hand_clips = [{ name = "walk_rucni", source = "anim/stavbar_walk_rucni.json" }] }
