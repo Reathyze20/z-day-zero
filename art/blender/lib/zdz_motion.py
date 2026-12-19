@@ -419,3 +419,137 @@ def pass_frames(forward: list[float], strike: int) -> int:
         if forward[(strike + k) % n] <= 0.0:
             return k
     return n
+
+
+# --- zesílení otáčení (rozhlížení) ------------------------------------------------------------
+
+def yaw_of(q) -> float:
+    """Úhel (rad) rotace kvaternionu kolem svislé osy Z (twist ze swing-twist rozkladu), (-π, π]."""
+    q = q_norm(q)
+    return 2.0 * math.atan2(q[3], q[0]) if q[0] >= 0 else 2.0 * math.atan2(-q[3], -q[0])
+
+
+def q_yaw(angle: float):
+    """Kvaternion rotace o `angle` (rad) kolem Z."""
+    return (math.cos(angle / 2), 0.0, 0.0, math.sin(angle / 2))
+
+
+def unwrap(angles: list[float]) -> list[float]:
+    """Úhly bez skoků o 2π (souvislá křivka)."""
+    out = []
+    for a in angles:
+        if out:
+            while a - out[-1] > math.pi:
+                a -= 2 * math.pi
+            while a - out[-1] < -math.pi:
+                a += 2 * math.pi
+        out.append(a)
+    return out
+
+
+def yaw_gain_extra(yaws: list[float], gain: float) -> list[float]:
+    """O kolik radiánů dotočit každý snímek, aby se výchylka yaw od průměru klipu zesílila
+    `gain`-krát: extra[f] = (gain − 1) · (yaw[f] − průměr). Průměr (klid) se nemění, smyčka zůstane
+    smyčkou (periodický vstup dá periodický výstup)."""
+    u = unwrap(yaws)
+    mean = sum(u) / len(u)
+    return [(gain - 1.0) * (a - mean) for a in u]
+
+
+def apply_yaw_gain(quats: list, gain: float, mean_yaw: float | None = None) -> list:
+    """Světové orientace kosti po snímcích → stejné, ale s `gain`-krát větším yaw kolem svislé osy
+    (relativně k průměru klipu; `mean_yaw` jen pro test). Zbytek rotace (sklon, náklon) zůstane."""
+    if gain == 1.0:
+        return list(quats)
+    extra = yaw_gain_extra([yaw_of(q) for q in quats], gain)
+    return [q_norm(q_mul(q_yaw(e), q)) for e, q in zip(extra, quats)]
+
+
+def apply_yaw_extra(quats: list, extra: list[float]) -> list:
+    """Světové orientace + dotočení `extra[f]` (rad) kolem svislé osy v každém snímku."""
+    return [q_norm(q_mul(q_yaw(e), q)) for e, q in zip(extra, quats)]
+
+
+def yaw_peak(yaws: list[float]) -> float:
+    """Největší výchylka yaw od průměru klipu (rad, absolutně)."""
+    u = unwrap(yaws)
+    mean = sum(u) / len(u)
+    return max(abs(a - mean) for a in u)
+
+
+def gain_for_peak(measured: float, target: float, max_gain: float = 4.0) -> float:
+    """Zesílení, které z naměřené výchylky udělá cílovou (nikdy menší než 1, strop `max_gain`,
+    ať se šum nezesílí do nesmyslu)."""
+    if measured <= 1e-6:
+        return 1.0
+    return min(max_gain, max(1.0, target / measured))
+
+
+# --- styčné pózy jednorázových klipů (pravidla 46, 49, 52) -------------------------------------
+
+def smoothstep(t: float) -> float:
+    return _smooth(t)
+
+
+def q_slerp(a, b, t: float):
+    """Sférická interpolace nejkratší cestou (t = 0 → a, t = 1 → b)."""
+    a, b = q_norm(a), q_norm(b)
+    d = sum(x * y for x, y in zip(a, b))
+    if d < 0.0:
+        b, d = tuple(-x for x in b), -d
+    if d > 0.9995:
+        return q_norm(tuple(x + (y - x) * t for x, y in zip(a, b)))
+    theta = math.acos(min(1.0, d))
+    s = math.sin(theta)
+    wa, wb = math.sin((1.0 - t) * theta) / s, math.sin(t * theta) / s
+    return tuple(wa * x + wb * y for x, y in zip(a, b))
+
+
+def ease_weights(count: int, edge_in: int, edge_out: int) -> list[float]:
+    """Váha zdrojového pohybu (0 = styčná póza, 1 = pohyb ze zdroje) pro `count` snímků: první
+    snímek 0, během `edge_in` snímků plynule (smoothstep) do 1, uprostřed 1, posledních `edge_out`
+    snímků zpět do 0 u posledního. Okraje se nesmí překrýt (krátký klip se zkrátí poměrně)."""
+    if count < 2:
+        return [0.0] * count
+    last = count - 1
+    edge_in, edge_out = max(0, edge_in), max(0, edge_out)
+    if edge_in + edge_out > last:                      # příliš krátký klip: okraje se rozdělí
+        scale = last / (edge_in + edge_out)
+        edge_in, edge_out = int(edge_in * scale), int(edge_out * scale)
+    out = []
+    for f in range(count):
+        w = 1.0
+        if edge_in and f < edge_in:
+            w = min(w, _smooth(f / edge_in))
+        elif f == 0:
+            w = 0.0
+        if edge_out and last - f < edge_out:
+            w = min(w, _smooth((last - f) / edge_out))
+        elif f == last:
+            w = 0.0
+        out.append(w)
+    return out
+
+
+def best_frame(gaps: list[float], lo: int, hi: int) -> int:
+    """Snímek v [lo, hi] (včetně) s nejmenší vzdáleností od styčné pózy; při shodě ten bližší k `lo`."""
+    hi = min(hi, len(gaps) - 1)
+    lo = max(0, min(lo, hi))
+    return min(range(lo, hi + 1), key=lambda f: (round(gaps[f], 9), f))
+
+
+def pass_index(pass_phase: float, period: int, cycles: int) -> int:
+    """Snímek smyčky (od dopadu levé nohy), ve kterém je průchozí póza nad levou nohou:
+    `pass_phase` je ve dvojkrocích, dvojkrok má period / cycles snímků."""
+    return int(round(pass_phase * period / max(1, cycles))) % period
+
+
+def pose_gap(a: dict, b: dict) -> tuple[float, str]:
+    """Největší úhel (rad) mezi lokálními rotacemi stejných kostí dvou póz
+    (`{kost: kvaternion}`) a jméno té kosti."""
+    worst, name = 0.0, ""
+    for bone in a.keys() & b.keys():
+        ang = q_angle(a[bone], b[bone])
+        if ang > worst:
+            worst, name = ang, bone
+    return worst, name

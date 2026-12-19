@@ -64,9 +64,9 @@ Zadání jsou obecná pro všechny zombie, bez kulhání. Povahu typu (kulhání
 | `zombie_look_around.glb` | rozhlížení | 5,97 s | ano | 2026-12-19 | „Hunched Zombie Searching“, otáčí hlavou a trupem, nohy na místě |
 | `zombie_sniff.glb` | slídění (pomalá chůze za hlukem, větří) | 5,97 s | ano | 2026-12-19 | „Creeping Forward and Sniffing“, kořen jde dopředu |
 | `zombie_bump.glb` | naražení do překážky | 2,97 s | ne | 2026-12-19 | „Zombie Walking Into Wall“, náraz, krok zpět, vrávorání |
-| `zombie_lunge.glb` | výpad | 1,97 s | ne | 2026-12-19 | „Zombie Lunging Forward“, velký krok, ruce natažené |
-| `zombie_attack.glb` | útok na blízko | 2,97 s | ne | 2026-12-19 | „Zombie Swiping and Biting“, máchnutí oběma rukama a kousnutí |
-| `zombie_grab.glb` | držení oběti | 4,97 s | ano | 2026-12-19 | „Zombie Biting and Grappling“, drží za ramena a kouše do krku |
+| `zombie_lunge.glb` | výpad (v3) | 2,97 s | ne | 2026-12-19 | „Zombie Shuffling and Attacking“, zadání v3 (šouravý nájezd, pak výpad); schválil režisér 2026-12-19. Ve hře začíná i končí v průchozí póze `run_tripo` |
+| `zombie_attack.glb` | útok na blízko | 2,97 s | ne | 2026-12-19 | „Zombie Swiping and Biting“. **Nepoužitý**: vyřazen z `motion_set` (soubor zůstává), výpad ho nahrazuje |
+| `zombie_grab.glb` | držení oběti (v2) | 3,97 s | ano | 2026-12-19 | „Hungry Zombie Biting“, stojí, pěsti před hrudí, kouše; schválil režisér 2026-12-19. Navazuje přechod `grab_in_tripo` (průchozí póza `run_tripo` → začátek držení) |
 | `zombie_feed.glb` | žraní na zemi | 5,97 s | ano | 2026-12-19 | „Feeding on a Body“, klečí nad tělem |
 
 Generování: `tripo_text_to_motion` (jeden úsek, 2–6 s, idempotency key `zdz-zombie-motion-<klip>-v<n>`),

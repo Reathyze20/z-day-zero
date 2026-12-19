@@ -47,6 +47,7 @@ SEAM_VEL_MAX = 0.2
 # Uvnitř nesmyčkových klipů: dopad a vymrštění jsou záměrně rychlé (0,6–0,7 rad za snímek),
 # hlídá se jen přetočení kosti (IK flip, úhel přes 2π), které dává skoky přes 1 rad.
 MAX_ONESHOT_STEP = 0.8
+START_LIKE_MAX = 2.0  # rad: nejvíc, co smí být začátek smyčky na místě daleko od stání (klek)
 MOTION_FLOOR_TOL = 0.01   # převzaté klipy: hlava žádné kosti níž než 1 cm pod zemí (m)
 # Zásah na začátku zapotácení (Key 0.12 „snap“): záměrné cuknutí, kritérium 9 ho vyjímá.
 STAGGER_HIT = 0.12
@@ -580,6 +581,37 @@ def check_motion_clips():
             slides = foot_slides(gltf, clip, speed)
             assert slides and max(slides) <= MAX_FOOT_SLIDE, (
                 f"{name}: {clip} chodidlo ujede {max(slides, default=0):.3f} m za oporu")
+
+
+def check_motion_seams():
+    """Styčné pózy převzatých pohybů (pravidla 49 a 52). Jednorázový klip se `zdz_seam_<klip>`
+    = pohybový klip (výpad, náraz) začíná i končí průchozí pózou nad levou nohou toho klipu
+    (tolerance SEAM_ROT_TOL); přechod `a>b` (příchod do držení) začíná průchozí pózou `a`
+    a končí první pózou `b`. Smyčky na místě `zdz_start_like_<klip>` se stáním (idle) srovnají
+    jen měřením: rozdíl se vytiskne a nesmí přesáhnout START_LIKE_MAX (klek nad tělem je od stání
+    daleko, tam navázání řeší hra přechodem)."""
+    for name, gltf in load_models().items():
+        if "_bin" not in gltf:
+            continue
+        extras = _armature_extras(gltf)
+        for clip in extras.get("zdz_motion_clips", []):
+            seam = extras.get(f"zdz_seam_{clip}")
+            tr = clip_tracks(gltf, clip) if seam or extras.get(f"zdz_start_like_{clip}") else None
+            if seam:
+                if ">" in seam:
+                    a_name, b_name = seam.split(">")
+                    a = sample(clip_tracks(gltf, a_name), _pass_u(extras, a_name))
+                    _seam(name, f"{a_name} průchod → {clip} začátek", a, sample(tr, 0.0))
+                    _seam(name, f"{clip} konec → {b_name} začátek", sample(tr, 1.0), sample(clip_tracks(gltf, b_name), 0.0))
+                else:
+                    a = sample(clip_tracks(gltf, seam), _pass_u(extras, seam))
+                    _seam(name, f"{seam} průchod → {clip} začátek", a, sample(tr, 0.0))
+                    _seam(name, f"{clip} konec → {seam} průchod", sample(tr, 1.0), a)
+            like = extras.get(f"zdz_start_like_{clip}")
+            if like:
+                rot, bone, loc = pose_diff(sample(clip_tracks(gltf, like), 0.0), sample(tr, 0.0))
+                print(f"[zdz-check] {name}: {clip} začátek vs {like} začátek: {rot:.3f} rad ({bone}), {loc:.3f} m")
+                assert rot <= START_LIKE_MAX, f"{name}: {clip} začátek je od {like} {rot:.3f} rad ({bone})"
 
 
 def main() -> int:

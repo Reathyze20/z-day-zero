@@ -15,13 +15,13 @@
 [motion_set.zombie_tripo]
 clips = [
     { name = "idle_tripo", source = "tripo/motion/zombie_idle.glb" },
-    { name = "look_around_tripo", source = "tripo/motion/zombie_look_around.glb" },
+    { name = "look_around_tripo", source = "tripo/motion/zombie_look_around.glb", start_like = "idle_tripo", turn_deg = [58, 40] },
     { name = "grab_tripo", source = "tripo/motion/zombie_grab.glb" },
-    { name = "feed_tripo", source = "tripo/motion/zombie_feed.glb" },
-    { name = "sniff_tripo", source = "tripo/motion/zombie_sniff.glb" },
-    { name = "bump_tripo", source = "tripo/motion/zombie_bump.glb", loop = false },
-    { name = "lunge_tripo", source = "tripo/motion/zombie_lunge.glb", loop = false },
-    { name = "attack_tripo", source = "tripo/motion/zombie_attack.glb", loop = false },
+    { name = "feed_tripo", source = "tripo/motion/zombie_feed.glb", start_like = "idle_tripo" },
+    { name = "sniff_tripo", source = "tripo/motion/zombie_sniff.glb", start_like = "idle_tripo" },
+    { name = "bump_tripo", source = "tripo/motion/zombie_bump.glb", loop = false, seam = "run_tripo" },
+    { name = "lunge_tripo", source = "tripo/motion/zombie_lunge.glb", loop = false, seam = "run_tripo", ease_s = 0.3 },
+    { name = "grab_in_tripo", bridge = ["run_tripo", "grab_tripo"], bridge_s = 0.35 },
 ]
 
 [[asset]]

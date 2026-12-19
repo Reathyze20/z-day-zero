@@ -375,10 +375,44 @@ def is_static(src: dict, clip: str) -> bool:
     return zm.net_speed(root) < STATIC_SPEED
 
 
-def retarget_static(arm, src: dict, clip: str) -> dict:
+def _yaw_report(world: dict) -> dict:
+    """Výchylky yaw (°) kostí vůči pánvi: {kost: (největší odchylka od průměru, největší
+    absolutní úhel)}. Pánev = směr těla (nohy se při rozhlížení neotáčejí)."""
+    base = zm.unwrap([zm.yaw_of(q) for q in world["pelvis"]])
+    out = {}
+    for bone in ("spine", "chest", "head"):
+        rel = [a - b for a, b in zip(zm.unwrap([zm.yaw_of(q) for q in world[bone]]), base)]
+        out[bone] = (math.degrees(zm.yaw_peak(rel)), math.degrees(max(abs(r) for r in rel)))
+    return out
+
+
+def _amplify_turn(world: dict, head_deg: float, trunk_deg: float) -> tuple[dict, float, float]:
+    """Rozhlížení: otočení hlavy a trupu kolem svislé osy se zesílí tak, aby výchylka hlavy vůči
+    směru těla (pánvi) dosáhla `head_deg` a trupu (hrudník, páteř) `trunk_deg`. Paže se otočí
+    s hrudníkem (jinak by se proti němu protáčely), pánev a nohy zůstanou. Vrací (svět, zesílení
+    hlavy, zesílení trupu)."""
+    base = zm.unwrap([zm.yaw_of(q) for q in world["pelvis"]])
+
+    def rel(bone: str) -> list[float]:
+        return [a - b for a, b in zip(zm.unwrap([zm.yaw_of(q) for q in world[bone]]), base)]
+
+    g_head = zm.gain_for_peak(zm.yaw_peak(rel("head")), math.radians(head_deg))
+    g_trunk = zm.gain_for_peak(zm.yaw_peak(rel("chest")), math.radians(trunk_deg), max_gain=7.2)
+    out = dict(world)
+    out["head"] = zm.apply_yaw_extra(world["head"], zm.yaw_gain_extra(rel("head"), g_head))
+    chest_extra = zm.yaw_gain_extra(rel("chest"), g_trunk)
+    out["chest"] = zm.apply_yaw_extra(world["chest"], chest_extra)
+    out["spine"] = zm.apply_yaw_extra(world["spine"], zm.yaw_gain_extra(rel("spine"), g_trunk))
+    for bone in ("upper_arm_l", "upper_arm_r", "forearm_l", "forearm_r", "hand_l", "hand_r"):
+        out[bone] = zm.apply_yaw_extra(world[bone], chest_extra)
+    return out, g_head, g_trunk
+
+
+def retarget_static(arm, src: dict, clip: str, turn_deg: tuple[float, float] | None = None) -> dict:
     """Smyčka na místě (rychlost 0): nejčistší smyčka v celém klipu podle podobnosti póz,
     bez zámku chodidla a bez rotace na dopad (nohy se nepřenášejí). Lineární posun kořene za
-    smyčku se odečte, vodorovná poloha pánve se vystředí."""
+    smyčku se odečte, vodorovná poloha pánve se vystředí.
+    `turn_deg` = (hlava, trup): rozhlížení se zesílí na tyto výchylky (viz `_amplify_turn`)."""
     rest_t, frames, pos, root, scale, basis = _prepare(arm, src, clip)
     n = len(frames)
     feats = zm.pose_features(pos)
@@ -390,6 +424,10 @@ def retarget_static(arm, src: dict, clip: str) -> dict:
     idx = [start + f for f in range(period + 1)]
     shift = [hip0 + drift * (f / period) for f in range(period + 1)]
     world, pelvis, ankles = _convert(frames, idx, root, shift, C_TURN, basis)
+    yaw = {"before": _yaw_report(world)}
+    if turn_deg is not None:
+        world, g_head, g_trunk = _amplify_turn(world, *turn_deg)
+        yaw.update(after=_yaw_report(world), gain=(g_head, g_trunk))
     world = {t: zm.blend_seam_quats(v) for t, v in world.items()}
     pelvis = zm.blend_seam_heights(pelvis)
     ankles = {s: zm.blend_seam_heights(v) for s, v in ankles.items()}
@@ -399,32 +437,102 @@ def retarget_static(arm, src: dict, clip: str) -> dict:
     pelvis = [(p[0] - mx, p[1] - my, p[2]) for p in pelvis]
     ankles = {s: [(a[0] - mx, a[1] - my, a[2]) for a in v] for s, v in ankles.items()}
     poses = _poses(rest_t, world, pelvis, ankles, period, floor=True)
+    if turn_deg is not None:
+        yaw["final"] = _yaw_report(world)
     return {
         "poses": poses, "speed": 0.0, "cycles": 1, "seam": seam, "scale": scale, "pass_phase": None,
         "loop": (start, period), "offset": 0, "range": (0, n - 1), "action": src["clips"][clip]["action"],
-        "slide": foot_slide(rest_t, poses, 0.0), "kind": "loop", "delta": None,
+        "slide": foot_slide(rest_t, poses, 0.0), "kind": "loop", "delta": None, "yaw": yaw,
     }
 
 
-def retarget_oneshot(arm, src: dict, clip: str) -> dict:
+def pose_quats(pose) -> dict:
+    """Lokální rotace kostí pózy jako kvaterniony (w, x, y, z)."""
+    return {n: _q(Euler(r, "XYZ").to_quaternion()) for n, r in pose.rot.items()}
+
+
+def pose_gap(a, b) -> tuple[float, str]:
+    """Největší rozdíl rotace kosti (rad) mezi dvěma pózami a ta kost (kritérium švu, pravidlo 49)."""
+    return zm.pose_gap(pose_quats(a), pose_quats(b))
+
+
+def blend_pose(a, b, w: float):
+    """Póza mezi `a` (w = 0) a `b` (w = 1): rotace kostí slerpem, pánev lineárně."""
+    out = rig.Pose()
+    for name in rig.BONE_NAMES:
+        qa, qb = _q(Euler(a.rot[name], "XYZ").to_quaternion()), _q(Euler(b.rot[name], "XYZ").to_quaternion())
+        q = _Q(zm.q_slerp(qa, qb, w))
+        out.rot[name] = list(q.to_euler("XYZ", Euler(b.rot[name], "XYZ")))
+    out.pelvis_loc = [x + (y - x) * w for x, y in zip(a.pelvis_loc, b.pelvis_loc)]
+    return out
+
+
+def _keep_above_floor(rest_t: dict, pose) -> None:
+    """Přechod mezi dvěma pózami (slerp kostí) může zanořit chodidlo: zvedne pánev o rozdíl."""
+    low = min(min(h.z, t.z) for h, t in rig.fk(rest_t, pose).values())
+    if low < rig.FLOOR_Z - FLOOR_TOL:
+        pose.pelvis_loc[2] += rig.FLOOR_Z - low
+
+
+def bridge_poses(rest_t: dict, a, b, n: int) -> list:
+    """`n + 1` póz plynule (smoothstep) z `a` do `b`; první je `a`, poslední `b`."""
+    out = []
+    for f in range(n + 1):
+        pose = blend_pose(a, b, zm.smoothstep(f / n))
+        if 0 < f < n:
+            _keep_above_floor(rest_t, pose)
+        out.append(pose)
+    return out
+
+
+def retarget_oneshot(arm, src: dict, clip: str, seam_pose=None, ease_s: float = 0.25,
+                     match_s: float = 0.4) -> dict:
     """Jednorázový klip: celý pohyb bez nehybného začátku a konce (`zm.trim_oneshot`), bez
     hledání smyčky a bez šití švu. Posun kořene za klip (`delta`, osy modelu, m) se z animace
-    odečte (lineárně v čase) a zapíše do extras; hra postavu o tolik posune sama."""
+    odečte (lineárně v čase) a zapíše do extras; hra postavu o tolik posune sama.
+
+    `seam_pose` = styčná póza (pravidla 49 a 52, průchozí póza pohybového klipu): začátek i konec
+    se ořízne na snímek, který se jí v okně `match_s` nejvíc podobá, a prvních a posledních
+    `ease_s` sekund se z ní plynule (smoothstep, slerp kostí) převede do pohybu ze zdroje.
+    Střed zůstane beze změny."""
     rest_t, frames, pos, root, scale, basis = _prepare(arm, src, clip)
     first, last = zm.trim_oneshot(zm.pose_features(pos))
-    n = last - first
-    drift = zm.root_delta(root, first, last)
-    delta = zm.to_model_frame(drift)
-    idx = [first + f for f in range(n + 1)]
-    shift = [(root[first][0] + drift[0] * f / n, root[first][1] + drift[1] * f / n, 0.0) for f in range(n + 1)]
-    world, pelvis, ankles = _convert(frames, idx, root, shift, C_TURN, basis)
-    pelvis, ankles = _ground(rest_t, src["family"], scale, pelvis, ankles)
-    poses = _poses(rest_t, world, pelvis, ankles, n + 1, floor=True)
-    d = (scale * delta[0], scale * delta[1])
+
+    def build(first: int, last: int) -> tuple:
+        n = last - first
+        drift = zm.root_delta(root, first, last)
+        delta = zm.to_model_frame(drift)
+        idx = [first + f for f in range(n + 1)]
+        shift = [(root[first][0] + drift[0] * f / n, root[first][1] + drift[1] * f / n, 0.0) for f in range(n + 1)]
+        world, pelvis, ankles = _convert(frames, idx, root, shift, C_TURN, basis)
+        pelvis, ankles = _ground(rest_t, src["family"], scale, pelvis, ankles)
+        return _poses(rest_t, world, pelvis, ankles, n + 1, floor=True), (scale * delta[0], scale * delta[1]), n
+
+    poses, d, n = build(first, last)
+    seam = None
+    if seam_pose is not None:
+        gaps = [pose_gap(seam_pose, p) for p in poses]
+        match = round(match_s * zm.FPS)
+        s0, s1 = zm.best_frame([g[0] for g in gaps], 0, match), zm.best_frame([g[0] for g in gaps], n - match, n)
+        seam = {"before": (gaps[0][0], gaps[n][0]), "picked": (s0, n - s1),
+                "natural_bone": (gaps[0][1], gaps[n][1]), "matched": (gaps[s0][0], gaps[s1][0])}
+        if (s0, s1) != (0, n):
+            first, last = first + s0, first + s1
+            poses, d, n = build(first, last)
+        ease = round(ease_s * zm.FPS)
+        weights = zm.ease_weights(n + 1, ease, ease)
+        blended = []
+        for pose, w in zip(poses, weights):
+            out = blend_pose(seam_pose, pose, w) if w < 1.0 else pose
+            if 0.0 < w < 1.0:
+                _keep_above_floor(rest_t, out)
+            blended.append(out)
+        poses = blended
+        seam["after"] = (pose_gap(seam_pose, poses[0])[0], pose_gap(seam_pose, poses[-1])[0])
     return {
         "poses": poses, "speed": 0.0, "cycles": 0, "seam": 0.0, "scale": scale, "pass_phase": None,
         "loop": (first, n), "offset": 0, "range": (first, last), "action": src["clips"][clip]["action"],
-        "slide": _oneshot_slide(rest_t, poses, d), "kind": "oneshot", "delta": d,
+        "slide": _oneshot_slide(rest_t, poses, d), "kind": "oneshot", "delta": d, "seam_info": seam,
     }
 
 
@@ -519,15 +627,62 @@ def _oneshot_slide(rest_t: dict, poses: list, delta) -> float:
     return worst
 
 
+def loco_pass_pose(entry: dict):
+    """Průchozí póza nad levou nohou (pravidlo 52) z převedeného pohybového klipu (`zdz_pass_phase`)."""
+    poses = entry["poses"]
+    return poses[zm.pass_index(round(entry["pass_phase"], 4), len(poses), entry["cycles"])]
+
+
+def _store_clip(arm, name: str, res: dict, source: str) -> None:
+    """Klip z převodu do kostry (NLA stopa) a jeho metadata v extras."""
+    poses, n = res["poses"], len(res["poses"])
+    if res["kind"] == "oneshot":
+        m = n - 1
+        rig.add_oneshot(arm, name, m, lambda t, poses=poses, m=m: poses[int(round(t * m))])
+        arm[f"zdz_root_delta_{name}"] = [round(res["delta"][0], 4), round(res["delta"][1], 4)]
+    else:
+        rig.add_clip(arm, name, n, lambda u, poses=poses, n=n: poses[int(round(u * n)) % n])
+        arm[f"zdz_cycles_{name}"] = res["cycles"]
+        if res["pass_phase"] is not None:
+            arm[f"zdz_pass_phase_{name}"] = round(res["pass_phase"], 4)
+    arm[f"zdz_kind_{name}"] = res["kind"]
+    arm[f"zdz_speed_{name}"] = round(res["speed"], 4)
+    arm[f"zdz_source_{name}"] = f"{source}#{res['action']}"
+
+
+def _log_clip(name: str, res: dict) -> None:
+    s0, per = res["loop"]
+    extra = f", posun {res['delta'][0]:.2f}/{res['delta'][1]:.2f} m" if res["delta"] else ""
+    pp = f", průchod {res['pass_phase']:.2f}" if res["pass_phase"] is not None else ""
+    print(f"[zdz] {name} ← {res['action']} ({res['kind']}): snímky {s0}–{s0 + per} z úseku "
+          f"{res['range'][0]}–{res['range'][1]}, {per / zm.FPS:.2f} s, {res['cycles']} dvojkr., "
+          f"šev {res['seam']:.4f}, měřítko {res['scale']:.2f}, rychlost {res['speed']:.2f} m/s"
+          f"{pp}{extra}, klouzání {res['slide']:.3f} m")
+
+
 def add_motion_clips(arm, specs: list[dict]) -> None:
     """Klipy z `assets.toml` (`motion_clips`) jako nové klipy na kostře `arm`.
     spec = {"name", "source" (cesta vůči art/source/), "action" (začátek jména akce; u zdroje bez
     kostry, tedy Tripa, se smí vynechat), "loop" (výchozí true; false = jednorázový klip)}.
-    Smyčka s čistou rychlostí kořene pod `STATIC_SPEED` je smyčka na místě (rychlost 0)."""
+    Smyčka s čistou rychlostí kořene pod `STATIC_SPEED` je smyčka na místě (rychlost 0).
+    Styčné pózy (pravidla 46, 49, 52), vždy na klip převedený dřív (pořadí v seznamu):
+    - `seam = "<pohybový klip>"` (jednorázový): začátek i konec = jeho průchozí póza nad levou
+      nohou, `ease_s` (0,25 s) plynulého přechodu a `match_s` (0,4 s) okno hledání nejbližšího snímku,
+    - `turn_deg = [hlava, trup]` (smyčka na místě): rozhlížení zesílené na tyto výchylky vůči tělu,
+    - `start_like = "<klip>"` (smyčka na místě): smyčka začne snímkem nejbližším první póze toho klipu
+      (stání), šev smyčky zůstane,
+    - `bridge = ["<od>", "<do>"]` (bez zdroje): jednorázový přechod z průchozí pózy pohybového
+      klipu `od` do první pózy klipu `do`, `bridge_s` (0,35 s)."""
     by_source: dict[str, list[dict]] = {}
+    bridges = []
     for spec in specs:
-        by_source.setdefault(spec["source"], []).append(spec)
+        if "bridge" in spec:
+            bridges.append(spec)
+        else:
+            by_source.setdefault(spec["source"], []).append(spec)
     names = list(arm.get("zdz_motion_clips", []))
+    done: dict[str, dict] = {}
+    rest_t = rig.rest_joints(arm)
     for source, group in by_source.items():
         path = SOURCE_ROOT / source
         src = sample_source(path, [g.get("action", "") for g in group])
@@ -537,31 +692,54 @@ def add_motion_clips(arm, specs: list[dict]) -> None:
             if name in arm["zdz_clips"]:
                 raise ValueError(f"klip {name} už na kostře je (motion_clips nepřepisují klipy)")
             if not spec.get("loop", True):
-                res = retarget_oneshot(arm, src, want)
+                seam_pose = loco_pass_pose(done[spec["seam"]]) if "seam" in spec else None
+                res = retarget_oneshot(arm, src, want, seam_pose, spec.get("ease_s", 0.25), spec.get("match_s", 0.4))
+                if seam_pose is not None:
+                    arm[f"zdz_seam_{name}"] = spec["seam"]
             elif src["family"] == "tripo" and is_static(src, want):
-                res = retarget_static(arm, src, want)
+                res = retarget_static(arm, src, want, tuple(spec["turn_deg"]) if "turn_deg" in spec else None)
+                res["kind"], res["delta"] = "loop", None
+                if "start_like" in spec:
+                    ref = done[spec["start_like"]]["poses"][0]
+                    gaps = [pose_gap(ref, p)[0] for p in res["poses"]]
+                    k = zm.best_frame(gaps, 0, len(gaps) - 1)
+                    res["poses"] = zm.rotate_loop(res["poses"], k)
+                    res["like"] = (gaps[0], gaps[k], k)
+                    arm[f"zdz_start_like_{name}"] = spec["start_like"]
             else:
                 res = retarget(arm, src, want)
                 res["kind"], res["delta"] = "loop", None
-            poses, n = res["poses"], len(res["poses"])
-            if res["kind"] == "oneshot":
-                m = n - 1
-                rig.add_oneshot(arm, name, m, lambda t, poses=poses, m=m: poses[int(round(t * m))])
-                arm[f"zdz_root_delta_{name}"] = [round(res["delta"][0], 4), round(res["delta"][1], 4)]
-            else:
-                rig.add_clip(arm, name, n, lambda u, poses=poses, n=n: poses[int(round(u * n)) % n])
-                arm[f"zdz_cycles_{name}"] = res["cycles"]
-                if res["pass_phase"] is not None:
-                    arm[f"zdz_pass_phase_{name}"] = round(res["pass_phase"], 4)
-            arm[f"zdz_kind_{name}"] = res["kind"]
-            arm[f"zdz_speed_{name}"] = round(res["speed"], 4)
-            arm[f"zdz_source_{name}"] = f"{source}#{res['action']}"
+            _store_clip(arm, name, res, source)
+            done[name] = {"poses": res["poses"], "pass_phase": res["pass_phase"], "cycles": res["cycles"]}
             names.append(name)
-            s0, per = res["loop"]
-            extra = f", posun {res['delta'][0]:.2f}/{res['delta'][1]:.2f} m" if res["delta"] else ""
-            pp = f", průchod {res['pass_phase']:.2f}" if res["pass_phase"] is not None else ""
-            print(f"[zdz] {name} ← {res['action']} ({res['kind']}): snímky {s0}–{s0 + per} z úseku "
-                  f"{res['range'][0]}–{res['range'][1]}, {per / zm.FPS:.2f} s, {res['cycles']} dvojkr., "
-                  f"šev {res['seam']:.4f}, měřítko {res['scale']:.2f}, rychlost {res['speed']:.2f} m/s"
-                  f"{pp}{extra}, klouzání {res['slide']:.3f} m")
+            _log_clip(name, res)
+            si = res.get("seam_info")
+            if si:
+                print(f"[zdz]   šev {spec['seam']} (průchozí póza): přirozený začátek/konec {si['before'][0]:.3f}/"
+                      f"{si['before'][1]:.3f} rad (kost {si['natural_bone'][0]}/{si['natural_bone'][1]}), vybrané snímky (ořez {si['picked'][0]}/{si['picked'][1]}) "
+                      f"{si['matched'][0]:.3f}/{si['matched'][1]:.3f} rad, po přechodu {si['after'][0]:.4f}/"
+                      f"{si['after'][1]:.4f} rad")
+            if res.get("like"):
+                print(f"[zdz]   začátek jako {spec['start_like']}: {res['like'][0]:.3f} rad → {res['like'][1]:.3f} rad "
+                      f"(posun smyčky o {res['like'][2]} snímků)")
+            if res.get("yaw") and "after" in res["yaw"]:
+                y = res["yaw"]
+                fmt = lambda r: ", ".join(f"{b} {v[0]:.0f}° (max {v[1]:.0f}°)" for b, v in r.items())
+                print(f"[zdz]   otáčení vůči pánvi (odchylka od průměru): před {fmt(y['before'])}; "
+                      f"po {fmt(y['final'])}; zesílení hlava {y['gain'][0]:.2f}, trup {y['gain'][1]:.2f}")
+    for spec in bridges:
+        name, (a_name, b_name) = spec["name"], spec["bridge"]
+        if name in arm["zdz_clips"]:
+            raise ValueError(f"klip {name} už na kostře je (motion_clips nepřepisují klipy)")
+        a, b = loco_pass_pose(done[a_name]), done[b_name]["poses"][0]
+        m = max(2, round(spec.get("bridge_s", 0.35) * zm.FPS))
+        poses = bridge_poses(rest_t, a, b, m)
+        res = {"poses": poses, "kind": "oneshot", "delta": (0.0, 0.0), "speed": 0.0, "cycles": 0, "seam": 0.0,
+               "scale": 1.0, "pass_phase": None, "loop": (0, m), "range": (0, m),
+               "action": f"přechod {a_name} (průchod) → {b_name}", "slide": _oneshot_slide(rest_t, poses, (0.0, 0.0))}
+        _store_clip(arm, name, res, f"{a_name}>{b_name}")
+        arm[f"zdz_seam_{name}"] = f"{a_name}>{b_name}"
+        done[name] = {"poses": poses, "pass_phase": None, "cycles": 0}
+        names.append(name)
+        _log_clip(name, res)
     arm["zdz_motion_clips"] = names

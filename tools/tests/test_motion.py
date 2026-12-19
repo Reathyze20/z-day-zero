@@ -345,5 +345,123 @@ class StaticLoopTest(unittest.TestCase):
         self.assertLess(err, 1e-6)
 
 
+class YawGainTest(unittest.TestCase):
+    def test_yaw_of_roundtrip(self):
+        for a in (-2.5, -0.4, 0.0, 0.7, 3.0):
+            self.assertAlmostEqual(zm.yaw_of(zm.q_yaw(a)), a, places=6)
+
+    def test_gain_scales_deviation_from_mean(self):
+        yaws = [0.3 * math.sin(2 * math.pi * f / 20) + 0.1 for f in range(20)]
+        qs = [zm.q_yaw(y) for y in yaws]
+        out = [zm.yaw_of(q) for q in zm.apply_yaw_gain(qs, 2.0)]
+        mean = sum(yaws) / len(yaws)
+        for y, o in zip(yaws, out):
+            self.assertAlmostEqual(o - mean, 2.0 * (y - mean), places=6)
+
+    def test_gain_one_is_identity(self):
+        qs = [zm.q_yaw(0.2 * f) for f in range(5)]
+        self.assertEqual(zm.apply_yaw_gain(qs, 1.0), qs)
+
+    def test_keeps_pitch_and_stays_periodic(self):
+        pitch = (math.cos(0.2), math.sin(0.2), 0.0, 0.0)             # sklon kolem X
+        qs = [zm.q_mul(zm.q_yaw(0.4 * math.sin(2 * math.pi * f / 16)), pitch) for f in range(16)]
+        out = zm.apply_yaw_gain(qs, 1.8)
+        self.assertAlmostEqual(zm.q_angle(out[0], zm.q_mul(zm.q_yaw(zm.yaw_of(out[0])), pitch)), 0.0, places=5)
+        self.assertAlmostEqual(zm.yaw_of(out[0]), 0.0, places=6)     # f=0 a f=8 mají yaw 0 = průměr
+        self.assertAlmostEqual(max(zm.yaw_of(q) for q in out), 1.8 * 0.4, places=2)
+
+    def test_unwrap_handles_pi_jump(self):
+        u = zm.unwrap([3.0, -3.1, -3.0])
+        self.assertTrue(all(abs(u[i + 1] - u[i]) < 1.0 for i in range(2)))
+
+
+class SeamBlendTest(unittest.TestCase):
+    def test_slerp_ends_and_midpoint(self):
+        a, b = zm.q_yaw(0.2), zm.q_yaw(1.0)
+        self.assertLess(zm.q_angle(zm.q_slerp(a, b, 0.0), a), 1e-9)
+        self.assertLess(zm.q_angle(zm.q_slerp(a, b, 1.0), b), 1e-9)
+        self.assertAlmostEqual(zm.yaw_of(zm.q_slerp(a, b, 0.5)), 0.6, places=6)
+
+    def test_slerp_takes_shortest_way(self):
+        a, b = zm.q_yaw(3.0), zm.q_yaw(-3.0)                      # rozdíl 0,28 rad přes π
+        mid = zm.q_slerp(a, b, 0.5)
+        self.assertLess(zm.q_angle(mid, zm.q_yaw(math.pi)), 1e-6)
+
+    def test_weights_start_and_end_in_seam_pose(self):
+        w = zm.ease_weights(60, 15, 12)
+        self.assertEqual((w[0], w[-1]), (0.0, 0.0))
+        self.assertEqual(w[30], 1.0)
+        self.assertEqual(len(w), 60)
+
+    def test_weights_are_monotonic_in_the_ramps(self):
+        w = zm.ease_weights(80, 20, 20)
+        self.assertTrue(all(w[i] <= w[i + 1] for i in range(20)))
+        self.assertTrue(all(w[i] >= w[i + 1] for i in range(60, 79)))
+
+    def test_weights_are_smooth(self):
+        w = zm.ease_weights(80, 20, 20)
+        self.assertLess(max(abs(w[i + 1] - w[i]) for i in range(79)), 0.12)   # žádný skok váhy
+
+    def test_weights_short_clip_does_not_overlap(self):
+        w = zm.ease_weights(10, 8, 8)
+        self.assertEqual((w[0], w[-1]), (0.0, 0.0))
+        self.assertTrue(all(0.0 <= x <= 1.0 for x in w))
+
+    def test_weights_without_edge_keep_source(self):
+        w = zm.ease_weights(10, 3, 0)
+        self.assertEqual((w[0], w[-1]), (0.0, 0.0))     # krajní snímky jsou vždy styčná póza
+        self.assertEqual(w[5], 1.0)
+        self.assertEqual(w[8], 1.0)
+
+    def test_best_frame_picks_minimum_in_window(self):
+        gaps = [0.9, 0.5, 0.2, 0.6, 0.1, 0.8]
+        self.assertEqual(zm.best_frame(gaps, 0, 3), 2)
+        self.assertEqual(zm.best_frame(gaps, 3, 5), 4)
+
+    def test_best_frame_tie_prefers_earlier(self):
+        self.assertEqual(zm.best_frame([0.3, 0.3, 0.3], 0, 2), 0)
+
+    def test_best_frame_clamps_window(self):
+        self.assertEqual(zm.best_frame([0.5, 0.1], 0, 99), 1)
+
+    def test_pass_index_inside_first_cycle(self):
+        self.assertEqual(zm.pass_index(0.16, 97, 2), 8)           # 0,16 · 48,5 = 7,76
+        self.assertEqual(zm.pass_index(0.25, 40, 1), 10)
+
+    def test_pose_gap_names_the_worst_bone(self):
+        a = {"head": zm.q_yaw(0.0), "chest": zm.q_yaw(0.1)}
+        b = {"head": zm.q_yaw(0.5), "chest": zm.q_yaw(0.15), "other": zm.q_yaw(3.0)}
+        gap, bone = zm.pose_gap(a, b)
+        self.assertAlmostEqual(gap, 0.5, places=6)
+        self.assertEqual(bone, "head")
+
+    def test_pose_gap_identical_is_zero(self):
+        a = {"head": zm.q_yaw(0.3)}
+        self.assertEqual(zm.pose_gap(a, dict(a))[0], 0.0)
+
+
+class YawPeakTest(unittest.TestCase):
+    def test_peak_is_deviation_from_mean(self):
+        yaws = [0.1 + 0.4 * math.sin(2 * math.pi * f / 24) for f in range(24)]
+        self.assertAlmostEqual(zm.yaw_peak(yaws), 0.4, places=2)
+
+    def test_gain_hits_target_peak(self):
+        yaws = [0.3 * math.sin(2 * math.pi * f / 30) for f in range(30)]
+        gain = zm.gain_for_peak(zm.yaw_peak(yaws), math.radians(65))
+        out = [zm.yaw_of(q) for q in zm.apply_yaw_gain([zm.q_yaw(y) for y in yaws], gain)]
+        self.assertAlmostEqual(zm.yaw_peak(out), math.radians(65), places=2)
+
+    def test_gain_never_below_one_and_capped(self):
+        self.assertEqual(zm.gain_for_peak(1.0, 0.5), 1.0)
+        self.assertEqual(zm.gain_for_peak(0.01, 1.0, max_gain=3.0), 3.0)
+        self.assertEqual(zm.gain_for_peak(0.0, 1.0), 1.0)
+
+    def test_extra_applies_to_other_bones_rigidly(self):
+        qs = [zm.q_yaw(0.1 * f) for f in range(4)]
+        out = zm.apply_yaw_extra(qs, [0.2, 0.2, 0.2, 0.2])
+        for q, o in zip(qs, out):
+            self.assertAlmostEqual(zm.yaw_of(o) - zm.yaw_of(q), 0.2, places=6)
+
+
 if __name__ == "__main__":
     unittest.main()
