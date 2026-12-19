@@ -15,3 +15,4 @@
 *.ttf    filter=lfs diff=lfs merge=lfs -text
 *.otf    filter=lfs diff=lfs merge=lfs -text
 *.gif    filter=lfs diff=lfs merge=lfs -text
+art/source/tripo/zbrush/**/*.obj filter=lfs diff=lfs merge=lfs -text

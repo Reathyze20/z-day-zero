@@ -10,6 +10,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - Blender MCP (oficiální, Blender Lab, v1.0.3, GPL-3.0-or-later): tým vidí do otevřeného Blenderu (souhrny, screenshoty, náhled z herní kamery, spuštění kódu); addon v uživatelském Blenderu, server jako `uv tool`, jen localhost:9876; ADR 0007.
 - Tripo MCP (hostovaný server Tripa, HTTP, user scope): tým generuje základní tvary postav z našich konceptů přímo z Claude Code; kredity jen se souhlasem režiséra; dodatek ADR 0002.
 - Základy postav z Tripa přes MCP (jen front + back, Smart Mesh Nexus v2, kolem 5k tri, s texturou) v `art/source/tripo/`: stavbař zdravý, babička zdravá i infikovaná, pokladní zdravá i infikovaná, postava zdravá, infikovaný, záchranářka zdravá i infikovaná. Do hry půjdou až po úpravě týmem.
+- Pět quad modelů pro ZBrush z Tripa (muž v bundě, čtyři dědové) v `art/source/tripo/zbrush/`: jeden objekt, 1,8 m, Y nahoru, s texturou; postup v `art/source/tripo/README.md`.
 - Pravidlo „nejdřív zábava“ (jen greybox do 0.1.0) a milník 0.0.3c Proměna a útěk v roadmapě.
 - `tools/level_plan.py` + `/level`: 2D plán úrovně (JSON → HTML) před 3D greyboxem; vzor `docs/levels/zombie_arena.json`.
 - `tools/review_board.py` (task „ZDZ: Review board“): náhledy, screenshoty a reference vedle sebe, Schválit / Přepracovat + poznámka → `docs/review/verdicts.json`.
