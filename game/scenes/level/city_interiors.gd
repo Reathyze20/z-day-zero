@@ -39,6 +39,11 @@ var _dist: Dictionary = {}
 ## instance_id zombie → časovač vystěhování (pravidlo 7), s.
 var _evict_t: Dictionary = {}
 var _since_tick: float = 0.0
+## Vlákno s výpočtem jednoho plánu a id jeho budovy.
+var _plan_thread: Thread = null
+var _plan_thread_id: int = -1
+
+enum Start { STARTED, SKIP, PENDING }
 
 
 func _ready() -> void:
@@ -149,7 +154,10 @@ func _build_queue(budget_ms: float) -> void:
 	while not queue.is_empty():
 		var id := queue[0]
 		if not interiors.has(id):
-			if not _start(id):
+			var started := _start(id)
+			if started == Start.PENDING:
+				break
+			if started == Start.SKIP:
 				queue.pop_front()
 		else:
 			var it: Interior = interiors[id]
@@ -163,14 +171,18 @@ func _build_queue(budget_ms: float) -> void:
 	max_build_ms = maxf(max_build_ms, spent)
 
 
-## První krok: plán interiéru a prázdný uzel. false = budova interiér nedostane (kulisa, neznámé id).
-func _start(id: int) -> bool:
-	var plan := _plan_of(id)
-	if plan.is_empty():
-		return false
+## První krok: plán interiéru a prázdný uzel. SKIP = budova interiér nedostane (kulisa, neznámé id),
+## PENDING = plán se ještě počítá ve vlákně.
+func _start(id: int) -> Start:
+	if not _plans.has(id):
+		if not _plan_async(id):
+			return Start.SKIP
+		if not _plans.has(id):
+			return Start.PENDING
+	var plan: Dictionary = _plans[id]
 	if bool(plan["prop"]):
 		_props[id] = true
-		return false
+		return Start.SKIP
 	var it := Interior.new()
 	it.setup(plan, _seed(), diff)
 	it.stepwise = true
@@ -181,21 +193,50 @@ func _start(id: int) -> bool:
 	it.roof_color = color.darkened(0.15)
 	add_child(it)
 	interiors[id] = it
+	return Start.STARTED
+
+
+## Plán budovy `id` se počítá ve vlákně (Plan.make trvá až ~17 ms, škubnutí při vzniku). Vrátí false pro
+## neznámé id. Hotový plán uloží do `_plans`; jiný rozpočítaný plán nejdřív dokončí a uloží.
+func _plan_async(id: int) -> bool:
+	if _plan_thread != null:
+		if _plan_thread.is_alive():
+			return true
+		_join_plan_thread()
+		if _plans.has(id):
+			return true
+	var b := _building(id)
+	if b.is_empty():
+		return false
+	var rules := _rules()
+	var floors := maxi(1, int(round(float(b["height"]) / CityMetrics.FLOOR_HEIGHT)))
+	var ring: PackedVector2Array = b["ring"]
+	var doors: Array = (b["doors"] as Array).duplicate(true)
+	var type := String(b["type"])
+	var seed_value := _seed()
+	var tune: Dictionary = (rules.plan_tune() if rules != null else {}).duplicate(true)
+	_plan_thread = Thread.new()
+	_plan_thread_id = id
+	var err := _plan_thread.start(func() -> Dictionary:
+		return Plan.make(ring, floors, doors, type, seed_value, str(id), tune))
+	if err != OK:
+		_plan_thread = null
+		_plans[id] = Plan.make(ring, floors, doors, type, seed_value, str(id), tune)
 	return true
 
 
-func _plan_of(id: int) -> Dictionary:
-	if _plans.has(id):
-		return _plans[id]
-	var b := _building(id)
-	if b.is_empty():
-		return {}
-	var rules := _rules()
-	var floors := maxi(1, int(round(float(b["height"]) / CityMetrics.FLOOR_HEIGHT)))
-	var plan := Plan.make(b["ring"], floors, b["doors"], String(b["type"]), _seed(), str(id),
-		rules.plan_tune() if rules != null else {})
-	_plans[id] = plan
-	return plan
+## Počká na vlákno plánu (po `is_alive() == false` hned) a uloží výsledek.
+func _join_plan_thread() -> void:
+	if _plan_thread == null:
+		return
+	var plan: Dictionary = _plan_thread.wait_to_finish()
+	_plans[_plan_thread_id] = plan
+	_plan_thread = null
+	_plan_thread_id = -1
+
+
+func _exit_tree() -> void:
+	_join_plan_thread()
 
 
 ## Semínko interiérů: z kódu města, ať stejné město má stejné interiéry.
@@ -271,6 +312,7 @@ func clear(city_alive: bool) -> void:
 func _on_city_built() -> void:
 	# Staré dlaždice zahodilo město samo, interiéry patří ke starému výřezu.
 	clear(false)
+	_join_plan_thread()
 	_plans.clear()
 	_props.clear()
 	max_build_ms = 0.0

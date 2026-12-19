@@ -12,6 +12,8 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - `tools/hraj.py` před spuštěním přeimportuje projekt (zastaralá mezipaměť tříd po sloučení větví).
 - Základ interiérů ve městě: dlaždice města umí skrýt jednotlivou budovu (shader podle id v UV2) a vypnout její kolizi; čistá logika vzniku a zániku interiérů (hystereze 25/40 m, nejvýš 8, domov mimo limit, vystěhování klidných zombie) s testy.
 - Interiéry ve městě (pravidla 4–8, 10): do každé budovy kromě kulis jde vejít. Interiér vzniká do 25 m od vstupních dveří a zaniká za 40 m, nejvýš 8 najednou (domov mimo limit a nezaniká), staví se po snímcích (`tune_interior_build_budget_ms`). Skořepina má barvu budovy z města, budova v dlaždici zmizí a vypne se její kolize; zánik vše vrátí. Zombie, která zůstala v opuštěném interiéru a není v honičce, se po `tune_interior_evict_s` s mimo dohled přesune před dveře. Stav dveří, barikád, nábytku, kontejnerů a položených předmětů přežije zánik a nový vznik (`BuildingDiff`). Uzly `Interiors` (F1) a `CityInteriors` v `city_spread.tscn`.
+- Vznik interiéru neškube: stavba jde po malých krocích (zeď, dveře, podlahy, navigace patra) a plán interiéru se počítá ve vlákně; nejhorší snímek stavby klesl z ~13 ms na ~2,5 ms.
+- Test pravidla 9: každá budova města, která není kulisa, má použitelné vstupní dveře.
 
 ### Způsob práce
 - `exp/pilot` (0.0.3–0.0.11) sloučen do `main`; sloučené worktree smazány.

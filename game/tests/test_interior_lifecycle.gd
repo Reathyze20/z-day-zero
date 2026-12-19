@@ -7,6 +7,7 @@ const CityPlan := preload("res://scripts/city/city_plan.gd")
 const CityData := preload("res://scripts/city/city_data.gd")
 const CitySeed := preload("res://scripts/city/city_seed.gd")
 const Plan := preload("res://scripts/building/building_plan.gd")
+const Build := preload("res://scripts/building/building_build.gd")
 const DoorLogic := preload("res://scripts/building/door_logic.gd")
 
 const CODE := "CZ-7K3QX"
@@ -123,18 +124,22 @@ func test_evict_exit_is_nearest_hidden() -> void:
 
 ## Pravidlo 42: stavba po krocích, jedno patro za krok, poslední krok střecha a navigace; fasáda má barvu
 ## budovy z města (pravidlo 43).
-func test_stepwise_build_one_floor_per_step() -> void:
+func test_stepwise_build_in_small_steps() -> void:
 	var fp := PackedVector2Array([Vector2(0, 0), Vector2(12, 0), Vector2(12, 9), Vector2(0, 9)])
 	var plan := Plan.make(fp, 2, [[Vector2(6, 9), Vector2(0, 1)]], "rodinny_dum", 3, "b")
 	var it := Interior.new()
 	it.setup(plan, 3, null)
 	it.stepwise = true
 	it.exterior_color = Color(0.9, 0.1, 0.1)
-	assert_true(not it.build_step(), "patro 0")
+	assert_true(not it.build_step(), "uzel přízemí")
 	assert_eq(it.floor_nodes.size(), 1, "jedno patro po prvním kroku")
 	assert_true(not it.built, "ještě není hotový")
-	assert_true(not it.build_step(), "patro 1")
-	assert_true(it.build_step(), "střecha a navigace")
+	var steps := 1
+	while not it.build_step():
+		steps += 1
+		assert_true(it.roof == null, "střecha až v posledním kroku")
+	steps += 1
+	assert_eq(steps, Build.build_steps(plan).size(), "jeden krok seznamu za volání")
 	assert_true(it.built and it.roof != null, "hotový se střechou")
 	assert_eq(it.floor_nodes.size(), 2, "dvě patra")
 	assert_true(it.build_step(), "hotový zůstane hotový")

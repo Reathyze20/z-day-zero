@@ -18,6 +18,30 @@ const NAV_INSET: float = AGENT_R + WALL_T * 0.5
 const RAIL_INSET: float = AGENT_R + RAIL_T * 0.5
 
 
+## Druhy kroků stavby interiéru po snímcích (0.0.12, pravidlo 4): uzel patra, jedna zeď, podlahy a schody
+## patra, jedny dveře, kryty místností, navigace patra, nakonec střecha a průchody.
+enum Step { FLOOR, WALL, PARTS, DOOR, COVERS, NAV, FINISH }
+
+
+## Seznam malých kroků stavby: Vector3i(druh `Step`, patro, index zdi nebo dveří). Plné zdi se přeskočí.
+static func build_steps(plan: Dictionary) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	var walls: Array = plan["walls"]
+	for f in int(plan["floors"]):
+		out.append(Vector3i(Step.FLOOR, f, 0))
+		for wi in walls.size():
+			if int((walls[wi] as Dictionary)["kind"]) != Plan.WallKind.SOLID:
+				out.append(Vector3i(Step.WALL, f, wi))
+		out.append(Vector3i(Step.PARTS, f, 0))
+		for di in Plan.doors_on_floor(plan, f):
+			out.append(Vector3i(Step.DOOR, f, di))
+		out.append(Vector3i(Step.COVERS, f, 0))
+	for f in int(plan["floors"]):
+		out.append(Vector3i(Step.NAV, f, 0))
+	out.append(Vector3i(Step.FINISH, 0, 0))
+	return out
+
+
 static func wall_height() -> float:
 	return Plan.FLOOR_H - SLAB_T
 

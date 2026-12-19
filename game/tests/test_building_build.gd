@@ -91,3 +91,28 @@ static func _edge_touches(rects: Array[Rect2], a: Vector2, b: Vector2) -> bool:
 		if g.has_point(a) and g.has_point(b):
 			return true
 	return false
+
+
+func test_build_steps_split_floor_into_walls_and_doors() -> void:
+	var plan := Plan.make(_box(12.0, 9.0), 2, [[Vector2(6, 9), Vector2(0, 1)]], "rodinny_dum", 5, "b")
+	var steps := Build.build_steps(plan)
+	var walls := 0
+	var doors := 0
+	for s in steps:
+		if s.x == Build.Step.WALL:
+			walls += 1
+		elif s.x == Build.Step.DOOR:
+			doors += 1
+	var solid := 0
+	for w: Dictionary in plan["walls"]:
+		if int(w["kind"]) == Plan.WallKind.SOLID:
+			solid += 1
+	assert_eq(walls, ((plan["walls"] as Array).size() - solid) * 2, "každá zeď v každém patře je vlastní krok")
+	assert_eq(doors, Plan.doors_on_floor(plan, 0).size() + Plan.doors_on_floor(plan, 1).size(), "dveře po jedněch")
+	assert_eq(steps[0], Vector3i(Build.Step.FLOOR, 0, 0), "nejdřív uzel přízemí")
+	assert_eq(steps[steps.size() - 1].x, Build.Step.FINISH, "nakonec střecha, průchody a navigace")
+	var floors_seen: Array[int] = []
+	for s in steps:
+		if s.x == Build.Step.FLOOR:
+			floors_seen.append(s.y)
+	assert_eq(floors_seen, [0, 1] as Array[int], "patra po sobě")

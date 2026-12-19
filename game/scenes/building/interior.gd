@@ -52,7 +52,9 @@ var roof_color: Color = COLOR_ROOF
 var stepwise: bool = false
 ## Interiér je celý postavený (patra, střecha, navigace).
 var built: bool = false
-var _next_floor: int = 0
+## Kroky stavby (`Build.build_steps`) a index dalšího.
+var _steps: Array[Vector3i] = []
+var _next_step: int = 0
 ## Průhled (pravidla 33–38): patro hráče, je hráč uvnitř, kryty místností, prořezané zdi.
 var player_floor: int = 0
 var player_inside: bool = false
@@ -102,7 +104,8 @@ func build() -> void:
 		pass
 
 
-## Jeden krok stavby (pravidlo 42): jedno patro za volání, poslední krok střecha, průchody a navigace.
+## Jeden malý krok stavby (pravidlo 42, 0.0.12 pravidlo 4): uzel patra, jedna zeď, podlahy patra, jedny
+## dveře, kryty nebo navigace patra (`Build.build_steps`), poslední krok střecha a průchody.
 ## Vrátí true, když je interiér hotový (kulisa hned).
 func build_step() -> bool:
 	if built:
@@ -110,15 +113,35 @@ func build_step() -> bool:
 	if bool(plan["prop"]):
 		built = true
 		return true
-	if _next_floor < floors():
-		var node := Node3D.new()
-		node.name = "Floor%d" % _next_floor
-		node.position = Vector3(0.0, float(_next_floor) * Plan.FLOOR_H, 0.0)
-		add_child(node)
-		floor_nodes.append(node)
-		_build_floor(_next_floor, node)
-		_next_floor += 1
-		return false
+	if _steps.is_empty():
+		_steps = Build.build_steps(plan)
+	var s := _steps[_next_step]
+	_next_step += 1
+	match s.x:
+		Build.Step.FLOOR:
+			var node := Node3D.new()
+			node.name = "Floor%d" % s.y
+			node.position = Vector3(0.0, float(s.y) * Plan.FLOOR_H, 0.0)
+			add_child(node)
+			floor_nodes.append(node)
+			_wall_nodes.append({})
+		Build.Step.WALL:
+			_build_wall(s.y, s.z, floor_nodes[s.y])
+		Build.Step.PARTS:
+			_build_floor_parts(s.y, floor_nodes[s.y])
+		Build.Step.DOOR:
+			_add_door(s.y, s.z, floor_nodes[s.y])
+		Build.Step.COVERS:
+			_add_covers(s.y, floor_nodes[s.y])
+		Build.Step.NAV:
+			_build_nav(s.y)
+		Build.Step.FINISH:
+			_build_roof()
+			built = true
+	return built
+
+
+func _build_roof() -> void:
 	passages = PassageGraph.plan_passages(plan)
 	roof = Node3D.new()
 	roof.name = "Roof"
@@ -127,49 +150,44 @@ func build_step() -> bool:
 	for r in Build.slab_rects(plan, floors()):
 		_box(roof, Vector3(r.get_center().x, -Build.SLAB_T * 0.5, r.get_center().y),
 			Vector3(r.size.x, Build.SLAB_T, r.size.y), roof_color, EXTERIOR_LAYERS)
-	_build_nav()
-	built = true
-	return true
 
 
-func _build_floor(f: int, node: Node3D) -> void:
+## Jedna zeď patra s otvory (vstupní dveře jen v přízemí, výš je v jejich místě zeď) a sklem oken.
+func _build_wall(f: int, wi: int, node: Node3D) -> void:
 	var wh := Build.wall_height()
 	var plan_doors: Array = plan["doors"]
-	var wall_nodes := {}
-	_wall_nodes.append(wall_nodes)
-	var walls: Array = plan["walls"]
-	for wi in walls.size():
-		var w: Dictionary = walls[wi]
-		var kind := int(w["kind"])
-		if kind == Plan.WallKind.SOLID:
+	var wall_nodes: Dictionary = _wall_nodes[f]
+	var w: Dictionary = plan["walls"][wi]
+	var kind := int(w["kind"])
+	var openings: Array = []
+	for o: Dictionary in w["openings"]:
+		if int(o["door"]) >= 0 and f > 0 and bool(plan_doors[int(o["door"])]["entry"]):
 			continue
-		var openings: Array = []
-		for o: Dictionary in w["openings"]:
-			# Vstupní dveře jen v přízemí; výš je v jejich místě zeď.
-			if int(o["door"]) >= 0 and f > 0 and bool(plan_doors[int(o["door"])]["entry"]):
-				continue
-			openings.append(o)
-		var a: Vector2 = w["a"]
-		var b: Vector2 = w["b"]
-		var dir := (b - a).normalized()
-		var layers := EXTERIOR_LAYERS if kind == Plan.WallKind.EXTERIOR else INNER_LAYERS
-		var color := exterior_color if kind == Plan.WallKind.EXTERIOR else COLOR_INNER
-		for p: Dictionary in Build.wall_pieces(a.distance_to(b), openings, wh):
-			var s0 := float(p["from"])
-			var s1 := float(p["to"])
-			var c := a + dir * (s0 + s1) * 0.5
-			var h := float(p["top"]) - float(p["bottom"])
-			var size := Vector3(s1 - s0, h, Build.WALL_T) if absf(dir.x) > 0.5 else Vector3(Build.WALL_T, h, s1 - s0)
-			var piece := _box(node, Vector3(c.x, (float(p["bottom"]) + float(p["top"])) * 0.5, c.y), size, color,
-				layers)
-			if not wall_nodes.has(wi):
-				wall_nodes[wi] = []
-			(wall_nodes[wi] as Array).append(piece)
-		if kind == Plan.WallKind.EXTERIOR:
-			for o: Dictionary in openings:
-				if int(o["window"]) >= 0:
-					_glass(node, f, a, dir, o)
-	# Podlaha patra: v přízemí jen vzhled, výš deska s dírou schodiště (strop patra pod).
+		openings.append(o)
+	var a: Vector2 = w["a"]
+	var b: Vector2 = w["b"]
+	var dir := (b - a).normalized()
+	var layers := EXTERIOR_LAYERS if kind == Plan.WallKind.EXTERIOR else INNER_LAYERS
+	var color := exterior_color if kind == Plan.WallKind.EXTERIOR else COLOR_INNER
+	for p: Dictionary in Build.wall_pieces(a.distance_to(b), openings, wh):
+		var s0 := float(p["from"])
+		var s1 := float(p["to"])
+		var c := a + dir * (s0 + s1) * 0.5
+		var h := float(p["top"]) - float(p["bottom"])
+		var size := Vector3(s1 - s0, h, Build.WALL_T) if absf(dir.x) > 0.5 else Vector3(Build.WALL_T, h, s1 - s0)
+		var piece := _box(node, Vector3(c.x, (float(p["bottom"]) + float(p["top"])) * 0.5, c.y), size, color,
+			layers)
+		if not wall_nodes.has(wi):
+			wall_nodes[wi] = []
+		(wall_nodes[wi] as Array).append(piece)
+	if kind == Plan.WallKind.EXTERIOR:
+		for o: Dictionary in openings:
+			if int(o["window"]) >= 0:
+				_glass(node, f, a, dir, o)
+
+
+## Podlaha patra (v přízemí jen vzhled, výš deska s dírou schodiště), plná hmota, rampa a zábradlí.
+func _build_floor_parts(f: int, node: Node3D) -> void:
 	if f == 0:
 		for r: Dictionary in plan["rooms"]:
 			var rr: Rect2 = r["rect"]
@@ -194,9 +212,6 @@ func _build_floor(f: int, node: Node3D) -> void:
 		var size := Vector3(a.distance_to(b), Build.RAIL_H, Build.RAIL_T) if absf(b.x - a.x) > absf(b.y - a.y) \
 			else Vector3(Build.RAIL_T, Build.RAIL_H, a.distance_to(b))
 		_box(node, Vector3(c.x, Build.RAIL_H * 0.5, c.y), size, COLOR_RAIL, WORLD_LAYER)
-	for di in Plan.doors_on_floor(plan, f):
-		_add_door(f, di, node)
-	_add_covers(f, node)
 
 
 ## Kryty místností patra ve výšce stropu (pravidlo 37), zpočátku skryté.
@@ -326,20 +341,19 @@ func initial_door(did: String, kind: int) -> Dictionary:
 		"progress": 0.0}
 
 
-## Navigace: obdélník na místnost a díl schodiště v každém patře, šikmé rampy mezi patry (pravidlo 28).
+## Navigace patra `f`: obdélník na místnost a díl schodiště, šikmá rampa k dalšímu patru (pravidlo 28).
 ## Každý díl je vlastní region; sousední regiony se spojí hranou (okraj spojení mapy).
-func _build_nav() -> void:
-	for f in floors():
-		var node := floor_nodes[f]
-		var rects := Build.nav_rects(plan, f)
-		for i in rects.size():
-			_nav_region(node, "Nav%d" % i, Build.quad(rects[i], 0.0))
-		var ramp := Build.ramp_quad(plan, f)
-		if ramp.size() == 4:
-			var local := PackedVector3Array()
-			for p in ramp:
-				local.append(p - Vector3(0.0, float(f) * Plan.FLOOR_H, 0.0))
-			_nav_region(node, "RampNav", local)
+func _build_nav(f: int) -> void:
+	var node := floor_nodes[f]
+	var rects := Build.nav_rects(plan, f)
+	for i in rects.size():
+		_nav_region(node, "Nav%d" % i, Build.quad(rects[i], 0.0))
+	var ramp := Build.ramp_quad(plan, f)
+	if ramp.size() == 4:
+		var local := PackedVector3Array()
+		for p in ramp:
+			local.append(p - Vector3(0.0, float(f) * Plan.FLOOR_H, 0.0))
+		_nav_region(node, "RampNav", local)
 
 
 func _view_tune() -> Dictionary:
