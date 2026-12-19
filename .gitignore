@@ -41,3 +41,6 @@ art/source/tripo/*_paint.blend1
 *.ztl
 *.ZPR
 *.ZTL
+
+# Záloha animační scény z python tools/anim_scene.py --reset (zdroj je stavbar_walk.blend)
+art/source/anim/*_zaloha.blend

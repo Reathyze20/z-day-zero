@@ -421,6 +421,9 @@ def setup_view(scene) -> None:
     scene.render.engine = "BLENDER_WORKBENCH"
     scene.display.shading.light = "STUDIO"
     scene.display.shading.color_type = "TEXTURE"
+    world = scene.world or bpy.data.worlds.new("ZDZ_anim_pozadi")
+    world.color = (0.55, 0.56, 0.58)   # pozadí renderu (Workbench), ať je vidět mřížka i tmavé věci
+    scene.world = world
     for screen in bpy.data.screens:
         for area in screen.areas:
             if area.type != "VIEW_3D":
