@@ -1,12 +1,12 @@
-# Co zkusit: živý svět 0.0.11 (2026-12-19)
+# Co zkusit: pilot ve městě, kousek 1 – vstup do budov (2026-12-19)
 
-Scéna: F6 → „Živý roh“ (klávesa -), roh budovy, hlouček 6 zombií, auto s alarmem, pes za plotem. F4 = znovu.
-Pak klidně celý pilot ve městě (cesta start → domov vede kolem auta a psa).
+Hra startuje rovnou do pilotu (město se šířením, každé spuštění nové město). Hřiště a aréna jsou na F6.
+Domov a loot uvnitř budov zatím nejsou (kousek 2 a 3), budovy jsou prázdné.
 
-- Nech se honit a zaběhni ostře za roh. Upadla zombie o zeď nebo roh? Byla to šance k útěku, nebo to vypadalo jako chyba?
-- Udělej hluk dvakrát po sobě poblíž klidné zombie (druhý do pár sekund). Poznal jsi, že je podrážděná a že ji rozhonil právě druhý hluk?
-- Proběhni kolem hloučku, ať tě jedna začne honit. Strhla s sebou sousedku? Nerozjela se celá ulice najednou?
-- Projdi kolem psa nebo nech zombii upadnout u auta. Změnil jsi kvůli štěkotu nebo alarmu trasu, počkal jsi, nebo ses schoval?
-- V F1 přepni `tune_view_mode` (0 = zorné pole, 1 = normální se siluetami). Který režim je napínavější a který férovější?
+- Dojdi k libovolnému domu a vejdi dovnitř (zamčené dveře jdou vypáčit). Bylo vidět, jak se budova „přepnula“ na interiér, nebo to bylo plynulé?
+- Nech se honit a zaběhni do budovy, klidně do patra. Šla zombie za tebou dovnitř? Ztratila stopu, když ses schoval v jiné místnosti?
+- Projdi 3–4 budovy po sobě. Škubla hra při příchodu k budově nebo při odchodu? (F3 ukazuje řádek „interiéry“.)
+- Odejdi od budovy daleko a vrať se. Zůstaly dveře, jak jsi je nechal, a nezůstala ve městě díra nebo neprůchozí místo?
+- Chtělo se ti budovy prozkoumávat, i když jsou zatím prázdné? Který dům tě lákal a proč?
 
-**Hlavní otázka:** působí zombie jako živá těla, která selhávají a reagují na okolí, a změnilo to aspoň jednou tvoje rozhodnutí?
+**Hlavní otázka:** cítíš se ve městě jako v pilotu, kde se dá schovat a prozkoumávat, nebo pořád jako v aréně s kulisami?
