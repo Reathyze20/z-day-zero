@@ -58,13 +58,39 @@ kde velíš obraně shora. *Tam velíš městu. Tady jsi jeden člověk v něm.*
 - **Běh = město + výzva + seed** (+ modifikátory: zima, start v noci, nákaza začne
   u tebe). Konec je splnění výzvy, nebo smrt.
 - **Délka plyne z velikosti města:** malé 2–3 herní dny, velké 5–7; herní den
-  20–30 min (výchozí odhad, ladí se). Mezi dny se ukládá. Pilot 0.1.0 = první den.
+  20–30 min (výchozí odhad, ladí se), celý běh řádově 1–2 hodiny. Mezi dny se ukládá
+  (pravidla níže). Pilot 0.1.0 = první den.
 - **Velikost mění charakter, ne jen délku:** malé město = nedostatek a málo úkrytů;
   velké = hustota, velké hordy, těžká evakuace (zácpy, mosty).
 - **Výzvy jsou šablony nad skutečnými daty** (evakuace ze stadionu, přes řeku dřív,
   než padne most, přečkat tři fronty, léky z nemocnice). Kurátorovaná města dostanou
   ruční akcent (šablona + ruční úprava, jako interiéry v ADR 0004).
 - Žádný dlouhý sandbox na desítky hodin (smrt je konec, obsah pro sólo vývojáře).
+
+#### Zážitek a výzva (rozhodnuto 2026-12-19, `/vize` Odlišení a zážitek)
+
+- **Cílový pocit běhu je úleva a „dokázal jsem to“:** přežil jsem a sehnal, co jsme potřebovali,
+  aspoň zčásti. Ne triumf. Částečný úspěch je pořád úspěch.
+- **Výzva vzniká z rozhodnutí, tempa a ztráty, ne z vyšších čísel.** Měň tempo, ne obtížnost
+  (napětí → vrchol → oddech, princip 16); vrchol se kvůli hráči nesnižuje.
+- **Obrácená progrese:** hráč nesílí, město se hroutí. Začátek = den nula (zásob dost, nevíš, co
+  se děje), střed = zóny padají, služby vypadávají, chodí se dál, konec = padlé město, fronty,
+  evakuace. Vylepšuje se **domov** (barikády, agregát, zásoby), **parta** a **znalost hráče**,
+  ne statistiky postavy ani strom výroby.
+- **Potřeby zadává svět signály**, ne deník úkolů: opotřebení domova, příležitosti s časovým oknem
+  z rozhlasu, později prosby přeživších. Hráč rozhoduje činem (Sylvester: slovesa jako volby).
+- **Každý den přinese jednu změnu, která přepíše plán** (padlá zóna, výpadek služby, příležitost,
+  fronta). Druhý den nesmí být kopie prvního.
+- **Ukládání jako FTL:** jeden slot, „uložit a ukončit“, smrt uložení smaže. Stav světa se navrhne
+  jednou pro uložení i pro synchronizaci co-opu.
+- **Konec běhu je bilance, i při pádu:** kolik dní, co hráč donesl domů („Naše věci“), kdo z party
+  přežil, kde a proč to skončilo.
+- **Mezi běhy se odemykají starty, postava nesílí.** Start se odemkne činem v běhu, ne počtem her,
+  a mění rozhodnutí, ne čísla (kde: panelák × domek, centrum × okraj; kdo: konkrétní člověk;
+  kdy: vypuknutí v noci, hráč v práci daleko od domova). Start za člověka používá stejný model
+  jako přeživší.
+- **Náhoda ve prospěch hráče** (pád zombie o zeď apod.) smí vytvořit příležitost, viditelně ho
+  zachránit nesmí; jinak se ztrácí „dokázal jsem to“ (princip 10).
 
 ### Svět jako sada nástrojů (simulace, ne skript)
 
@@ -362,6 +388,8 @@ Rozhodnuto v diskuzi `/vize` (2026-12-16). Hra jde hrát sólo i v co-opu.
   (rozhodnuto 2026-12-16).
 - Žádný hlad, výroba ani léčení v pilotu (rozhodnuto 2026-12-16): věci se nacházejí hotové,
   zranění se nedá vyléčit.
+- Žádný deník úkolů (questy) a žádná trvalá vylepšení postavy mezi běhy (rozhodnuto
+  2026-12-19): potřeby zadává svět, mezi běhy se odemykají jen starty.
 
 ## Pilot (0.0.x → 0.1.0) – na co odpovídá
 

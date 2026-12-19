@@ -63,3 +63,11 @@ nápad, proč odložený / co je otevřené. Rozhodnuté věci patří do `GDD.m
 - 2026-12-18 **Nárazy venku v noci** (auta, popelnice, ploty). Po 0.1.0, až se náraz v domě osvědčí (`design/proud_a_voda.md` 9.4).
 - 2026-12-18 **Vizuální milník „živá miniatura“.** Světlo a tilt-shift → procedurální povrch materiálů → hustota drobností → postavy ze ZBrushe. Až po 0.1.0 (pravidlo „nejdřív zábava“), plán v `docs/design/vizual_miniatura.md`, reference `docs/references/miniatura_vesnice_01.png`.
 - 2026-12-18 **Proměna ve fázích viditelná na postavě** (obvaz → chytá se za hlavu → shrbení a šedá kůže → výpad). Póza, animace, parametr nákazy v materiálu a roztržené oblečení. Až s finálními postavami po 0.1.0, reference `docs/references/miniatura_promena_01.png`.
+- 2026-12-19 **Bilance „Naše věci“ na konečné obrazovce pilotu** (co hráč donesl domů a co potřeboval). Kandidát na malou úpravu před 0.1.0 přes `/zadani`, měří otázku pilotu (log 2026-12-19).
+- 2026-12-19 **Rozměr prvních startů:** kde / kdo / kdy. Doporučení producenta: začít u „kde“ (seed a OSM, nejlevnější, mění rozhodnutí nejvíc). Otevřené, rozhodne se se starty.
+- 2026-12-19 **Kostra dnů běhu** (0 vypuknutí → 1 zásoby → 2 domov → 3 finále) je hypotéza; počet a témata dní ověří milník „Více dní“.
+- 2026-12-19 **Režisér intenzity podle L4D** (náběh → vrchol 3–5 s → doznění → oddech). Levný první krok: graf intenzity zpětně ze záznamů `RunRecorder` (`l4d-ai.md` kap. 4). Otevřené, kdy.
+- 2026-12-19 **Co-op jako sdílená zranitelnost:** hlas je hluk, zorné pole dělá z „hlídej mi záda“ mechaniku. Druhá půlka závisí na A/B viditelnosti 0.1.0. Patří k 0.2.0.
+- 2026-12-19 **Soused buší na dveře (pustit, nebo ne)** jako první volba bez dobré možnosti (This War of Mine, Sylvester). Po 0.1.0.
+- 2026-12-19 **Animace jako odlišení:** kvalitu soustředit do proměny souseda (pohybový podpis, princip 13), ne do všeho. Platí rozhodnutí 2026-12-16 (v pilotu žádné animace).
+- 2026-12-19 **Ostrá špička do GDD + křivka hodnot** proti Project Zomboid, 7 Days to Die, State of Decay (kandidáti: den nula, proměna souseda, hlas jako hluk, obrácená progrese). Otevřené, skill `experience-engine` příručka 07.

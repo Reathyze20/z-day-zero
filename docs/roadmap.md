@@ -53,16 +53,27 @@ proti skutečnému tlaku. Kroky, odhady a časová osa oblouku: [`plan-vyvoje.md
 | 0.0.11 | Živý svět | Rozhodnuto 2026-12-18 (`/vize` Živá hra), po sloučení pilotu (domov), před playtestem 0.1.0, 4–6 dní, 0.1.0 se posune asi o týden. Jen greybox, bez ragdollu a nových animací. **Pád o zeď nebo roh** (náhoda podle rychlosti, ostrosti zatáčky a hustoty hordy, cooldown, zvuk `tmp_*`), **podráždění se sčítá** (trhnutí hlavou → otočení a rychlejší krok ke zdroji, sjednotit s nervozitou ze šíření), **reakce na nejbližší sousedku** (strhnutí jen o 1 skok, ~8 m, zakopnutí o padlou, odstrčení; bez řetězového řevu). **Levné okolí:** alarm auta, pes, rozhlas (navazuje na 0.0.9a), každý s jedním spouštěčem. **Přepínač viditelnosti** `tune_view_mode` (zorné pole × normální, zombie mimo zorné pole jako tmavá silueta) jako dva presety naslepo na 0.1.0. RunRecorder počítá pády, podráždění a strhnutí. Hotovo, když běh má 1–3 viditelné pády a aspoň jedno podráždění až do honu a režisér si takovou situaci sám zapíše v F2. Spec přes `/zadani`. |
 | **0.1.0** | Pilot playtest | 15–20 minut hratelného oblouku: ulice → domů → výprava → krátká noc doma → průchod fronty → evakuace (fronta projde v noci, jeden vrchol běhu). Hraje režisér sám (debug build, poznámky přes F2 a `/verdikt`), na čerstvých seedech, které předtím neviděl. Rozhodnutí: pokračovat / upravit / zahodit podle pěti kritérií sepsaných předem v `plan-vyvoje.md` (pokračovat při 4 z 5; „upravit“ nejvýš 2 týdny a druhý playtest). |
 
+## Po pilotu (0.1.x) – jen když playtest 0.1.0 řekne „pokračovat“
+
+Rozhodnuto 2026-12-19 (`/vize` Odlišení a zážitek, GDD „Zážitek a výzva“). Rozsah každého milníku
+se upřesní přes `/zadani`, milník max 1 týden.
+
+| Verze | Cíl | Hotovo, když |
+|---|---|---|
+| 0.1.x | Stav světa a uložení | Celý stav běhu (hráč, zombie, zóny a šíření, loot, dveře, barikády, čas) jde uložit a obnovit. Jeden slot, „uložit a ukončit“, smrt uložení smaže. Stejný stav později slouží synchronizaci co-opu. |
+| 0.1.x | Více dní | Běh má pár dní (kostra na ověření: den 0 vypuknutí → 1 zásoby → 2 domov → 3 finále), každý den přinese jednu změnu, která přepíše plán. Konec evakuací nebo pádem, konečná obrazovka s bilancí běhu. |
+
 ## Co-op (0.2.0) – jen když playtest 0.1.0 řekne „pokračovat“
 
 | Verze | Cíl | Hotovo, když |
 |---|---|---|
 | **0.2.0** | Co-op | 2–4 hráči, autoritativní host, mapa ze sdíleného seedu. Připojení přes ENet (LAN) i Steam. Hlasový chat s push-to-talk, hlasitost určuje hluk. Postavu řídí „zdroj ovládání“ (lokální hráč / síť / NPC), základ i pro přepínání postav. Mrtvý hráč převezme NPC z party, jinak sleduje ostatní; hra končí, když padne celá parta. Menu jen jako lobby. První playtest s kamarády (co-op). |
 | po 0.2.0 | Přeživší | Přeživší jako konkrétní lidé (výpravy / domov), parta hráči + NPC ≤ 4, přepínání postav v reálném čase, povely (následuj, čekej, prohledej, hlídej), role doma nad existujícími systémy. Viz GDD „Přeživší“. |
+| po přeživších | Starty | Odemykání startů mezi běhy za čin v běhu (kde / kdo / kdy), start mění rozhodnutí, ne čísla. Start za člověka používá model přeživšího. Žádná trvalá vylepšení. |
 
 ## Vertical slice (po 0.2.0)
 
-Jedna čtvrť ve finální grafice, finální zvuky (pilot má jen zástupné syntetické), menu, uložení hry, Steam stránka
+Jedna čtvrť ve finální grafice, finální zvuky (pilot má jen zástupné syntetické), menu (uložení hry je už z 0.1.x), Steam stránka
 a sbírání wishlistů. Detail se naplánuje po 0.1.0. Sem patří i typové šablony
 interiérů (panelák, rodinný dům, obchod / trafika, hospoda), další **kurátorovaná** města (postupné odemykání, výzvy ze šablon + modifikátory, běh podle GDD „Běh hry a výzvy“)
 a velké mapy z dlaždic.
