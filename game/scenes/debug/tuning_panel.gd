@@ -13,7 +13,7 @@ const Tuning := preload("res://scripts/debug/tuning.gd")
 var _layer: CanvasLayer
 var _list: VBoxContainer
 var _status: Label
-## klíč `<uzel>.<proměnná>` → [uzel, proměnná]
+## klíč `<uzel>.<proměnná>` → {"nodes": [uzly se stejným jménem], "prop": proměnná}
 var _bindings: Dictionary = {}
 
 
@@ -43,7 +43,7 @@ func _collect() -> void:
 	_bindings.clear()
 	for node: Node in get_tree().get_nodes_in_group("tunable"):
 		for prop: Dictionary in Tuning.tunable_props(node.get_property_list()):
-			_bindings["%s.%s" % [node.name, prop["name"]]] = [node, prop]
+			Tuning.add_binding(_bindings, node.name, node, prop)
 
 
 func _apply_saved_preset() -> void:
@@ -53,16 +53,13 @@ func _apply_saved_preset() -> void:
 	var values := Tuning.parse_preset(FileAccess.get_file_as_string(_preset_path()))
 	for key: String in values:
 		if _bindings.has(key):
-			var node: Node = _bindings[key][0]
-			var prop: Dictionary = _bindings[key][1]
-			node.set(prop["name"], values[key])
+			_set_all(key, values[key])
 
 
 func _save_preset() -> void:
 	var values := {}
 	for key: String in _bindings:
-		var node: Node = _bindings[key][0]
-		values[key] = node.get(_bindings[key][1]["name"])
+		values[key] = _first_node(key).get(_bindings[key]["prop"]["name"])
 	var file := FileAccess.open(_preset_path(), FileAccess.WRITE)
 	if file == null:
 		_status.text = "Uložení selhalo (%s)" % error_string(FileAccess.get_open_error())
@@ -105,9 +102,8 @@ func _rebuild_sliders() -> void:
 		child.queue_free()
 	_collect()
 	for key: String in _bindings:
-		var node: Node = _bindings[key][0]
-		var prop: Dictionary = _bindings[key][1]
-		var current: float = float(node.get(prop["name"]))
+		var prop: Dictionary = _bindings[key]["prop"]
+		var current: float = float(_first_node(key).get(prop["name"]))
 		var r := Tuning.slider_range(prop, current)
 		var label := Label.new()
 		label.text = "%s = %s" % [key, str(snappedf(current, 0.001))]
@@ -119,6 +115,18 @@ func _rebuild_sliders() -> void:
 		slider.value = current
 		slider.focus_mode = Control.FOCUS_NONE
 		slider.value_changed.connect(func(v: float) -> void:
-			node.set(prop["name"], int(v) if prop["type"] == TYPE_INT else v)
+			_set_all(key, v)
 			label.text = "%s = %s" % [key, str(snappedf(v, 0.001))])
 		_list.add_child(slider)
+
+
+func _first_node(key: String) -> Node:
+	return (_bindings[key]["nodes"] as Array)[0] as Node
+
+
+## Nastaví hodnotu všem uzlům pod klíčem (stejně pojmenované uzly v různých instancích).
+func _set_all(key: String, value: float) -> void:
+	var prop: Dictionary = _bindings[key]["prop"]
+	for item: Variant in _bindings[key]["nodes"]:
+		if is_instance_valid(item):
+			(item as Node).set(prop["name"], int(value) if prop["type"] == TYPE_INT else value)

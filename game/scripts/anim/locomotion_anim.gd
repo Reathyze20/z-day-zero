@@ -12,6 +12,15 @@ const REF_PLAYER_RUN: float = 6.5
 const REF_ZOMBIE_SHAMBLE: float = 2.2
 const REF_ZOMBIE_RUN: float = 6.0
 
+## Převzaté klipy z Tripa (retarget na `zdz_rig`) končí na `_tripo`, rychlost mají v metadatech glb.
+const TRIPO_SUFFIX := "_tripo"
+const SPEED_EXTRAS_PREFIX := "zdz_speed_"
+const CLIP_TRIPO_WALK := "walk_tripo"
+const CLIP_TRIPO_RUN := "run_tripo"
+## Zdroj pohybových klipů zombie (`tune_anim_source`): procedurální z generátoru, nebo Tripo.
+const SOURCE_PROCEDURAL: int = 0
+const SOURCE_TRIPO: int = 1
+
 
 ## Klip hráče: pod prahem `idle`, jinak podle režimu pohybu.
 static func clip_for_player(speed: float, mode: Stamina.Mode, idle_threshold: float) -> String:
@@ -37,6 +46,18 @@ static func clip_for_zombie(speed: float, idle_threshold: float, run_threshold: 
 	return "run"
 
 
+## Klip zombie podle zdroje animací. Zdroj Tripo: pod `tripo_run_threshold` chůze `walk_tripo`,
+## pod `tripo_max_speed` klus `run_tripo`, výš procedurální (Tripo nemá sprint). Klip, který není
+## v `tripo_speeds` (model ho nemá), se tiše nahradí procedurálním, stejně jako zdroj 0.
+static func clip_for_zombie_source(speed: float, source: int, tripo_speeds: Dictionary, idle_threshold: float,
+		run_threshold: float, tripo_run_threshold: float, tripo_max_speed: float) -> String:
+	var procedural := clip_for_zombie(speed, idle_threshold, run_threshold)
+	if source != SOURCE_TRIPO or speed < idle_threshold or speed >= tripo_max_speed:
+		return procedural
+	var clip := CLIP_TRIPO_WALK if speed < tripo_run_threshold else CLIP_TRIPO_RUN
+	return clip if tripo_speeds.has(clip) else procedural
+
+
 ## Referenční rychlost klipu hráče (0 pro `idle`).
 static func ref_speed_player(clip: String) -> float:
 	match clip:
@@ -57,6 +78,28 @@ static func ref_speed_zombie(clip: String) -> float:
 		"run":
 			return REF_ZOMBIE_RUN
 	return 0.0
+
+
+## Rychlosti klipů `*_tripo` (m/s) z metadat modelu: build je zapíše do extras glb jako
+## `zdz_speed_<klip>` a Godot je načte do metadata `extras`. Jediné místo, odkud se rychlost
+## Tripo klipu bere (žádná konstanta v kódu). Bere jen klipy, které model má, s rychlostí > 0.
+static func tripo_speeds(extras: Dictionary, clips: PackedStringArray) -> Dictionary:
+	var result := {}
+	for clip in clips:
+		if not clip.ends_with(TRIPO_SUFFIX):
+			continue
+		var value: Variant = extras.get(SPEED_EXTRAS_PREFIX + clip, 0.0)
+		if (value is float or value is int) and float(value) > 0.0:
+			result[clip] = float(value)
+	return result
+
+
+## Referenční rychlost klipu zombie včetně Tripo klipů: `*_tripo` z metadat modelu
+## (`tripo_speeds`), ostatní podle `ref_speed_zombie`.
+static func ref_speed_zombie_clip(clip: String, tripo_speeds: Dictionary) -> float:
+	if tripo_speeds.has(clip):
+		return float(tripo_speeds[clip])
+	return ref_speed_zombie(clip)
 
 
 ## Tempo přehrávání = rychlost / referenční rychlost, ořezané. Při ref_speed <= 0 vrací 1.

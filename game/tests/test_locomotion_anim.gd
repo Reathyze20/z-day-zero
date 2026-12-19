@@ -80,3 +80,56 @@ func test_ref_speeds_match_default_speeds() -> void:
 	assert_almost_eq(Loco.ref_speed_zombie("shamble"), zombie.tune_investigate_speed)
 	assert_almost_eq(Loco.ref_speed_zombie("run"), zombie.tune_burst_speed)
 	zombie.free()
+
+
+## Tripo klipy (retarget, větev exp/retarget-mixamo): rychlost klipu je jen v metadatech glb
+## (`zdz_speed_<klip>` v extras), bere se jen u klipů `*_tripo`, které model opravdu má.
+func test_tripo_speeds_come_from_model_extras() -> void:
+	var extras := {"zdz_speed_shamble": 2.2, "zdz_speed_walk_tripo": 0.8495, "zdz_speed_run_tripo": 1.6024,
+			"zdz_len_walk_tripo": 1.32, "zdz_speed_sprint_tripo": 5.0}
+	var speeds: Dictionary = Loco.tripo_speeds(extras, PackedStringArray(["idle", "shamble", "walk_tripo", "run_tripo"]))
+	assert_eq(speeds.size(), 2, "jen klipy *_tripo, které model má: %s" % speeds)
+	assert_almost_eq(speeds.get("walk_tripo", 0.0), 0.8495)
+	assert_almost_eq(speeds.get("run_tripo", 0.0), 1.6024)
+	assert_eq(Loco.tripo_speeds({}, PackedStringArray(["walk_tripo"])).size(), 0, "bez rychlosti klip nejde použít")
+
+
+## Zdroj Tripo: chůze `walk_tripo`, klus `run_tripo` do stropu, nad ním procedurální `run`
+## (Tripo nemá sprint). Prahy: idle 0,2, procedurální běh 3,0, Tripo klus 1,5, strop Tripa 2,5.
+func test_zombie_clip_with_tripo_source() -> void:
+	var speeds := {"walk_tripo": 0.85, "run_tripo": 1.6}
+	var tripo := Loco.SOURCE_TRIPO
+	assert_eq(Loco.clip_for_zombie_source(0.1, tripo, speeds, 0.2, 3.0, 1.5, 2.5), "idle")
+	assert_eq(Loco.clip_for_zombie_source(1.0, tripo, speeds, 0.2, 3.0, 1.5, 2.5), "walk_tripo")
+	assert_eq(Loco.clip_for_zombie_source(1.5, tripo, speeds, 0.2, 3.0, 1.5, 2.5), "run_tripo")
+	assert_eq(Loco.clip_for_zombie_source(2.2, tripo, speeds, 0.2, 3.0, 1.5, 2.5), "run_tripo")
+	assert_eq(Loco.clip_for_zombie_source(2.5, tripo, speeds, 0.2, 3.0, 1.5, 2.5), "shamble")
+	assert_eq(Loco.clip_for_zombie_source(4.5, tripo, speeds, 0.2, 3.0, 1.5, 2.5), "run")
+
+
+## Procedurální zdroj a model bez Tripo klipů (zombie_zakladni) dávají totéž co dřív, bez chyby.
+func test_zombie_clip_falls_back_to_procedural() -> void:
+	var speeds := {"walk_tripo": 0.85, "run_tripo": 1.6}
+	for speed: float in [0.1, 1.0, 2.2, 2.8, 4.5, 6.0]:
+		var expected := Loco.clip_for_zombie(speed, 0.2, 3.0)
+		assert_eq(Loco.clip_for_zombie_source(speed, Loco.SOURCE_PROCEDURAL, speeds, 0.2, 3.0, 1.5, 2.5), expected)
+		assert_eq(Loco.clip_for_zombie_source(speed, Loco.SOURCE_TRIPO, {}, 0.2, 3.0, 1.5, 2.5), expected)
+	# Chybí jen klus: chůze z Tripa, nad prahem klusu procedurální.
+	var walk_only := {"walk_tripo": 0.85}
+	assert_eq(Loco.clip_for_zombie_source(1.0, Loco.SOURCE_TRIPO, walk_only, 0.2, 3.0, 1.5, 2.5), "walk_tripo")
+	assert_eq(Loco.clip_for_zombie_source(2.0, Loco.SOURCE_TRIPO, walk_only, 0.2, 3.0, 1.5, 2.5), "shamble")
+
+
+## Tempo Tripo klipu = skutečná rychlost / rychlost klipu z metadat (nohy neklouzou),
+## procedurální klipy dál podle konstant REF_ZOMBIE_*.
+func test_zombie_ref_speed_uses_tripo_speed_from_metadata() -> void:
+	var speeds := {"walk_tripo": 0.85, "run_tripo": 1.6}
+	assert_almost_eq(Loco.ref_speed_zombie_clip("walk_tripo", speeds), 0.85)
+	assert_almost_eq(Loco.ref_speed_zombie_clip("run_tripo", speeds), 1.6)
+	assert_almost_eq(Loco.ref_speed_zombie_clip("shamble", speeds), Loco.REF_ZOMBIE_SHAMBLE)
+	assert_almost_eq(Loco.ref_speed_zombie_clip("run", speeds), Loco.REF_ZOMBIE_RUN)
+	assert_almost_eq(Loco.ref_speed_zombie_clip("idle", speeds), 0.0)
+	var walk := Loco.play_scale(1.0, Loco.ref_speed_zombie_clip("walk_tripo", speeds), 0.3, 1.6)
+	assert_almost_eq(walk, 1.0 / 0.85, 0.001)
+	var trot := Loco.play_scale(2.2, Loco.ref_speed_zombie_clip("run_tripo", speeds), 0.3, 1.6)
+	assert_almost_eq(trot, 2.2 / 1.6, 0.001)

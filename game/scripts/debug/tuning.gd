@@ -29,6 +29,15 @@ static func slider_range(prop: Dictionary, default_value: float) -> Dictionary:
 	return {"min": 0.0, "max": maxf(1.0, absf(default_value) * 3.0), "step": 1.0 if is_int else 0.0}
 
 
+## Přidá uzel pod klíč `<uzel>.<proměnná>` → {"nodes": [uzly], "prop": popis}. Uzly se stejným
+## jménem (např. `ZombieVisual` v každé zombie) sdílí jeden klíč a posuvník nastaví všechny.
+static func add_binding(bindings: Dictionary, node_name: String, node: Object, prop: Dictionary) -> void:
+	var key := "%s.%s" % [node_name, prop["name"]]
+	if not bindings.has(key):
+		bindings[key] = {"nodes": [], "prop": prop}
+	(bindings[key]["nodes"] as Array).append(node)
+
+
 ## Preset jako JSON: klíč `<uzel>.<proměnná>` → číslo.
 static func serialize_preset(values: Dictionary) -> String:
 	return JSON.stringify(values, "\t")

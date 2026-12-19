@@ -45,3 +45,22 @@ func test_parse_preset_ignores_garbage() -> void:
 	assert_eq(Tuning.parse_preset("tohle není json"), {})
 	assert_eq(Tuning.parse_preset("[1, 2]"), {})
 	assert_eq(Tuning.parse_preset('{"a": "text", "b": 2.0}'), {"b": 2.0})
+
+
+## Víc uzlů se stejným jménem (ZombieVisual v každé zombie) sdílí klíč `<uzel>.<proměnná>`:
+## posuvník i preset musí nastavit všechny, ne jen poslední nalezený.
+func test_same_key_binds_all_nodes() -> void:
+	var bindings := {}
+	var first := Node.new()
+	var second := Node.new()
+	var prop := _prop("tune_anim_source", TYPE_INT)
+	Tuning.add_binding(bindings, "ZombieVisual", first, prop)
+	Tuning.add_binding(bindings, "ZombieVisual", second, prop)
+	Tuning.add_binding(bindings, "Player", first, _prop("tune_walk_speed", TYPE_FLOAT))
+	assert_eq(bindings.size(), 2)
+	var nodes: Array = bindings["ZombieVisual.tune_anim_source"]["nodes"]
+	assert_eq(nodes.size(), 2)
+	assert_true(nodes[0] == first and nodes[1] == second, "oba uzly v pořadí nalezení")
+	assert_eq(bindings["Player.tune_walk_speed"]["prop"]["name"], "tune_walk_speed")
+	first.free()
+	second.free()

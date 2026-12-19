@@ -51,6 +51,7 @@ func _ready() -> void:
 	_make_clips_loop()
 	_hide_placeholders()
 	_add_head_turn()
+	_on_model_loaded()
 	set_process(true)
 
 
@@ -96,6 +97,25 @@ func _add_head_turn() -> void:
 	_head_turn = HeadTurn.new()
 	_head_turn.name = "HeadTurn"
 	skeleton.add_child(_head_turn)
+
+
+## Model je načtený (`_model`, `_anim` platí). Potomci si tu přečtou, co model nabízí.
+func _on_model_loaded() -> void:
+	pass
+
+
+## Metadata z glTF extras modelu (Godot je načte jako meta `extras`), sloučená přes všechny uzly
+## modelu. Build sem zapisuje `zdz_speed_<klip>`, `zdz_len_<klip>` a další údaje o klipech.
+func _model_extras() -> Dictionary:
+	var result := {}
+	if _model == null:
+		return result
+	var nodes: Array[Node] = [_model]
+	nodes.append_array(_model.find_children("*", "", true, false))
+	for node in nodes:
+		if node.has_meta("extras") and node.get_meta("extras") is Dictionary:
+			result.merge(node.get_meta("extras") as Dictionary)
+	return result
 
 
 ## Jméno klipu pro danou vodorovnou rychlost. Přepisují potomci.

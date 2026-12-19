@@ -110,3 +110,39 @@ func test_models_share_skeleton_bone_names() -> void:
 		player.free()
 	if zombie != null:
 		zombie.free()
+
+
+## Tripo klipy stavbaře (retarget): výchozí zdroj je Tripo, chůze jde na `walk_tripo`
+## s rychlostí z metadat glb; zdroj 0 vrátí procedurální klipy.
+func test_zombie_visual_with_stavbar_uses_tripo_clips() -> void:
+	if not ResourceLoader.exists(STAVBAR_MODEL):
+		return
+	var carrier := CharacterBody3D.new()
+	var visual := ZombieVisual.new()
+	visual.model_path = STAVBAR_MODEL
+	carrier.add_child(visual)
+	visual._ready()
+	assert_eq(visual.tune_anim_source, 1, "výchozí zdroj je Tripo")
+	assert_eq(visual._pick_clip(1.0), "walk_tripo")
+	assert_eq(visual._pick_clip(2.2), "run_tripo")
+	assert_eq(visual._pick_clip(4.5), "run")
+	assert_almost_eq(visual._ref_speed("walk_tripo"), 0.85, 0.05)
+	assert_almost_eq(visual._ref_speed("run_tripo"), 1.6, 0.05)
+	visual.tune_anim_source = 0
+	assert_eq(visual._pick_clip(1.0), "shamble")
+	assert_eq(visual._pick_clip(2.2), "shamble")
+	carrier.free()
+
+
+## Model bez Tripo klipů (zombie_zakladni) se zdrojem Tripo tiše hraje procedurální klipy.
+func test_zombie_visual_without_tripo_clips_stays_procedural() -> void:
+	if not ResourceLoader.exists(ZOMBIE_MODEL):
+		return
+	var carrier := CharacterBody3D.new()
+	var visual := ZombieVisual.new()
+	carrier.add_child(visual)
+	visual._ready()
+	assert_eq(visual.tune_anim_source, 1)
+	assert_eq(visual._pick_clip(1.0), "shamble")
+	assert_eq(visual._pick_clip(4.5), "run")
+	carrier.free()

@@ -2,8 +2,21 @@ class_name ZombieVisual
 extends CharacterVisual
 ## Vizuál zombie: klip jen podle rychlosti (idle / shamble / run). Stavy SEARCH a ATTACK
 ## nemají vlastní klip, zombie v nich stojí, takže se přehrává `idle`.
+## Zdroj pohybových klipů (`tune_anim_source`): 0 = procedurální z generátoru, 1 = Tripo
+## (retarget na `zdz_rig`, chůze `walk_tripo`, klus `run_tripo`). Model bez Tripo klipů
+## (zombie_zakladni) hraje i při zdroji 1 tiše procedurální klipy.
 
 @export_range(2.3, 4.4, 0.05) var tune_zombie_run_threshold: float = 3.0
+## 0 = procedurální klipy, 1 = Tripo klipy (jen u modelu, který je má). Přepínač pro porovnání v F1.
+@export_range(0, 1, 1) var tune_anim_source: int = Loco.SOURCE_TRIPO
+## Od této rychlosti (m/s) hraje místo Tripo chůze (0,85 m/s) Tripo klus (1,6 m/s).
+## Procházení 0,7-1,3 m/s tak zůstává chůzí.
+@export_range(1.0, 2.5, 0.05) var tune_tripo_run_threshold: float = 1.5
+## Strop Tripo klipů (m/s): od této rychlosti procedurální klipy (Tripo nemá sprint).
+@export_range(1.6, 4.4, 0.05) var tune_tripo_max_speed: float = 2.5
+
+## Rychlosti Tripo klipů, které model má (z metadat glb), klip → m/s.
+var _tripo_speeds: Dictionary = {}
 
 
 func _init() -> void:
@@ -13,9 +26,14 @@ func _init() -> void:
 	tune_anim_min_scale = 0.3
 
 
+func _on_model_loaded() -> void:
+	_tripo_speeds = Loco.tripo_speeds(_model_extras(), _anim.get_animation_list())
+
+
 func _pick_clip(speed: float) -> String:
-	return Loco.clip_for_zombie(speed, tune_anim_idle_threshold, tune_zombie_run_threshold)
+	return Loco.clip_for_zombie_source(speed, tune_anim_source, _tripo_speeds, tune_anim_idle_threshold,
+			tune_zombie_run_threshold, tune_tripo_run_threshold, tune_tripo_max_speed)
 
 
 func _ref_speed(clip: String) -> float:
-	return Loco.ref_speed_zombie(clip)
+	return Loco.ref_speed_zombie_clip(clip, _tripo_speeds)
