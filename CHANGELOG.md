@@ -10,6 +10,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 - F6 v pilotu: klávesa 9 = hřiště, 0 = aréna se scénáři proměny.
 - Boti, měření výkonu a kouřové testy šíření si pevný seed CZ-7K3QX připnou samy (`CityLevel.pin_tool_seed`); kouřový test má navíc běh „hřiště“.
 - `tools/hraj.py` před spuštěním přeimportuje projekt (zastaralá mezipaměť tříd po sloučení větví).
+- Základ interiérů ve městě: dlaždice města umí skrýt jednotlivou budovu (shader podle id v UV2) a vypnout její kolizi; čistá logika vzniku a zániku interiérů (hystereze 25/40 m, nejvýš 8, domov mimo limit, vystěhování klidných zombie) s testy.
 
 ### Způsob práce
 - `exp/pilot` (0.0.3–0.0.11) sloučen do `main`; sloučené worktree smazány.

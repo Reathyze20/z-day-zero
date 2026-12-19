@@ -8,6 +8,10 @@ extends RefCounted
 var verts := PackedVector3Array()
 var normals := PackedVector3Array()
 var colors := PackedColorArray()
+## Značka trojúhelníků v UV2.x (Pilot ve městě, pravidlo 5): id budovy + 1, 0 = nic. Shader dlaždice podle ní
+## schová budovu, které vznikl interiér.
+var uv2 := PackedVector2Array()
+var tag: float = 0.0
 
 
 func is_empty() -> bool:
@@ -28,6 +32,8 @@ func add_tri(a: Vector3, b: Vector3, c: Vector3, n: Vector3, col: Color) -> void
 	verts.append_array([a, b, c])
 	normals.append_array([n, n, n])
 	colors.append_array([col, col, col])
+	var t := Vector2(tag, 0.0)
+	uv2.append_array([t, t, t])
 
 
 ## Obdélník a-b-c-d (po obvodu) s normálou `n`.
@@ -119,10 +125,19 @@ func to_mesh() -> ArrayMesh:
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
 	var mesh := ArrayMesh.new()
 	if not verts.is_empty():
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+
+## Připojí trojúhelníky jiné sítě (pole vrcholů, normál, barev a značek UV2).
+func append_arrays(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, u: PackedVector2Array) -> void:
+	verts.append_array(v)
+	normals.append_array(n)
+	colors.append_array(c)
+	uv2.append_array(u)
 
 
 ## Materiál pro všechny dávky: barva z vrcholů, matný.

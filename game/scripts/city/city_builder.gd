@@ -11,7 +11,11 @@ const CityMesh := preload("res://scripts/city/city_mesh.gd")
 const CityPlan := preload("res://scripts/city/city_plan.gd")
 const VaultableScript := preload("res://scenes/level/vaultable.gd")
 
+const TILE_SHADER := preload("res://scripts/city/city_tile.gdshader")
+
 const TILE: float = 100.0
+## Nejvíc současně skrytých budov (velikost pole v shaderu; `tune_interior_max` + domov).
+const MAX_HIDDEN: int = 32
 const COLOR_GROUND := Color(0.36, 0.42, 0.30)
 const COLOR_ROAD := Color(0.30, 0.30, 0.32)
 const COLOR_FOOTWAY := Color(0.52, 0.50, 0.47)
@@ -32,24 +36,36 @@ const NAV_AGENT_HEIGHT: float = 1.75
 const NAV_CELL_HEIGHT: float = 0.25
 
 
-## Postaví plán pod `parent`. Vrátí {region: NavigationRegion3D, tiles, triangles, bake_ms}.
+## Postaví plán pod `parent`. Vrátí {region: NavigationRegion3D, tiles, triangles, bake_ms, material,
+## buildings}. `buildings` = id budovy → {shapes: [CollisionShape3D] ve vrstvě světa i zdí, tile: MeshInstance3D}
+## (Pilot ve městě, pravidlo 5: interiér budovu skryje přes `set_hidden_ids` a vypne přes `set_building_solid`).
 static func build(parent: Node3D, plan: Dictionary) -> Dictionary:
 	var slice: Rect2 = plan["slice"]
-	var mat := CityMesh.vertex_color_material()
+	var mat := tile_material()
 	var nav_src := NavigationMeshSourceGeometryData3D.new()
 	_build_ground(parent, plan, mat)
 	var solid := {}
 	var deco := {}
-	## dlaždice → [[ring, výška], …] pro konvexní hranoly ve vrstvě zdí.
+	## dlaždice → id budovy (−1 = překážky) → trojúhelníky kolize.
+	var faces := {}
+	## dlaždice → [[ring, výška, id budovy (−1 = překážka)], …] pro konvexní hranoly ve vrstvě zdí.
 	var views := {}
 	for b: Dictionary in plan["buildings"]:
 		var ring: PackedVector2Array = b["ring"]
 		var key := _tile(_ring_center(ring))
 		var col: Color = b["color"]
-		(solid.get_or_add(key, CityMesh.new()) as CityMesh).add_prism(ring, 0.0, float(b["height"]), col, col.darkened(0.15))
-		(views.get_or_add(key, []) as Array).append([ring, float(b["height"])])
+		var id := int(b["id"])
+		var part := CityMesh.new()
+		part.tag = float(id + 1)
+		part.add_prism(ring, 0.0, float(b["height"]), col, col.darkened(0.15))
+		(solid.get_or_add(key, CityMesh.new()) as CityMesh).append_arrays(part.verts, part.normals, part.colors, part.uv2)
+		(faces.get_or_add(key, {}) as Dictionary)[id] = part.verts
+		(views.get_or_add(key, []) as Array).append([ring, float(b["height"]), id])
+		var dm := deco.get_or_add(key, CityMesh.new()) as CityMesh
+		dm.tag = float(id + 1)
 		for door: Array in b["doors"]:
-			_add_door(deco.get_or_add(key, CityMesh.new()) as CityMesh, door[0], door[1])
+			_add_door(dm, door[0], door[1])
+		dm.tag = 0.0
 	for box: Dictionary in plan["boxes"]:
 		var ring := CityPlan.box_ring(box)
 		var key := _tile(box["pos"])
@@ -57,19 +73,22 @@ static func build(parent: Node3D, plan: Dictionary) -> Dictionary:
 			(deco.get_or_add(key, CityMesh.new()) as CityMesh).add_prism(ring, 0.0, float(box["height"]), box["color"], box["color"])
 			_add_vaultable(parent, box)
 		else:
-			(solid.get_or_add(key, CityMesh.new()) as CityMesh).add_prism(ring, 0.0, float(box["height"]), box["color"], box["color"])
+			var part := CityMesh.new()
+			part.add_prism(ring, 0.0, float(box["height"]), box["color"], box["color"])
+			(solid.get_or_add(key, CityMesh.new()) as CityMesh).append_arrays(part.verts, part.normals, part.colors, part.uv2)
+			var tf := faces.get_or_add(key, {}) as Dictionary
+			tf[-1] = (tf.get(-1, PackedVector3Array()) as PackedVector3Array) + part.verts
 			if box["blocks_view"]:
-				(views.get_or_add(key, []) as Array).append([ring, float(box["height"])])
+				(views.get_or_add(key, []) as Array).append([ring, float(box["height"]), -1])
 	var tris := 0
+	var buildings := {}
 	var keys := solid.keys() + deco.keys().filter(func(k: Vector2i) -> bool: return not solid.has(k))
 	keys.sort()
 	for key: Vector2i in keys:
 		var visual := CityMesh.new()
 		for part: CityMesh in [solid.get(key), deco.get(key)]:
 			if part != null:
-				visual.verts.append_array(part.verts)
-				visual.normals.append_array(part.normals)
-				visual.colors.append_array(part.colors)
+				visual.append_arrays(part.verts, part.normals, part.colors, part.uv2)
 		var mi := MeshInstance3D.new()
 		mi.name = "Tile_%d_%d" % [key.x, key.y]
 		mi.mesh = visual.to_mesh()
@@ -77,26 +96,60 @@ static func build(parent: Node3D, plan: Dictionary) -> Dictionary:
 		parent.add_child(mi)
 		tris += visual.triangle_count()
 		if solid.has(key):
-			var faces: PackedVector3Array = (solid[key] as CityMesh).verts
 			var body := StaticBody3D.new()
 			body.name = "TileBody_%d_%d" % [key.x, key.y]
 			body.collision_layer = CityMetrics.WORLD_LAYER
-			var shape := CollisionShape3D.new()
-			var concave := ConcavePolygonShape3D.new()
-			concave.set_faces(faces)
-			shape.shape = concave
-			body.add_child(shape)
+			var tile_faces: Dictionary = faces[key]
+			for id: int in tile_faces:
+				var shape := CollisionShape3D.new()
+				var concave := ConcavePolygonShape3D.new()
+				concave.set_faces(tile_faces[id])
+				shape.shape = concave
+				body.add_child(shape)
+				if id >= 0:
+					_building_entry(buildings, id, mi)["shapes"].append(shape)
 			parent.add_child(body)
-			nav_src.add_faces(faces, Transform3D.IDENTITY)
+			nav_src.add_faces((solid[key] as CityMesh).verts, Transform3D.IDENTITY)
 		if views.has(key):
-			_build_view_body(parent, key, views[key])
+			var view_shapes := _build_view_body(parent, key, views[key])
+			for id: int in view_shapes:
+				_building_entry(buildings, id, mi)["shapes"].append_array(view_shapes[id])
 	_build_ring(parent, plan)
 	_build_border(parent, slice)
 	var t0 := Time.get_ticks_msec()
 	var region := _bake(parent, slice, nav_src)
 	var bake_ms := Time.get_ticks_msec() - t0
 	_add_pois(parent, plan)
-	return {"region": region, "tiles": keys.size(), "triangles": tris, "bake_ms": bake_ms}
+	return {"region": region, "tiles": keys.size(), "triangles": tris, "bake_ms": bake_ms, "material": mat,
+		"buildings": buildings}
+
+
+static func _building_entry(buildings: Dictionary, id: int, tile: MeshInstance3D) -> Dictionary:
+	return buildings.get_or_add(id, {"shapes": [], "tile": tile}) as Dictionary
+
+
+## Materiál dlaždic: barva z vrcholů, matný, se skrýváním budov podle id v UV2 (`city_tile.gdshader`).
+static func tile_material() -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = TILE_SHADER
+	return mat
+
+
+## Skryje v dlaždicích budovy s id `ids` (ostatní ukáže). Nejvýš `MAX_HIDDEN`.
+static func set_hidden_ids(mat: ShaderMaterial, ids: Array) -> void:
+	var arr := PackedFloat32Array()
+	arr.resize(MAX_HIDDEN)
+	var n := mini(ids.size(), MAX_HIDDEN)
+	for i in n:
+		arr[i] = float(int(ids[i]) + 1)
+	mat.set_shader_parameter("hidden_ids", arr)
+	mat.set_shader_parameter("hidden_count", n)
+
+
+## Zapne (`on`) nebo vypne kolizi budovy v dlaždici (vrstva světa i zdí).
+static func set_building_solid(entry: Dictionary, on: bool) -> void:
+	for cs: CollisionShape3D in entry["shapes"]:
+		cs.disabled = not on
 
 
 ## Konvexní kusy půdorysu `ring` (stín a zrak počítají jen s konvexními půdorysy, `view_occlusion.gd`).
@@ -127,7 +180,8 @@ static func view_parts(ring: PackedVector2Array) -> Array[PackedVector2Array]:
 
 ## Vrstva zdí dlaždice (jen zrak a stín Smyslů, ne pohyb): konvexní hranol na každý kus půdorysu budovy
 ## a překážky, která blokuje výhled. Sloučená `ConcavePolygonShape3D` by měla půdorys celé dlaždice.
-static func _build_view_body(parent: Node3D, key: Vector2i, items: Array) -> void:
+static func _build_view_body(parent: Node3D, key: Vector2i, items: Array) -> Dictionary:
+	var by_id := {}
 	var body := StaticBody3D.new()
 	body.name = "ViewBody_%d_%d" % [key.x, key.y]
 	body.collision_layer = CityMetrics.WALL_LAYER
@@ -144,7 +198,10 @@ static func _build_view_body(parent: Node3D, key: Vector2i, items: Array) -> voi
 			var shape := CollisionShape3D.new()
 			shape.shape = convex
 			body.add_child(shape)
+			if int(item[2]) >= 0:
+				(by_id.get_or_add(int(item[2]), []) as Array).append(shape)
 	parent.add_child(body)
+	return by_id
 
 
 static func _tile(p: Vector2) -> Vector2i:
