@@ -48,3 +48,5 @@ art/source/mixamo/
 # Model stavbaře s převedenými klipy Mixama (viz art/assets.toml, stavbar_zombie_mx): licence Mixama, build ho vyrobí lokálně
 game/assets/models/stavbar_zombie_mx.glb
 game/assets/models/stavbar_zombie_mx.glb.import
+game/assets/models/stavbar_zombie_mx_palette.png
+game/assets/models/stavbar_zombie_mx_palette.png.import
