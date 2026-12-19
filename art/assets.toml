@@ -67,8 +67,31 @@ generator = "zombie_zakladni.py"
 params = {}
 
 # Zombie stavbař: tvar z Tripa (part_1), barvy z Tripo Multiview + ruční přemalba (ADR 0002, změna 2026-12-18).
-# Rozpočet postav < 4 000 (art-style.md). Zatím bez kostry.
+# Rozpočet postav < 4 000 (art-style.md). Kostra a klipy ze zdz_rig, kulhá na pravou (schváleno).
 [[asset]]
 name = "stavbar_zombie"
 generator = "stavbar_zombie.py"
 params = { tris = 4000 }
+
+# Varianty stavbaře (log 2026-12-19): vlastní glb ze stejného generátoru, stejná kostra a klipy
+# se stejnými jmény. Barvy jen z palety, postava (height, shoulders, belly, head) a kulhání
+# (limp = síla jako násobek schváleného, limp_side). Kdo kulhá víc, má menší zdz_speed_mult.
+[[asset]]
+name = "stavbar_zombie_02"
+generator = "stavbar_zombie.py"
+params = { tris = 4000, seed = "02", vest = "zluta", jacket = "mikina_hluboka", hair = "mikina_seda", limp = 0.7, limp_side = "l", height = 1.05, shoulders = 0.03 }
+
+[[asset]]
+name = "stavbar_zombie_03"
+generator = "stavbar_zombie.py"
+params = { tris = 4000, seed = "03b", vest = "cervena", reflective = "cervena", jacket = "cervena", hair = "hlina", pants = "dziny_modre", limp = 1.5, limp_side = "r", height = 0.94, belly = 0.06, head = 1.08 }
+
+[[asset]]
+name = "stavbar_zombie_04"
+generator = "stavbar_zombie.py"
+params = { tris = 4000, seed = "04", jacket = "cerna", hair = "kuze_stavbar", pants = "dziny_zombie", limp = 1.25, limp_side = "l", shoulders = -0.02, head = 0.95 }
+
+[[asset]]
+name = "stavbar_zombie_05"
+generator = "stavbar_zombie.py"
+params = { tris = 4000, seed = "05c", vest = "drevo", reflective = "drevo", jacket = "drevo", hair = "cerna", limp = 0.5, limp_side = "r", height = 1.08, belly = 0.03 }

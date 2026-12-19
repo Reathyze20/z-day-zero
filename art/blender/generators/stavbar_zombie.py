@@ -25,6 +25,13 @@ Shody se rozhodují přes `sorted`, ať build nezávisí na hash seedu (determin
 
 Kostra a klipy (idle / shamble / run) se staví při každém buildu: vlastní klidové pozice
 kostí podle tvaru, automatické váhy (heat), max 4 kosti na vrchol. Přemalba je nerozbije.
+
+Varianty (`art/assets.toml`, `stavbar_zombie_0*`, log 2026-12-19): každá je vlastní glb ze stejného
+generátoru. Liší se barvami (klíče palety), postavou (`height` = měřítko celé kostry, `shoulders`,
+`belly`, `head` = deformace sítě a kloubů před skinováním) a kulháním (`limp` = síla jako násobek
+schváleného, `limp_side` = strana). Výchozí hodnoty dají přesně schválený `stavbar_zombie` (deformace
+i měřítko se přeskočí). Pro hru jdou do extras kostry `zdz_limp`, `zdz_limp_side`, `zdz_height`
+a `zdz_speed_mult` (doporučený násobek rychlosti pohybu: kdo kulhá víc, je pomalejší).
 """
 import math
 import sys
@@ -47,7 +54,12 @@ PAINT = ART_DIR / "source" / "tripo" / "stavbar_zombie_paint.npz"   # ruční p�
 
 # Parametry, které nejsou barvy: rozpočet, ochrana hranic barev při decimaci, vyhlazení látky,
 # slučování skoro rovinných faset (viz `decimate`), čištění barev (viz `color_fine`).
-SHAPE = ("tris", "border", "smooth", "planar", "island", "diffuse", "blood_share")
+# Varianty: `limp` síla kulhání (násobek schváleného, ~0,4–1,6), `limp_side` "r" / "l",
+# `height` měřítko postavy (0,92–1,10), `shoulders` m navíc na každou stranu (±0,04),
+# `belly` m vyboulení břicha dopředu (0–0,07), `head` měřítko hlavy (0,9–1,12), `seed` = jiné
+# náhodné odchylky dvojkroků a postávání (varianty nejdou v klipech stejně, "" = schválené).
+SHAPE = ("tris", "border", "smooth", "planar", "island", "diffuse", "blood_share",
+         "limp", "limp_side", "height", "shoulders", "belly", "head", "seed")
 DEFAULTS = {
     "tris": 4000,
     "border": 0.0,
@@ -56,6 +68,13 @@ DEFAULTS = {
     "island": 60,
     "diffuse": 25,
     "blood_share": 0.15,
+    "limp": 1.0,
+    "limp_side": "r",
+    "height": 1.0,
+    "shoulders": 0.0,
+    "belly": 0.0,
+    "head": 1.0,
+    "seed": "",
     "skin": "kuze_stavbar",
     "skin_dark": "kuze_stavbar_tmava",
     "hair": "sokl_tmavy",
@@ -544,16 +563,22 @@ def coarse_mesh(verts: list, faces: list, fine_keys: list[str], target: int, p):
 # Klidové pozice kostí podle tvaru z Tripa (změřeno na řezech `stavbar_zombie_base.npz`): stavbař je
 # širší než sdílená kostra, ruce visí dál od těla a hlava je předsunutá. Výšky kyčle, kolena a kotníku
 # zůstávají ze `zdz_rig` (IK nohou počítá s jeho délkami stehna a holeně).
-def _joints() -> dict:
+def _joints(p: dict | None = None) -> dict:
+    """Klouby; s parametry varianty posune paže o `shoulders` a zvětší hlavu o `head`."""
+    p = p or DEFAULTS
+    wide, hs = float(p["shoulders"]), float(p["head"])
+    neck = (0.0, -0.01, 1.48)
+    head_tail = tuple(n + (t - n) * hs for n, t in zip(neck, (0.0, 0.08, 1.80)))
     j = {
         "pelvis": ((0, -0.02, rig.HIP_Z), (0, -0.02, 1.0)),
         "spine": ((0, -0.02, 1.0), (0, -0.03, 1.18)),
         "chest": ((0, -0.03, 1.18), (0, -0.01, 1.48)),
-        "head": ((0, -0.01, 1.48), (0, 0.08, 1.80)),
+        "head": (neck, head_tail),
     }
     for side, sx in (("r", 1), ("l", -1)):
-        shoulder, elbow = (sx * 0.27, -0.05, 1.40), (sx * 0.40, -0.06, 1.10)
-        wrist, hand_end = (sx * 0.46, 0.03, 0.85), (sx * 0.48, 0.06, 0.66)
+        ox = sx * wide
+        shoulder, elbow = (sx * 0.27 + ox, -0.05, 1.40), (sx * 0.40 + ox, -0.06, 1.10)
+        wrist, hand_end = (sx * 0.46 + ox, 0.03, 0.85), (sx * 0.48 + ox, 0.06, 0.66)
         hip, knee = (sx * 0.13, -0.01, rig.HIP_Z), (sx * 0.17, 0.0, rig.KNEE_Z)
         ankle, toe = (sx * 0.20, -0.04, rig.ANKLE_Z), (sx * 0.21, 0.13, 0.03)
         j[f"upper_arm_{side}"] = (shoulder, elbow)
@@ -591,9 +616,82 @@ RUN = dict(period=0.44, duty=0.36, duty_r=0.30, lean=0.50, head_down=0.06, drop=
            sway=0.045, head_roll=0.04, limp_lurch=0.065, hike_counter=0.2, swing_out_r=0.09)
 STYLE = rig.Style(amount=0.65, drag=0.45, drag_side="r", idle_look=0.12, idle_events=2)
 
+# Parametry kulhání, které síla `limp` násobí (vše ostatní ve stylu chůze zůstává). Oblouk tuhé
+# nohy `swing_out_r` jen dolů; nad schválenou hodnotu jde přídavek `swing_out_extra` (ve vzduchu),
+# jinak by noha u země na konci švihu klouzala do strany (skluz > 25 mm).
+LIMP_SCALED = ("hip_hike", "limp_dip", "limp_lurch")
+
+
+def limp_gait(gait: dict, base_duty: float, k: float, side: str) -> dict:
+    """Klip kulhání varianty: `k` = síla jako násobek schváleného (1 = schválené), `side` = noha.
+    Násobí se odchylky od zdravé chůze (kratší opora, větší zdvih zdravé nohy, propad, zvednutý
+    bok, přelití trupu, oblouk nohy), strana se zrcadlí v `zdz_rig` (`limp_side`). Pro k = 1
+    a pravou nohu vrátí přesně schválený klip."""
+    out = dict(gait)
+    if k == 1.0 and side == "r":
+        return out
+    for key in LIMP_SCALED:
+        if key in out:
+            out[key] = out[key] * k
+    if "swing_out_r" in out:
+        base = out["swing_out_r"]
+        out["swing_out_r"] = base * min(k, 1.0)
+        if k > 1.0:
+            out["swing_out_extra"] = base * (k - 1.0)
+    duty = out.get("duty", base_duty)
+    if "duty_r" in out:
+        out["duty_r"] = duty + k * (out["duty_r"] - duty)
+    if "lift_l" in out:
+        lift = out.get("lift", 0.05)
+        out["lift_l"] = lift + k * (out["lift_l"] - lift)
+    out["limp_side"] = side
+    return out
+
+
+def speed_mult(k: float) -> float:
+    """Doporučený násobek rychlosti pohybu ve hře: kdo kulhá víc, je pomalejší (k = 1 → 1)."""
+    return min(1.15, max(0.75, 1.0 - 0.3 * (k - 1.0)))
+
+
+def _smooth(t: float) -> float:
+    t = min(1.0, max(0.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def deform(co, p: dict):
+    """Postava varianty: posun vrcholu `co` (x, y, z) podle `shoulders`, `belly` a `head`.
+    Vrací novou trojici; s výchozími parametry ji vůbec nevolat (výstup musí zůstat bit po bitu)."""
+    x, y, z = co
+    ax = abs(x)
+    wide, belly, hs = float(p["shoulders"]), float(p["belly"]), float(p["head"])
+    if hs != 1.0:
+        # Hlava se zvětší kolem krku, plynule od krku nahoru a jen blízko osy (límec ne).
+        t = _smooth((z - 1.44) / 0.10) * (1 - _smooth((ax - 0.16) / 0.08))
+        f = 1 + (hs - 1) * t
+        x, y, z = x * f, -0.01 + (y + 0.01) * f, 1.48 + (z - 1.48) * f
+    if belly:
+        # Vyboulení vpředu mezi pasem a hrudí (vrchol ~1,05 m), do stran slábne.
+        bz = max(0.0, 1 - ((z - 1.05) / 0.24) ** 2) ** 2
+        bx = max(0.0, 1 - (x / 0.26) ** 2)
+        y += belly * bz * bx * _smooth((y + 0.02) / 0.12)
+    if wide:
+        # Ramena: celé paže se posunou ven, trup se k nim od osy plynule natáhne (jen nahoře).
+        w = _smooth((ax - 0.10) / 0.22) * max(_smooth((z - 1.0) / 0.25), _smooth((ax - 0.28) / 0.06))
+        x += math.copysign(wide * w, x)
+    return x, y, z
+
+
+def is_default_body(p: dict) -> bool:
+    return (float(p["height"]) == 1.0 and float(p["shoulders"]) == 0.0
+            and float(p["belly"]) == 0.0 and float(p["head"]) == 1.0)
+
 
 def build(p, b: Builder):
-    arm = rig.make_armature(positions=_joints())
+    k, side, h = float(p["limp"]), str(p["limp_side"]), float(p["height"])
+    if side not in ("r", "l"):
+        raise SystemExit(f"limp_side musí být 'r' nebo 'l', ne {side!r}")
+    body = not is_default_body(p)
+    arm = rig.make_armature(positions=_joints(p))
     b.skeleton = arm
     b.auto_skin = True
     verts, faces, rgb = load_source()
@@ -613,7 +711,10 @@ def build(p, b: Builder):
         target -= over
     else:
         bm, layer = coarse_mesh(verts, faces, fine_keys, target, p)
-    vmap = {v: b.bm.verts.new(v.co) for v in bm.verts}
+    if body:
+        vmap = {v: b.bm.verts.new(deform(tuple(v.co), p)) for v in bm.verts}
+    else:
+        vmap = {v: b.bm.verts.new(v.co) for v in bm.verts}
     for f in bm.faces:
         key = KEYS[f[layer]]
         if key == "vest":
@@ -625,7 +726,32 @@ def build(p, b: Builder):
         else:
             b._face([vmap[v] for v in f.verts], p[key])
     bm.free()
-    rig.add_zombie_clips(arm, HUNCH, idle=IDLE, shamble=SHAMBLE, walk=WALK, run=RUN, style=STYLE)
+    seed = str(p["seed"])
+    if k == 1.0 and side == "r" and h == 1.0 and not seed:
+        rig.add_zombie_clips(arm, HUNCH, idle=IDLE, shamble=SHAMBLE, walk=WALK, run=RUN, style=STYLE)
+    else:
+        duty = rig.LOCO_DUTY
+        style = rig.Style(amount=STYLE.amount, drag=STYLE.drag, drag_side=side,
+                          idle_look=STYLE.idle_look, idle_events=STYLE.idle_events, seed=seed)
+        # Vyšší postava = větší měřítko kostry; v jejích osách jde pomaleji (1/h), ve světě
+        # rychlostí REF_*, takže hra přehrává klipy stejně a nohy neklouzou.
+        rig.add_zombie_clips(arm, HUNCH, idle=IDLE,
+                             shamble=limp_gait(SHAMBLE, duty["shamble"], k, side),
+                             walk=limp_gait(WALK, duty["walk"], k, side),
+                             run=limp_gait(RUN, duty["run"], k, side), style=style,
+                             speed_scale=1.0 / h)
+        for clip in ("shamble", "walk", "run"):
+            for name in (clip, clip + "_b"):
+                if f"zdz_speed_{name}" in arm:
+                    arm[f"zdz_speed_{name}"] = arm[f"zdz_speed_{name}"] * h
+    arm["zdz_limp"] = k
+    arm["zdz_limp_side"] = side
+    arm["zdz_height"] = h
+    arm["zdz_speed_mult"] = speed_mult(k)
+    if h != 1.0:
+        def scale_rig(obj):
+            obj.scale = (h, h, h)
+        b.after_object = scale_rig
     b.before_preview = lambda: rig.preview_pose(arm, "shamble", 6)
 
 

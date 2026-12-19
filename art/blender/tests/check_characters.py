@@ -19,14 +19,17 @@ MODELS = Path(__file__).resolve().parents[3] / "game" / "assets" / "models"
 # Pohybové smyčky zombie a jejich varianty b (pravidla 39 a 40).
 ZOMBIE_LOOPS = {"idle", "walk", "shamble", "run"}
 VARIANTS = {f"{c}_b" for c in ZOMBIE_LOOPS}
+# Varianty stavbaře (art/assets.toml, log 2026-12-19): stejná kostra a klipy jako stavbar_zombie.
+STAVBAR_VARIANTS = ("stavbar_zombie_02", "stavbar_zombie_03", "stavbar_zombie_04", "stavbar_zombie_05")
+STAVBAR = ("stavbar_zombie",) + STAVBAR_VARIANTS
 CLIPS = {
     "postava_hrac": {"idle", "sneak", "walk", "run"},
     "zombie_zakladni": ZOMBIE_LOOPS | VARIANTS,
-    "stavbar_zombie": ZOMBIE_LOOPS | VARIANTS,
+    **{n: ZOMBIE_LOOPS | VARIANTS for n in STAVBAR},
 }
 # Nesmyčkové klipy zombie (P1a, docs/design/animace.md).
 ONESHOTS = {"fall_back", "fall_fwd", "getup_back", "getup_belly", "stagger_back", "stagger_fwd"}
-for _name in ("zombie_zakladni", "stavbar_zombie"):
+for _name in ("zombie_zakladni",) + STAVBAR:
     CLIPS[_name] = CLIPS[_name] | ONESHOTS
 LOOPS = {"idle", "sneak", "walk", "run", "shamble"} | VARIANTS
 # Minimální délka smyčky zombie v sekundách (pravidlo 39), platí i pro variantu b.
@@ -52,6 +55,8 @@ STAGGER_HIT = 0.12
 # Klouzání chodidla v opoře: kotník do výšky ANKLE_STANCE nad zemí, posun ve světě za jednu oporu.
 ANKLE_STANCE = 0.085
 MAX_FOOT_SLIDE = 0.15  # m na krok
+# Stavbař a jeho varianty (zadání variant 2026-12-19): přísnější, i nejvíc kulhající a nejvyšší.
+MAX_FOOT_SLIDE_STAVBAR = 0.025
 MAX_TRIS = 4000  # art-style.md, rozhodnutí režiséra 2026-12-18
 EXPECTED_BONES = 16
 
@@ -179,6 +184,8 @@ def check_models_share_bone_names():
     assert set(models) in (set(), set(CLIPS)), f"chybí model: {sorted(set(CLIPS) - set(models))}"
     if models:
         assert bones(models["postava_hrac"]) == bones(models["zombie_zakladni"]), "kostry se liší"
+        for name in STAVBAR:
+            assert bones(models[name]) == bones(models["zombie_zakladni"]), f"{name}: kostra se liší"
 
 
 def check_models_have_expected_clips():
@@ -334,29 +341,41 @@ def _rotvec(a, b):
     return tuple(c / s * ang for c in q[:3])
 
 
-def fk(gltf: dict, pose: dict) -> dict:
-    """{kost: světová poloha hlavy kosti} (glTF: Y nahoru, postava kouká do -Z)."""
+def _world_nodes(gltf: dict, pose: dict):
+    """Funkce uzel → (světová poloha, rotace, uniformní měřítko). Měřítko uzlu (varianta postavy
+    s jinou výškou má zvětšenou kostru) se bere jako uniformní (první složka)."""
     parent = {c: i for i, n in enumerate(gltf["nodes"]) for c in n.get("children", [])}
-    joints = gltf["skins"][0]["joints"]
-    out_p, out_q = {}, {}
+    cache = {}
 
     def world(i):
-        if i in out_p:
-            return out_p[i], out_q[i]
+        if i in cache:
+            return cache[i]
         node = gltf["nodes"][i]
         name = node.get("name")
         t = pose.get((name, "translation"), node.get("translation", (0.0, 0.0, 0.0)))
         r = pose.get((name, "rotation"), node.get("rotation", (0.0, 0.0, 0.0, 1.0)))
+        sc = node.get("scale", (1.0, 1.0, 1.0))[0]
         if i in parent:
-            pp, pq = world(parent[i])
-            rt = _qrot(pq, t)
-            p, q = tuple(a + b for a, b in zip(pp, rt)), _qmul(pq, r)
+            pp, pq, ps = world(parent[i])
+            rt = _qrot(pq, tuple(ps * c for c in t))
+            out = tuple(a + b for a, b in zip(pp, rt)), _qmul(pq, r), ps * sc
         else:
-            p, q = tuple(t), tuple(r)
-        out_p[i], out_q[i] = p, q
-        return p, q
+            out = tuple(t), tuple(r), sc
+        cache[i] = out
+        return out
 
-    return {gltf["nodes"][j]["name"]: world(j)[0] for j in joints}
+    return world
+
+
+def fk(gltf: dict, pose: dict) -> dict:
+    """{kost: světová poloha hlavy kosti} (glTF: Y nahoru, postava kouká do -Z)."""
+    world = _world_nodes(gltf, pose)
+    return {gltf["nodes"][j]["name"]: world(j)[0] for j in gltf["skins"][0]["joints"]}
+
+
+def model_scale(gltf: dict) -> float:
+    """Světové měřítko kostry (výška varianty, `zdz_height`); 1 u postav bez měřítka."""
+    return _world_nodes(gltf, {})(gltf["skins"][0]["joints"][0])[2]
 
 
 def _frames(tracks: dict) -> int:
@@ -456,6 +475,7 @@ def foot_slides(gltf: dict, clip: str, speed: float) -> list[float]:
     `speed` (m/s) dopředu (-Z). Vrací posun pro každou oporu obou nohou."""
     tr = clip_tracks(gltf, clip)
     n = _frames(tr)
+    ankle_stance = ANKLE_STANCE * model_scale(gltf)  # vyšší postava má kotník výš
     pts = []
     for f in range(n):
         j = fk(gltf, sample(tr, f / n))
@@ -463,7 +483,7 @@ def foot_slides(gltf: dict, clip: str, speed: float) -> list[float]:
                     for s in ("l", "r")})
     slides = []
     for s in ("l", "r"):
-        stance = [pts[f][s][1] < ANKLE_STANCE for f in range(n)]
+        stance = [pts[f][s][1] < ankle_stance for f in range(n)]
         if all(stance) or not any(stance):
             continue
         start = stance.index(False)  # projde smyčku od švihu, ať opora není rozdělená švem
@@ -493,9 +513,37 @@ def check_feet_do_not_slide():
         for clip in sorted(CLIPS[name] & LOOPS):
             if clip.removesuffix("_b") == "idle":
                 continue
+            limit = MAX_FOOT_SLIDE_STAVBAR if name in STAVBAR else MAX_FOOT_SLIDE
             slides = foot_slides(gltf, clip, extras[f"zdz_speed_{clip}"])
-            assert slides and max(slides) <= MAX_FOOT_SLIDE, (
-                f"{name}: {clip} chodidlo ujede {max(slides, default=0):.3f} m za oporu")
+            assert slides and max(slides) <= limit + 1e-4, (
+                f"{name}: {clip} chodidlo ujede {max(slides, default=0):.3f} m za oporu (limit {limit})")
+
+
+def check_stavbar_variants():
+    """Varianty stavbaře (log 2026-12-19): výchozí je schválené kulhání (síla 1, pravá, výška 1,
+    rychlost 1); kdo kulhá víc, má menší doporučený násobek rychlosti; výška v extras odpovídá
+    měřítku kostry; světová referenční rychlost klipů je u všech stejná (hra přehrává stejně)."""
+    models = {n: g for n, g in load_models().items() if n in STAVBAR and _animated(n, g)}
+    if not models:
+        return
+    ex = {n: _armature_extras(g) for n, g in models.items()}
+    base = ex.get("stavbar_zombie")
+    if base is not None:
+        got = tuple(base.get(k) for k in ("zdz_limp", "zdz_limp_side", "zdz_height", "zdz_speed_mult"))
+        assert got == (1.0, "r", 1.0, 1.0), f"stavbar_zombie: výchozí varianta má {got}"
+    for name, e in ex.items():
+        assert e.get("zdz_limp_side") in ("l", "r"), f"{name}: zdz_limp_side {e.get('zdz_limp_side')}"
+        assert 0.3 <= e.get("zdz_limp", 0) <= 1.7, f"{name}: zdz_limp {e.get('zdz_limp')}"
+        assert 0.7 <= e.get("zdz_speed_mult", 0) <= 1.2, f"{name}: zdz_speed_mult {e.get('zdz_speed_mult')}"
+        assert abs(model_scale(models[name]) - e["zdz_height"]) < 1e-4, f"{name}: měřítko ≠ zdz_height"
+        if base is not None:
+            for clip in ("shamble", "walk", "run", "shamble_b", "walk_b", "run_b"):
+                assert abs(e[f"zdz_speed_{clip}"] - base[f"zdz_speed_{clip}"]) < 1e-4, (
+                    f"{name}: zdz_speed_{clip} {e[f'zdz_speed_{clip}']} ≠ výchozí")
+    order = sorted(ex.values(), key=lambda e: e["zdz_limp"])
+    for a, b in zip(order, order[1:]):
+        if b["zdz_limp"] > a["zdz_limp"]:
+            assert b["zdz_speed_mult"] < a["zdz_speed_mult"], "víc kulhá, a není pomalejší"
 
 
 def check_transition_metadata():

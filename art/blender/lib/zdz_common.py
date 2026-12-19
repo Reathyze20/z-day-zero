@@ -72,6 +72,9 @@ class Builder:
         self.auto_skin = False
         # Volitelný háček: nastaví pózu před renderem náhledu.
         self.before_preview = None
+        # Volitelný háček: dostane hotový objekt (po skinování, před měřením a exportem),
+        # např. měřítko kostry varianty postavy.
+        self.after_object = None
         self._glow = False
 
     def _ensure_part(self, name: str):
@@ -492,6 +495,9 @@ def run_generator(name: str, build, defaults: dict):
     builder = Builder()
     build(params, builder)
     obj = builder.to_object(name)
+    if builder.after_object:
+        builder.after_object(obj)
+        bpy.context.view_layer.update()
     meshes = mesh_objects(obj)
     arm_data = builder.skeleton.data if builder.skeleton is not None else None
     if arm_data is not None:  # rozměry v klidové pozici, ne v posledním snímku klipu

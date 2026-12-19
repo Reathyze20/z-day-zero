@@ -86,6 +86,46 @@ def check_paint_keys_are_distinct_colors():
         "dva klíče se stejnou barvou palety by přemalba nerozlišila"
 
 
+def check_limp_gait_default_is_the_approved_limp():
+    """Varianty (log 2026-12-19): síla 1 na pravé noze = schválené klipy beze změny."""
+    duty = {"shamble": 0.70, "walk": 0.70, "run": 0.34}
+    for clip, gait in (("shamble", gen.SHAMBLE), ("walk", gen.WALK), ("run", gen.RUN)):
+        assert gen.limp_gait(gait, duty[clip], 1.0, "r") == gait, clip
+
+
+def check_limp_gait_scales_limp_and_mirrors_side():
+    g = gen.limp_gait(gen.SHAMBLE, 0.70, 1.5, "l")
+    assert g["limp_side"] == "l"
+    assert abs(g["hip_hike"] - 1.5 * gen.SHAMBLE["hip_hike"]) < 1e-9
+    assert g["duty_r"] < gen.SHAMBLE["duty_r"] < 0.70            # bolavá noha stojí ještě kratší dobu
+    assert g["lift_l"] > gen.SHAMBLE["lift_l"]                   # zdravá noha se zvedá víc
+    assert g["swing_out_r"] == gen.SHAMBLE["swing_out_r"] and g["swing_out_extra"] > 0
+    weak = gen.limp_gait(gen.WALK, 0.70, 0.5, "r")
+    assert weak["swing_out_r"] < gen.WALK["swing_out_r"] and "swing_out_extra" not in weak
+    assert gen.WALK["duty_r"] < weak["duty_r"] < 0.70                # slabší kulhání = blíž zdravé chůzi
+
+
+def check_more_limp_is_slower():
+    assert gen.speed_mult(1.0) == 1.0
+    ks = [0.5, 0.7, 1.0, 1.25, 1.5]                                   # pod 0,5 a nad ~1,8 strop / dno
+    mults = [gen.speed_mult(k) for k in ks]
+    assert all(a > b for a, b in zip(mults, mults[1:])), mults
+    assert 0.75 <= min(mults) and max(mults) <= 1.15
+
+
+def check_default_body_is_not_deformed():
+    assert gen.is_default_body(gen.DEFAULTS)
+    wide = {**gen.DEFAULTS, "shoulders": 0.03}
+    x, y, z = gen.deform((0.45, 0.0, 0.9), wide)                  # ruka se posune celá
+    assert abs(x - 0.48) < 1e-6 and (y, z) == (0.0, 0.9)
+    assert gen.deform((0.0, 0.0, 0.4), wide) == (0.0, 0.0, 0.4)   # nohy a osa těla zůstávají
+    belly = {**gen.DEFAULTS, "belly": 0.05}
+    assert gen.deform((0.0, 0.12, 1.05), belly)[1] > 0.16         # břicho dopředu
+    assert gen.deform((0.0, -0.12, 1.05), belly)[1] == -0.12      # záda ne
+    head = {**gen.DEFAULTS, "head": 1.1}
+    assert gen.deform((0.0, 0.0, 1.30), head) == (0.0, 0.0, 1.30)  # pod krkem nic
+
+
 def main():
     failed = 0
     checks = [(n, f) for n, f in globals().items() if n.startswith("check_") and callable(f)]

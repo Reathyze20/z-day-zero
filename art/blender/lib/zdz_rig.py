@@ -251,6 +251,11 @@ class GaitSpec:
     duty    podíl dvojkroku, kdy je noha na zemi (chůze ~0,55-0,7, sprint ~0,35)
     duty_r  jiná opora pravé nohy (kulhání: na bolavé noze stojí kratší dobu). Rozsah kroku se
             dopočte pro každou nohu zvlášť, takže ani kulhající noha po zemi neklouže.
+
+    Kulhání (`duty_r`, `hip_hike`, `limp_dip`, `limp_lurch`, `swing_out_r`) patří noze
+    `limp_side` (výchozí "r", pravá) a jiný zdvih `lift_l` té druhé, zdravé. Jména parametrů
+    zůstávají podle výchozí strany; s `limp_side="l"` jde totéž zrcadlově na levou. Fáze kroku
+    se nemění (levá dopadá v 0, pravidlo 47), paže zůstávají (`arm_*_l` je vždy levá).
     """
 
     def __init__(self, speed, period, duty, **kw):
@@ -281,6 +286,13 @@ class GaitSpec:
         self.limp_lurch = kw.pop("limp_lurch", 0.0)
         # Tuhá pravá noha: v přenosu švihne obloukem do strany (rad od svislice uprostřed přenosu).
         self.swing_out_r = kw.pop("swing_out_r", 0.0)
+        # Silnější oblouk tuhé nohy (varianty, které kulhají víc než schválené): přídavek s ostřejším
+        # průběhem (sin³), ať se noha do strany vychýlí hlavně ve vzduchu a u země po ní neklouže.
+        self.swing_out_extra = kw.pop("swing_out_extra", 0.0)
+        # Kulhající noha ("r" / "l"), viz docstring.
+        self.limp_side = kw.pop("limp_side", "r")
+        if self.limp_side not in ("r", "l"):
+            raise ValueError(f"limp_side musí být 'r' nebo 'l', ne {self.limp_side!r}")
         self.rest = kw.pop("rest", None)           # klidové klouby kostry (Tripo proporce), jinak `joints()`
         if kw:
             raise TypeError(f"Neznámé parametry GaitSpec: {sorted(kw)}")
@@ -291,13 +303,17 @@ class GaitSpec:
         self.amp = speed * duty * self.cycle / 2
 
     def duty_of(self, side: str) -> float:
-        return self.duty_r if (side == "r" and self.duty_r is not None) else self.duty
+        return self.duty_r if (side == self.limp_side and self.duty_r is not None) else self.duty
 
     def amp_of(self, side: str) -> float:
         return self.speed * self.duty_of(side) * self.cycle / 2
 
     def lift_of(self, side: str) -> float:
-        return self.lift_l if (side == "l" and self.lift_l is not None) else self.lift
+        return self.lift_l if (side != self.limp_side and self.lift_l is not None) else self.lift
+
+    def limp_sign(self) -> int:
+        """+1 = kulhá pravá (+X), -1 = levá: znaménko bočních pohybů kulhání."""
+        return 1 if self.limp_side == "r" else -1
 
 
 SIDE_OFFSET = (("l", LEFT_STRIKE), ("r", RIGHT_STRIKE))
@@ -370,7 +386,7 @@ def _hips(spec: GaitSpec, cycles: int = 1, bob_mult=None, sway_mult=None) -> lis
                     + spec.reach_slack
                 reach = min(reach, limit)
                 wanted = min(wanted, limit)
-                if side == "r" and spec.limp_dip:
+                if side == spec.limp_side and spec.limp_dip:
                     wanted -= spec.limp_dip * math.sin(math.pi * s)
         heights.append(wanted)
         limits.append(reach)
@@ -406,6 +422,7 @@ def _gait_core(big_u: float, spec: GaitSpec, hip_z: float, m: dict | None = None
 
     feet, xn, xn_lag = {}, {}, {}
     hike = lurch = 0.0
+    limp_sx = spec.limp_sign()
     for side, offset in SIDE_OFFSET:
         duty = spec.duty_of(side)
         phase = (big_u + offset) % 1.0
@@ -423,22 +440,24 @@ def _gait_core(big_u: float, spec: GaitSpec, hip_z: float, m: dict | None = None
         ax = a0.x
         if stance:
             foot_world = -0.45 * _smoothstep((s - 0.7) / 0.3)
-            if side == "r":
-                lurch = spec.limp_lurch * math.sin(math.pi * s)
+            if side == spec.limp_side:
+                lurch = limp_sx * spec.limp_lurch * math.sin(math.pi * s)
         else:
             sw = (phase - duty) / (1 - duty)
             # Odval přes špičku (-0,45 na konci opory) doznívá do švihu, ať chodidlo necukne.
             foot_world = (-0.45 * (1 - _smoothstep(sw / FOOT_UNROLL))
                           + 0.15 * (1 - drag) * math.sin(math.pi * sw))
-            if side == "r":
-                hike = spec.hip_hike * math.sin(math.pi * sw)
+            if side == spec.limp_side:
+                hike = limp_sx * spec.hip_hike * math.sin(math.pi * sw)
                 # Tuhá noha švihne obloukem ven (kotník do strany, koleno skoro rovné).
-                ax += LEG * math.sin(spec.swing_out_r * math.sin(math.pi * sw))
+                ax += limp_sx * LEG * math.sin(spec.swing_out_r * math.sin(math.pi * sw))
+                if spec.swing_out_extra:
+                    ax += limp_sx * LEG * math.sin(spec.swing_out_extra * math.sin(math.pi * sw) ** 3)
         soft = 0.0 if stance else _smoothstep(sw / 0.25) * _smoothstep((1 - sw) / 0.25)
         feet[side] = (Vector((ax, a0.y + x, a0.z + lift)), foot_world, soft)
 
     if hike:
-        # Tuhá pravá noha: bok se v přenosu zvedne (pánev se nakloní) a trup se srovná zpátky
+        # Tuhá (kulhající) noha: bok se v přenosu zvedne (pánev se nakloní) a trup se srovná zpátky
         # (`hike_counter`), ať se kymácí hlavně boky.
         pose.add("pelvis", ry=-hike)
         pose.add("spine", ry=spec.hike_counter * hike)
@@ -518,11 +537,13 @@ class Style:
     (`amount`), jak často noha táhne po zemi (`drag` = pravděpodobnost na přenos, `drag_side`
     = která), jak moc se ve stoje rozhlíží (`idle_look`) a kolik pomalých změn postoje (podlomení
     kolen, pokrčení ramen) má postávání (`idle_events`). Ostré prvky (cuknutí hlavy, máchnutí
-    rukou) v klipech nejsou, jsou to herní události (pravidla 44 a 53)."""
+    rukou) v klipech nejsou, jsou to herní události (pravidla 44 a 53). `seed` = přídavek k jménu
+    klipu pro náhodné odchylky: varianta postavy má jiné dvojkroky než ostatní ("" = podle jména)."""
 
-    def __init__(self, amount=1.0, drag=0.25, drag_side="l", idle_look=0.22, idle_events=3):
+    def __init__(self, amount=1.0, drag=0.25, drag_side="l", idle_look=0.22, idle_events=3, seed=""):
         self.amount, self.drag, self.drag_side = amount, drag, drag_side
         self.idle_look, self.idle_events = idle_look, idle_events
+        self.seed = seed
 
 
 def _flat_first(x: float) -> float:
@@ -556,7 +577,7 @@ def gait_variation(name: str, cycles: int, style: Style):
     levá paže vpředu a odtažená do strany (vyčnívá z obrysu trupu), víc rotace trupu v kroku,
     kolébání hlavy a předklonu. Posuny varianty b jsou konstanty bez losování, takže varianta a
     má tytéž náhodné odchylky jako dřív; povaha typu (kulhání, táhnutí nohy) zůstává."""
-    r = _rng(name)
+    r = _rng(name + style.seed)
     a = style.amount
     alt = name.endswith("_b")
 
@@ -717,7 +738,7 @@ def idle_variation(name: str, style: Style, rest: dict | None = None):
     (podlomení kolen, pokrčení ramen). Ostré prvky (cuknutí hlavy, škubnutí rukou) v klipu
     nejsou, jsou to herní události (pravidla 44, 53 a 54). Všechno je v u = 0 nulové, takže
     `idle` i `idle_b` začínají stejnou pózou, na kterou končí vstávání (pravidlo 49)."""
-    r = _rng(name)
+    r = _rng(name + style.seed)
     a = style.amount
     rest = rest or default_rest()
 
@@ -807,17 +828,22 @@ CYCLES = {"shamble": (5, 6), "walk": (4, 5), "run": (5, 4)}
 IDLE_LEN = {"idle": (6.8, 2), "idle_b": (7.4, 2)}
 LOCO_MIN_S = {"idle": 6.0, "shamble": 3.0, "walk": 3.0, "run": 2.0}
 
+# Výchozí doba opory pohybových klipů zombie (podíl dvojkroku), když ji typ nepřepíše.
+LOCO_DUTY = {"shamble": 0.70, "walk": 0.70, "run": 0.34}
+
 # Povaha základní zombie: volná, rozklimbaná, táhne levou nohu.
 STYLE_LOOSE = Style(amount=1.0, drag=0.3, drag_side="l")
 
 
 def add_zombie_clips(arm, hunch: dict | None = None, idle: dict | None = None,
                      shamble: dict | None = None, walk: dict | None = None, run: dict | None = None,
-                     style: Style | None = None) -> None:
+                     style: Style | None = None, speed_scale: float = 1.0) -> None:
     """Pohybové klipy zombie `idle`, `walk`, `shamble`, `run` a jejich varianty `*_b`
     (dlouhé cykly, pravidla 39 a 40) a nesmyčkové klipy (`add_zombie_oneshots`).
     `hunch` přepíše shrbení, `idle` / `shamble` / `walk` / `run` libovolné parametry klipu,
-    `style` povahu variací (pravidlo 38)."""
+    `style` povahu variací (pravidlo 38). `speed_scale` násobí referenční rychlosti v osách
+    kostry: zvětšená kostra (měřítko objektu `h`) s `speed_scale = 1/h` jde ve světě
+    rychlostí REF_* (hra přehrává klipy podle REF_*, nohy neklouzou)."""
     hunch = HUNCH if hunch is None else hunch
     style = style or STYLE_LOOSE
     rest = rest_joints(arm)
@@ -841,13 +867,13 @@ def add_zombie_clips(arm, hunch: dict | None = None, idle: dict | None = None,
                   arm_fwd=1.0, arm_in=0.08, elbow=0.35, elbow_swing=0.20, sway=0.015, head_roll=0.10)
     run_kw.update(run or {})
     run_period = run_kw.pop("period", 0.50)
-    shamble_duty = shamble_kw.pop("duty", 0.70)
-    walk_duty = walk_kw.pop("duty", 0.70)
-    run_duty = run_kw.pop("duty", 0.34)
+    shamble_duty = shamble_kw.pop("duty", LOCO_DUTY["shamble"])
+    walk_duty = walk_kw.pop("duty", LOCO_DUTY["walk"])
+    run_duty = run_kw.pop("duty", LOCO_DUTY["run"])
     specs = {
-        "shamble": GaitSpec(REF_SHAMBLE, shamble_period, shamble_duty, rest=rest, **shamble_kw),
-        "walk": GaitSpec(REF_WALK, walk_period, walk_duty, rest=rest, **walk_kw),
-        "run": GaitSpec(REF_RUN, run_period, run_duty, rest=rest, **run_kw),
+        "shamble": GaitSpec(REF_SHAMBLE * speed_scale, shamble_period, shamble_duty, rest=rest, **shamble_kw),
+        "walk": GaitSpec(REF_WALK * speed_scale, walk_period, walk_duty, rest=rest, **walk_kw),
+        "run": GaitSpec(REF_RUN * speed_scale, run_period, run_duty, rest=rest, **run_kw),
     }
     for name, spec in specs.items():
         for clip, cycles in zip((name, f"{name}_b"), loop_cycles(name, spec.cycle)):
