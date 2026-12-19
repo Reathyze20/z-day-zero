@@ -27,6 +27,39 @@ MIXAMO_TO_ZDZ = {
 }
 ZDZ_TO_MIXAMO = {v: k for k, v in MIXAMO_TO_ZDZ.items()}
 
+# Vlastní kostra Tripa (text-to-motion přes MCP, `zombie_*.glb`): 30 uzlů bez skinu, klidová póza
+# T s nulovými rotacemi. Stehno se jmenuje `LeftLeg`, holeň `LeftShin`. Spine1 (nejnižší) se
+# zahodí (světová rotace Spine2 ji obsahuje), Chest nese celou páteř. Neck1/2 složí `Head`,
+# ramena (`*Shoulder`) `*Arm`. Jaw, oči, palec, prostředník (konec ruky) a ToeBase se nepřebírají.
+TRIPO_TO_ZDZ = {
+    "Hips": "pelvis",
+    "Spine2": "spine",
+    "Chest": "chest",
+    "Head": "head",
+    "RightArm": "upper_arm_r", "RightForeArm": "forearm_r", "RightHand": "hand_r",
+    "LeftArm": "upper_arm_l", "LeftForeArm": "forearm_l", "LeftHand": "hand_l",
+    "RightLeg": "thigh_r", "RightShin": "shin_r", "RightFoot": "foot_r",
+    "LeftLeg": "thigh_l", "LeftShin": "shin_l", "LeftFoot": "foot_l",
+}
+# Kam míří kost v klidu (kost, jejíž hlava je „ocas“). `None` = pokračuje ve směru rodiče
+# (hlava nemá potomka, který by šel nahoru: Jaw a oči míří dopředu).
+TRIPO_TAIL = {
+    "Hips": "Spine1", "Spine2": "Chest", "Chest": "Neck1", "Head": None,
+    "RightArm": "RightForeArm", "RightForeArm": "RightHand", "RightHand": "RightHandMiddleEnd",
+    "LeftArm": "LeftForeArm", "LeftForeArm": "LeftHand", "LeftHand": "LeftHandMiddleEnd",
+    "RightLeg": "RightShin", "RightShin": "RightFoot", "RightFoot": "RightToeBase",
+    "LeftLeg": "LeftShin", "LeftShin": "LeftFoot", "LeftFoot": "LeftToeBase",
+}
+# Mapy podle rodiny kostry; podle jmen zdroje (`skeleton_family`) se pozná, která platí.
+SKELETONS = {"mixamo": MIXAMO_TO_ZDZ, "tripo": TRIPO_TO_ZDZ}
+# Tripo jméno → jméno v konvenci Mixamo, kterou používá zbytek převodu (CYCLE_JOINTS, kořen
+# ze `UpLeg`). Odvozeno z mapy, ať je jediný zdroj pravdy.
+TRIPO_TO_MIXAMO = {t: ZDZ_TO_MIXAMO[z] for t, z in TRIPO_TO_ZDZ.items()}
+# Výška kotníku Tripa nad zemí při stoji naplocho (m): naměřeno ve všech klipech `zombie_*`
+# (nejnižší kotník 0,068–0,079 m). Země klipu se bere z této konstanty, protože klek (`feed`)
+# a jednorázové klipy nemají kotník v opoře, podle kterého by se země dala odhadnout.
+SOURCE_ANKLE_Z = {"mixamo": None, "tripo": 0.07}
+
 # Klouby pro hledání cyklu (polohy vůči Hips) a pro kořen a chodidla.
 CYCLE_JOINTS = ("LeftFoot", "RightFoot", "LeftLeg", "RightLeg", "LeftHand", "RightHand", "Head")
 
@@ -34,6 +67,25 @@ CYCLE_JOINTS = ("LeftFoot", "RightFoot", "LeftLeg", "RightLeg", "LeftHand", "Rig
 def mixamo_name(bone: str) -> str:
     """`mixamorig:LeftArm` / `mixamorig1:LeftArm` / `LeftArm` → `LeftArm`."""
     return bone.split(":", 1)[1] if ":" in bone else bone
+
+
+def skeleton_family(names) -> str:
+    """Rodina kostry zdroje podle jmen kostí: `"mixamo"` (`mixamorig:*`, stehno `*UpLeg`) nebo
+    `"tripo"` (vlastní kostra Tripa, holeň `*Shin`). Neznámá kostra = chyba, ať se nepřevede špatně."""
+    bare = {mixamo_name(n) for n in names}
+    if "LeftUpLeg" in bare or any(":" in n for n in names):
+        return "mixamo"
+    if {"LeftShin", "RightShin", "Chest", "Hips"} <= bare:
+        return "tripo"
+    raise ValueError(f"neznámá kostra zdroje (ani Mixamo, ani Tripo): {sorted(bare)[:8]}")
+
+
+def canonical_name(bone: str, family: str) -> str:
+    """Jméno kosti zdroje v konvenci Mixamo (bez prefixu): Tripo `LeftLeg` → `LeftUpLeg`,
+    `LeftShin` → `LeftLeg`, `Chest` → `Spine2`. Kosti, které se nepřebírají, zůstanou jak jsou."""
+    if family == "tripo":
+        return TRIPO_TO_MIXAMO.get(bone, bone)
+    return mixamo_name(bone)
 
 
 # --- vektory a kvaterniony --------------------------------------------------------------------
@@ -193,6 +245,40 @@ def in_place(points: list, start: int, period: int) -> list:
     d = loop_drift(points, start, period)
     p0 = points[start]
     return [v_sub(v_sub(points[start + f], p0), v_scale(d, f / period)) for f in range(period + 1)]
+
+
+def net_speed(points: list) -> float:
+    """Čistá vodorovná rychlost kořene (jednotky za sekundu) mezi prvním a posledním snímkem.
+    Klip na místě (stání, rozhlížení) má skoro 0, slídění nebo chůze ne."""
+    if len(points) < 2:
+        return 0.0
+    d = v_sub(points[-1], points[0])
+    return math.hypot(d[0], d[1]) / ((len(points) - 1) / FPS)
+
+
+def to_model_frame(v, heading: float = 0.0):
+    """Vektor ve světě zdroje (hledí do −Y, levá strana +X) → osy modelu (hledí do +Y, levá −X),
+    navíc otočený o `heading` kolem Z (směr chůze do +Y, viz `heading_angle`)."""
+    x, y, z = -v[0], -v[1], v[2]            # otočení o 180° kolem Z
+    c, s = math.cos(heading), math.sin(heading)
+    return (c * x - s * y, s * x + c * y, z)
+
+
+def root_delta(points: list, start: int, end: int):
+    """Posun kořene mezi snímky `start` a `end` (x, y, z) ve světě zdroje."""
+    return v_sub(points[end], points[start])
+
+
+def trim_oneshot(features: list, eps: float = 1e-3, pad: int = 6) -> tuple[int, int]:
+    """Ořez jednorázového klipu: (první, poslední) snímek bez nehybného začátku a konce.
+    Pohyb = změna příznaků pózy mezi sousedními snímky větší než `eps` (euklidovsky);
+    ponechá se `pad` snímků před a po pohybu (náběh a doznění). Klip beze změny zůstane celý."""
+    n = len(features)
+    moving = [i for i in range(n - 1)
+              if math.sqrt(sum((a - b) ** 2 for a, b in zip(features[i], features[i + 1]))) > eps]
+    if not moving:
+        return 0, n - 1
+    return max(0, moving[0] - pad), min(n - 1, moving[-1] + 1 + pad)
 
 
 def blend_seam_vectors(values: list) -> list:

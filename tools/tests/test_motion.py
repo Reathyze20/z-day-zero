@@ -235,5 +235,115 @@ class StepTest(unittest.TestCase):
         self.assertEqual(len(zm.strike_frames(forward, 30)), 1)
 
 
+class SkeletonFamilyTest(unittest.TestCase):
+    """Výběr mapy kostí podle jmen zdroje (Mixamo vs. vlastní kostra Tripa)."""
+
+    TRIPO = ["Hips", "Spine1", "Spine2", "Chest", "Neck1", "Neck2", "Head", "Jaw", "LeftEye",
+             "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "LeftLeg", "LeftShin",
+             "LeftFoot", "LeftToeBase", "RightLeg", "RightShin", "RightFoot"]
+
+    def test_detects_mixamo(self):
+        names = ["mixamorig:Hips", "mixamorig:Spine", "mixamorig:LeftUpLeg", "mixamorig:LeftLeg"]
+        self.assertEqual(zm.skeleton_family(names), "mixamo")
+        self.assertEqual(zm.skeleton_family(["Hips", "LeftUpLeg", "LeftLeg"]), "mixamo")
+
+    def test_detects_tripo(self):
+        self.assertEqual(zm.skeleton_family(self.TRIPO), "tripo")
+
+    def test_unknown_skeleton_raises(self):
+        with self.assertRaises(ValueError):
+            zm.skeleton_family(["root", "bone1", "bone2"])
+
+    def test_tripo_map_covers_every_zdz_bone_once(self):
+        mapped = list(zm.TRIPO_TO_ZDZ.values())
+        self.assertEqual(sorted(mapped), sorted(ZDZ_BONES))
+
+    def test_tripo_ignores_jaw_eyes_and_ends(self):
+        for name in ("Jaw", "LeftEye", "RightEye", "LeftHandThumbEnd", "LeftHandMiddleEnd",
+                     "LeftToeBase", "Neck1", "Neck2", "LeftShoulder", "Spine1"):
+            self.assertNotIn(name, zm.TRIPO_TO_ZDZ)
+
+    def test_tripo_thigh_is_leg_and_shin_is_shin(self):
+        self.assertEqual(zm.TRIPO_TO_ZDZ["LeftLeg"], "thigh_l")
+        self.assertEqual(zm.TRIPO_TO_ZDZ["LeftShin"], "shin_l")
+        self.assertEqual(zm.TRIPO_TO_ZDZ["RightFoot"], "foot_r")
+
+    def test_canonical_name_unifies_families(self):
+        # Tripo `LeftLeg` (stehno) = Mixamo `LeftUpLeg`, Tripo `LeftShin` = Mixamo `LeftLeg`
+        self.assertEqual(zm.canonical_name("LeftLeg", "tripo"), "LeftUpLeg")
+        self.assertEqual(zm.canonical_name("LeftShin", "tripo"), "LeftLeg")
+        self.assertEqual(zm.canonical_name("Chest", "tripo"), "Spine2")
+        self.assertEqual(zm.canonical_name("mixamorig:LeftLeg", "mixamo"), "LeftLeg")
+        self.assertEqual(zm.canonical_name("Jaw", "tripo"), "Jaw")
+
+    def test_every_tripo_bone_has_tail_rule(self):
+        for bone in zm.TRIPO_TO_ZDZ:
+            self.assertIn(bone, zm.TRIPO_TAIL)
+
+
+class OneShotTest(unittest.TestCase):
+    """Jednorázové klipy: ořez, posun kořene a jeho odečtení."""
+
+    def test_net_speed_of_in_place_and_travelling(self):
+        still = [(0.01 * math.sin(f), 0.0, 1.0) for f in range(120)]
+        self.assertLess(zm.net_speed(still), 0.05)
+        going = [(0.0, -0.01 * f, 1.0) for f in range(121)]
+        self.assertAlmostEqual(zm.net_speed(going), 0.6, places=6)   # 1,2 m za 2 s
+
+    def test_to_model_frame_turns_source_forward_to_plus_y(self):
+        # zdroj hledí do −Y, levá strana zdroje je +X; v modelu je dopředu +Y, levá −X
+        fx, fy, _ = zm.to_model_frame((0.0, -1.0, 0.0), 0.0)
+        self.assertAlmostEqual(fx, 0.0)
+        self.assertAlmostEqual(fy, 1.0)
+        lx, ly, _ = zm.to_model_frame((1.0, 0.0, 0.0), 0.0)
+        self.assertAlmostEqual(lx, -1.0)
+        self.assertAlmostEqual(ly, 0.0)
+
+    def test_root_delta_is_measured_between_first_and_last(self):
+        pts = [(0.0, -0.1 * f, 1.0) for f in range(11)]
+        d = zm.root_delta(pts, 2, 10)
+        self.assertAlmostEqual(d[1], -0.8)
+
+    def test_subtracting_delta_leaves_start_and_end_at_zero(self):
+        pts = [(0.0, -f * f * 0.01, 1.0) for f in range(21)]   # zrychluje, ne lineární
+        flat = zm.in_place(pts, 0, 20)
+        self.assertEqual(len(flat), 21)
+        for v in (flat[0], flat[-1]):
+            self.assertAlmostEqual(v[1], 0.0)
+        self.assertGreater(abs(flat[10][1]), 0.1)      # nelineární zbytek zůstává v animaci
+
+    def test_trim_oneshot_cuts_still_head_and_tail(self):
+        # 30 snímků stání, 60 snímků pohybu, 40 snímků stání
+        feats = [[0.0, 0.0]] * 30
+        feats += [[0.01 * k, 0.02 * k] for k in range(60)]
+        feats += [[0.01 * 59, 0.02 * 59]] * 40
+        first, last = zm.trim_oneshot(feats, eps=1e-4, pad=5)
+        self.assertEqual(first, 25)
+        self.assertEqual(last, 30 + 59 + 5)
+
+    def test_trim_oneshot_keeps_moving_clip(self):
+        feats = [[0.01 * k] for k in range(50)]
+        self.assertEqual(zm.trim_oneshot(feats, eps=1e-4, pad=5), (0, 49))
+
+    def test_trim_oneshot_fully_still_keeps_everything(self):
+        feats = [[1.0, 2.0]] * 20
+        self.assertEqual(zm.trim_oneshot(feats, eps=1e-4, pad=3), (0, 19))
+
+    def test_trim_oneshot_never_leaves_less_than_two_frames(self):
+        feats = [[0.0]] * 10 + [[1.0]] + [[1.0]] * 10
+        first, last = zm.trim_oneshot(feats, eps=1e-4, pad=0)
+        self.assertGreaterEqual(last - first, 1)
+
+
+class StaticLoopTest(unittest.TestCase):
+    def test_long_period_preferred_for_in_place_loop(self):
+        n, period = 300, 150
+        feats = [[math.sin(2 * math.pi * f / period), math.cos(2 * math.pi * f / period)]
+                 for f in range(n)]
+        start, per, err = zm.find_cycle(feats, 0, n - 1, 100, 280)
+        self.assertEqual(per % period, 0)
+        self.assertLess(err, 1e-6)
+
+
 if __name__ == "__main__":
     unittest.main()
