@@ -65,3 +65,10 @@ params = {}
 name = "zombie_zakladni"
 generator = "zombie_zakladni.py"
 params = {}
+
+# --- Rekvizity (pokus 2026-12-19, větev exp/zidle; reference docs/references/zidle_drevena_ref.png) ---
+
+[[asset]]
+name = "zidle"
+generator = "zidle.py"
+params = {}

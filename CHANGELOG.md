@@ -6,6 +6,7 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 ## [Unreleased]
 
 ### Nástroje režiséra a studia
+- Zkouška rekvizity z generátoru: dřevěná židle `zidle` (`art/blender/generators/zidle.py`, 184 tri, sklon opěradla, počet příček a rozměry jako parametry) podle reference `docs/references/zidle_drevena_ref.png`. Do hry zatím nezapojená.
 - Sochání postav v Blenderu: šablony `art/templates/sochani_muz.blend` a `sochani_zena.blend` (Human Base Meshes, CC0) s fasetovým náhledem a herní kamerou, generátor `art/blender/setup/sculpt_template.py`, nastavení tabletu `tablet_prefs.py`, tahák `docs/sochani-tahak.md`.
 - Blender MCP (oficiální, Blender Lab, v1.0.3, GPL-3.0-or-later): tým vidí do otevřeného Blenderu (souhrny, screenshoty, náhled z herní kamery, spuštění kódu); addon v uživatelském Blenderu, server jako `uv tool`, jen localhost:9876; ADR 0007.
 - Tripo MCP (hostovaný server Tripa, HTTP, user scope): tým generuje základní tvary postav z našich konceptů přímo z Claude Code; kredity jen se souhlasem režiséra; dodatek ADR 0002.
