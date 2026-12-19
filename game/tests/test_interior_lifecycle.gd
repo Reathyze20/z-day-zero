@@ -7,6 +7,7 @@ const CityPlan := preload("res://scripts/city/city_plan.gd")
 const CityData := preload("res://scripts/city/city_data.gd")
 const CitySeed := preload("res://scripts/city/city_seed.gd")
 const Plan := preload("res://scripts/building/building_plan.gd")
+const DoorLogic := preload("res://scripts/building/door_logic.gd")
 
 const CODE := "CZ-7K3QX"
 
@@ -163,3 +164,32 @@ func test_entry_exits_outside_doors_facing_out() -> void:
 	assert_true(pos.z > 9.5 and pos.z < 10.5, "venku před dveřmi (z %.2f)" % pos.z)
 	var yaw: float = exits[0]["yaw"]
 	assert_vec_almost_eq(Vector3(-sin(yaw), 0.0, -cos(yaw)), Vector3(0, 0, 1), 0.01, "dopředu (−Z) = ven")
+
+
+## Pravidlo 9: každá budova města, která není kulisa, má aspoň jedny vstupní dveře, které jdou otevřít nebo
+## vypáčit (zamčené = páčení, `DoorLogic.press_action`); otevřené nebo rozbité jsou průchozí rovnou.
+func test_every_city_building_has_usable_entry() -> void:
+	var seed_value := absi(hash(CODE)) % 2147483647
+	var bad: Array[int] = []
+	var checked := 0
+	for b: Dictionary in _city_plan()["buildings"]:
+		var floors := maxi(1, int(round(float(b["height"]) / 3.0)))
+		var plan := Plan.make(b["ring"], floors, b["doors"], String(b["type"]), seed_value, str(b["id"]))
+		if bool(plan["prop"]):
+			continue
+		checked += 1
+		var ok := false
+		var doors: Array = plan["doors"]
+		for di in doors.size():
+			var d: Dictionary = doors[di]
+			if not bool(d["entry"]):
+				continue
+			var st := Plan.door_state(seed_value, str(b["id"]), Plan.door_id(plan, 0, di), int(d["kind"]),
+				String(plan["type"]))
+			if st == DoorLogic.State.OPEN or st == DoorLogic.State.BROKEN \
+					or DoorLogic.press_action(st) != DoorLogic.Action.NONE:
+				ok = true
+		if not ok:
+			bad.append(int(b["id"]))
+	assert_true(checked > 100, "budov s interiérem: %d" % checked)
+	assert_eq(bad, [] as Array[int], "budovy bez použitelných vstupních dveří")
