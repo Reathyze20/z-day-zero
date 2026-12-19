@@ -26,6 +26,11 @@ func _ready() -> void:
 	_build_ui()
 	if "--smoke" in OS.get_cmdline_user_args():
 		_run_smoke.call_deferred()
+	else:
+		# Spuštění rovnou do scénáře: `python tools/run_godot.py --scenario pozorovani`.
+		var start := Scenarios.index_from_args(OS.get_cmdline_user_args())
+		if start >= 0:
+			apply.call_deferred(start)
 
 
 func _unhandled_input(event: InputEvent) -> void:

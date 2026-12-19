@@ -81,3 +81,12 @@ func test_crowd_scenario_spots_are_walkable_typed_and_away_from_player() -> void
 		assert_true(types.size() >= 2, "%s: mix typů zombie" % sc["id"])
 		assert_true((sc["crowd"] as Array).size() >= 5, "%s: několik zombie" % sc["id"])
 	assert_eq(crowd_scenarios, 1, "jeden scénář na pozorování")
+
+
+## Spuštění rovnou do scénáře argumentem `--scenario=<id>`.
+func test_index_from_args_finds_scenario_by_id() -> void:
+	assert_eq(Scenarios.index_for_id("start"), 0)
+	assert_eq(Scenarios.index_from_args(PackedStringArray(["--scenario=pozorovani"])), Scenarios.index_for_id("pozorovani"))
+	assert_true(Scenarios.index_for_id("pozorovani") >= 0, "pozorování existuje")
+	assert_eq(Scenarios.index_from_args(PackedStringArray(["--scenario=neni"])), -1)
+	assert_eq(Scenarios.index_from_args(PackedStringArray([])), -1)

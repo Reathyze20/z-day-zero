@@ -43,6 +43,22 @@ static func model_for_type(type_id: StringName) -> String:
 	return TYPE_MODELS.get(type_id, TYPE_MODELS[&"zakladni"])
 
 
+## Index scénáře podle id, nebo -1.
+static func index_for_id(id: String) -> int:
+	for i in LIST.size():
+		if String(LIST[i]["id"]) == id:
+			return i
+	return -1
+
+
+## Scénář ze spouštěcích argumentů (`-- --scenario=<id>`), nebo -1.
+static func index_from_args(args: PackedStringArray) -> int:
+	for arg in args:
+		if arg.begins_with("--scenario="):
+			return index_for_id(arg.trim_prefix("--scenario="))
+	return -1
+
+
 ## Číslice 1–9 (i na numerické klávesnici) → index scénáře, jinak -1.
 static func index_for_key(keycode: int) -> int:
 	var index := -1
