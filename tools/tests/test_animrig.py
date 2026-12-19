@@ -326,5 +326,48 @@ class ClipFileTest(unittest.TestCase):
         self.assertGreater(ar.seam_error(self.poses[0], self.poses[1]), 0.1)
 
 
+class OneshotTest(unittest.TestCase):
+    def test_clip_names_walk_unchanged(self):
+        n = ar.clip_names("walk")
+        self.assertEqual((n["clip"], n["json"], n["blend"], n["oneshot"]),
+                         ("walk_rucni", "stavbar_walk_rucni.json", "stavbar_walk.blend", False))
+
+    def test_clip_names_lunge(self):
+        n = ar.clip_names("lunge")
+        self.assertEqual((n["clip"], n["action"], n["json"], n["blend"], n["oneshot"]),
+                         ("lunge_rucni", "stavbar_lunge_rucni", "stavbar_lunge_rucni.json",
+                          "stavbar_lunge.blend", True))
+
+    def test_oneshot_frames_minimum(self):
+        self.assertEqual(ar.check_oneshot_frames(36), 36)
+        with self.assertRaises(ValueError):
+            ar.check_oneshot_frames(ar.MIN_ONESHOT_FRAMES - 1)
+
+    def test_lunge_keys_split_60_40(self):
+        keys = ar.lunge_keys(36)
+        frames = [f for _n, f in keys]
+        self.assertEqual(frames[0], 0)
+        self.assertEqual(frames[-1], 35)
+        self.assertEqual(frames, sorted(frames))
+        self.assertEqual(len(set(frames)), len(frames))
+        windup = dict(keys)["nápřah"]
+        self.assertAlmostEqual(windup / 35, ar.LUNGE_SPLIT, delta=0.03)
+
+    def test_jump_error_zero_for_same_pose(self):
+        pose = {"rot": {b: (1.0, 0.0, 0.0, 0.0) for b in ar.GAME_BONE_NAMES}, "pelvis_loc": (0.0, 0.0, 0.0)}
+        self.assertEqual(ar.jump_error(pose, pose), 0.0)
+        moved = dict(pose, pelvis_loc=(0.0, 0.0, -0.1))
+        self.assertGreater(ar.jump_error(moved, pose), ar.JUMP_OK)
+
+    def test_loop_flag_validated(self):
+        j = stavbar_joints()
+        pose = {"rot": {b: (1.0, 0.0, 0.0, 0.0) for b in ar.GAME_BONE_NAMES}, "pelvis_loc": (0.0, 0.0, 0.0)}
+        clip = ar.make_clip("lunge_rucni", [pose] * 12, 0.0, j, loop=False)
+        ar.validate_clip(clip)
+        clip["loop"] = "ne"
+        with self.assertRaises(ValueError):
+            ar.validate_clip(clip)
+
+
 if __name__ == "__main__":
     unittest.main()

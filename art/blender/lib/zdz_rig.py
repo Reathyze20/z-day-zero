@@ -811,6 +811,17 @@ LOCO_MIN_S = {"idle": 6.0, "shamble": 3.0, "walk": 3.0, "run": 2.0}
 STYLE_LOOSE = Style(amount=1.0, drag=0.3, drag_side="l")
 
 
+def zombie_idle_kw(arm, hunch: dict | None = None, idle: dict | None = None) -> dict:
+    """Parametry `idle_pose` klidové pózy zombie (sdílí je `add_zombie_clips` a ruční animace,
+    která z nich předvyplní začátek a konec jednorázového klipu)."""
+    hunch = HUNCH if hunch is None else hunch
+    idle_kw = dict(arm_fwd=0.6, arm_in=0.1, elbow=0.8, knee=0.08, head_yaw=0.38, arm_wave=0.08,
+                   arm_asym=0.06, stance=1.0, **hunch)
+    idle_kw.update(idle or {})
+    idle_kw["rest"] = rest_joints(arm)
+    return idle_kw
+
+
 def add_zombie_clips(arm, hunch: dict | None = None, idle: dict | None = None,
                      shamble: dict | None = None, walk: dict | None = None, run: dict | None = None,
                      style: Style | None = None) -> None:
@@ -821,10 +832,7 @@ def add_zombie_clips(arm, hunch: dict | None = None, idle: dict | None = None,
     hunch = HUNCH if hunch is None else hunch
     style = style or STYLE_LOOSE
     rest = rest_joints(arm)
-    idle_kw = dict(arm_fwd=0.6, arm_in=0.1, elbow=0.8, knee=0.08, head_yaw=0.38, arm_wave=0.08,
-                   arm_asym=0.06, stance=1.0, **hunch)
-    idle_kw.update(idle or {})
-    idle_kw["rest"] = rest
+    idle_kw = zombie_idle_kw(arm, hunch, idle)
     for name, (seconds, beats) in IDLE_LEN.items():
         add_long_idle(arm, name, seconds, beats, idle_kw, style)
     shamble_kw = dict(drop=0.07, bob=0.015, lift=0.07, lift_l=0.02, twist=0.12, arm_swing=0.18,

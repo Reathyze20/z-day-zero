@@ -7,6 +7,11 @@
     python tools/anim_scene.py --bake       # zapeče akci do stavbar_walk_rucni.json bez GUI
     python tools/anim_scene.py --build      # --bake a potom build stavbaře s náhledem
 
+Jednorázové klipy (útok): `--clip <jméno> [--frames N]`, např.
+    python tools/anim_scene.py --clip lunge --frames 36   # stavbar_lunge.blend, klip lunge_rucni
+Kořen stojí, začátek i konec klipu jsou klidová póza (idle), klip se nesmyčkuje. Ostatní přepínače
+(--reset, --bake, --build, --refs) platí pro vybraný klip; bez --clip je to chůze jako dosud.
+
 V Blenderu je panel ZDZ (klávesa N, záložka ZDZ). Ctrl+S uloží scénu, zapeče klip na 16 herních
 kostí a na pozadí postaví model stavbaře s klipem walk_rucni, terminál není potřeba.
 """
@@ -18,6 +23,9 @@ import subprocess
 import sys
 
 from zdz_paths import ART, ROOT, blender
+
+sys.path.insert(0, str(ART / "blender" / "lib"))
+import zdz_animrig as ar  # noqa: E402  (čistá logika, bez Blenderu)
 
 SCRIPT = ART / "blender" / "setup" / "anim_scene.py"
 BLEND = ART / "source" / "anim" / "stavbar_walk.blend"
@@ -39,9 +47,25 @@ def main() -> None:
     ap.add_argument("--tripo-glb", help="glb s akcí walk_tripo (jinak se hledá ve stavbaři)")
     ap.add_argument("--bake", action="store_true", help="zapéct klip do JSON bez GUI")
     ap.add_argument("--build", action="store_true", help="zapéct a postavit model s náhledem")
+    ap.add_argument("--clip", default=ar.WALK_CLIP,
+                    help="jednorázový klip (např. lunge) místo chůze; vlastní stavbar_<jméno>.blend")
+    ap.add_argument("--frames", type=int, default=None,
+                    help=f"počet snímků jednorázového klipu při vzniku scény (výchozí "
+                         f"{ar.DEFAULT_ONESHOT_FRAMES}, min. {ar.MIN_ONESHOT_FRAMES})")
     args = ap.parse_args()
+    names = ar.clip_names(args.clip)
+    if not names["oneshot"] and args.frames is not None:
+        sys.exit("--frames platí jen s --clip (u chůze se délka nastavuje v panelu)")
+    try:
+        if names["oneshot"]:
+            ar.check_oneshot_frames(args.frames or ar.DEFAULT_ONESHOT_FRAMES)
+    except ValueError as err:
+        sys.exit(str(err))
+    BLEND = ART / "source" / "anim" / names["blend"]
     bl = blender()
     tripo = [args.tripo_glb] if args.tripo_glb else []
+    create_args = ["--clip", args.clip, "--frames", str(args.frames or ar.DEFAULT_ONESHOT_FRAMES)] \
+        if names["oneshot"] else []
 
     if args.bake or args.build:
         if not BLEND.exists():
@@ -56,7 +80,7 @@ def main() -> None:
         shutil.copy2(BLEND, backup)
         print(f"Záloha: {backup}")
     if args.reset or not BLEND.exists():
-        run_bg(bl, ["create", str(BLEND), *tripo])
+        run_bg(bl, ["create", str(BLEND), *tripo, *create_args])
     elif args.refs:
         run_bg(bl, ["refs", *tripo], BLEND)
     # GUI, neblokuje terminál; session přidá panel ZDZ a Ctrl+S rovnou do hry

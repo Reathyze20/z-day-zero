@@ -224,6 +224,36 @@ def check_missing_hand_clip_is_skipped():
     assert list(arm["zdz_clips"]) == []
 
 
+def check_oneshot_bake_and_hand_clip_without_loop():
+    """Jednorázový klip: bez uzavření smyčky, klíče 0..frames-1, délka (frames-1)/FPS, příznak loop."""
+    arm = make_rig()
+    arm.pose.bones["CTRL_root"].lock_location = (True, True, True)
+    arb.fit_idle(arm, rig.zombie_idle_kw(arm, gen.HUNCH, gen.IDLE))
+    arb.copy_frame(arm, 0, FRAMES - 1)
+    idle = arb.sample_pose(arm, 0)
+    arm.pose.bones["CTRL_body"].location = (0.0, 0.2, -0.1)
+    arm.pose.bones["spine"].rotation_euler = (0.5, 0.0, 0.0)
+    arb.key_pose(arm, 10)
+    clip = arb.bake_oneshot(arm, FRAMES, "lunge_rucni", idle)
+    ar.validate_clip(clip)
+    assert clip["frames"] == FRAMES and clip["loop"] is False and clip["speed"] == 0.0
+    assert clip["idle_jump_start"] < 0.005 and clip["idle_jump_end"] < 0.005, clip
+    assert ar.jump_error(clip["poses"][10], idle) > 0.2
+    with tempfile.TemporaryDirectory() as tmp:
+        ar.write_clip(Path(tmp) / "lunge.json", clip)
+        rig2 = rig.make_armature("game", positions=gen._joints())
+        rig2["zdz_clips"] = []
+        arb.add_hand_clips(rig2, [{"name": "lunge_rucni", "source": "lunge.json"}], Path(tmp))
+    assert "lunge_rucni" in list(rig2["zdz_clips"])
+    assert abs(rig2["zdz_len_lunge_rucni"] - (FRAMES - 1) / ar.FPS) < 1e-9
+    assert rig2["zdz_loop_lunge_rucni"] == 0 and rig2["zdz_speed_lunge_rucni"] == 0
+    act = rig2.animation_data.nla_tracks["lunge_rucni"].strips[0].action
+    last = max(k.co.x for fc in arb.fcurves(act) for k in fc.keyframe_points)
+    assert last == FRAMES - 1, f"poslední klíč ve snímku {last}, čekal se {FRAMES - 1}"
+    # hrana: smyčkový klip má dál klíč ve snímku `frames`
+    assert "zdz_loop_walk_rucni" not in rig2
+
+
 def main():
     failed = 0
     checks = [(n, f) for n, f in globals().items() if n.startswith("check_") and callable(f)]

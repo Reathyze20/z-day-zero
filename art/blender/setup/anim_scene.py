@@ -2,7 +2,8 @@
 
 Návod pro animátora je v `docs/animace-rucne.md`. Skript má režimy (argumenty za `--`):
 
-    create <blend> [<tripo.glb>]  nová scéna: stavbař na ovládacím rigu, mřížka 0,25 m, herní
+    create <blend> [<tripo.glb>] [--clip <jméno> --frames <N>]
+                                  nová scéna: stavbař na ovládacím rigu, mřížka 0,25 m, herní
                                   kamera a kamera z boku, 60 FPS, reference (procedurální `walk`,
                                   Tripo chůze, pokud existuje), uloží <blend>
     session <python>              v otevřeném GUI: panel ZDZ; Ctrl+S uzavře smyčku, zapeče klip
@@ -11,9 +12,14 @@ Návod pro animátora je v `docs/animace-rucne.md`. Skript má režimy (argument
     bake                          nad otevřeným .blend bez GUI: jen zapéct JSON
     refs [<tripo.glb>]            nad otevřeným .blend: reference znovu z aktuálního modelu, uložit
 
+S `--clip <jméno>` (např. `lunge`) je to jednorázový klip: vlastní stavbar_<jméno>.blend, kořen
+stojí, začátek i konec jsou klidová póza (idle), klip `<jméno>_rucni`, bez smyčky a bez referencí.
+Bez `--clip` je to chůze jako dosud.
+
 Stavbař je model ze hry (`game/assets/models/stavbar_zombie.glb`) přepojený na rig, reference
 jsou další kopie téhož modelu s vlastním klipem, průhledné a vedle (X záporně).
 """
+import json
 import math
 import os
 import sys
@@ -59,6 +65,23 @@ REFS = {
 }
 REF_ALPHA = 0.35
 
+NAVOD_ONESHOT = """Ruční jednorázový klip stavbaře (podrobně docs/animace-rucne.md)
+
+Ovladače (klikni na tvar, G posun, R otočení, Alt+G / Alt+R vrátit do klidu):
+  žlutý obdélník        CTRL_body  tělo a pánev (výška, předklon, výpad)
+  modrá / červená stopa CTRL_foot  levé / pravé chodidlo (stojí na zemi, nohy jsou IK)
+  oválek u špičky       CTRL_toe   odval přes špičku: R X (záporně = pata nahoru)
+  kosočtverec před kolenem CTRL_knee kam míří koleno
+  zelené kroužky        trup, hlava, ruce (FK, jen otáčení)
+
+Klip není smyčka: snímek 0 i poslední snímek jsou klidová póza stavbaře (idle) a na ni
+hra naváže. Mezi nimi klíčuj nápřah, výpad, zásah a návrat. Kořen stojí, posun těla
+uděláš na CTRL_body a chodidlech. Klip se nesmyčkuje.
+
+Ctrl+S = uložit, zapéct klip a na pozadí postavit model pro hru.
+Panel ZDZ (klávesa N): kamery, délka klipu, kontrola skoku proti klidu a klouzání.
+"""
+
 NAVOD = """Ruční chůze stavbaře (podrobně docs/animace-rucne.md)
 
 Ovladače (klikni na tvar, G posun, R otočení, Alt+G / Alt+R vrátit do klidu):
@@ -77,6 +100,21 @@ v panelu (klávesa I klíčuje jen vybrané ovladače).
 Ctrl+S = uložit, uzavřít smyčku, zapéct klip a na pozadí postavit model pro hru.
 Panel ZDZ (klávesa N): kamery, krok (snímky a rychlost), kontrola klouzání, reference.
 """
+
+
+def clip_info(scene=None) -> dict:
+    """Co se právě animuje: chůze (výchozí, původní jména) nebo jednorázový klip `zdz_clip`."""
+    scene = scene or bpy.context.scene
+    name = scene.get("zdz_clip", ar.WALK_CLIP)
+    if name == ar.WALK_CLIP:
+        return dict(name=name, clip=CLIP, action=ACTION, json=CLIP_JSON, blend=BLEND, oneshot=False)
+    n = ar.clip_names(name)
+    return dict(name=name, clip=n["clip"], action=n["action"], json=ANIM_DIR / n["json"],
+                blend=ANIM_DIR / n["blend"], oneshot=True)
+
+
+def navod(scene=None) -> str:
+    return NAVOD_ONESHOT if clip_info(scene)["oneshot"] else NAVOD
 
 
 def collection(name: str) -> bpy.types.Collection:
@@ -221,13 +259,21 @@ def build_grid() -> None:
     bpy.data.objects["Zem"].hide_select = True
 
 
-def build_rig(gen) -> bpy.types.Object:
+def build_rig(gen, info: dict | None = None, frames: int = FRAMES) -> bpy.types.Object:
+    info = info or dict(action=ACTION, oneshot=False)
     joints = gen._joints()
     arm = zdz_rig.make_armature(RIG, positions=joints)
     move_to(arm, collection(COLL_MAIN))
     arb.build_control_rig(arm, joints)
     arm.animation_data_create()
-    arm.animation_data.action = bpy.data.actions.new(ACTION)
+    arm.animation_data.action = bpy.data.actions.new(info["action"])
+    if info["oneshot"]:
+        # kořen stojí; začátek a konec = klidová póza, na kterou navazuje hra
+        arm.pose.bones["CTRL_root"].lock_location = (True, True, True)
+        arb.fit_idle(arm, zdz_rig.zombie_idle_kw(arm, gen.HUNCH, gen.IDLE))
+        arb.copy_frame(arm, 0, frames - 1)
+        bpy.context.scene["zdz_idle_pose"] = json.dumps(arb.sample_pose(arm, 0))
+        return arm
     arb.set_root_motion(arm, FRAMES, SPEED)
     arb.key_pose(arm, 0)
     arb.close_loop(arm, FRAMES)
@@ -404,7 +450,9 @@ def build_cameras(arm, frames: int, speed: float) -> None:
 def set_loop(scene, frames: int, speed: float) -> None:
     scene["zdz_frames"] = frames
     scene["zdz_speed"] = speed
-    scene.id_properties_ui("zdz_frames").update(min=8, max=240, description="Snímků na dvojkrok (60 FPS)")
+    scene.id_properties_ui("zdz_frames").update(
+        min=ar.MIN_ONESHOT_FRAMES if clip_info(scene)["oneshot"] else 8, max=240,
+        description="Snímků klipu (60 FPS)" if clip_info(scene)["oneshot"] else "Snímků na dvojkrok (60 FPS)")
     scene.id_properties_ui("zdz_speed").update(min=0.1, max=6.0, step=5, precision=2,
                                                description="Rychlost chůze v m/s (kořen jede sám)")
     scene.frame_start, scene.frame_end = 0, frames - 1   # snímek `frames` = snímek 0
@@ -438,15 +486,20 @@ def setup_view(scene) -> None:
             r3d.view_rotation = look_rotation(Vector((-0.8, -0.9, -0.35)).normalized()).to_quaternion()
 
 
-def create(blend: Path, tripo_glb: Path | None) -> None:
+def create(blend: Path, tripo_glb: Path | None, clip: str = ar.WALK_CLIP, frames: int | None = None) -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.fps = ar.FPS
+    scene["zdz_clip"] = clip
+    info = clip_info(scene)
+    oneshot = info["oneshot"]
+    frames = ar.check_oneshot_frames(frames or ar.DEFAULT_ONESHOT_FRAMES) if oneshot else FRAMES
+    speed = 0.0 if oneshot else SPEED
     for obj in list(bpy.data.objects):
         bpy.data.objects.remove(obj)
     gen = load_generator()
     build_grid()
-    arm = build_rig(gen)
+    arm = build_rig(gen, info, frames)
     # model: import glb, kopie těla na rig; reference z dalších kopií
     src_arm, src_meshes, new = import_glb(GLB)
     if not src_meshes:
@@ -454,12 +507,12 @@ def create(blend: Path, tripo_glb: Path | None) -> None:
     bind_body(arm, src_meshes[0])
     for obj in new:
         bpy.data.objects.remove(obj)
-    notes = build_refs(FRAMES, tripo_glb)
-    build_cameras(arm, FRAMES, SPEED)
-    set_loop(scene, FRAMES, SPEED)
+    notes = [] if oneshot else build_refs(frames, tripo_glb)   # útok nemá s čím srovnávat
+    build_cameras(arm, frames, speed)
+    set_loop(scene, frames, speed)
     setup_view(scene)
     txt = bpy.data.texts.get("NAVOD") or bpy.data.texts.new("NAVOD")
-    txt.from_string(NAVOD)
+    txt.from_string(navod(scene))
     for obj in bpy.context.view_layer.objects:
         obj.select_set(False)
     bpy.context.view_layer.objects.active = arm
@@ -490,6 +543,16 @@ def apply_step(scene) -> str:
     """Nová délka smyčky nebo rychlost: kořen, rozsah snímků, reference, kamera z boku."""
     arm = bpy.data.objects[RIG]
     frames, speed = loop_frames(scene), loop_speed(scene)
+    if clip_info(scene)["oneshot"]:
+        frames = ar.check_oneshot_frames(frames)
+        for fc in arb.fcurves(arm.animation_data.action):
+            if arb.bone_of(fc) != "CTRL_root":
+                arb.remove_keys(fc, lambda x: x > frames - 0.5)   # poslední snímek je frames-1
+        if not any(abs(k.co.x - (frames - 1)) < 0.5 for fc in arb.fcurves(arm.animation_data.action)
+                   if arb.bone_of(fc) in arb.ANIM_BONES for k in fc.keyframe_points):
+            arb.copy_frame(arm, 0, frames - 1)   # návrat do klidu na novém konci
+        set_loop(scene, frames, 0.0)
+        return f"Klip {frames} snímků ({(frames - 1) / ar.FPS:.2f} s), poslední snímek {frames - 1}"
     for fc in arb.fcurves(arm.animation_data.action):
         if arb.bone_of(fc) == "CTRL_root":
             arb.remove_keys(fc, lambda x: True)
@@ -506,6 +569,18 @@ def apply_step(scene) -> str:
 
 
 def check_text(clip: dict) -> str:
+    if not clip.get("loop", True):
+        slide = clip.get("slide", 0.0)
+        ok = "v pořádku" if slide <= ar.SLIDE_OK else "KLOUŽE"
+        parts = []
+        for label, key in (("začátku", "idle_jump_start"), ("konci", "idle_jump_end")):
+            if key in clip:
+                good = "v pořádku" if clip[key] <= ar.JUMP_OK else "SKOK"
+                parts.append(f"skok proti klidu na {label} {clip[key]:.3f} ({good})")
+        parts.append(f"klouzání {slide * 100:.1f} cm ({ok}" +
+                     (f", {clip['slide_where']})" if clip.get("slide_where") else ")"))
+        text_ = ", ".join(parts)
+        return text_[0].upper() + text_[1:] + "".join(f". {n}" for n in clip.get("notes", []))
     slide = clip.get("slide", 0.0)
     ok = "v pořádku" if slide <= ar.SLIDE_OK else "KLOUŽE"
     phase = clip.get("pass_phase")
@@ -515,8 +590,33 @@ def check_text(clip: dict) -> str:
     return ", ".join(parts) + "".join(f". {n}" for n in clip.get("notes", []))
 
 
+def idle_ref(scene) -> dict | None:
+    raw = scene.get("zdz_idle_pose")
+    return json.loads(raw) if raw else None
+
+
+def bake_oneshot_clip(scene, info: dict) -> dict:
+    """Jednorázový klip: klíče mimo 0..frames-1 pryč, zapéct bez smyčky."""
+    arm = bpy.data.objects[RIG]
+    frames = ar.check_oneshot_frames(loop_frames(scene))
+    for fc in arb.fcurves(arm.animation_data.action):
+        if arb.bone_of(fc) != "CTRL_root":
+            arb.remove_keys(fc, lambda x: x < -0.5 or x > frames - 0.5)
+    try:
+        source = str(info["blend"].relative_to(ART / "source")).replace("\\", "/")
+    except ValueError:
+        source = info["blend"].name
+    return arb.bake_oneshot(arm, frames, info["clip"], idle_ref(scene), source=source)
+
+
 def bake(scene) -> dict:
     arm = bpy.data.objects[RIG]
+    info = clip_info(scene)
+    if info["oneshot"]:
+        clip = bake_oneshot_clip(scene, info)
+        ar.write_clip(info["json"], clip)
+        print(f"[anim] {info['json'].name}: {clip['frames']} snímků, jednorázový. {check_text(clip)}")
+        return clip
     frames = loop_frames(scene)
     arb.close_loop(arm, frames)
     clip = arb.bake_clip(arm, frames, CLIP, source=str(BLEND.relative_to(ART / "source")).replace("\\", "/"))
@@ -572,8 +672,9 @@ def _start_build() -> None:
 
 @bpy.app.handlers.persistent
 def _on_save_pre(filepath="", *_args) -> None:
-    if Path(str(filepath)).name != BLEND.name or RIG not in bpy.data.objects:
-        return
+    info = clip_info()
+    if Path(str(filepath)).name != info["blend"].name or RIG not in bpy.data.objects or info["oneshot"]:
+        return   # jednorázový klip se neuzavírá do smyčky
     try:
         arb.close_loop(bpy.data.objects[RIG], loop_frames(bpy.context.scene))
     except Exception as err:   # uložení .blend nesmí spadnout kvůli smyčce
@@ -582,7 +683,7 @@ def _on_save_pre(filepath="", *_args) -> None:
 
 @bpy.app.handlers.persistent   # přežije File > Open / Revert
 def _on_save_post(filepath="", *_args) -> None:
-    if Path(str(filepath)).name != BLEND.name or RIG not in bpy.data.objects:
+    if Path(str(filepath)).name != clip_info()["blend"].name or RIG not in bpy.data.objects:
         return
     try:
         clip = bake(bpy.context.scene)
@@ -627,6 +728,9 @@ class ZDZ_OT_anim_mirror(bpy.types.Operator):
 
     def execute(self, context):
         arm, scene = _arm(), context.scene
+        if clip_info(scene)["oneshot"]:
+            self.report({"WARNING"}, "Zrcadlení půlkroku je jen pro chůzi")
+            return {"CANCELLED"}
         frames = loop_frames(scene)
         if self.whole_half:
             sources = _keyed_frames(arm, 0, frames // 2)
@@ -681,7 +785,11 @@ class ZDZ_OT_anim_check(bpy.types.Operator):
 
     def execute(self, context):
         arm, scene = _arm(), context.scene
-        clip = arb.bake_clip(arm, loop_frames(scene), CLIP)
+        info = clip_info(scene)
+        if info["oneshot"]:
+            clip = arb.bake_oneshot(arm, ar.check_oneshot_frames(loop_frames(scene)), info["clip"], idle_ref(scene))
+        else:
+            clip = arb.bake_clip(arm, loop_frames(scene), CLIP)
         _status(check_text(clip))
         return {"FINISHED"}
 
@@ -693,6 +801,9 @@ class ZDZ_OT_anim_refs(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
+        if clip_info(context.scene)["oneshot"]:
+            self.report({"WARNING"}, "Jednorázový klip nemá reference")
+            return {"CANCELLED"}
         mode = context.mode
         if mode != "OBJECT":
             bpy.ops.object.mode_set(mode="OBJECT")
@@ -724,24 +835,34 @@ class ZDZ_PT_anim(bpy.types.Panel):
     def draw(self, context):
         lay = self.layout
         scene = context.scene
+        info = clip_info(scene)
+        lay.label(text=f"Klip: {info['clip']}" + (" (jednorázový)" if info["oneshot"] else ""))
         col = lay.column(align=True)
         col.operator("zdz.anim_key_pose", icon="KEY_HLT")
-        row = col.row(align=True)
-        row.operator("zdz.anim_mirror", text="Zrcadlit snímek").whole_half = False
-        row.operator("zdz.anim_mirror", text="Zrcadlit 1. půlku").whole_half = True
+        if not info["oneshot"]:
+            row = col.row(align=True)
+            row.operator("zdz.anim_mirror", text="Zrcadlit snímek").whole_half = False
+            row.operator("zdz.anim_mirror", text="Zrcadlit 1. půlku").whole_half = True
         box = lay.box()
         box.label(text="Kamera")
         row = box.row(align=True)
         for label, cam in (("Hra", CAM_GAME), ("Hra 40 m", CAM_GAME_FAR), ("Bok", CAM_SIDE), ("Volně", "")):
             row.operator("zdz.anim_camera", text=label).camera = cam
         box = lay.box()
-        box.label(text="Krok")
-        if "zdz_frames" in scene:
-            box.prop(scene, '["zdz_frames"]', text="Snímků na dvojkrok")
-            box.prop(scene, '["zdz_speed"]', text="Rychlost m/s")
-        box.label(text=f"dvojkrok {loop_speed(scene) * loop_frames(scene) / ar.FPS:.2f} m")
-        box.operator("zdz.anim_step", icon="FILE_REFRESH")
-        lay.operator("zdz.anim_check", icon="VIEWZOOM")
+        if info["oneshot"]:
+            box.label(text="Délka klipu")
+            box.prop(scene, '["zdz_frames"]', text="Snímků")
+            box.label(text=f"{(loop_frames(scene) - 1) / ar.FPS:.2f} s, poslední snímek {loop_frames(scene) - 1}")
+            box.operator("zdz.anim_step", text="Nastavit délku", icon="FILE_REFRESH")
+            lay.operator("zdz.anim_check", text="Zkontrolovat skok a klouzání", icon="VIEWZOOM")
+        else:
+            box.label(text="Krok")
+            if "zdz_frames" in scene:
+                box.prop(scene, '["zdz_frames"]', text="Snímků na dvojkrok")
+                box.prop(scene, '["zdz_speed"]', text="Rychlost m/s")
+            box.label(text=f"dvojkrok {loop_speed(scene) * loop_frames(scene) / ar.FPS:.2f} m")
+            box.operator("zdz.anim_step", icon="FILE_REFRESH")
+            lay.operator("zdz.anim_check", icon="VIEWZOOM")
         refs = bpy.data.collections.get(COLL_REF)
         if refs is not None:
             row = lay.row(align=True)
@@ -777,8 +898,8 @@ def session(python: str) -> None:
     if _on_save_post not in bpy.app.handlers.save_post:
         bpy.app.handlers.save_post.append(_on_save_post)
     txt = bpy.data.texts.get("NAVOD")
-    if txt is not None and txt.as_string() != NAVOD:
-        txt.from_string(NAVOD)   # návod podle aktuální verze nástroje
+    if txt is not None and txt.as_string() != navod():
+        txt.from_string(navod())   # návod podle aktuální verze nástroje
     # Navigace jako v ZBrushi ukládá globální předvolby Blenderu: jen v okně u animátora,
     # nikdy na pozadí (kontroly a skripty běží s --factory-startup a přepsaly by mu předvolby).
     if not bpy.app.background:
@@ -800,13 +921,21 @@ def session(python: str) -> None:
                 print(f"[anim] undo krok po startu nejde: {err}")
         return None
     bpy.app.timers.register(_layout, first_interval=0.3)
-    print("[anim] session běží: Ctrl+S uzavře smyčku, zapeče walk_rucni a postaví model")
+    print(f"[anim] session běží: Ctrl+S zapeče {clip_info()['clip']} a postaví model")
 
 
 def main() -> None:
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if len(argv) >= 2 and argv[0] == "create":
-        create(Path(argv[1]), Path(argv[2]) if len(argv) > 2 else None)
+        opts = {}
+        rest = argv[2:]
+        for key in ("--clip", "--frames"):
+            if key in rest:
+                i = rest.index(key)
+                opts[key] = rest[i + 1]
+                del rest[i:i + 2]
+        create(Path(argv[1]), Path(rest[0]) if rest else None, opts.get("--clip", ar.WALK_CLIP),
+               int(opts["--frames"]) if "--frames" in opts else None)
     elif argv and argv[0] == "session" and len(argv) >= 2:
         session(argv[1])
     elif argv and argv[0] == "bake":

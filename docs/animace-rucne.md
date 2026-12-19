@@ -83,3 +83,30 @@ python tools/anim_scene.py --build      # zapéct a postavit model s náhledem
 ```
 
 Klip ve hře zatím nikdo nepřehrává, napojení do Godotu přijde po porovnání tří chůzí.
+
+## 6. Útok (jednorázový klip)
+
+Útok, výpad a podobné pohyby se nesmyčkují, takže mají vlastní scénu. Zdroj chůze se nemění.
+
+```bash
+python tools/anim_scene.py --clip lunge --frames 36     # 36 snímků = 0,6 s při 60 FPS
+```
+
+Vznikne `art/source/anim/stavbar_lunge.blend`, výstup po uložení je `stavbar_lunge_rucni.json`
+(klip `lunge_rucni`, ve hře `loop = false`). Scéna nemá reference a kořen stojí (rychlost 0):
+tělo posouváš ovladačem `CTRL_body` a chodidly. Snímek 0 i poslední snímek jsou předvyplněné
+klidovou pózou stavbaře (idle), takže útok na ni navazuje a z ní se vrací.
+
+Doporučené klíčové pózy pro 36 snímků (poměr 60 / 40: příprava je delší než samotný úder):
+
+| Snímek | Póza |
+|---|---|
+| 0 | klid (hotovo) |
+| 10 | příprava: přikrčení, váha dozadu |
+| 21 | nápřah: nejhlubší příprava, ruce zvednuté |
+| 26 | zásah: natažení, chodidlo vpředu, tělo se vrhne dopředu |
+| 35 | návrat do klidu (hotovo, stejné jako snímek 0) |
+
+Délku změníš tlačítkem *Délka klipu* v panelu (nový konec je kopie klidu). Panel místo švu
+smyčky hlásí skok proti klidu na začátku a na konci a klouzání chodidel (stojící chodidlo se
+nesmí posouvat po zemi). **Ctrl+S** klip zapéče a postaví model stejně jako u chůze.

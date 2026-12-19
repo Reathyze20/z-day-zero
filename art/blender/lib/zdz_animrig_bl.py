@@ -410,6 +410,111 @@ def bake_clip(arm, frames: int, clip: str, cycles: int = 1, source: str = "") ->
                         seam=round(seam, 5), source=source, notes=notes)
 
 
+# --- jednorázové klipy: klidová póza, zapečení bez smyčky -------------------------------------
+
+def idle_matrices(arm, idle_kw: dict) -> dict:
+    """Klidová póza stavbaře (`idle_pose(0)`, na ni navazuje hra) jako matice herních kostí
+    v prostoru kostry. Spočítá se na pomocné herní kostře se stejným klidem, ta se hned smaže."""
+    import zdz_rig as zr
+    keep = bpy.context.view_layer.objects.active
+    tmp = zr.make_armature("tmp_idle", positions=game_joints(arm))
+    zr.apply_pose(tmp, zr.idle_pose(0.0, **idle_kw))
+    bpy.context.view_layer.update()
+    out = {b: tmp.pose.bones[b].matrix.copy() for b in ar.GAME_BONE_NAMES}
+    data = tmp.data
+    bpy.data.objects.remove(tmp)
+    bpy.data.armatures.remove(data)
+    if keep is not None:
+        bpy.context.view_layer.objects.active = keep
+    return out
+
+
+def fit_idle(arm, idle_kw: dict) -> None:
+    """Nastaví ovladače tak, aby herní kosti seděly na klidové póze (idle), a zaklíčuje ji
+    ve snímku 0 (viz `key_pose`). Ovladač = změna kosti vůči klidu (D = P·Rklid⁻¹) na jeho klidu."""
+    target = idle_matrices(arm, idle_kw)
+    pb = arm.pose.bones
+    rest = {n: b.matrix_local.copy() for n, b in arm.data.bones.items()}
+    delta = {b: target[b] @ rest[b].inverted() for b in ar.GAME_BONE_NAMES}
+
+    def put(name: str, matrix) -> None:
+        pb[name].matrix = matrix
+        bpy.context.view_layer.update()
+
+    for name in ar.CONTROLS:
+        if name != "CTRL_root":
+            pb[name].location = (0.0, 0.0, 0.0)
+            pb[name].rotation_euler = (0.0, 0.0, 0.0)
+    for name in ar.FK_BONES:
+        pb[name].rotation_euler = (0.0, 0.0, 0.0)
+    bpy.context.view_layer.update()
+    put("CTRL_body", delta["pelvis"] @ rest["CTRL_body"])
+    for s in ("l", "r"):
+        put(f"CTRL_foot_{s}", delta[f"foot_{s}"] @ rest[f"CTRL_foot_{s}"])
+        knee = Matrix.Translation(target[f"shin_{s}"].translation - rest[f"shin_{s}"].translation)
+        put(f"CTRL_knee_{s}", knee @ rest[f"CTRL_knee_{s}"])
+    for name in ar.FK_BONES:   # rodiče před dětmi
+        if name != "pelvis":
+            put(name, target[name])
+    key_pose(arm, 0)
+
+
+def sample_pose(arm, frame: int) -> dict:
+    """Herní póza (formát klipu) rigu ve snímku `frame`, bez posunu kořene."""
+    scene = bpy.context.scene
+    keep = scene.frame_current
+    scene.frame_set(frame)
+    root = tuple(arm.pose.bones["CTRL_root"].head)
+    pose = ar.pose_from_matrices(_rest(arm), _sample(arm), root)
+    scene.frame_set(keep)
+    return pose
+
+
+def copy_frame(arm, src: int, dst: int) -> None:
+    """Klíče všech animovaných kanálů ze snímku `src` do `dst` (hodnota křivky ve `src`)."""
+    act = arm.animation_data.action if arm.animation_data else None
+    for fc in fcurves(act) if act else []:
+        if bone_of(fc) == "CTRL_root":
+            continue
+        v = fc.evaluate(src)
+        hit = next((k for k in fc.keyframe_points if abs(k.co.x - dst) < 0.5), None)
+        if hit is not None:
+            hit.co.y = v
+            hit.handle_left.y = hit.handle_right.y = v
+        else:
+            fc.keyframe_points.insert(dst, v)
+        fc.update()
+
+
+def bake_oneshot(arm, frames: int, clip: str, idle_ref: dict | None = None, source: str = "") -> dict:
+    """Jednorázový klip ze snímků 0..frames-1 (kořen stojí, rychlost 0, bez smyčky).
+    `idle_ref` = klidová póza (formát klipu), proti které se měří skok na začátku a na konci."""
+    scene = bpy.context.scene
+    keep = scene.frame_current
+    rest = _rest(arm)
+    scene.frame_set(0)
+    root0 = tuple(arm.pose.bones["CTRL_root"].head)
+    poses, feet = [], {k: [] for k in ("kotnik_l", "kotnik_r", "spicka_l", "spicka_r")}
+    for f in range(frames):
+        scene.frame_set(f)
+        poses.append(ar.pose_from_matrices(rest, _sample(arm), root0))
+        for s in ("l", "r"):
+            pb = arm.pose.bones[f"foot_{s}"]
+            feet[f"kotnik_{s}"].append(tuple(pb.head))
+            feet[f"spicka_{s}"].append(tuple(pb.tail))
+    scene.frame_set(keep)
+    joints = game_joints(arm)
+    rest_z = {f"kotnik_{s}": joints[f"foot_{s}"][0][2] for s in ("l", "r")}
+    rest_z.update({f"spicka_{s}": joints[f"foot_{s}"][1][2] for s in ("l", "r")})
+    worst, where = ar.worst_slide(feet, rest_z)
+    meta = {}
+    if idle_ref is not None:
+        meta["idle_jump_start"] = round(ar.jump_error(poses[0], idle_ref), 5)
+        meta["idle_jump_end"] = round(ar.jump_error(poses[-1], idle_ref), 5)
+    return ar.make_clip(clip, poses, 0.0, joints, cycles=0, loop=False, slide=round(worst, 4),
+                        slide_where=where, source=source, notes=[], **meta)
+
+
 # --- build: ruční klipy z JSON ----------------------------------------------------------------
 
 def add_clip_from_json(arm, name: str, clip: dict) -> None:
@@ -419,9 +524,11 @@ def add_clip_from_json(arm, name: str, clip: dict) -> None:
     ad = arm.animation_data
     ad.action = bpy.data.actions.new(name)
     frames = clip["frames"]
+    loop = clip.get("loop", True)
     prev: dict = {}
     rest_rot = {b: arm.data.bones[b].matrix_local.to_3x3() for b in ar.GAME_BONE_NAMES}
-    for f in range(frames + 1):
+    # smyčka: klíče 0..frames, poslední = první; jednorázový klip: klíče 0..frames-1 a konec zůstane
+    for f in range(frames + 1 if loop else frames):
         p = clip["poses"][f % frames]
         for b in ar.GAME_BONE_NAMES:
             pb = arm.pose.bones[b]
@@ -443,7 +550,10 @@ def add_clip_from_json(arm, name: str, clip: dict) -> None:
     strip = track.strips.new(name, 0, action)
     strip.name = name
     arm["zdz_clips"] = list(arm["zdz_clips"]) + [name]
-    arm[f"zdz_len_{name}"] = frames / FPS
+    arm[f"zdz_len_{name}"] = (frames if loop else frames - 1) / FPS
+    if not loop:
+        # příznak pro hru: tenhle klip se nesmyčkuje (hra ho zatím nastavuje jako smyčku)
+        arm[f"zdz_loop_{name}"] = 0
     arm[f"zdz_cycles_{name}"] = int(clip.get("cycles", 1))
     arm[f"zdz_speed_{name}"] = float(clip["speed"])
     if clip.get("pass_phase") is not None:
@@ -452,7 +562,8 @@ def add_clip_from_json(arm, name: str, clip: dict) -> None:
 
 def add_hand_clips(arm, specs: list, source_dir: Path) -> None:
     """Ruční klipy z `assets.toml` (`hand_clips = [{ name, source }]`, cesta od `art/source/`).
-    Chybějící soubor se přeskočí s hláškou (animace ještě nevznikla), vadný build zastaví."""
+    Chybějící soubor se přeskočí s hláškou (animace ještě nevznikla), vadný build zastaví.
+    Jednorázový klip má v JSON `"loop": false` (klíče 0..frames-1, bez uzavření smyčky)."""
     if not specs:
         return
     if arm is None:
@@ -467,5 +578,6 @@ def add_hand_clips(arm, specs: list, source_dir: Path) -> None:
         off = ar.rest_mismatch(clip, game_joints(arm))
         add_clip_from_json(arm, name, clip)
         warn = f", POZOR klid kostry se liší o {off * 100:.1f} cm" if off > 0.01 else ""
-        print(f"[zdz] ruční klip {name}: {clip['frames']} snímků, {clip['speed']:.2f} m/s, "
+        kind = "jednorázový" if not clip.get("loop", True) else f"{clip['speed']:.2f} m/s"
+        print(f"[zdz] ruční klip {name}: {clip['frames']} snímků, {kind}, "
               f"klouzání {clip.get('slide', 0) * 100:.1f} cm{warn}")

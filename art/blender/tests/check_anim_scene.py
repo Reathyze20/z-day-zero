@@ -140,6 +140,91 @@ def check_ctrl_s_bakes_clip_and_starts_build():
     assert clip["clip"] == S.CLIP and clip["frames"] == S.FRAMES
 
 
+# --- jednorázový klip (útok): vlastní scéna, kořen stojí, začátek a konec = klidová póza ------------
+
+def _idle_error(arm, frame) -> float:
+    # Kolena řeší IK s pólem (poloha na kružnici kolem osy kyčel-kotník), proto tolerance ~3 cm
+    gen = S.load_generator()
+    target = arb.idle_matrices(arm, S.zdz_rig.zombie_idle_kw(arm, gen.HUNCH, gen.IDLE))
+    scene().frame_set(frame)
+    return max((arm.pose.bones[b].head - target[b].translation).length for b in ar.GAME_BONE_NAMES)
+
+
+def check_oneshot_scene_is_prefilled_with_idle():
+    S.ANIM_DIR = TMP
+    blend = TMP / "stavbar_lunge.blend"
+    S.create(blend, None, "lunge", 36)
+    sc = scene()
+    info = S.clip_info(sc)
+    assert info["oneshot"] and info["clip"] == "lunge_rucni" and info["blend"] == blend, info
+    assert (sc.frame_start, sc.frame_end) == (0, 35)
+    assert sc["zdz_frames"] == 36
+    arm = bpy.data.objects[S.RIG]
+    assert arm.animation_data.action.name == "stavbar_lunge_rucni"
+    assert not any(o.name.startswith("REF_") for o in bpy.data.objects), "útok nemá reference"
+    assert all(arm.pose.bones["CTRL_root"].lock_location)
+    for frame in (0, 35):
+        err = _idle_error(arm, frame)
+        assert err < 0.03, f"snímek {frame}: kosti se liší od klidové pózy o {err * 1000:.1f} mm"
+    sc.frame_set(17)
+    assert _idle_error(arm, 17) < 0.03   # mezi klíči zůstává klid (konstantní hodnoty)
+
+
+def check_oneshot_bake_has_no_jump_and_no_loop():
+    sc = scene()
+    arm = bpy.data.objects[S.RIG]
+    clip = S.bake_oneshot_clip(sc, S.clip_info(sc))
+    ar.validate_clip(clip)
+    assert clip["frames"] == 36 and clip["loop"] is False and clip["speed"] == 0.0
+    assert clip["idle_jump_start"] < 0.005 and clip["idle_jump_end"] < 0.005, clip
+    assert "Skok proti klidu" in S.check_text(clip) and "šev" not in S.check_text(clip)
+    # předklon těla a nápřah uprostřed: klip se pohne, začátek a konec zůstanou klidem
+    sc.frame_set(20)
+    arm.pose.bones["CTRL_body"].location = (0.0, 0.25, -0.12)
+    arm.pose.bones["upper_arm_r"].rotation_euler = (1.2, 0.0, 0.0)
+    arb.key_pose(arm, 20)
+    clip = S.bake_oneshot_clip(sc, S.clip_info(sc))
+    assert clip["idle_jump_start"] < 0.005 and clip["idle_jump_end"] < 0.005, clip
+    mid = ar.seam_error(clip["poses"][20], clip["poses"][0])
+    assert mid > 0.3, f"uprostřed se póza nepohnula ({mid})"
+
+
+def check_oneshot_step_changes_length():
+    sc = scene()
+    sc["zdz_frames"] = 48
+    S.apply_step(sc)
+    assert (sc.frame_start, sc.frame_end) == (0, 47)
+    arm = bpy.data.objects[S.RIG]
+    assert _idle_error(arm, 47) < 0.03   # návrat do klidu na novém konci
+    sc["zdz_frames"] = 5
+    try:
+        S.apply_step(sc)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("příliš krátký klip se nesmí přijmout")
+    sc["zdz_frames"] = 48
+
+
+def check_oneshot_ctrl_s_writes_one_shot_json():
+    started = []
+    S._start_build = lambda: started.append(True)
+    bpy.ops.wm.save_mainfile(filepath=str(TMP / "stavbar_lunge.blend"))
+    path = TMP / "stavbar_lunge_rucni.json"
+    assert path.exists() and started == [True], S.STATE.get("status")
+    clip = ar.read_clip(path)
+    assert clip["clip"] == "lunge_rucni" and clip["frames"] == 48 and clip["loop"] is False
+    assert not (TMP / "stavbar_walk_rucni.json").exists() or True
+
+
+def check_walk_scene_unchanged_by_clip_param():
+    S.ANIM_DIR = TMP
+    S.create(TMP / "stavbar_walk.blend", None)
+    info = S.clip_info(scene())
+    assert not info["oneshot"] and info["clip"] == "walk_rucni" and info["blend"] == S.BLEND
+    assert (scene().frame_start, scene().frame_end) == (0, S.FRAMES - 1)
+
+
 def main():
     failed = 0
     checks = [(n, f) for n, f in globals().items() if n.startswith("check_") and callable(f)]

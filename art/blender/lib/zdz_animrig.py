@@ -322,6 +322,48 @@ def seam_error(a: dict, b: dict) -> float:
     return ang + v_len(v_sub(a["pelvis_loc"], b["pelvis_loc"]))
 
 
+# --- jednorázové klipy (útok, ...) ---------------------------------------------------------------
+
+# Skok proti klidové póze do této hodnoty (rad + m, jako `seam_error`) je ve hře nepostřehnutelný.
+JUMP_OK = 0.05
+MIN_ONESHOT_FRAMES = 12
+DEFAULT_ONESHOT_FRAMES = 36
+# Podíl klipu, kdy útok vrcholí: prvních 60 % přikrčení a zvednuté ruce, zbylých 40 % natažení
+# (pravidlo 28 v docs/design/animace.md).
+LUNGE_SPLIT = 0.6
+WALK_CLIP = "walk"
+
+
+def clip_names(clip: str) -> dict:
+    """Jména souborů a klipu pro ruční animaci `clip` (chůze = původní jména)."""
+    if clip == WALK_CLIP:
+        return {"clip": "walk_rucni", "action": "stavbar_walk_rucni", "json": "stavbar_walk_rucni.json",
+                "blend": "stavbar_walk.blend", "oneshot": False}
+    return {"clip": f"{clip}_rucni", "action": f"stavbar_{clip}_rucni", "json": f"stavbar_{clip}_rucni.json",
+            "blend": f"stavbar_{clip}.blend", "oneshot": True}
+
+
+def check_oneshot_frames(frames: int) -> int:
+    """Počet snímků jednorázového klipu (snímky 0..frames-1), nebo ValueError."""
+    if frames < MIN_ONESHOT_FRAMES:
+        raise ValueError(f"jednorázový klip má mít aspoň {MIN_ONESHOT_FRAMES} snímků, ne {frames}")
+    return int(frames)
+
+
+def lunge_keys(frames: int) -> list[tuple[str, int]]:
+    """Doporučené klíčové pózy výpadu (jméno, snímek) pro klip o `frames` snímcích 0..frames-1:
+    klid, příprava (nápřah, přikrčení a zvednuté ruce) do 60 %, zásah (natažení), návrat do klidu."""
+    last = frames - 1
+    split = round(last * LUNGE_SPLIT)
+    return [("klid", 0), ("příprava", round(split * 0.5)), ("nápřah", split),
+            ("zásah", split + max(1, round((last - split) * 0.35))), ("návrat", last)]
+
+
+def jump_error(pose: dict, idle: dict) -> float:
+    """Skok mezi pózou klipu a klidovou pózou (stejná míra jako šev smyčky)."""
+    return seam_error(pose, idle)
+
+
 # --- soubor klipu ------------------------------------------------------------------------------
 
 def make_clip(name: str, poses: list[dict], speed: float, joints: dict, **meta) -> dict:
@@ -349,6 +391,8 @@ def validate_clip(clip: dict) -> None:
     poses = clip.get("poses") or []
     if len(poses) < 4 or len(poses) != clip.get("frames"):
         raise ValueError(f"klip má {len(poses)} snímků, hlavička {clip.get('frames')} (min. 4)")
+    if not isinstance(clip.get("loop", True), bool):
+        raise ValueError(f"loop musí být true/false, ne {clip.get('loop')!r}")
     for i, p in enumerate(poses):
         missing = set(GAME_BONE_NAMES) - set(p["rot"])
         if missing:
