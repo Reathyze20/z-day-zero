@@ -71,7 +71,8 @@ Ovladače (klikni na tvar, G posun, R otočení, Alt+G / Alt+R vrátit do klidu)
 
 Smyčka: snímky 0 až konec-1, poslední snímek = první (Ctrl+S ji uzavře sám).
 Postup: kontakt, dole, průchod, nahoře pro levou nohu, pak v panelu ZDZ
-„Zrcadlit první půlku“ a doladit. Klíč celé pózy = tlačítko v panelu nebo I.
+„Zrcadlit 1. půlku“ a pravou (kulhavou) nohu předělat. Klíč celé pózy = tlačítko
+v panelu (klávesa I klíčuje jen vybrané ovladače).
 
 Ctrl+S = uložit, uzavřít smyčku, zapéct klip a na pozadí postavit model pro hru.
 Panel ZDZ (klávesa N): kamery, krok (snímky a rychlost), kontrola klouzání, reference.
