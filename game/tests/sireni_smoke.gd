@@ -37,6 +37,7 @@ func _initialize() -> void:
 	var city: bool = OS.get_cmdline_user_args().has("--city")
 	_scene = (load(CITY_SCENE if city else SCENE) as PackedScene).instantiate()
 	_scene.get_node("RunRecorder").set("output_dir", "user://runs_smoke")
+	CityLevel.pin_tool_seed(_scene)
 	root.add_child(_scene)
 	current_scene = _scene
 	_player = _scene.get_node("Player") as Node3D

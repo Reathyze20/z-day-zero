@@ -29,6 +29,9 @@ const SpotPicker := preload("res://scripts/world/spot_picker.gd")
 
 ## Výška startu hráče a zombie nad zemí (jako v aréně), m.
 const SPAWN_Y: float = 0.1
+## Boti a měření (`game/tests/*.gd`) stavějí pilot vždy na stejném výřezu, ať jsou běhy srovnatelné. Hra sama
+## pevný seed nemá (pilot_ve_meste.md, pravidlo 2); `--seed=` z příkazové řádky má přednost i tady.
+const TOOL_SEED: String = "CZ-7K3QX"
 
 ## Výřez je postavený (i po F9 / změně parametrů); šíření si podle něj znovu postaví graf zón.
 signal built
@@ -135,6 +138,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("debug_city_seed") and OS.is_debug_build():
 		_open_seed_field(not _seed_field.visible)
 		get_viewport().set_input_as_handled()
+
+
+## Dá uzlu `City` ve scéně `scene` (pilot, město) pevný seed nástrojů; scéna bez uzlu `City` se nezmění.
+static func pin_tool_seed(scene: Node) -> void:
+	var level := scene.get_node_or_null("City") as CityLevel
+	if level != null:
+		level.seed_code = TOOL_SEED
 
 
 ## Seed z příkazové řádky, z `seed_code`, jinak náhodný (neplatný `--seed=` se ignoruje, viz `CitySeed.from_args`).

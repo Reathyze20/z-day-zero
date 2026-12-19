@@ -18,8 +18,8 @@ var _failed: PackedStringArray = []
 
 
 func _initialize() -> void:
-	var main: String = ProjectSettings.get_setting("application/run/main_scene")
-	_scene = (load(main) as PackedScene).instantiate()
+	# Hřiště (do 0.0.11 hlavní scéna; od 0.0.12 je hlavní scénou pilot ve městě).
+	_scene = (load("res://scenes/level/playground.tscn") as PackedScene).instantiate()
 	_scene.get_node("RunRecorder").set("output_dir", "user://runs_smoke")
 	root.add_child(_scene)
 	current_scene = _scene

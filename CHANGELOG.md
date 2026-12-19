@@ -5,6 +5,12 @@ verzování podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### 0.0.12 Pilot ve městě – kousek 1
+- Hra startuje do pilotu: hlavní scéna je město se šířením (`city_spread.tscn`) a každé spuštění bez seedu má nový seed; zadaný seed (F1, `--seed=`) má přednost. `tools/hraj.py` a `tools/run_godot.py` bez parametrů spouštějí pilot.
+- F6 v pilotu: klávesa 9 = hřiště, 0 = aréna se scénáři proměny.
+- Boti, měření výkonu a kouřové testy šíření si pevný seed CZ-7K3QX připnou samy (`CityLevel.pin_tool_seed`); kouřový test má navíc běh „hřiště“.
+- `tools/hraj.py` před spuštěním přeimportuje projekt (zastaralá mezipaměť tříd po sloučení větví).
+
 ### Způsob práce
 - `exp/pilot` (0.0.3–0.0.11) sloučen do `main`; sloučené worktree smazány.
 - CLAUDE.md: jedna session = jedno téma, nejvýš 2 souběžné proudy (hra + postavy).

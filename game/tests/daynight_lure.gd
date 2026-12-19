@@ -27,6 +27,7 @@ func _initialize() -> void:
 			_seed = arg.trim_prefix("--seed=").to_int()
 	_scene = (load(CITY_SCENE) as PackedScene).instantiate()
 	_scene.get_node("RunRecorder").set("output_dir", "user://runs_bots_dn")
+	CityLevel.pin_tool_seed(_scene)
 	_scene.get_node("SpreadDirector").set("tune_seed", _seed)
 	root.add_child(_scene)
 	current_scene = _scene

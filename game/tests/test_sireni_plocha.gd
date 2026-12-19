@@ -89,5 +89,6 @@ func test_scenario_menu_keys() -> void:
 	assert_eq(sc.index_for_key(KEY_KP_4), 3)
 	assert_eq(sc.index_for_key(KEY_8), 7, "scénář 8 = evakuace (0.0.10)")
 	assert_eq(sc.LIST[7]["id"], "evakuace")
-	assert_eq(sc.index_for_key(KEY_9), -1, "scénář 9 neexistuje")
-	assert_eq(sc.LIST.size(), 8)
+	assert_eq(sc.LIST[sc.index_for_key(KEY_9)]["id"], "hriste", "9 = hřiště (pilot je hlavní scéna, 0.0.12)")
+	assert_eq(sc.LIST[sc.index_for_key(KEY_0)]["id"], "arena", "0 = aréna")
+	assert_eq(sc.LIST.size(), 10)

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Smoke běh hřiště (není to unit test, runner ho nespouští: nezačíná `test_`).
 ##   godot --headless --fixed-fps 60 --path game -s res://tests/playground_smoke.gd
-## Pustí hlavní scénu (hřiště), hráč stojí. Ověří: zombie je `tune_zombie_count`, stojí aspoň
+## Pustí hřiště, hráč stojí. Ověří: zombie je `tune_zombie_count`, stojí aspoň
 ## `tune_spawn_min_distance` od hráče, prvních `CALM_TIME` s jsou všechny ve WANDER (hráče hned nevidí)
 ## a během 8 s se každá aspoň kus pohnula. Pak už smí hráče najít (bloudí po celé aréně).
 ## Pak F4 (`restart(false)`) a Shift+F4 (`restart(true)`): nové a stejné rozestavení.
@@ -27,8 +27,8 @@ var _done: bool = false
 
 
 func _initialize() -> void:
-	var main: String = ProjectSettings.get_setting("application/run/main_scene")
-	_scene = (load(main) as PackedScene).instantiate()
+	# Hřiště (do 0.0.11 hlavní scéna; od 0.0.12 je hlavní scénou pilot ve městě).
+	_scene = (load("res://scenes/level/playground.tscn") as PackedScene).instantiate()
 	_scene.get_node("RunRecorder").set("output_dir", "user://runs_smoke")
 	root.add_child(_scene)
 	current_scene = _scene

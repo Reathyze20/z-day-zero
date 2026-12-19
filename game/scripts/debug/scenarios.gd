@@ -10,7 +10,7 @@ const Course := preload("res://scripts/level/movement_course.gd")
 const MOVEMENT_SCENE := "res://scenes/level/movement_playground.tscn"
 ## Procedurální město (0.0.4b), vlastní scéna; start hráče si určí seed.
 const CITY_SCENE := "res://scenes/level/city.tscn"
-## Město se šířením nákazy (pilot: 0.0.4b + 0.0.9a, seed CZ-7K3QX), vlastní scéna; F6 tam má scénáře šíření.
+## Město se šířením nákazy (pilot: 0.0.4b + 0.0.9a, od 0.0.12 hlavní scéna s novým seedem), vlastní scéna; F6 tam má scénáře šíření.
 const CITY_SPREAD_SCENE := "res://scenes/level/city_spread.tscn"
 ## Byt v noci, proud spadne za minutu (0.0.9b): závěs, agregát, náraz ve tmě; vlastní scéna.
 const PROUD_SCENE := "res://scenes/building/proud_byt.tscn"
@@ -37,7 +37,7 @@ const LIST: Array = [
 		"player": Course.START, "mode": Mode.SCENE, "scene": MOVEMENT_SCENE},
 	{"id": "mesto", "name": "Město: výřez Dobříše podle seedu (F9 jiný seed)",
 		"player": Vector3.ZERO, "mode": Mode.SCENE, "scene": CITY_SCENE},
-	{"id": "mesto_sireni", "name": "Město se šířením nákazy (CZ-7K3QX, F3 zóny, F6 scénáře šíření)",
+	{"id": "mesto_sireni", "name": "Pilot: město se šířením nákazy (nový seed, F3 zóny, F6 scénáře šíření)",
 		"player": Vector3.ZERO, "mode": Mode.SCENE, "scene": CITY_SPREAD_SCENE},
 	# Den / noc (0.0.8, pravidlo 8): aréna skočí do noci (časy fází jsou v `DayClock`).
 	{"id": "noc", "name": "Noc v aréně: tma, výhled ×0,6 (zombie bloudí, F3 ukáže TMA)", "player": Vector3(8.0, 0.1, 12.0),

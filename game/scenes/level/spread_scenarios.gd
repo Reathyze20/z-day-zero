@@ -4,6 +4,7 @@ extends Node
 ## 1 = od začátku, 2 = fronta za 60 s, 3 = zóna hráče v chaosu, 4 = zóna hráče je padlá.
 ## F4 zopakuje naposledy zvolený scénář. Hra se při otevřeném menu pozastaví.
 ## 8 = evakuace otevřená (0.0.10); s `-- --smoke-evac` ji kouřový test projde až ke konečné obrazovce.
+## 9 = hřiště, 0 = aréna (scénáře proměny): od 0.0.12 je pilot hlavní scénou a tyto scény jsou jen tady.
 
 const Model := preload("res://scripts/spread/spread_model.gd")
 const Evacuation := preload("res://scenes/level/evacuation.gd")
@@ -29,6 +30,10 @@ const LIST: Array = [
 	# Evakuace (0.0.10, pravidla 27–29): svítání, evakuace hned otevřená, hráč před průchodem.
 	{"id": "evakuace", "name": "Evakuace otevřená (svítání): průchod v zátarasu je 6 m před tebou", "source": &"z_0_0",
 		"daytime": DayClock.Phase.DAWN},
+	# Pilot je hlavní scéna (pilot_ve_meste.md, pravidlo 1): hřiště a aréna jsou dál po ruce (jen debug).
+	{"id": "hriste", "name": "Hřiště (aréna s kryty, 3 zombie)", "scene": "res://scenes/level/playground.tscn"},
+	{"id": "arena", "name": "Aréna se scénáři proměny (F6 tam má vlastní menu)",
+		"scene": "res://scenes/level/zombie_arena.tscn"},
 ]
 
 @export var director_path: NodePath
@@ -78,6 +83,8 @@ static func index_for_key(keycode: int) -> int:
 		index = keycode - KEY_1
 	elif keycode >= KEY_KP_1 and keycode <= KEY_KP_9:
 		index = keycode - KEY_KP_1
+	elif keycode == KEY_0 or keycode == KEY_KP_0:
+		index = 9
 	return index if index < LIST.size() else -1
 
 
@@ -85,6 +92,10 @@ static func index_for_key(keycode: int) -> int:
 ## `player_start()`, ve „fronta60“ domov `home_position()`). Zdroj `z_0_0` na městě může být zónou startu, ředitel ho pak nahradí (`fit_source`).
 func apply(index: int) -> void:
 	var sc: Dictionary = LIST[index]
+	if sc.has("scene"):
+		get_tree().paused = false
+		get_tree().change_scene_to_file(String(sc["scene"]))
+		return
 	last_index = index
 	var city := _level as CityLevel
 	var start: Vector3 = city.player_start() if city != null else _level.get("PLAYER_START")
@@ -184,7 +195,7 @@ func _build_ui() -> void:
 	box.add_child(title)
 	for i in LIST.size():
 		var button := Button.new()
-		button.text = "%d   %s" % [i + 1, LIST[i]["name"]]
+		button.text = "%d   %s" % [(i + 1) % 10, LIST[i]["name"]]
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(func() -> void:

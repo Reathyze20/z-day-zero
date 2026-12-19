@@ -79,6 +79,7 @@ func _initialize() -> void:
 			_list_seeds = arg.trim_prefix("--list-seeds=").to_int()
 	_scene = (load(CITY_SCENE if _city else SCENE) as PackedScene).instantiate()
 	_scene.get_node("RunRecorder").set("output_dir", "user://runs_bots_spread")
+	CityLevel.pin_tool_seed(_scene)
 	_scene.get_node("SpreadDirector").set("tune_spread_speed", SPEED)
 	_scene.get_node("SpreadDirector").set("tune_seed", _seed)
 	root.add_child(_scene)

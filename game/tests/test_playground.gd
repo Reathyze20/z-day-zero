@@ -68,9 +68,8 @@ func test_is_spawn_ok_rejects_point_inside_cover() -> void:
 		"bez krytů je místo volné")
 
 
-## Hlavní scéna je hřiště: aréna s kryty, 3 zombie od 12 m, bez souseda a scénáře proměny.
-func test_playground_scene_is_main_and_has_no_neighbour() -> void:
-	assert_eq(ProjectSettings.get_setting("application/run/main_scene"), ArenaScript.PLAYGROUND_SCENE)
+## Hřiště (od 0.0.12 už ne hlavní scéna, ta je pilot): aréna s kryty, 3 zombie od 12 m, bez souseda a proměny.
+func test_playground_scene_has_no_neighbour() -> void:
 	var scene: Node = load(ArenaScript.PLAYGROUND_SCENE).instantiate()
 	assert_true(scene.get_node("Arena").get("with_cover"), "aréna hřiště má kryty")
 	var playground := scene.get_node("Playground")

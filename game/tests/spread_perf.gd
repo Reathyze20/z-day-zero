@@ -68,6 +68,7 @@ func _initialize() -> void:
 		Engine.max_fps = 0
 	_scene = (load(CITY_SCENE if _city else SCENE) as PackedScene).instantiate()
 	_scene.get_node("RunRecorder").set("output_dir", "user://runs_perf")
+	CityLevel.pin_tool_seed(_scene)
 	root.add_child(_scene)
 	current_scene = _scene
 	if _immortal:

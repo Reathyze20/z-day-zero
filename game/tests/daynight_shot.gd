@@ -33,6 +33,7 @@ func _initialize() -> void:
 		elif arg == "--light=1":
 			_light = true
 	_scene = (load(SCENES[scene]) as PackedScene).instantiate()
+	CityLevel.pin_tool_seed(_scene)
 	var rec := _scene.get_node_or_null("RunRecorder")
 	if rec != null:
 		rec.set("output_dir", "user://runs_shot")

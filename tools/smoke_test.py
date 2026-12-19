@@ -1,8 +1,7 @@
 """Kouřový test hry: spustí bez okna scénu proměny (aréna) a projede všechny scénáře F6 (každý
-pár sekund), pak hlavní scénu (hřiště) a hřiště pohybu (scénář F6 s vlastní scénou) na
-`MAIN_FRAMES` snímků. Selže, když hra spadne,
-nedoběhne nebo v logu je chyba skriptu či enginu. Menu scénářů je jen v aréně, hlavní scéna
-je od obrany hřiště (merge 2026-12-17).
+pár sekund), pak hlavní scénu (od 0.0.12 pilot ve městě s novým seedem), hřiště a hřiště pohybu
+(scénář F6 s vlastní scénou) na `MAIN_FRAMES` snímků. Selže, když hra spadne,
+nedoběhne nebo v logu je chyba skriptu či enginu.
 
 Použití: python tools/smoke_test.py
 Volá se i z tools/run_tests.py, takže běží před commitem i v CI.
@@ -26,8 +25,10 @@ CITY_SCENE = "res://scenes/level/city.tscn"
 CITY_SEED = "CZ-7K3QX"
 # Plocha šíření (0.0.9a): scéna běží sama, hlídají se chyby v logu.
 SPREAD_SCENE = "res://scenes/level/sireni_plocha.tscn"
-# Město se šířením (pilot): seed CZ-7K3QX je ve scéně, ředitel šíření čeká na stavbu výřezu.
+# Město se šířením (pilot, od 0.0.12 hlavní scéna bez pevného seedu): smoke ho pouští s CZ-7K3QX.
 CITY_SPREAD_SCENE = "res://scenes/level/city_spread.tscn"
+# Hřiště (hlavní scéna do 0.0.11, dál přes F6).
+PLAYGROUND_SCENE = "res://scenes/level/playground.tscn"
 # Evakuace (0.0.10): scénář F6 „evakuace“ až ke konečné obrazovce (hráč projde průchodem).
 EVAC_ARG = "--smoke-evac"
 EVAC_MARKER = "[evac-smoke] ok"
@@ -41,7 +42,7 @@ LIVE_CORNER_SCENE = "res://scenes/level/zivy_roh.tscn"
 # Tlačení nábytku (0.0.7 Domov, pravidlo 16): skříň nikdy neprojde zdí ani nepostrčí zombii.
 PUSH_SMOKE = "res://tests/push_smoke.gd"
 PUSH_MARKER = "[push] OK"
-# Kolik snímků běží hlavní scéna (hřiště), než se hra sama ukončí (`--quit-after`).
+# Kolik snímků běží hlavní scéna (pilot), než se hra sama ukončí (`--quit-after`).
 MAIN_FRAMES = 600
 # Řádky, které znamenají chybu (Godot píše chyby jako „ERROR:“ a „SCRIPT ERROR:“).
 ERROR_RE = re.compile(r"^(SCRIPT ERROR|ERROR|USER ERROR):", re.MULTILINE)
@@ -92,18 +93,20 @@ def run() -> int:
     subprocess.run([godot(), "--headless", "--import", "--path", str(GAME)], capture_output=True)
     code = _check("aréna", _godot([SCENARIO_SCENE, "--", "--smoke"]), OK_MARKER)
     code = code or _check("hlavní scéna", _godot(["--quit-after", str(MAIN_FRAMES)]), None)
+    code = code or _check("hřiště", _godot([PLAYGROUND_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
     code = code or _check("hřiště pohybu", _godot([MOVEMENT_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
     code = code or _check("město", _godot([CITY_SCENE, "--quit-after", str(MAIN_FRAMES), "--",
                                             f"--seed={CITY_SEED}"]), None)
     code = code or _check("plocha šíření", _godot([SPREAD_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
-    code = code or _check("město se šířením", _godot([CITY_SPREAD_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
-    code = code or _check("evakuace", _godot([CITY_SPREAD_SCENE, "--", EVAC_ARG]), EVAC_MARKER)
+    code = code or _check("město se šířením", _godot([CITY_SPREAD_SCENE, "--quit-after", str(MAIN_FRAMES), "--",
+                                                     f"--seed={CITY_SEED}"]), None)
+    code = code or _check("evakuace", _godot([CITY_SPREAD_SCENE, "--", EVAC_ARG, f"--seed={CITY_SEED}"]), EVAC_MARKER)
     code = code or _check("ulice interiérů", _godot([INTERIOR_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
     code = code or _check("proud padá", _godot([PROUD_SCENE, "--fixed-fps", "60", "--quit-after", str(PROUD_FRAMES)]), None)
     code = code or _check("živý roh", _godot([LIVE_CORNER_SCENE, "--quit-after", str(MAIN_FRAMES)]), None)
     code = code or _check("tlačení nábytku", _godot(["--fixed-fps", "60", "-s", PUSH_SMOKE]), PUSH_MARKER)
     if code == 0:
-        print("[zdz-smoke] ok: scénáře v aréně, hlavní scéna, hřiště pohybu, město, plocha šíření, město se šířením"
+        print("[zdz-smoke] ok: scénáře v aréně, hlavní scéna, hřiště, hřiště pohybu, město, plocha šíření, město se šířením"
               ", evakuace, ulice interiérů, proud padá, živý roh, tlačení nábytku"
               " proběhly bez chyby")
     return code

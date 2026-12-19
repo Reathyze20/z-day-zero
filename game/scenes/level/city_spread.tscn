@@ -77,7 +77,6 @@ script = ExtResource("12_recorder")
 [node name="City" type="Node3D" parent="."]
 script = ExtResource("10_city")
 recorder_path = NodePath("../RunRecorder")
-seed_code = "CZ-7K3QX"
 spread_mode = true
 
 [node name="SpreadDirector" type="Node3D" parent="."]
