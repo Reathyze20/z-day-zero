@@ -43,7 +43,7 @@ def build_one(asset: dict, use_bpy: bool, preview: bool) -> bool:
     if use_bpy:
         cmd = [sys.executable, str(gen), *gen_args]
     else:
-        cmd = [blender(), "-b", "--factory-startup", "--python-exit-code", "1", "-P", str(gen), *gen_args]
+        cmd = [blender(), "-b", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1", "-P", str(gen), *gen_args]
 
     start = time.time()
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")

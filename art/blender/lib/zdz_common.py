@@ -488,12 +488,19 @@ def run_generator(name: str, build, defaults: dict):
     """Společný vstupní bod: načte parametry, postaví model, exportuje, případně vyrenderuje náhled."""
     args = _args()
     params = {**defaults, **json.loads(args.params)}
+    # Převzaté pohyby (zdz_retarget) umí každý generátor s kostrou, nepatří do DEFAULTS.
+    motion_clips = params.pop("motion_clips", []) if "motion_clips" not in defaults else []
     unknown = set(params) - set(defaults)
     if unknown:
         raise SystemExit(f"Neznámé parametry pro {name}: {sorted(unknown)}. Povolené: {sorted(defaults)}")
     reset_scene()
     builder = Builder()
     build(params, builder)
+    if motion_clips:
+        if builder.skeleton is None:
+            raise SystemExit(f"{name}: motion_clips potřebují kostru (generátor bez zdz_rig)")
+        import zdz_retarget
+        zdz_retarget.add_motion_clips(builder.skeleton, motion_clips)
     obj = builder.to_object(name)
     meshes = mesh_objects(obj)
     arm_data = builder.skeleton.data if builder.skeleton is not None else None

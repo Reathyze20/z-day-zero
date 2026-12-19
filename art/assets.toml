@@ -71,4 +71,9 @@ params = {}
 [[asset]]
 name = "stavbar_zombie"
 generator = "stavbar_zombie.py"
-params = { tris = 4000 }
+# motion_clips: převzaté pohyby (Tripo text-to-motion, kostra Mixamo) navíc ke klipům generátoru,
+# zdz_retarget je převede na zdz_rig. Do hry zatím nenapojené (výběr až po videu).
+params = { tris = 4000, motion_clips = [
+    { name = "walk_tripo", source = "tripo/motion/stavbar_tripo_motion.glb", action = "Zombie walk" },
+    { name = "run_tripo", source = "tripo/motion/stavbar_tripo_motion.glb", action = "Zombie run" },
+] }

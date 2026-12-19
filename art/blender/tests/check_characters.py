@@ -521,6 +521,36 @@ def check_transition_metadata():
                 assert isinstance(t, float) and 0.0 < t < length, f"{name}: zdz_interrupt_{clip} = {t}"
 
 
+def check_motion_clips():
+    """Převzaté pohyby (`motion_clips` v assets.toml, zdz_retarget): bezešvá smyčka (póza
+    i úhlová rychlost), metadata kroku a rychlosti a klouzání chodidla jako u vlastních klipů.
+    Pravidlo 39 (minimální délka) se nehlídá: smyčka je jeden čistý cyklus zdroje."""
+    for name, gltf in load_models().items():
+        if "_bin" not in gltf:
+            continue
+        extras = _armature_extras(gltf)
+        for clip in extras.get("zdz_motion_clips", []):
+            tr = clip_tracks(gltf, clip)
+            assert tr, f"{name}: převzatý klip {clip} v glb chybí"
+            _seam(name, f"{clip} konec → začátek", sample(tr, 1.0), sample(tr, 0.0))
+            n = _frames(tr)
+            fr = _frame_poses(tr)
+            inner = max(_vel_jump((fr[f - 1], fr[f]), (fr[f], fr[f + 1]))[0] for f in range(1, n))
+            jump, bone = _vel_jump((fr[n - 1], fr[n]), (fr[0], fr[1]))
+            assert jump <= inner + SEAM_VEL_TOL, (
+                f"{name}: {clip} šev smyčky, skok rychlosti {jump:.3f} rad/snímek ({bone}), uvnitř {inner:.3f}")
+            speed = extras.get(f"zdz_speed_{clip}", 0)
+            assert speed > 0, f"{name}: chybí zdz_speed_{clip}"
+            cycles = extras.get(f"zdz_cycles_{clip}")
+            assert isinstance(cycles, int) and cycles >= 1, f"{name}: zdz_cycles_{clip} = {cycles}"
+            assert abs(extras[f"zdz_len_{clip}"] - _clip_seconds(tr)) < 0.02, f"{name}: zdz_len_{clip} nesouhlasí"
+            phase = extras.get(f"zdz_pass_phase_{clip}")
+            assert isinstance(phase, float) and 0.1 <= phase <= 0.45, f"{name}: zdz_pass_phase_{clip} = {phase}"
+            slides = foot_slides(gltf, clip, speed)
+            assert slides and max(slides) <= MAX_FOOT_SLIDE, (
+                f"{name}: {clip} chodidlo ujede {max(slides, default=0):.3f} m za oporu")
+
+
 def main() -> int:
     failed = 0
     for name, fn in sorted(globals().items()):
